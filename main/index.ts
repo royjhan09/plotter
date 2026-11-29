@@ -330,6 +330,8 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'brands:setDefault': (id: string) => setDefaultBrand(String(id)),
   'brands:saveRule': (id: string, rule: Partial<KitRule> & { text: string }) => saveBrandRule(String(id), { ...rule, text: String(rule?.text ?? '') }),
   'brands:removeRule': (id: string, ruleId: string) => removeBrandRule(String(id), String(ruleId)),
+  // web links (dev bridge only uses it: in the app, links opening a new window go to shell.openExternal above)
+  'shell:openExternal': (url: string) => (/^https?:\/\//.test(String(url)) ? shell.openExternal(String(url)) : undefined),
   'kits:list': () => listKits(),
   'kits:get': (id: string) => getKit(String(id)),
   'kits:create': (name: string, copyFrom?: string) => createKit(String(name ?? ''), copyFrom ? String(copyFrom) : undefined),
