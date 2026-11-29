@@ -189,7 +189,8 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   const [rolesOpen, setRolesOpen] = useState(false)
   const [companyOpen, setCompanyOpen] = useState(false)
   // which tab the Company page opens at: the open company, or all companies
-  const [companyTab, setCompanyTab] = useState<'company' | 'companies'>('company')
+  // the Company icon opens the list of companies; a company opens from there (or from the rail's panel)
+  const [companyTab, setCompanyTab] = useState<'company' | 'companies'>('companies')
   // the Lab: untested ideas, and the tests you chose to run
   const [labOpen, setLabOpen] = useState(false)
   // the chat beside a page: open or not, the chat it shows, and its "new chat" signal
@@ -274,7 +275,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   // where an item in a rail panel leads: its page, opened at that item
   const panelGo: PanelGo = {
     market: (open) => (closePages(), setMarketStart(open), setMarketOpen(true)),
-    company: (tab?: 'company' | 'companies') => (closePages(), setCompanyTab(tab ?? 'company'), setCompanyOpen(true)),
+    company: (tab?: 'company' | 'companies') => (closePages(), setCompanyTab(tab === 'company' ? 'company' : 'companies'), setCompanyOpen(true)),
     project: (id) => (closePages(), setProjectOpen(id)),
     chat: (id) => (closePages(), openChat(id)),
     lab: () => (closePages(), setLabOpen(true)),
@@ -608,6 +609,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
                 setProjectOpen(null)
                 setPanel(null)
                 setLabOpen(false)
+                setCompanyTab('companies')
                 setCompanyOpen(!companyOpen)
               }}
             >

@@ -12036,8 +12036,8 @@ a.pop-item {
   border-radius: 7px;
 }
 
-/* ------------------------------------------------------------------ My company › Companies: every company at a glance */
-.co-tabs {
+/* ------------------------------------------------------------------ Companies: every company at a glance; a company opens from it */
+.co-crumb {
   margin-bottom: 14px;
 }
 .co-all-head {
