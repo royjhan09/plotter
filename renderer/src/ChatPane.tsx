@@ -14,6 +14,7 @@ import { useClaudeTheme, type Theme } from './theme'
 import { ClaudeBuddy, folderName } from './ClaudeBuddy'
 import { SproutBot } from './SproutBot'
 import { MascotScene } from './PageAgent'
+import { IdleWorld, useIdleStage } from './IdleWorld'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { RolesContext, useRole } from './roles'
 import { CLAUDE_CODE, FolderPicker, sendClaudeTurn, startClaudeChat } from '@private/renderer/ClaudeCode'
@@ -859,11 +860,14 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   })()
   const lastReply = messages.reduce((at, m, i) => (m.role === 'assistant' && m.text && !m.cc ? i : at), -1)
   const kitScope = useMemo(() => ({ projectId: chat?.projectId ?? newProject ?? null, chatTitle: chat?.title }), [chat?.projectId, chat?.title, newProject])
+  // left alone on the welcome, the mascot's world grows around it, stage by stage; anything you do folds it back
+  const welcomeWorld = !p.bubble && messages.length === 0 && !team && !role && !isClaude
+  const idleStage = useIdleStage(welcomeWorld)
   return (
     <KitScope.Provider value={kitScope}>
     <main
       ref={paneRef}
-      className={`main pane ${isClaude ? `claude theme-${ccTheme}` : ''} ${p.split ? 'split' : ''} ${p.focused ? 'focused' : ''} ${p.bubble ? 'bubble' : ''}`}
+      className={`main pane ${isClaude ? `claude theme-${ccTheme}` : ''} ${p.split ? 'split' : ''} ${p.focused ? 'focused' : ''} ${p.bubble ? 'bubble' : ''} ${welcomeWorld ? `idle-world-on${idleStage ? ' idle-grown' : ''}` : ''}`}
       onMouseDown={p.onFocus}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) e.preventDefault()
@@ -874,6 +878,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         void onDropFiles(e.dataTransfer.files)
       }}
     >
+      {welcomeWorld && <IdleWorld stage={idleStage} />}
       {!p.bubble && (
       <header className="topbar">
         <div className="pop-anchor">

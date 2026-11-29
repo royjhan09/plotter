@@ -12896,3 +12896,98 @@ a.pop-item {
   position: absolute;
   z-index: 2;
 }
+/* ------------------------------------------------------------------ the mascot's world, growing while you are away */
+/* the chat's welcome, left alone: the mascot's sky widens behind the top of the pane, which goes see-through while it shows */
+.idle-world-on .topbar,
+.idle-world-on .scroller {
+  position: relative;
+  z-index: 1;
+}
+.idle-world-on.idle-grown .topbar,
+.idle-world-on.idle-grown .scroller {
+  background: transparent;
+  border-color: transparent;
+}
+/* only above the welcome line: its height ends there */
+.idle-world {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.idle-world > * {
+  position: absolute;
+}
+/* the small sky, wider: the same blue top to bottom, fading out at its round edge */
+.iw-sky {
+  border-radius: 50%;
+  background: linear-gradient(#a5d8ff, #e7f5ff);
+  -webkit-mask-image: radial-gradient(circle closest-side, #000 62%, transparent 100%);
+  mask-image: radial-gradient(circle closest-side, #000 62%, transparent 100%);
+  opacity: 0;
+  transition: all 2.4s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+.iw-sun {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #ffe066;
+  box-shadow: 0 0 14px 5px rgba(255, 224, 102, 0.45);
+  opacity: 0;
+  transition: all 2.4s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+.idle-world:not(.stage-0) .iw-sky,
+.idle-world:not(.stage-0) .iw-sun {
+  opacity: 1;
+}
+/* more of its clouds come into the new sky, drifting a little */
+.iw-cloud {
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.6);
+  transition:
+    opacity 1.6s,
+    transform 1.6s,
+    left 2.4s cubic-bezier(0.2, 0.8, 0.3, 1),
+    top 2.4s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+.iw-cloud.on {
+  opacity: 1;
+  transform: translate(-50%, -50%);
+}
+.iw-cloud.on svg {
+  animation: cloud-drift var(--d) ease-in-out infinite alternate;
+}
+/* its mound runs out to the sides, its grass line on top */
+.iw-mound {
+  border-radius: 999px 999px 6px 6px / 14px 14px 6px 6px;
+  background: linear-gradient(#5fb93a 0 2px, #9c6640 2px 70%, #7a4a2c 70%);
+  opacity: 0;
+  transition: all 2.4s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+.stage-2 .iw-mound,
+.stage-3 .iw-mound,
+.stage-4 .iw-mound,
+.stage-5 .iw-mound {
+  opacity: 1;
+}
+/* sprouts and flowers like its own come up along it, nearest first */
+.iw-shoot {
+  transform-origin: 50% 100%;
+  transform: translate(-50%, -100%) scale(0);
+  transition: transform 1.2s cubic-bezier(0.3, 1.5, 0.5, 1) calc(var(--delay) + 0.8s);
+}
+.iw-shoot.on {
+  transform: translate(-50%, -100%) scale(1);
+}
+.idle-world.stage-0 .iw-shoot {
+  transition: transform 0.6s ease-in;
+}
+@media (prefers-reduced-motion: reduce) {
+  .idle-world *,
+  .idle-world {
+    animation: none !important;
+    transition: none !important;
+  }
+}
