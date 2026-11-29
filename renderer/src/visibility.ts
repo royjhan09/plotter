@@ -187,6 +187,7 @@ export const VISIBILITY: VisibilityGroup[] = [
       },
       { name: 'Chat replies (streaming, reasoning level, web search)', now: 'public', advice: 'must-public', why: 'Every reply is a ChatGPT request.', tradeoff: 'Same as above.' },
       { name: 'Visuals in replies (charts, diagrams, maths, mockups)', now: 'public', advice: 'must-public', why: 'Part of how ChatGPT is asked to reply, and how its replies are drawn.', tradeoff: 'Same as above.' },
+      { name: 'The chat beside a page (knows the page, acts on it)', now: 'public', advice: 'must-public', why: 'Its tools are ChatGPT tool calls (main/pageChat.ts); the company and roles it changes stay private.', tradeoff: 'Same as above.' },
       { name: 'Memory, Run Python, Canvas, deep research', now: 'public', advice: 'must-public', why: 'Tools and modes ChatGPT uses during replies.', tradeoff: 'Same as above.' },
       { name: 'Connectors (Google, Notion)', now: 'public', advice: 'must-public', why: 'Tools ChatGPT calls during replies.', tradeoff: 'Same as above.' },
       { name: 'Chat titles and Tab suggestions', now: 'public', advice: 'must-public', why: 'Small ChatGPT requests made after replies.', tradeoff: 'Same as above.' },

@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { ROLE_TOOL_INFO, type Attachment, type Chat, type ChatKind, type ChatMessage, type BesideChat, type ClaudeChatConfig, type HandOff, type MessageModes, type Model, type Project, type ReplyEvent, type RoleEntity, type TeamAlso, type TeamSetup, type HistoryItem } from '../../shared/api'
+import { ROLE_TOOL_INFO, type Attachment, type Chat, type ChatKind, type ChatMessage, type BesideChat, type ClaudeChatConfig, type HandOff, type MessageModes, type Model, type Project, type ReplyEvent, type RoleEntity, type TeamAlso, type TeamSetup, type HistoryItem, type PageKind } from '../../shared/api'
 import { memberKey, mentionsIn } from '../../shared/mentions'
 import { Composer, EffortMenu } from './Composer'
 import { VoiceMode } from './VoiceMode'
@@ -110,6 +110,8 @@ export interface ChatPaneProps {
   sendBeside?: (from: HandOff) => void
   /** Which kind of chat this side shows now (so the other side knows what is beside it). */
   onKind: (kind: ChatKind) => void
+  /** Shown beside a page: which page the user is on (each message says so, and gets that page's tools). */
+  page?: PageKind
   /** The app's light/dark (a ChatGPT chat follows and switches it; a Claude Code chat has its own, dark by default). */
   theme: Theme
   setTheme: (t: Theme) => void
@@ -586,6 +588,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         research: asResearch,
         ...(picked ? { modes: picked } : {}),
         canvas: canvas.current,
+        ...(p.page ? { page: p.page } : {}),
         // only a message the user typed or spoke may send something to the chat beside (no ping-pong)
         ...(p.beside && typed ? { beside: p.beside, ...(toSide ? { toSide: true } : {}) } : {})
       })

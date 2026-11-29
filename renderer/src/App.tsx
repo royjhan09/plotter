@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { AuthState, CanvasDoc, ChatKind, ChatMetaPatch, ChatSummary, HandOff, Model, Project, BesideChat, RoleEntity, TeamSetup } from '../../shared/api'
+import type { PageKind, AuthState, CanvasDoc, ChatKind, ChatMetaPatch, ChatSummary, HandOff, Model, Project, BesideChat, RoleEntity, TeamSetup } from '../../shared/api'
 import { useThemeSetting } from './theme'
 import { CanvasContext, CanvasPanel } from './Canvas'
 import { CustomizePanel, Settings, type Tab as SettingsTab } from './Settings'
@@ -182,6 +182,10 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   const [companyTab, setCompanyTab] = useState<'company' | 'companies'>('company')
   // the Lab: untested ideas, and the tests you chose to run
   const [labOpen, setLabOpen] = useState(false)
+  // the chat beside a page: open or not, the chat it shows, and its "new chat" signal
+  const [pageChatOpen, setPageChatOpen] = useState(false)
+  const [pageChatId, setPageChatId] = useState<string | null>(null)
+  const [pageChatNew, setPageChatNew] = useState<NewChat>({ kind: 'chatgpt', n: 0 })
   const [browserOpen, setBrowserOpen] = useState(() => BROWSER && localStorage.getItem('plotter-browser-open') === '1')
   useEffect(() => localStorage.setItem('plotter-browser-open', browserOpen ? '1' : '0'), [browserOpen])
   // a chat opens an address while the pane is closed: open the pane with it (an open pane takes it itself)
@@ -228,6 +232,22 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
 
   const refreshList = useCallback(() => void api.chats.list().then(setChats), [])
   const openProject = projectOpen ? projects.find((p) => p.id === projectOpen) : undefined
+  // the page on screen (the one in front, as the pages are drawn), for the chat beside it
+  const pageOn: PageKind | null = settingsOpen
+    ? 'settings'
+    : marketOpen
+      ? 'market'
+      : kitsOpen
+        ? 'kits'
+        : rolesOpen
+          ? 'roles'
+          : openProject
+            ? 'project'
+            : companyOpen
+              ? 'company'
+              : labOpen
+                ? 'lab'
+                : null
   /** Closes every full page and the hover panel (before opening one). */
   const closePages = (): void => {
     setSettingsOpen(false)
@@ -882,6 +902,45 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
               : undefined
           }
         />
+      )}
+
+      {/* every page has a chat button: the chat beside it knows the page, and can act on it */}
+      {pageOn && !pageChatOpen && (
+        <button className="page-chat-btn" title="Ask about this page, or have it changed" onClick={() => setPageChatOpen(true)}>
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 5h16v11H10l-5 4v-4H4z" />
+          </svg>
+        </button>
+      )}
+      {pageOn && pageChatOpen && (
+        <aside className="page-chat" aria-label="Chat about this page">
+          <div className="page-chat-head">
+            <b>Ask about this page</b>
+            <button className="theme-btn topbar-icon" title="New chat" onClick={() => (setPageChatId(null), setPageChatNew((n) => ({ kind: 'chatgpt', n: n.n + 1 })))}>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </button>
+            <button className="pane-close" title="Close" onClick={() => setPageChatOpen(false)}>
+              ×
+            </button>
+          </div>
+          <ChatPane
+            {...paneProps}
+            page={pageOn}
+            chatId={pageChatId}
+            onChatId={setPageChatId}
+            side="right"
+            split={false}
+            focused
+            onFocus={() => undefined}
+            newChat={pageChatNew}
+            onSendToClaude={(task, from, projectId) => newClaudeChat(true, task, from, projectId)}
+            projects={projects}
+            onOpenProject={setProjectOpen}
+            onKind={() => undefined}
+          />
+        </aside>
       )}
 
       <div

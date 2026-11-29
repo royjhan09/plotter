@@ -16,6 +16,7 @@ import { ROLE_TOOL_INFO, type Kit, type RoleEntity, type RoleTool } from '../sha
 import { pythonTool } from './python'
 import { connectorTools } from './connectors'
 import { marketTools } from './marketChat'
+import { pageSetup } from './pageChat'
 import type { Attachment, BesideChat, Chat, SendRequest } from '../shared/api'
 
 /**
@@ -639,9 +640,15 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
   if (f.canvas || req.canvas) add('canvas', CANVAS_INSTRUCTIONS)
   if (!lab && labCapture()) add('lab', LAB_NOTE)
   if (req.canvas) add('canvas-now', canvasContext(req))
+  // the chat beside a page: where the user is, and that page's tools (only for such a chat, only that page's)
+  if (req.page) {
+    const pg = pageSetup(req.page, req.model)
+    add('page', pg.instructions)
+    if (pg.tools.length) use('page', pg.tools)
+  }
   if (req.research) add('research', RESEARCH_INSTRUCTIONS)
   // shared, unchanging parts first (they are cached across messages and chats); this chat's and this turn's last
-  const ORDER = ['base', 'web', 'python', 'pictures', 'canvas', 'lab', 'capabilities', 'skills', 'research', 'role', 'memory', 'project', 'side', 'team', 'picked', 'canvas-now']
+  const ORDER = ['base', 'web', 'python', 'pictures', 'canvas', 'lab', 'capabilities', 'skills', 'research', 'role', 'memory', 'project', 'side', 'team', 'picked', 'canvas-now', 'page']
   parts.sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name))
   return { parts, tools, webSearch, afterReply, ...(role ? { role } : {}), team, ...(chat ? { chat } : {}) }
 }

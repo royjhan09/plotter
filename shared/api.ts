@@ -21,7 +21,7 @@ export interface Attachment {
 /** Something Plotter did with one of its own tools while answering (shown in the reply as a card). */
 export interface ToolRun {
   id: string
-  kind: 'python' | 'memory' | 'connector' | 'market' | 'side' | 'image' | 'kit' | 'skill'
+  kind: 'python' | 'memory' | 'connector' | 'market' | 'side' | 'image' | 'kit' | 'skill' | 'page'
   /** One line, e.g. "Ran Python", "Saved to memory", "Searched Gmail". */
   title: string
   /** Python: the code; connector: the request. */
@@ -1051,7 +1051,12 @@ export interface SendRequest {
   asRole?: string
   speakTo?: string
   teamNote?: string
+  /** Sent from the chat beside a page: which page the user is on (that page's tools come with the reply). */
+  page?: PageKind
 }
+
+/** The pages the chat beside a page can be opened on. */
+export type PageKind = 'company' | 'roles' | 'market' | 'lab' | 'kits' | 'settings' | 'project'
 
 /** Settings → Features. */
 export interface Features {

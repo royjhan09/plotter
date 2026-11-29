@@ -361,11 +361,20 @@ export async function runConversation(
   ]
   let runSeq = 0
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-    const { output } = await streamRound(
-      { model: opts.model, effort: opts.effort, instructions: opts.instructions, input, tools, verbosity: opts.verbosity ?? 'medium', ...(opts.tag ? { tag: opts.tag } : {}), ...(opts.cacheKey ? { cacheKey: opts.cacheKey } : {}) },
-      handlers,
-      signal
-    )
+    const ask = (): Promise<{ output: unknown[] }> =>
+      streamRound(
+        { model: opts.model, effort: opts.effort, instructions: opts.instructions, input, tools, verbosity: opts.verbosity ?? 'medium', ...(opts.tag ? { tag: opts.tag } : {}), ...(opts.cacheKey ? { cacheKey: opts.cacheKey } : {}) },
+        handlers,
+        signal
+      )
+    let output: unknown[]
+    try {
+      ;({ output } = await ask())
+    } catch (e) {
+      // after tools ran, a round the service fails without a reason is asked once more (the tools' work is not lost)
+      if (round === 0 || signal.aborted || !(e instanceof ReplyError) || !['failed', 'server_error', 'error'].includes(e.code)) throw e
+      ;({ output } = await ask())
+    }
     const calls = output.filter((o): o is { type: 'function_call'; name: string; arguments: string; call_id: string } => (o as { type?: string }).type === 'function_call')
     const logged = usageLog[usageLog.length - 1]
     if (logged && calls.length) logged.calls = calls.map((c) => c.name)
