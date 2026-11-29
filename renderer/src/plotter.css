@@ -11314,92 +11314,62 @@ a.pop-item {
   vertical-align: -2px;
 }
 
-/* ------------------------------------------------------------------ getting a key, step by step */
+/* ------------------------------------------------------------------ getting a key, one step at a time */
 .key-guide {
-  margin: 0;
-  padding: 0;
-  list-style: none;
   display: flex;
   flex-direction: column;
+  gap: 14px;
 }
-.key-guide li {
-  position: relative;
+.key-guide-dots {
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 10px 0 14px;
-}
-/* the line joining the numbers */
-.key-guide li:not(:last-child)::before {
-  content: '';
-  position: absolute;
-  left: 13px;
-  top: 38px;
-  bottom: -2px;
-  width: 2px;
-  background: var(--sand);
-}
-.key-guide-n {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--cream);
-  border: 1.5px solid var(--sand-strong);
-  font-size: var(--type-sm);
-  font-weight: 700;
-}
-.key-guide li.done .key-guide-n {
-  background: var(--leaf-text);
-  border-color: var(--leaf-text);
-  color: #fff;
-}
-.key-guide-text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding-top: 3px;
-}
-.key-guide-text > b {
-  font-size: var(--role-name);
-  font-weight: var(--role-name-weight);
-}
-.key-guide-text > span {
-  font-size: var(--role-desc);
-  color: var(--muted);
-  line-height: 1.45;
-}
-.key-guide > li > .btn {
-  flex: none;
-  display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
-  margin-top: 0;
-  padding: 0 12px;
-  border: 1px solid var(--sand-strong);
-  border-radius: 10px;
-  background: var(--surface);
-  color: var(--ink);
-  font-size: var(--type-sm);
-  font-weight: 600;
-  white-space: nowrap;
-  text-decoration: none;
-}
-.key-guide > li > .btn:hover {
-  background: var(--cream);
-}
-.key-guide li.done > .btn {
+  font-size: var(--type-xs);
   color: var(--muted);
 }
-.key-guide-paste .tf-field {
+.key-guide-dots i {
+  width: 22px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--sand);
+}
+.key-guide-dots i.on,
+.key-guide-dots i.done {
+  background: var(--orange);
+}
+.key-guide-dots span {
+  margin-left: 6px;
+}
+.key-guide-step {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 0 4px;
+}
+.key-guide-step > b {
+  font-size: var(--role-section);
+  font-weight: var(--role-section-weight);
+}
+.key-guide-step > span {
+  font-size: var(--role-desc);
+  color: var(--muted);
+}
+.key-guide-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+}
+.key-guide-skip {
+  font-size: var(--type-sm);
+  color: var(--muted);
+}
+.key-guide-step .tf-field {
+  align-self: stretch;
   margin: 0;
 }
-.key-guide-paste .tf-field > span:first-child {
-  font-size: var(--role-name);
-  font-weight: var(--role-name-weight);
+.key-guide-step .tf-field > span:first-child {
+  font-size: var(--role-section);
+  font-weight: var(--role-section-weight);
 }
