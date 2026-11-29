@@ -170,9 +170,10 @@ export function PageAgent({ open, onToggle, children }: { open: boolean; onToggl
   const [spot, setSpot] = useState<Spot>(savedSpot)
   // how it is being handled: waiting, held up in the air, just dropped, or just clicked
   const [mood, setMood] = useState<'idle' | 'held' | 'landed' | 'hop'>('idle')
-  // its swing while held: a pendulum that eases toward the way it is pulled and settles when the pull stops
+  // while held, once a frame: it follows the pointer softly (so it has a little weight, and a shaky hand does not shake
+  // it), and swings like a pendulum toward the way it moves, settling when it stops
   const swingEl = useRef<HTMLSpanElement>(null)
-  const swing = useRef({ angle: 0, spin: 0, pull: 0, x: 0, t: 0, frame: 0 })
+  const swing = useRef({ angle: 0, spin: 0, pull: 0, x: 0, y: 0, frame: 0 })
   const drag = useRef<{
     dx: number
     dy: number
@@ -211,12 +212,19 @@ export function PageAgent({ open, onToggle, children }: { open: boolean; onToggl
     []
   )
 
-  // one step of the pendulum per frame: the pull fades when the pointer stops, the angle follows it softly
   const swingStep = (): void => {
     const w = swing.current
-    w.pull *= 0.9
-    const target = Math.max(-20, Math.min(20, w.pull * 26))
-    w.spin = w.spin * 0.82 + (target - w.angle) * 0.09
+    const to = drag.current?.at
+    if (to) {
+      const x = w.x + (to.x - w.x) * 0.25
+      const y = w.y + (to.y - w.y) * 0.25
+      w.pull = w.pull * 0.8 + (x - w.x) * 0.2
+      if (Math.abs(x - w.x) + Math.abs(y - w.y) > 0.05) setSpot({ x, y })
+      w.x = x
+      w.y = y
+    }
+    const target = Math.max(-18, Math.min(18, w.pull * 1.8))
+    w.spin = w.spin * 0.8 + (target - w.angle) * 0.08
     w.angle += w.spin
     swingEl.current?.style.setProperty('--tilt', `${w.angle.toFixed(2)}deg`)
     w.frame = requestAnimationFrame(swingStep)
@@ -253,17 +261,11 @@ export function PageAgent({ open, onToggle, children }: { open: boolean; onToggl
       d.moved = true
       setMood('held')
       wither()
-      Object.assign(swing.current, { x: e.clientX, t: e.timeStamp })
+      Object.assign(swing.current, { x: spot.x, y: spot.y })
       swing.current.frame = requestAnimationFrame(swingStep)
     }
-    // it swings the way it is pulled, more the faster it goes: the speed is smoothed so it never jitters
-    const w = swing.current
-    const dt = Math.max(8, e.timeStamp - w.t)
-    w.pull = w.pull * 0.7 + ((e.clientX - w.x) / dt) * 0.3
-    w.x = e.clientX
-    w.t = e.timeStamp
+    // where it is headed: it gets there over a few frames
     d.at = clamp({ x: e.clientX - d.dx, y: e.clientY - d.dy })
-    setSpot(d.at)
   }
   const up = (e: React.PointerEvent<HTMLButtonElement>): void => {
     const d = drag.current
@@ -278,6 +280,7 @@ export function PageAgent({ open, onToggle, children }: { open: boolean; onToggl
     }
     react('landed')
     const at = d.at ?? spot
+    setSpot(at)
     localStorage.setItem(KEY, JSON.stringify(at))
     grow(at)
   }

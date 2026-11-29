@@ -12107,9 +12107,9 @@ a.pop-item {
   transform-origin: 50% 100%;
   transition: transform 0.12s ease-out;
 }
-/* under the pointer: a happy wiggle */
+/* under the pointer: it perks up a little (no wiggle: that read as shaking when picked up and put down) */
 .page-chat-btn.mood-idle:hover .page-chat-body {
-  animation: agent-wiggle 0.55s ease-in-out;
+  transform: translateY(-2px) scale(1.04);
 }
 /* picked up: lifted (a bigger, softer shadow), hanging from the pointer and swinging the way it is pulled, sprout flapping */
 .page-chat-btn.mood-held {
@@ -12149,18 +12149,6 @@ a.pop-item {
   }
   50% {
     transform: translateY(-3px);
-  }
-}
-@keyframes agent-wiggle {
-  0%,
-  100% {
-    transform: rotate(0deg);
-  }
-  25% {
-    transform: rotate(-7deg) scale(1.04);
-  }
-  60% {
-    transform: rotate(6deg) scale(1.04);
   }
 }
 @keyframes agent-land {
