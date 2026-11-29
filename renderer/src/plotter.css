@@ -6225,8 +6225,14 @@ body,
 }
 .kit-vars {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   gap: 8px;
+}
+.kit-vars-lead {
+  grid-column: 1 / -1;
+  margin: 0 0 2px;
+  font-size: var(--role-desc);
+  color: var(--muted);
 }
 .kit-var {
   display: flex;
@@ -6252,6 +6258,31 @@ body,
   border-radius: 8px;
   background: var(--paper);
   color: var(--ink);
+}
+/* where a value comes from when it is not set: the brand (colours), the default font, the kit, the piece */
+.kit-var .kit-var-src {
+  width: auto;
+  flex: none;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--sand);
+  color: var(--muted);
+  font: 500 var(--role-label) var(--font, inherit);
+  white-space: nowrap;
+  cursor: default;
+}
+.kit-var .kit-var-src.reset {
+  background: var(--orange-tint);
+  color: var(--orange);
+  cursor: pointer;
+}
+/* a value set for this use: its name in ink */
+.kit-var.set > span:first-child {
+  color: var(--ink);
+}
+.kit-var input::placeholder {
+  color: var(--muted);
 }
 .kit-var-save {
   grid-column: 1 / -1;
