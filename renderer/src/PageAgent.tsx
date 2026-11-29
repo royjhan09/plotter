@@ -83,7 +83,9 @@ function Ground({ patch }: { patch: Patch }): React.JSX.Element {
     </svg>
   )
 }
-const patchAt = (s: Spot): { x: number; y: number } => ({ x: s.x + W / 2 - CX, y: s.y + FEET - SINK - TOP })
+/** The middle of the bot's body (its leaves reach further right, so this is left of the middle of its box). */
+const BODY_X = ((128 - 74) / 118) * W
+const patchAt = (s: Spot): { x: number; y: number } => ({ x: s.x + BODY_X - CX, y: s.y + FEET - SINK - TOP })
 
 const corner = (): Spot => ({ x: window.innerWidth - W - 40, y: window.innerHeight - H - BELOW - 12 })
 const clamp = (s: Spot): Spot => ({
