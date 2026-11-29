@@ -9400,66 +9400,6 @@ webview.bp-page:not(.on) {
   display: flex;
   overflow: hidden;
 }
-.mk2-side {
-  flex: none;
-  width: 220px;
-  padding: 14px 10px;
-  background: var(--cream);
-  border-right: 1px solid var(--sand);
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.mk2-side .settings-back {
-  margin-bottom: 10px;
-}
-.mk2-side-title {
-  font-weight: 700;
-  font-size: var(--type-lg);
-  padding: 4px 10px 10px;
-}
-.mk2-side-sub {
-  font-size: var(--type-xs);
-  color: var(--muted);
-  padding: 16px 10px 4px;
-}
-.mk2-nav {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  text-align: left;
-  border: 0;
-  border-radius: 10px;
-  background: none;
-  color: var(--ink);
-  font: inherit;
-  font-size: var(--type-body);
-  padding: 8px 12px;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background 0.15s;
-}
-.mk2-nav svg {
-  flex: none;
-  color: var(--muted);
-}
-.mk2-nav span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.mk2-nav.small {
-  font-size: var(--type-sm);
-}
-.mk2-nav:hover {
-  background: var(--sand);
-}
-.mk2-nav.on {
-  background: var(--orange-tint);
-  font-weight: 600;
-}
 .mk2-main {
   flex: 1;
   min-width: 0;
