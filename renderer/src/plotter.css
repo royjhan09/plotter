@@ -12355,30 +12355,19 @@ a.pop-item {
   overflow: visible;
 }
 
-/* ------------------------------------------------------------------ the agent's ground: a slice of earth seen from the side, sprouts */
-/* behind the bot, which stands on top of it; drawn in the bot's own flat style, in quiet colours */
+/* ------------------------------------------------------------------ the agent's ground: a mound of earth, sprouts coming up */
+/* in front of the bot, so its feet are in the earth; drawn in the bot's own flat style and colours */
 .agent-ground {
   position: fixed;
-  z-index: 30;
+  z-index: 32;
   pointer-events: none;
   overflow: visible;
 }
-/* life forms from its feet outward: the slice opens out from under it, its roots reach down, then the sprouts nearest
-   it come up, then further out, a flower last */
-.agent-slice {
+/* life forms from its feet outward: the earth first, then the sprouts nearest it, then further out, a flower last */
+.agent-mound {
   transform-box: fill-box;
   transform-origin: 50% 0%;
-  animation: mound-form 1.1s cubic-bezier(0.3, 1.1, 0.4, 1) both;
-}
-.agent-roots path {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: roots-reach 1.3s ease-out 0.35s forwards;
-}
-@keyframes roots-reach {
-  to {
-    stroke-dashoffset: 0;
-  }
+  animation: mound-form 0.9s cubic-bezier(0.3, 1.2, 0.4, 1) both;
 }
 .agent-shoot {
   transform-box: fill-box;
@@ -12396,12 +12385,12 @@ a.pop-item {
 .agent-ground.leaving .agent-shoot {
   animation: shoot-wither 1.4s ease-in forwards;
 }
-.agent-ground.leaving .agent-slice {
+.agent-ground.leaving .agent-mound {
   animation: mound-go 1.2s ease-in 0.9s forwards;
 }
 @keyframes mound-form {
   from {
-    transform: scale(0.1, 0.6);
+    transform: scale(0.15, 0.2);
     opacity: 0;
   }
   to {
