@@ -39,7 +39,9 @@ const api: PlotterApi = {
     clearKey: (provider) => ipcRenderer.invoke('images:clearKey', provider),
     setOptions: (patch) => ipcRenderer.invoke('images:setOptions', patch),
     setOn: (on) => ipcRenderer.invoke('images:setOn', on),
-    icons: () => ipcRenderer.invoke('images:icons')
+    icons: () => ipcRenderer.invoke('images:icons'),
+    addCustom: (p) => ipcRenderer.invoke('images:addCustom', p),
+    removeCustom: (id) => ipcRenderer.invoke('images:removeCustom', id)
   },
   library: {
     list: () => ipcRenderer.invoke('library:list'),

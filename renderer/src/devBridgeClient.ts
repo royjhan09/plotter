@@ -100,7 +100,9 @@ export function installDevBridge(): void {
       clearKey: (provider) => call('images:clearKey', provider),
       setOptions: (patch) => call('images:setOptions', patch),
       setOn: (on) => call('images:setOn', on),
-      icons: () => call('images:icons')
+      icons: () => call('images:icons'),
+      addCustom: (p) => call('images:addCustom', p),
+      removeCustom: (id) => call('images:removeCustom', id)
     },
     library: {
       list: () => call('library:list'),

@@ -169,11 +169,34 @@ export interface ImageOptions {
   quality: 'low' | 'medium' | 'high'
 }
 
-/** Who makes the pictures: each has its own API key. */
-export type ImageProvider = 'openai' | 'google'
+/** Who makes the pictures, each with its own API key: 'openai', 'google', or the id of a provider the user added. */
+export type ImageProvider = string
+
+/** A provider the user added: any service with an OpenAI-compatible image API (e.g. one that hosts FLUX). */
+export interface CustomImageProvider {
+  id: string
+  name: string
+  /** The API's address, e.g. https://api.together.xyz/v1 (pictures come from <baseUrl>/images/generations). */
+  baseUrl: string
+  /** The model, as the provider writes it. */
+  model: string
+  /** Where to get a key (optional). */
+  keyUrl?: string
+}
+
+/** A provider to pick: its name, where to make a key, what a key looks like, and its site (for its logo). */
+export interface ImageProviderInfo {
+  id: ImageProvider
+  name: string
+  keyUrl: string
+  placeholder: string
+  site: string
+  /** Set for a provider the user added. */
+  custom?: CustomImageProvider
+}
 
 /** What a tag says about a model, which sets its colour: how good, how fast, how cheap, how big, what else it can do. */
-export type ModelTagTone = 'quality' | 'speed' | 'price' | 'size' | 'feature'
+export type ModelTagTone = 'quality' | 'speed' | 'price' | 'size' | 'feature' | 'new'
 
 /** An image model to choose from, with tags for what sets it apart. */
 export interface ImageModelInfo {
@@ -193,7 +216,11 @@ export interface ImageKeyStatus {
   /** The chosen provider's key, its last characters, to recognise it. */
   hint?: string
   /** Each provider's saved key, its last characters (missing: no key). */
-  keys: Partial<Record<ImageProvider, string>>
+  keys: Record<ImageProvider, string>
+  /** When each provider's own model list was last checked (ms; missing: not yet, so its known models are shown). */
+  checked: Record<ImageProvider, number>
+  /** The providers to pick from, the recommended one first, then the user's own. */
+  providers: ImageProviderInfo[]
   options: ImageOptions
   /** The image models to choose from, the recommended provider first (empty when this build has no image model). */
   models: ImageModelInfo[]
@@ -1173,7 +1200,10 @@ export interface PlotterApi {
     /** Switches the image model on or off for chats (the key stays saved). */
     setOn: (on: boolean) => Promise<ImageKeyStatus>
     /** Each provider's own logo (data URL, '' when none could be had), fetched once from its site and cached. */
-    icons: () => Promise<Partial<Record<ImageProvider, string>>>
+    icons: () => Promise<Record<ImageProvider, string>>
+    /** Adds a provider of the user's own (an OpenAI-compatible image API), checks the key, and picks its model. */
+    addCustom: (p: { name: string; baseUrl: string; model: string; key: string; keyUrl?: string }) => Promise<ImageKeyStatus>
+    removeCustom: (id: string) => Promise<ImageKeyStatus>
   }
   library: {
     /** Files and pictures from every chat, newest first. */
