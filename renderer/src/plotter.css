@@ -4238,6 +4238,61 @@ body,
   opacity: 0.35;
   transition: opacity 0.15s;
 }
+/* a page's sections and items, shown when its rail icon is hovered (as ChatGPT's rail) */
+.rail-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  min-height: 0;
+}
+.rail-panel-row {
+  min-width: 0;
+}
+.rail-panel-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.rail-panel-pic {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+}
+.rail-panel-pic img {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  object-fit: cover;
+}
+.rail-panel-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+.rail-panel-swatches {
+  display: inline-flex;
+}
+.rail-panel-swatches i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-left: -3px;
+  box-shadow: 0 0 0 1.5px var(--nav-panel, #1a1a1d);
+}
+.rail-panel-swatches i:first-child {
+  margin-left: 0;
+}
+.rail-panel-none {
+  padding: 4px 12px;
+  font-size: var(--type-sm);
+  color: var(--muted);
+}
 .side-item-icon {
   width: 20px;
   height: 20px;

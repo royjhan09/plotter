@@ -18,6 +18,7 @@ import { ROLES, Roles } from '@private/renderer/Roles'
 import { LAB, Lab } from '@private/renderer/Lab'
 import { COMPANY, Company } from '@private/renderer/Company'
 import { RolesContext } from './roles'
+import { PAGE_TITLE, RAIL_PANELS, RailPanel, type PagePanel, type PanelGo } from '@private/renderer/RailPanels'
 import icon from '../../assets/sprout.svg'
 
 const api = window.plotter
@@ -120,15 +121,17 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   const onLeftId = useCallback((id: string | null) => setLeftId(id), [])
   const onRightId = useCallback((id: string | null) => setRightId(id), [])
 
-  // Rail panels (Chats, Customize): hovering an icon slides its own panel out; leaving closes it a moment later.
-  // "Docked" keeps a panel open beside the chat.
-  type PanelKind = 'chats' | 'customize'
+  // Rail panels: hovering an icon slides its own panel out (Chats, Customize, and each page's sections and items,
+  // as ChatGPT's rail does); leaving closes it a moment later. "Docked" keeps Chats or Customize open beside the chat.
+  type PanelKind = 'chats' | 'customize' | PagePanel
   const [panel, setPanel] = useState<PanelKind | null>(null)
   const [pinned, setPinned] = useState(() => localStorage.getItem('plotter.sidebarPinned') === '1')
-  const [dockedPanel, setDockedPanel] = useState<PanelKind>(() => (localStorage.getItem('plotter.dockedPanel') === 'customize' ? 'customize' : 'chats'))
+  const [dockedPanel, setDockedPanel] = useState<'chats' | 'customize'>(() => (localStorage.getItem('plotter.dockedPanel') === 'customize' ? 'customize' : 'chats'))
   const shownPanel: PanelKind | null = panel ?? (pinned ? dockedPanel : null)
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const hoverIn = (kind: PanelKind): void => {
+    // a page's panel only where the panels are built in (the public build's icons just open their pages)
+    if (!RAIL_PANELS && kind !== 'chats' && kind !== 'customize') return
     clearTimeout(hoverTimer.current)
     hoverTimer.current = setTimeout(() => setPanel(kind), panel ? 0 : 120)
   }
@@ -143,7 +146,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     clearTimeout(hoverTimer.current)
     hoverTimer.current = setTimeout(() => setPanel(null), 300)
   }
-  const clickPanel = (kind: PanelKind): void => {
+  const clickPanel = (kind: 'chats' | 'customize'): void => {
     clearTimeout(hoverTimer.current)
     if (pinned) {
       setDockedPanel(kind)
@@ -152,7 +155,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     } else setPanel((p) => (p === kind ? null : kind))
   }
   const togglePin = (): void => {
-    const kind = shownPanel ?? 'chats'
+    const kind = shownPanel === 'customize' ? 'customize' : 'chats'
     setDockedPanel(kind)
     localStorage.setItem('plotter.dockedPanel', kind)
     setPinned((p) => {
@@ -168,7 +171,10 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   const [marketOpen, setMarketOpen] = useState(false)
   const [kitsOpen, setKitsOpen] = useState(false)
   // where the Market opens when another page sends you there (a service's page, or a search)
-  const [marketStart, setMarketStart] = useState<{ popularId?: string; query?: string } | null>(null)
+  const [marketStart, setMarketStart] = useState<{ popularId?: string; query?: string; page?: 'plugins' | 'skills'; pluginId?: string; toolId?: string } | null>(null)
+  // a role or kit to open at, when a rail panel's item was clicked
+  const [roleStart, setRoleStart] = useState<string | null>(null)
+  const [kitsStart, setKitsStart] = useState<{ kitId?: string; brandId?: string } | null>(null)
   // Roles: ChatGPT chats with a job and their own look
   const [rolesOpen, setRolesOpen] = useState(false)
   const [companyOpen, setCompanyOpen] = useState(false)
@@ -220,6 +226,28 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
 
   const refreshList = useCallback(() => void api.chats.list().then(setChats), [])
   const openProject = projectOpen ? projects.find((p) => p.id === projectOpen) : undefined
+  /** Closes every full page and the hover panel (before opening one). */
+  const closePages = (): void => {
+    setSettingsOpen(false)
+    setMarketOpen(false)
+    setKitsOpen(false)
+    setRolesOpen(false)
+    setCompanyOpen(false)
+    setLabOpen(false)
+    setProjectOpen(null)
+    setPanel(null)
+  }
+  // where an item in a rail panel leads: its page, opened at that item
+  const panelGo: PanelGo = {
+    market: (open) => (closePages(), setMarketStart(open), setMarketOpen(true)),
+    company: () => (closePages(), setCompanyOpen(true)),
+    project: (id) => (closePages(), setProjectOpen(id)),
+    chat: (id) => (closePages(), openChat(id)),
+    lab: () => (closePages(), setLabOpen(true)),
+    role: (id) => (closePages(), setRoleStart(id ?? null), setRolesOpen(true)),
+    kits: (open) => (closePages(), setKitsStart(open), setKitsOpen(true)),
+    settings: (tab) => (setPanel(null), openSettings(tab))
+  }
   const showToast = useCallback((m: string) => setToast(m), [])
 
   const loadModel = useCallback(() => {
@@ -516,6 +544,8 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
           {MARKET && (
             <button
               className={`rail-btn ${marketOpen ? 'on' : ''}`}
+              onMouseEnter={() => hoverIn('market')}
+              onMouseLeave={hoverOut}
               title="Market: your tools"
               onClick={() => {
                 setSettingsOpen(false)
@@ -533,6 +563,8 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
           {COMPANY && (
             <button
               className={`rail-btn ${companyOpen ? 'on' : ''}`}
+              onMouseEnter={() => hoverIn('company')}
+              onMouseLeave={hoverOut}
               title="Company: your projects and your team of roles"
               onClick={() => {
                 setSettingsOpen(false)
@@ -551,6 +583,8 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
           {LAB && (
             <button
               className={`rail-btn ${labOpen ? 'on' : ''}`}
+              onMouseEnter={() => hoverIn('lab')}
+              onMouseLeave={hoverOut}
               title="Lab: ideas not yet tested, and the tests you run"
               onClick={() => {
                 setSettingsOpen(false)
@@ -569,6 +603,8 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
           {ROLES && (
             <button
               className={`rail-btn ${rolesOpen ? 'on' : ''}`}
+              onMouseEnter={() => hoverIn('roles')}
+              onMouseLeave={hoverOut}
               title="Roles: ChatGPT with a job, its own tools and look"
               onClick={() => {
                 setSettingsOpen(false)
@@ -587,6 +623,8 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
           {KITS && (
             <button
               className={`rail-btn ${kitsOpen ? 'on' : ''}`}
+              onMouseEnter={() => hoverIn('kits')}
+              onMouseLeave={hoverOut}
               title="Design kits and brands: rules and components for every app, and each app’s look"
               onClick={() => {
                 setSettingsOpen(false)
@@ -602,7 +640,13 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
               <RailIcon name="kits" />
             </button>
           )}
-          <button className={`rail-btn ${settingsOpen ? 'on' : ''}`} title="Settings" onClick={() => (settingsOpen ? setSettingsOpen(false) : openSettings('general'))}>
+          <button
+            className={`rail-btn ${settingsOpen ? 'on' : ''}`}
+            title="Settings"
+            onMouseEnter={() => hoverIn('settings')}
+            onMouseLeave={hoverOut}
+            onClick={() => (setPanel(null), settingsOpen ? setSettingsOpen(false) : openSettings('general'))}
+          >
             <RailIcon name="settings" />
           </button>
           <button
@@ -634,7 +678,14 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
 
       {/* The panel: a card that slides over the chat on hover, or sits beside it when docked. */}
       <aside className={`sidebar ${panel ? 'open' : ''} ${dragging ? 'dragging' : ''}`} onMouseEnter={hoverKeep} onMouseLeave={hoverOut}>
-        {shownPanel === 'customize' ? (
+        {shownPanel && shownPanel !== 'chats' && shownPanel !== 'customize' ? (
+          <>
+            <div className="sidebar-head">
+              <span className="sidebar-title">{PAGE_TITLE[shownPanel]}</span>
+            </div>
+            <RailPanel kind={shownPanel} open={!!panel} projects={projects} chats={chats} go={panelGo} />
+          </>
+        ) : shownPanel === 'customize' ? (
           <>
             <div className="sidebar-head">
               <span className="sidebar-title">Customize</span>
@@ -722,6 +773,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
 
       {marketOpen && !settingsOpen && (
         <Market
+          key={JSON.stringify(marketStart ?? {})}
           {...(marketStart ? { start: marketStart } : {})}
           onClose={() => (setMarketOpen(false), setMarketStart(null))}
           onTryInChat={(text) => {
@@ -733,7 +785,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
         />
       )}
       <ApprovalPrompt />
-      {kitsOpen && !settingsOpen && !marketOpen && <Kits onClose={() => setKitsOpen(false)} />}
+      {kitsOpen && !settingsOpen && !marketOpen && <Kits key={JSON.stringify(kitsStart ?? {})} {...(kitsStart ? { start: kitsStart } : {})} onClose={() => (setKitsOpen(false), setKitsStart(null))} />}
       {companyOpen && !settingsOpen && !marketOpen && !kitsOpen && !rolesOpen && !openProject && (
         <Company
           projects={projects}
@@ -766,7 +818,9 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
       )}
       {rolesOpen && !settingsOpen && !marketOpen && !kitsOpen && (
         <Roles
-          onClose={() => setRolesOpen(false)}
+          key={roleStart ?? ''}
+          {...(roleStart ? { startEdit: roleStart } : {})}
+          onClose={() => (setRolesOpen(false), setRoleStart(null))}
           onStartChat={(id) => newRoleChat(id)}
           onTryInChat={(text) => {
             // making a skill for a role: a new chat with the request typed in (not sent)

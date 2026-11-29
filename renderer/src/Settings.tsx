@@ -102,7 +102,7 @@ function NavIcon({ tab }: { tab: Tab | 'back' }): React.JSX.Element {
   }
 }
 
-const NAV: { group: string; items: { tab: Tab; label: string; words: string }[] }[] = [
+export const NAV: { group: string; items: { tab: Tab; label: string; words: string }[] }[] = [
   { group: 'Account', items: [{ tab: 'account', label: 'Account', words: 'name email plan usage sign out log out chatgpt' }] },
   {
     group: 'App',

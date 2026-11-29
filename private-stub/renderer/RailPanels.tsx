@@ -1,0 +1,20 @@
+import type { ChatSummary, Project } from '../../shared/api'
+import type { Tab as SettingsTab } from '../../renderer/src/Settings'
+
+/** Public stand-in for the rail's hover panels (in Plotter's private folder): the icons open their pages only. */
+export const RAIL_PANELS = false
+export type PagePanel = 'market' | 'company' | 'lab' | 'roles' | 'kits' | 'settings'
+export const PAGE_TITLE: Record<PagePanel, string> = { market: 'Market', company: 'My company', lab: 'Lab', roles: 'Roles', kits: 'Design kits', settings: 'Settings' }
+export interface PanelGo {
+  market: (open: { page?: 'plugins' | 'skills'; pluginId?: string; toolId?: string }) => void
+  company: () => void
+  project: (id: string) => void
+  chat: (id: string) => void
+  lab: () => void
+  role: (id?: string) => void
+  kits: (open: { kitId?: string; brandId?: string }) => void
+  settings: (tab: SettingsTab) => void
+}
+export function RailPanel(_p: { kind: PagePanel; open: boolean; projects: Project[]; chats: ChatSummary[]; go: PanelGo }): React.JSX.Element | null {
+  return null
+}

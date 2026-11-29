@@ -86,6 +86,13 @@ export const VISIBILITY: VisibilityGroup[] = [
         tradeoff: `${MOVED} The public stand-in has no Roles page, and role chats show the plain sprout.`
       },
       {
+        name: 'Rail panels',
+        now: 'private',
+        advice: 'keep-private',
+        why: 'Hovering a rail icon (Market, Company, Lab, Roles, Design kits, Settings) shows its sections and items beside the rail, each opening the page there.',
+        tradeoff: `${MOVED} The public stand-in has no panels: the icons open their pages.`
+      },
+      {
         name: 'Role tool wishes and combining roles',
         now: 'private',
         advice: 'keep-private',
