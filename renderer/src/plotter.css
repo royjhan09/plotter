@@ -4260,9 +4260,19 @@ body,
 .rail-panel-pic {
   flex: none;
   width: 18px;
-  height: 18px;
+  min-height: 18px;
   display: grid;
   place-items: center;
+}
+.rail-panel-pic svg:not(.role-bot) {
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+}
+/* a role's own bot keeps its shape (its sprout reaches above its head) */
+.rail-panel-pic .role-bot {
+  width: auto;
+  height: 22px;
 }
 .rail-panel-pic img {
   width: 18px;

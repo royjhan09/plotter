@@ -33,7 +33,7 @@ function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) =
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
 /** Line icons for the settings navigation. */
-function NavIcon({ tab }: { tab: Tab | 'back' }): React.JSX.Element {
+export function NavIcon({ tab }: { tab: Tab | 'back' }): React.JSX.Element {
   const p = { viewBox: '0 0 24 24', width: 18, height: 18, fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
   switch (tab) {
     case 'back':
