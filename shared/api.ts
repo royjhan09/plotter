@@ -1169,6 +1169,8 @@ export interface PlotterApi {
     setOptions: (patch: Partial<ImageOptions>) => Promise<ImageKeyStatus>
     /** Switches the image model on or off for chats (the key stays saved). */
     setOn: (on: boolean) => Promise<ImageKeyStatus>
+    /** Each provider's own logo (data URL, '' when none could be had), fetched once from its site and cached. */
+    icons: () => Promise<Partial<Record<ImageProvider, string>>>
   }
   library: {
     /** Files and pictures from every chat, newest first. */

@@ -16,6 +16,7 @@ export async function setImageKey(_raw: string, _provider?: ImageProvider): Prom
 export const clearImageKey = (_provider?: ImageProvider): ImageKeyStatus => imageKeyStatus()
 export const imageKeyForRun = (): { key: string; provider: ImageProvider } | null => null
 export const imageModelLabel = (): string => ''
+export const imageProviderIcons = async (): Promise<Partial<Record<ImageProvider, string>>> => ({})
 
 export interface ImageAsk {
   prompt: string

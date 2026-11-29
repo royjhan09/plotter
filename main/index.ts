@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { authState, cancelSignIn, loadSession, signIn, signOut } from './auth'
 import { projectsChanged, setAppEmitter } from './appEvents'
 import { getLibraryItem, listLibrary } from '@private/main/library'
-import { clearImageKey, imageKeyStatus, setImageKey, setImageOn, setImageOptions } from '@private/main/images'
+import { clearImageKey, imageKeyStatus, imageProviderIcons, setImageKey, setImageOn, setImageOptions } from '@private/main/images'
 import { addNote, createProject, editNote, listProjects, removeNote, removeProject, removeProjectRole, renameProject, setProjectBrand, setProjectKit, setProjectRole } from './projects'
 import { addWishes, cleanDraft, getRole, grantWish, listRoles, removeRole, saveCombined, saveRole, setRetired } from '@private/main/roles'
 import { addIdeas, adoptIdeas, dismissIdea, linkRole, roleKit } from '@private/main/roleKit'
@@ -371,6 +371,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'images:setKey': (key: string, provider?: string) => setImageKey(String(key ?? ''), provider === 'google' ? 'google' : 'openai'),
   'images:clearKey': (provider?: string) => clearImageKey(provider === 'google' ? 'google' : 'openai'),
   'images:setOn': (on: boolean) => setImageOn(!!on),
+  'images:icons': () => imageProviderIcons(),
   'images:setOptions': (patch: Record<string, unknown>) => {
     setImageOptions({ model: typeof patch?.['model'] === 'string' ? patch['model'] : undefined, quality: patch?.['quality'] as 'low' | 'medium' | 'high' | undefined })
     return imageKeyStatus()
