@@ -12443,3 +12443,58 @@ a.pop-item {
     opacity: 0;
   }
 }
+/* the sky behind the agent: forms with its ground, a sun and two clouds drifting slowly, gone when it leaves */
+.agent-sky {
+  position: fixed;
+  z-index: 29;
+  pointer-events: none;
+  transform-origin: 50% 90%;
+  animation: sky-open 1.4s cubic-bezier(0.3, 1, 0.4, 1) both;
+}
+.agent-sky.leaving {
+  animation: sky-close 1.6s ease-in forwards;
+}
+.agent-cloud {
+  animation: cloud-drift var(--drift) ease-in-out infinite alternate;
+}
+.agent-cloud.far {
+  animation-direction: alternate-reverse;
+}
+.agent-sun {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: sun-glow 5s ease-in-out infinite;
+}
+@keyframes sky-open {
+  from {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes sky-close {
+  to {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+@keyframes cloud-drift {
+  from {
+    transform: translateX(-6px);
+  }
+  to {
+    transform: translateX(8px);
+  }
+}
+@keyframes sun-glow {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.12);
+  }
+}
