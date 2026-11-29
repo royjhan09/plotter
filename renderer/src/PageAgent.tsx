@@ -77,11 +77,11 @@ function Sprout({ s }: { s: Shoot }): React.JSX.Element {
 const SKY_W = 104
 const SKY_H = 100
 
-function Sky({ patch }: { patch: Patch }): React.JSX.Element {
+function Sky({ patch, inline }: { patch: Patch; inline?: boolean }): React.JSX.Element {
   const id = `agent-sky-${patch.id}`
   return (
     <svg
-      className={`agent-sky ${patch.leaving ? 'leaving' : ''}`}
+      className={`agent-sky ${patch.leaving ? 'leaving' : ''} ${inline ? 'inline' : ''}`}
       style={{ left: patch.x + CX - SKY_W / 2, top: patch.y + TOP + 4 - SKY_H }}
       viewBox={`0 0 ${SKY_W} ${SKY_H}`}
       width={SKY_W}
@@ -115,12 +115,12 @@ function Sky({ patch }: { patch: Patch }): React.JSX.Element {
   )
 }
 
-function Ground({ patch }: { patch: Patch }): React.JSX.Element {
+function Ground({ patch, inline }: { patch: Patch; inline?: boolean }): React.JSX.Element {
   return (
     <>
-      <Sky patch={patch} />
+      <Sky patch={patch} inline={inline} />
       <svg
-        className={`agent-ground ${patch.leaving ? 'leaving' : ''}`}
+        className={`agent-ground ${patch.leaving ? 'leaving' : ''} ${inline ? 'inline' : ''}`}
         style={{ left: patch.x, top: patch.y }}
         viewBox={`0 0 ${IW} ${IH}`}
         width={IW}
@@ -148,6 +148,31 @@ const patchAt = (s: Spot): { x: number; y: number } => ({
   x: s.x + BODY_X - CX,
   y: s.y + FEET - SINK - TOP
 })
+
+/**
+ * The mascot in its own little scene, standing in the page instead of floating over it (the chat's welcome): the same
+ * sky behind it and mound of earth with sprouts under it as the agent's, forming when it appears. Drawn at the agent's
+ * size and scaled to `size` (the bot's width); the child is the bot, drawn at the agent's size (58).
+ */
+let sceneSeq = 1000
+export function MascotScene({ size, children }: { size: number; children: React.ReactNode }): React.JSX.Element {
+  const [id] = useState(() => sceneSeq++)
+  const k = size / SIZE
+  // the bot placed so the sky's top-left corner is the scene's
+  const s = { x: SKY_W / 2 - BODY_X, y: SKY_H - FEET + SINK - 4 }
+  const patch: Patch = { id, ...patchAt(s), leaving: false }
+  const h = Math.max(SKY_H, patch.y + IH)
+  return (
+    <div className="mascot-scene" style={{ width: SKY_W * k, height: h * k }}>
+      <div className="mascot-scene-in" style={{ width: SKY_W, height: h, transform: `scale(${k})` }}>
+        <Ground patch={patch} inline />
+        <div className="mascot-scene-bot" style={{ left: s.x, top: s.y, width: W }}>
+          {children}
+        </div>
+      </div>
+    </div>
+  )
+}
 
 const corner = (): Spot => ({
   x: window.innerWidth - W - 40,

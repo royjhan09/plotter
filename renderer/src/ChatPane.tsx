@@ -13,6 +13,7 @@ import { RailIcon, ThemeButton } from './RailIcon'
 import { useClaudeTheme, type Theme } from './theme'
 import { ClaudeBuddy, folderName } from './ClaudeBuddy'
 import { SproutBot } from './SproutBot'
+import { MascotScene } from './PageAgent'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { RolesContext, useRole } from './roles'
 import { CLAUDE_CODE, FolderPicker, sendClaudeTurn, startClaudeChat } from '@private/renderer/ClaudeCode'
@@ -977,7 +978,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                   </span>
                 ))}
               </div>
-            ) : isClaude && !role ? <ClaudeBuddy size={84} /> : role ? <RoleBot identity={role.identity} replies={role.replies} size={72} className="hello-bot" /> : <SproutBot size={72} className="hello-bot" />}
+            ) : isClaude && !role ? <ClaudeBuddy size={84} /> : role ? <RoleBot identity={role.identity} replies={role.replies} size={72} className="hello-bot" /> : <MascotScene size={72}><SproutBot size={58} className="hello-bot" /></MascotScene>}
             <h2>{team ? 'Team chat' : role ? role.name : isClaude ? 'What shall we build?' : 'What shall we grow today?'}</h2>
             {team && (
               <div className="role-hello">

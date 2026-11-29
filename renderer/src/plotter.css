@@ -12873,3 +12873,26 @@ a.pop-item {
   flex: 0 0 22px;
   width: 22px;
 }
+/* the mascot in its own scene on the page (the chat's welcome): the agent's sky and ground, in the flow of the page */
+.mascot-scene {
+  position: relative;
+  margin: 0 auto;
+}
+.mascot-scene-in {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.mascot-scene-bot {
+  position: absolute;
+  z-index: 1;
+}
+.agent-sky.inline {
+  position: absolute;
+  z-index: 0;
+}
+.agent-ground.inline {
+  position: absolute;
+  z-index: 2;
+}
