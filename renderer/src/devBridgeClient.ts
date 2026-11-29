@@ -349,14 +349,14 @@ export function installDevBridge(): void {
     }
   }
   window.plotter = api
-  // A link that opens a new tab goes to the real browser, as in the app (a browser pane would load it over Plotter).
+  // A link that opens a new tab opens one beside Plotter in the same browser (a browser pane would load it over Plotter).
   document.addEventListener(
     'click',
     (e) => {
       const a = (e.target as Element | null)?.closest?.('a[target="_blank"]') as HTMLAnchorElement | null
       if (!a || !/^https?:\/\//.test(a.href) || e.defaultPrevented) return
       e.preventDefault()
-      void call('shell:openExternal', a.href)
+      window.open(a.href, '_blank', 'noopener')
     },
     true
   )
