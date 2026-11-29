@@ -3,6 +3,7 @@ import type { ChatMetaPatch, ChatSummary, ConnectorStatus, Features, ImageKeySta
 import type { Theme } from './theme'
 import { ADVICE_LABEL, VISIBILITY } from './visibility'
 import { GetKey, KeyField, KeyStatus } from './KeyField'
+import { tint } from './tint'
 
 const api = window.plotter
 
@@ -510,7 +511,9 @@ function ConnectorsTab({ onOpenMarket }: { onOpenMarket?: () => void }): React.J
 
   const rowOf = (key: string, icon: keyof typeof CONN_ICON, name: string, desc: string, right: string, onOpen: () => void): React.JSX.Element => (
     <button key={key} className="conn-row" onClick={onOpen}>
-      <span className={`conn-icon ${logos[key] ? 'logo' : ''} ${logos[key]?.made ? 'made' : ''}`}>{logos[key] ? <img src={logos[key]!.src} alt="" /> : <ConnIcon name={icon} />}</span>
+      <span className={`conn-icon ${logos[key] ? 'logo' : 'tint'} ${logos[key]?.made ? 'made' : ''}`} style={logos[key] ? undefined : tint(name)}>
+        {logos[key] ? <img src={logos[key]!.src} alt="" /> : <ConnIcon name={icon} />}
+      </span>
       <span className="conn-text">
         <b>{name}</b>
         <span>{desc}</span>
@@ -543,7 +546,7 @@ function ConnectorsTab({ onOpenMarket }: { onOpenMarket?: () => void }): React.J
         › {name}
       </div>
       <div className="conn-detail-head">
-        <span className={`conn-icon big ${logos[name.toLowerCase()] ? 'logo' : ''}`}>
+        <span className={`conn-icon big ${logos[name.toLowerCase()] ? 'logo' : 'tint'}`} style={logos[name.toLowerCase()] ? undefined : tint(name)}>
           {logos[name.toLowerCase()] ? <img src={logos[name.toLowerCase()]!.src} alt="" /> : <ConnIcon name={icon} size={24} />}
         </span>
         <span className="conn-text">
