@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { SproutBot } from './SproutBot'
+import ledge from '../../assets/agent-ledge.webp'
 
 /**
  * Plotter's agent on a page: its sprout-bot, which the user can pick up and drag anywhere (the spot is kept), and
  * its speech bubble, opened by a click and placed on whichever side of the bot has room. The bot is a plant: where
- * it rests it stands planted on a small ledge, side-on as in a 2D game (a grass cap over its feet, a thin block of
- * dirt with stones), tufts of grass beside it, shorter close to it (it takes the goodness nearby). It reacts to what is done to it:
+ * it rests it stands planted on a small hand-painted ledge, side-on as in a 2D game (tufted grass over its feet, a
+ * band of earth with stones). It reacts to what is done to it:
  * it sways under the pointer, stretches up when clicked, is pulled up and swings with the drag, and settles with a
  * squash when put down. Carried off, its patch of ground slowly withers away and a new one rises where it lands.
  */
@@ -18,13 +19,14 @@ const MARGIN = 10
 const GAP = 14
 /** Where the bot's feet are (its body's bottom edge), and how deep they sink into the ground. */
 const FEET = Math.round(((211 - 64) / 152) * H)
-const SINK = 4
-/** The ledge it stands on, side-on as in a 2D game: a grass cap over a thin block of dirt, a little wider than it. */
-const IW = 92
-const IH = 34
+const SINK = 7
+/** The ledge it stands on, side-on as in a 2D game: a hand-painted strip of tufted grass over a band of earth with
+ * stones (a 360 by 61 picture), drawn a little wider than the bot. */
+const IW = 100
+const IH = Math.round((61 * IW) / 360)
 const CX = IW / 2
-/** Where the grass top is: the bot's feet sink just below it. */
-const TOP = 11
+/** Where the grass top is: the bot's feet sink into the grass below it. */
+const TOP = 2
 /** Room kept under the bot so its ledge shows. */
 const BELOW = IH - TOP - (H - FEET) - SINK
 
@@ -33,62 +35,9 @@ type Spot = { x: number; y: number }
 /** The ledge at the bot's feet: rising where it rests, withering where it left. */
 type Patch = { id: number; x: number; y: number; leaving: boolean }
 
-type Blade = { x: number; h: number; lean: number; tint: string; delay: number }
-/** Tufts along the top, none under the bot, shorter close to it (it takes the goodness nearby). */
-const TUFTS: Blade[] = (() => {
-  const out: Blade[] = []
-  const tints = ['#7ccf4a', '#5fb93a', '#94dc5c', '#4ea832']
-  for (let x = 5; x <= IW - 5; x += 3.4) {
-    const far = Math.abs(x - CX)
-    if (far < 15) continue
-    const k = Math.round(x * 7)
-    const h = 2 + ((far - 15) / (CX - 15)) * 5 + (k % 3) * 0.8
-    out.push({ x, h, lean: (k % 7) - 3 + (x < CX ? -1.5 : 1.5), tint: tints[k % tints.length]!, delay: 0.45 + (k % 9) * 0.05 })
-  }
-  return out
-})()
-const tuft = (b: Blade): string => `M${b.x - 1.8} ${TOP + 1} Q${b.x + b.lean / 3} ${TOP + 1 - b.h * 0.6} ${b.x + b.lean / 2} ${TOP + 1 - b.h} Q${b.x + 0.8} ${TOP + 1 - b.h * 0.45} ${b.x + 1.8} ${TOP + 1} Z`
-
-/** The grass cap: a flat top, its lower edge hanging over the dirt in scallops. */
-const CAP = (() => {
-  let d = `M3 ${TOP + 3} Q3 ${TOP} 7 ${TOP} L${IW - 7} ${TOP} Q${IW - 3} ${TOP} ${IW - 3} ${TOP + 3}`
-  // the hanging edge, right to left: little drips of turf
-  const n = 11
-  for (let k = n; k >= 0; k--) {
-    const x = 3 + ((IW - 6) * k) / n
-    const deep = TOP + 6 + ((k * 5) % 3)
-    d += ` Q${(x + 3.5).toFixed(1)} ${deep + 2.5} ${x.toFixed(1)} ${TOP + 5.5}`
-  }
-  return `${d} Z`
-})()
-
 function Ground({ patch }: { patch: Patch }): React.JSX.Element {
-  const box = { left: patch.x, top: patch.y }
-  return (
-    <>
-      {/* behind the bot: the dirt block with its stones, and the tufts */}
-      <svg className={`agent-ground back ${patch.leaving ? 'leaving' : ''}`} style={box} viewBox={`0 0 ${IW} ${IH}`} width={IW} height={IH} aria-hidden="true">
-        <g className="agent-soil">
-          <rect x="5" y={TOP + 2} width={IW - 10} height={IH - TOP - 4} rx="7" fill="#8a5a36" stroke="#4e321f" strokeWidth="1.6" />
-          <rect x="7" y={IH - 8} width={IW - 14} height="5" rx="3" fill="#6d4529" />
-          <ellipse cx="18" cy={TOP + 13} rx="4" ry="2.6" fill="#a8774c" stroke="#5e3d25" strokeWidth="0.9" />
-          <ellipse cx={IW - 20} cy={TOP + 11} rx="3.4" ry="2.2" fill="#b08154" stroke="#5e3d25" strokeWidth="0.9" />
-          <ellipse cx={CX + 6} cy={TOP + 16} rx="2.6" ry="1.8" fill="#9c6b43" stroke="#5e3d25" strokeWidth="0.8" />
-          <circle cx="30" cy={TOP + 18} r="1.3" fill="#5e3d25" />
-          <circle cx={IW - 34} cy={TOP + 18} r="1.1" fill="#5e3d25" />
-          <circle cx={CX - 10} cy={TOP + 12} r="0.9" fill="#5e3d25" />
-        </g>
-        {TUFTS.map((b, i) => (
-          <path key={i} className="agent-grass-blade" style={{ ['--d' as string]: `${b.delay}s`, transformOrigin: `${b.x}px ${TOP + 1}px` }} d={tuft(b)} fill={b.tint} stroke="#3f8a26" strokeWidth="0.5" />
-        ))}
-      </svg>
-      {/* in front of the bot: the grass cap, over its feet so it stands in the ground */}
-      <svg className={`agent-ground front ${patch.leaving ? 'leaving' : ''}`} style={box} viewBox={`0 0 ${IW} ${IH}`} width={IW} height={IH} aria-hidden="true">
-        <path className="agent-turf" d={CAP} fill="#6cc443" stroke="#2f7a1f" strokeWidth="1.4" strokeLinejoin="round" />
-        <path className="agent-turf" d={`M8 ${TOP + 1.6} L${IW - 8} ${TOP + 1.6}`} stroke="#a6e36f" strokeWidth="1.6" strokeLinecap="round" />
-      </svg>
-    </>
-  )
+  // in front of the bot, so its feet stand in the grass
+  return <img className={`agent-ground ${patch.leaving ? 'leaving' : ''}`} style={{ left: patch.x, top: patch.y }} src={ledge} width={IW} height={IH} alt="" draggable={false} />
 }
 const patchAt = (s: Spot): { x: number; y: number } => ({ x: s.x + W / 2 - CX, y: s.y + FEET - SINK - TOP })
 

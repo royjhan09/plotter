@@ -12355,54 +12355,24 @@ a.pop-item {
   overflow: visible;
 }
 
-/* ------------------------------------------------------------------ the agent's ground: a slice of earth it is rooted in, grass beside it */
+/* ------------------------------------------------------------------ the agent's ground: a small painted ledge it stands in */
+/* over the bot's feet, so they are in the grass */
 .agent-ground {
   position: fixed;
-  pointer-events: none;
-  overflow: visible;
-}
-.agent-ground.back {
-  z-index: 29;
-  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.14));
-}
-/* the near rim sits over the bot's feet, so they are in the ground */
-.agent-ground.front {
   z-index: 32;
+  pointer-events: none;
+  user-select: none;
+  transform-origin: 50% 100%;
+  filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.18));
+  animation: ground-rise 0.6s cubic-bezier(0.2, 1.3, 0.4, 1) both;
 }
-.agent-soil {
-  transform-origin: 50% 13px;
-  animation: ground-rise 0.7s cubic-bezier(0.2, 1.2, 0.4, 1) both;
-}
-.agent-turf {
-  transform-origin: 46px 12px;
-  animation: ground-turf 0.55s ease-out both;
-}
-.agent-grass-blade {
-  transform: scaleY(0);
-  animation:
-    grass-grow 1.4s cubic-bezier(0.2, 1.3, 0.4, 1) var(--d) forwards,
-    grass-sway 3.6s ease-in-out calc(var(--d) + 1.4s) infinite;
-}
-/* carried off: the grass withers and the ground crumbles away, slowly */
+/* carried off: the grass browns and the ledge crumbles away, slowly */
 .agent-ground.leaving {
   animation: ground-wither 2.2s ease-in forwards;
 }
-.agent-ground.leaving .agent-grass-blade {
-  animation: grass-wither 1.8s ease-in forwards;
-}
 @keyframes ground-rise {
   from {
-    transform: scaleY(0);
-    opacity: 0;
-  }
-  to {
-    transform: none;
-    opacity: 1;
-  }
-}
-@keyframes ground-turf {
-  from {
-    transform: scale(0.3, 0.2);
+    transform: scale(0.5, 0);
     opacity: 0;
   }
   to {
@@ -12415,43 +12385,13 @@ a.pop-item {
     opacity: 1;
     transform: none;
   }
-  35% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(8px) scale(0.9);
-  }
-}
-@keyframes grass-grow {
-  from {
-    transform: scaleY(0);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
-@keyframes grass-sway {
-  0%,
-  100% {
-    transform: scaleY(1) skewX(0deg);
-  }
-  50% {
-    transform: scaleY(1) skewX(-5deg);
-  }
-}
-@keyframes grass-wither {
-  0% {
-    transform: scaleY(1);
-    opacity: 1;
-    filter: saturate(1);
-  }
   40% {
-    filter: saturate(0.3) sepia(0.6);
+    opacity: 1;
+    filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.18)) saturate(0.35) sepia(0.6);
   }
   100% {
-    transform: scaleY(0.15) skewX(12deg);
     opacity: 0;
+    transform: translateY(8px) scale(0.9, 0.6);
     filter: saturate(0) sepia(0.8);
   }
 }
