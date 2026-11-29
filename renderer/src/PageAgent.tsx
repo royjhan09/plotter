@@ -3,10 +3,11 @@ import { SproutBot } from './SproutBot'
 
 /**
  * Plotter's agent on a page: its sprout-bot, which the user can pick up and drag anywhere (the spot is kept), and
- * its speech bubble, opened by a click and placed on whichever side of the bot has room. The bot reacts to what
- * is done to it: it bobs while waiting, wiggles under the pointer, lifts and swings with the drag, squashes and
- * bounces when dropped, and hops when clicked. Where it rests a little grass grows at its feet; when it is carried
- * off, that patch slowly withers away, and a new one grows where it is put down.
+ * its speech bubble, opened by a click and placed on whichever side of the bot has room. The bot is a plant: where
+ * it rests it stands rooted in a round slice of earth (a grassy top its feet sink into, soil below with its roots),
+ * grass growing beside it, shorter close to it (it takes the goodness nearby). It reacts to what is done to it:
+ * it sways under the pointer, stretches up when clicked, is pulled up and swings with the drag, and settles with a
+ * squash when put down. Carried off, its patch of ground slowly withers away and a new one rises where it lands.
  */
 
 const KEY = 'plotter.agentSpot'
@@ -15,46 +16,113 @@ const W = SIZE
 const H = Math.round((SIZE * 152) / 118)
 const MARGIN = 10
 const GAP = 14
+/** Where the bot's feet are (its body's bottom edge), and how deep they sink into the ground. */
+const FEET = Math.round(((211 - 64) / 152) * H)
+const SINK = 4
+/** The slice of earth: its box, and where its grassy top is (an ellipse) and how deep its soil goes. */
+const IW = 124
+const IH = 66
+const CX = IW / 2
+const TOP = 12
+const RX = 52
+const RY = 9
+/** Room kept under the bot so its ground shows. */
+const BELOW = IH - TOP - (H - FEET) - SINK
 
 type Spot = { x: number; y: number }
 
-/** A patch of grass at the bot's feet: growing where it rests, withering where it left. */
+/** A patch of ground at the bot's feet: rising where it rests, withering where it left. */
 type Patch = { id: number; x: number; y: number; leaving: boolean }
-const BLADES: { x: number; h: number; lean: number; tint: string; delay: number }[] = [
-  { x: 6, h: 9, lean: -10, tint: '#8ce99a', delay: 0.5 },
-  { x: 12, h: 15, lean: -6, tint: '#51cf66', delay: 0.15 },
-  { x: 18, h: 11, lean: 4, tint: '#69db7c', delay: 0.35 },
-  { x: 24, h: 18, lean: -2, tint: '#40c057', delay: 0 },
-  { x: 30, h: 13, lean: 8, tint: '#51cf66', delay: 0.25 },
-  { x: 36, h: 20, lean: 3, tint: '#37b24d', delay: 0.1 },
-  { x: 42, h: 12, lean: -7, tint: '#69db7c', delay: 0.4 },
-  { x: 48, h: 16, lean: 6, tint: '#40c057', delay: 0.2 },
-  { x: 54, h: 10, lean: 11, tint: '#8ce99a', delay: 0.55 },
-  { x: 60, h: 7, lean: 14, tint: '#b2f2bb', delay: 0.65 }
-]
 
-function Grass({ patch }: { patch: Patch }): React.JSX.Element {
+type Blade = { x: number; y: number; h: number; lean: number; tint: string; delay: number; front: boolean }
+const TINTS = ['#8ce99a', '#69db7c', '#51cf66', '#40c057', '#37b24d']
+/** Grass along the rim of the top, none where the bot stands, taller the further from it. */
+const BLADES: Blade[] = (() => {
+  const out: Blade[] = []
+  for (let k = 0; k < 34; k++) {
+    const t = (k / 34) * Math.PI * 2 + 0.09
+    const x = CX + (RX - 3) * Math.cos(t)
+    const front = Math.sin(t) > 0
+    const y = TOP + (RY - 2) * Math.sin(t)
+    const far = Math.abs(x - CX)
+    if (far < 17) continue
+    // close to the bot it is barely there; at the edge, full height
+    const h = 2.5 + ((far - 17) / (RX - 17)) * 10 + ((k * 7) % 3)
+    out.push({ x, y, h, lean: ((k * 37) % 11) - 5 + (x < CX ? -2 : 2), tint: TINTS[(k * 3) % TINTS.length]!, delay: 0.5 + ((k * 13) % 9) * 0.06, front })
+  }
+  return out
+})()
+const blade = (b: Blade): string => `M${b.x - 1.6} ${b.y} Q${b.x + b.lean / 3} ${b.y - b.h * 0.6} ${b.x + b.lean / 2} ${b.y - b.h} Q${b.x + 0.8} ${b.y - b.h * 0.45} ${b.x + 1.6} ${b.y} Z`
+
+/** The front rim of the top: drawn over the bot's feet so they sit in the ground, not on it. */
+const RIM = (() => {
+  const pts: string[] = []
+  for (let a = 0; a <= 20; a++) {
+    const t = (a / 20) * Math.PI
+    pts.push(`${(CX + RX * Math.cos(t)).toFixed(1)},${(TOP + RY * Math.sin(t)).toFixed(1)}`)
+  }
+  for (let a = 20; a >= 0; a--) {
+    const t = (a / 20) * Math.PI
+    pts.push(`${(CX + RX * Math.cos(t)).toFixed(1)},${(TOP + 0.6 * Math.sin(t)).toFixed(1)}`)
+  }
+  return pts.join(' ')
+})()
+
+function Ground({ patch }: { patch: Patch }): React.JSX.Element {
+  const box = { left: patch.x, top: patch.y }
+  const grass = (front: boolean): React.JSX.Element[] =>
+    BLADES.filter((b) => b.front === front).map((b, i) => (
+      <path key={i} className="agent-grass-blade" style={{ ['--d' as string]: `${b.delay}s`, transformOrigin: `${b.x}px ${b.y}px` }} d={blade(b)} fill={b.tint} />
+    ))
   return (
-    <svg className={`agent-grass ${patch.leaving ? 'leaving' : ''}`} style={{ left: patch.x, top: patch.y }} viewBox="0 0 66 24" width={66} height={24} aria-hidden="true">
-      <ellipse className="agent-grass-soil" cx="33" cy="22.5" rx="30" ry="2.6" />
-      {BLADES.map((b) => (
-        <path
-          key={b.x}
-          className="agent-grass-blade"
-          style={{ ['--d' as string]: `${b.delay}s`, transformOrigin: `${b.x}px 23px` }}
-          d={`M${b.x - 2} 23 Q${b.x + b.lean / 3} ${23 - b.h * 0.6} ${b.x + b.lean / 2} ${23 - b.h} Q${b.x + 1} ${23 - b.h * 0.45} ${b.x + 2} 23 Z`}
-          fill={b.tint}
-        />
-      ))}
-    </svg>
+    <>
+      {/* behind the bot: the soil slice with its layers, pebbles and the bot's roots, the grassy top, the far grass */}
+      <svg className={`agent-ground back ${patch.leaving ? 'leaving' : ''}`} style={box} viewBox={`0 0 ${IW} ${IH}`} width={IW} height={IH} aria-hidden="true">
+        <defs>
+          <linearGradient id="soil" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#9c6644" />
+            <stop offset="0.45" stopColor="#7f5539" />
+            <stop offset="1" stopColor="#583a26" />
+          </linearGradient>
+          <linearGradient id="turf" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#8ce99a" />
+            <stop offset="1" stopColor="#51cf66" />
+          </linearGradient>
+        </defs>
+        <g className="agent-soil">
+          <path d={`M${CX - RX} ${TOP} C${CX - RX + 2} ${TOP + 30} ${CX - 28} ${IH - 2} ${CX} ${IH - 2} C${CX + 28} ${IH - 2} ${CX + RX - 2} ${TOP + 30} ${CX + RX} ${TOP} Z`} fill="url(#soil)" />
+          <path d={`M${CX - RX + 4} ${TOP + 13} Q${CX} ${TOP + 22} ${CX + RX - 4} ${TOP + 13}`} stroke="#6b4429" strokeWidth="1.4" fill="none" opacity="0.6" />
+          <path d={`M${CX - 34} ${TOP + 30} Q${CX} ${TOP + 38} ${CX + 34} ${TOP + 30}`} stroke="#4a2f1f" strokeWidth="1.2" fill="none" opacity="0.5" />
+          <ellipse cx={CX - 30} cy={TOP + 20} rx="3.2" ry="2.2" fill="#b08968" />
+          <ellipse cx={CX + 33} cy={TOP + 25} rx="2.6" ry="1.8" fill="#a98467" />
+          <ellipse cx={CX + 12} cy={TOP + 41} rx="3" ry="2" fill="#8d6b52" />
+          <ellipse cx={CX - 16} cy={TOP + 45} rx="2" ry="1.4" fill="#9c7a5f" />
+          {/* its roots, holding it in */}
+          <g className="agent-roots" stroke="#e6c79c" strokeLinecap="round" fill="none">
+            <path d={`M${CX} ${TOP + 3} C${CX - 1} ${TOP + 16} ${CX - 3} ${TOP + 28} ${CX - 2} ${TOP + 42}`} strokeWidth="2.4" />
+            <path d={`M${CX - 1} ${TOP + 14} C${CX - 8} ${TOP + 20} ${CX - 16} ${TOP + 24} ${CX - 22} ${TOP + 33}`} strokeWidth="1.6" />
+            <path d={`M${CX} ${TOP + 18} C${CX + 7} ${TOP + 24} ${CX + 14} ${TOP + 29} ${CX + 19} ${TOP + 38}`} strokeWidth="1.6" />
+            <path d={`M${CX - 2} ${TOP + 30} C${CX - 6} ${TOP + 36} ${CX - 9} ${TOP + 40} ${CX - 11} ${TOP + 46}`} strokeWidth="1.1" />
+            <path d={`M${CX - 1} ${TOP + 34} C${CX + 4} ${TOP + 40} ${CX + 6} ${TOP + 44} ${CX + 7} ${TOP + 49}`} strokeWidth="1.1" />
+          </g>
+        </g>
+        <ellipse className="agent-turf" cx={CX} cy={TOP} rx={RX} ry={RY} fill="url(#turf)" />
+        {grass(false)}
+      </svg>
+      {/* in front of the bot: the near rim its feet sink behind, and the near grass */}
+      <svg className={`agent-ground front ${patch.leaving ? 'leaving' : ''}`} style={box} viewBox={`0 0 ${IW} ${IH}`} width={IW} height={IH} aria-hidden="true">
+        <polygon className="agent-turf" points={RIM} fill="#51cf66" />
+        {grass(true)}
+      </svg>
+    </>
   )
 }
-const patchAt = (s: Spot): { x: number; y: number } => ({ x: s.x + W / 2 - 33, y: s.y + H - 18 })
+const patchAt = (s: Spot): { x: number; y: number } => ({ x: s.x + W / 2 - CX, y: s.y + FEET - SINK - TOP })
 
-const corner = (): Spot => ({ x: window.innerWidth - W - 22, y: window.innerHeight - H - 18 })
+const corner = (): Spot => ({ x: window.innerWidth - W - 40, y: window.innerHeight - H - BELOW - 12 })
 const clamp = (s: Spot): Spot => ({
   x: Math.min(Math.max(MARGIN, s.x), window.innerWidth - W - MARGIN),
-  y: Math.min(Math.max(MARGIN, s.y), window.innerHeight - H - MARGIN)
+  y: Math.min(Math.max(MARGIN, s.y), window.innerHeight - H - BELOW - MARGIN)
 })
 function savedSpot(): Spot {
   try {
@@ -149,7 +217,7 @@ export function PageAgent({ open, onToggle, children }: { open: boolean; onToggl
   return (
     <>
       {patches.map((p) => (
-        <Grass key={p.id} patch={p} />
+        <Ground key={p.id} patch={p} />
       ))}
       {open && (
         <div className={`page-bubble-wrap ${above ? 'above' : 'below'} ${toLeft ? 'to-left' : 'to-right'}`} style={bubbleStyle}>

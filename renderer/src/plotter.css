@@ -12099,15 +12099,13 @@ a.pop-item {
   touch-action: none;
   user-select: none;
   cursor: grab;
-  /* the mascot itself, no tile: a soft shadow under its own shape */
-  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.22));
   transition: filter 0.15s;
 }
+/* resting, it stands rooted: no bobbing, no shadow that would make it float */
 .page-chat-body {
   display: block;
   transform-origin: 50% 100%;
   transition: transform 0.12s ease-out;
-  animation: agent-bob 3.2s ease-in-out infinite;
 }
 /* under the pointer: a happy wiggle */
 .page-chat-btn.mood-idle:hover .page-chat-body {
@@ -12169,15 +12167,16 @@ a.pop-item {
     transform: none;
   }
 }
+/* clicked: it stretches up from its base, staying in the ground */
 @keyframes agent-hop {
   0% {
-    transform: scale(1.1, 0.88);
+    transform: scale(1.08, 0.9);
   }
   40% {
-    transform: translateY(-12px) scale(0.95, 1.06);
+    transform: scale(0.94, 1.12);
   }
   75% {
-    transform: translateY(0) scale(1.06, 0.94);
+    transform: scale(1.03, 0.97);
   }
   100% {
     transform: none;
@@ -12356,17 +12355,27 @@ a.pop-item {
   overflow: visible;
 }
 
-/* ------------------------------------------------------------------ grass at the agent's feet: it grows where the bot rests, withers where it left */
-.agent-grass {
+/* ------------------------------------------------------------------ the agent's ground: a slice of earth it is rooted in, grass beside it */
+.agent-ground {
   position: fixed;
-  z-index: 29;
   pointer-events: none;
   overflow: visible;
 }
-.agent-grass-soil {
-  fill: color-mix(in srgb, #2f9e44 22%, transparent);
-  transform-origin: 33px 23px;
-  animation: grass-soil 1.2s ease-out both;
+.agent-ground.back {
+  z-index: 29;
+  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.14));
+}
+/* the near rim sits over the bot's feet, so they are in the ground */
+.agent-ground.front {
+  z-index: 32;
+}
+.agent-soil {
+  transform-origin: 50% 12px;
+  animation: ground-rise 0.7s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+}
+.agent-turf {
+  transform-origin: 62px 12px;
+  animation: ground-turf 0.55s ease-out both;
 }
 .agent-grass-blade {
   transform: scaleY(0);
@@ -12374,18 +12383,44 @@ a.pop-item {
     grass-grow 1.4s cubic-bezier(0.2, 1.3, 0.4, 1) var(--d) forwards,
     grass-sway 3.6s ease-in-out calc(var(--d) + 1.4s) infinite;
 }
-.agent-grass.leaving .agent-grass-soil,
-.agent-grass.leaving .agent-grass-blade {
-  animation: grass-wither 2.2s ease-in forwards;
+/* carried off: the grass withers and the ground crumbles away, slowly */
+.agent-ground.leaving {
+  animation: ground-wither 2.2s ease-in forwards;
 }
-@keyframes grass-soil {
+.agent-ground.leaving .agent-grass-blade {
+  animation: grass-wither 1.8s ease-in forwards;
+}
+@keyframes ground-rise {
   from {
-    transform: scaleX(0.2);
+    transform: scaleY(0);
     opacity: 0;
   }
   to {
     transform: none;
     opacity: 1;
+  }
+}
+@keyframes ground-turf {
+  from {
+    transform: scale(0.3, 0.2);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes ground-wither {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.9);
   }
 }
 @keyframes grass-grow {
