@@ -11601,3 +11601,274 @@ a.pop-item {
 :root[data-theme='dark'] .conn-icon.tint {
   background: linear-gradient(145deg, var(--g1), var(--g2));
 }
+
+/* ------------------------------------------------------------------ My company, redesigned: an overview, not a list */
+.company-page .market-inner {
+  max-width: 1180px;
+}
+.co-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.co-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 260px;
+  flex: 1;
+}
+.co-title .company-name {
+  margin-bottom: 0;
+}
+.co-sub {
+  font-size: var(--role-desc);
+  color: var(--muted);
+}
+.co-head .company-prefer {
+  margin-top: 16px;
+}
+.co-top {
+  display: grid;
+  grid-template-columns: minmax(240px, 2fr) 3fr;
+  gap: 28px;
+}
+@media (max-width: 900px) {
+  .co-top {
+    grid-template-columns: 1fr;
+  }
+}
+.company-page .company-section h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--role-section);
+  font-weight: var(--role-section-weight);
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--ink);
+}
+.co-count {
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: var(--sand);
+  color: var(--muted);
+  font-size: var(--type-sm);
+  font-weight: 600;
+}
+.co-empty-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 118px;
+  padding: 16px;
+  border: 1px solid var(--sand);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--muted);
+  text-align: center;
+  font-size: var(--role-desc);
+}
+.co-empty-card b {
+  color: var(--ink);
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+}
+.company-page .company-projects {
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+}
+.company-page .company-project {
+  min-height: 118px;
+  gap: 12px;
+  padding: 16px 18px;
+}
+.company-page .company-project:hover {
+  border-color: var(--sand-strong);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.06);
+}
+.company-page .company-project-head b {
+  font-size: var(--role-name);
+  font-weight: 600;
+}
+.company-page .company-team {
+  gap: 4px;
+}
+.co-names {
+  margin-left: 8px;
+  font-size: var(--role-desc);
+  color: var(--muted);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.company-page .company-section-head .btn.primary {
+  border-radius: 10px;
+}
+/* the team: the chart on a dotted board, the roles not on it in a panel beside */
+.co-team {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 16px;
+  align-items: stretch;
+}
+@media (max-width: 900px) {
+  .co-team {
+    grid-template-columns: 1fr;
+  }
+}
+.company-page .org-wrap {
+  padding: 24px 12px;
+  border: 1px solid var(--sand);
+  border-radius: 16px;
+  background-color: var(--cream);
+  background-image: radial-gradient(color-mix(in srgb, var(--ink) 14%, transparent) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+.company-page .org-node {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  text-align: left;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+.company-page .org-node.you {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  text-align: center;
+}
+.company-page .org-bot {
+  flex: none;
+  width: 54px;
+  height: 54px;
+  margin: 0;
+  background: none;
+}
+.org-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.company-page .org-name {
+  font-size: var(--role-name);
+  font-weight: 600;
+}
+.company-page .org-tagline {
+  -webkit-line-clamp: 1;
+}
+/* its controls appear on hover, so the chart reads as a picture of the team */
+.company-page .org-actions {
+  position: absolute;
+  left: 80px;
+  right: 10px;
+  bottom: 12px;
+  margin: 0;
+  padding: 2px 4px;
+  border-radius: 8px;
+  background: var(--surface);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.company-page .org-node:hover .org-actions,
+.company-page .org-node:focus-within .org-actions {
+  opacity: 1;
+}
+.company-page .org-node:hover .org-tagline,
+.company-page .org-node:focus-within .org-tagline {
+  visibility: hidden;
+}
+.company-page .org-tray {
+  flex-direction: column;
+  align-items: stretch;
+  flex-wrap: nowrap;
+  gap: 10px;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--leaf-text) 22%, var(--sand));
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--leaf-text) 6%, var(--surface));
+}
+.company-page .org-tray.drop {
+  border-color: var(--orange);
+}
+.company-page .org-tray-label {
+  font-size: var(--role-name);
+  font-weight: 600;
+  color: var(--ink);
+  margin: 0 0 2px;
+}
+.company-page .org-chip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  font-size: var(--type-body);
+}
+.org-chip-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.org-chip-text b {
+  font-size: var(--role-name);
+  font-weight: 600;
+}
+.org-chip-text span {
+  font-size: var(--type-xs);
+  color: var(--muted);
+}
+.org-tray-empty {
+  font-size: var(--role-desc);
+  color: var(--muted);
+}
+/* working relations: who works with whom, as pairs of bots with what they do as a tag */
+.company-page .org-relations {
+  margin-top: 22px;
+  padding: 18px 20px;
+  border: 1px solid var(--sand);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.company-page .rel-head h4 {
+  font-size: var(--role-section);
+  font-weight: var(--role-section-weight);
+}
+.company-page .rel-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 12px;
+}
+.company-page .rel-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--sand);
+  border-radius: 14px;
+}
+.company-page .rel-role {
+  font-weight: 600;
+  font-size: var(--type-body);
+}
+.rel-arrow {
+  color: var(--muted);
+  font-size: var(--type-lg);
+}
+.company-page .rel-verb {
+  margin-left: auto;
+}
+.rel-open {
+  margin-top: 12px;
+}
