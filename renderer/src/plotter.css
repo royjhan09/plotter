@@ -12356,28 +12356,50 @@ a.pop-item {
 }
 
 /* ------------------------------------------------------------------ the agent's ground: a small painted ledge it stands in */
-/* over the bot's feet, so they are in the grass */
+/* over the bot's feet, so they are in the grass. Where it lands, life forms slowly from its feet outward: a soft-edged
+   patch spreads from under it to the ledge's ends while the grass and earth swell up into place. */
+@property --grow {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 160%;
+}
 .agent-ground {
   position: fixed;
   z-index: 32;
   pointer-events: none;
   user-select: none;
-  transform-origin: 50% 100%;
+  transform-origin: 50% 30%;
   filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.18));
-  animation: ground-rise 0.6s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+  --grow: 160%;
+  -webkit-mask-image: radial-gradient(ellipse var(--grow) calc(var(--grow) * 2.4) at 50% 20%, #000 62%, transparent 100%);
+  mask-image: radial-gradient(ellipse var(--grow) calc(var(--grow) * 2.4) at 50% 20%, #000 62%, transparent 100%);
+  animation:
+    ground-spread 2.6s cubic-bezier(0.3, 0.1, 0.3, 1) both,
+    ground-swell 2.6s cubic-bezier(0.3, 0.1, 0.3, 1) both;
 }
 /* carried off: the grass browns and the ledge crumbles away, slowly */
 .agent-ground.leaving {
   animation: ground-wither 2.2s ease-in forwards;
 }
-@keyframes ground-rise {
+@keyframes ground-spread {
   from {
-    transform: scale(0.5, 0);
-    opacity: 0;
+    --grow: 0%;
   }
   to {
+    --grow: 160%;
+  }
+}
+@keyframes ground-swell {
+  0% {
+    transform: scale(0.7, 0.35);
+    filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0)) saturate(0.5) brightness(1.15);
+  }
+  60% {
+    transform: scale(0.95, 0.9);
+  }
+  100% {
     transform: none;
-    opacity: 1;
+    filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.18));
   }
 }
 @keyframes ground-wither {
