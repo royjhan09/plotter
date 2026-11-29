@@ -11341,3 +11341,35 @@ a.pop-item {
   transform: translateY(2px);
   box-shadow: 0 1px 0 #c44a08;
 }
+
+/* ------------------------------------------------------------------ Market › Abilities: Plotter's own tools */
+.mk2-uses {
+  font-size: var(--type-sm);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.mk2-ability-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--sand);
+}
+.mk2-ability-row:last-of-type {
+  border-bottom: 0;
+}
+.mk2-ability-row .mk2-text {
+  flex: 1;
+  min-width: 0;
+}
+.mk2-ability-row .mk2-text b {
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+}
+.mk2-ability-row .mk2-text span {
+  font-size: var(--role-desc);
+  color: var(--muted);
+}
+.mk2-ex-tag svg {
+  vertical-align: -2px;
+}

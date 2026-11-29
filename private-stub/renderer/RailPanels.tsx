@@ -6,7 +6,7 @@ export const RAIL_PANELS = false
 export type PagePanel = 'market' | 'company' | 'lab' | 'roles' | 'kits' | 'settings'
 export const PAGE_TITLE: Record<PagePanel, string> = { market: 'Market', company: 'My company', lab: 'Lab', roles: 'Roles', kits: 'Design kits', settings: 'Settings' }
 export interface PanelGo {
-  market: (open: { page?: 'plugins' | 'skills'; pluginId?: string; toolId?: string }) => void
+  market: (open: { page?: 'plugins' | 'skills' | 'abilities'; pluginId?: string; toolId?: string }) => void
   company: () => void
   project: (id: string) => void
   chat: (id: string) => void
