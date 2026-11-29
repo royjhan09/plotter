@@ -19,10 +19,10 @@ const MARGIN = 10
 const GAP = 14
 /** Where the bot's feet are (its body's bottom edge), and how deep they sink into the ground. */
 const FEET = Math.round(((211 - 64) / 152) * H)
-const SINK = 7
+const SINK = 3
 /** The ledge it stands on, side-on as in a 2D game: a hand-painted strip of tufted grass over a band of earth with
  * stones (a 360 by 61 picture), drawn a little wider than the bot. */
-const IW = 100
+const IW = 72
 const IH = Math.round((61 * IW) / 360)
 const CX = IW / 2
 /** Where the grass top is: the bot's feet sink into the grass below it. */
