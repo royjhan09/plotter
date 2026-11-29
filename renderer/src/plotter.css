@@ -12355,65 +12355,91 @@ a.pop-item {
   overflow: visible;
 }
 
-/* ------------------------------------------------------------------ the agent's ground: a small painted ledge it stands in */
-/* over the bot's feet, so they are in the grass. Where it lands, life forms slowly from its feet outward: a soft-edged
-   patch spreads from under it to the ledge's ends while the grass and earth swell up into place. */
-@property --grow {
-  syntax: '<percentage>';
-  inherits: false;
-  initial-value: 160%;
-}
+/* ------------------------------------------------------------------ the agent's ground: a mound of earth, sprouts coming up */
+/* in front of the bot, so its feet are in the earth; drawn in the bot's own flat style and colours */
 .agent-ground {
   position: fixed;
   z-index: 32;
   pointer-events: none;
-  user-select: none;
-  transform-origin: 50% 30%;
-  filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.18));
-  --grow: 160%;
-  -webkit-mask-image: radial-gradient(ellipse var(--grow) calc(var(--grow) * 2.4) at 50% 20%, #000 62%, transparent 100%);
-  mask-image: radial-gradient(ellipse var(--grow) calc(var(--grow) * 2.4) at 50% 20%, #000 62%, transparent 100%);
+  overflow: visible;
+}
+/* life forms from its feet outward: the earth first, then the sprouts nearest it, then further out, a flower last */
+.agent-mound {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: mound-form 0.9s cubic-bezier(0.3, 1.2, 0.4, 1) both;
+}
+.agent-shoot {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
   animation:
-    ground-spread 2.6s cubic-bezier(0.3, 0.1, 0.3, 1) both,
-    ground-swell 2.6s cubic-bezier(0.3, 0.1, 0.3, 1) both;
+    shoot-up 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) var(--at) both,
+    shoot-sway 4s ease-in-out calc(var(--at) + 0.7s) infinite;
 }
-/* carried off: the grass browns and the ledge crumbles away, slowly */
-.agent-ground.leaving {
-  animation: ground-wither 2.2s ease-in forwards;
+.agent-bloom {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: bloom-open 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) calc(var(--at) + 0.55s) both;
 }
-@keyframes ground-spread {
+/* carried off: the sprouts droop and brown, then the earth sinks away, slowly */
+.agent-ground.leaving .agent-shoot {
+  animation: shoot-wither 1.4s ease-in forwards;
+}
+.agent-ground.leaving .agent-mound {
+  animation: mound-go 1.2s ease-in 0.9s forwards;
+}
+@keyframes mound-form {
   from {
-    --grow: 0%;
+    transform: scale(0.15, 0.2);
+    opacity: 0;
   }
   to {
-    --grow: 160%;
+    transform: none;
+    opacity: 1;
   }
 }
-@keyframes ground-swell {
-  0% {
-    transform: scale(0.7, 0.35);
-    filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0)) saturate(0.5) brightness(1.15);
+@keyframes shoot-up {
+  from {
+    transform: scale(0);
   }
-  60% {
-    transform: scale(0.95, 0.9);
-  }
-  100% {
+  to {
     transform: none;
-    filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.18));
   }
 }
-@keyframes ground-wither {
-  0% {
-    opacity: 1;
+@keyframes shoot-sway {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-6deg);
+  }
+}
+@keyframes bloom-open {
+  from {
+    transform: scale(0) rotate(-90deg);
+  }
+  to {
     transform: none;
   }
-  40% {
-    opacity: 1;
-    filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.18)) saturate(0.35) sepia(0.6);
+}
+@keyframes shoot-wither {
+  0% {
+    transform: none;
+    filter: none;
+  }
+  45% {
+    filter: saturate(0.2) sepia(0.8) brightness(0.85);
   }
   100% {
+    transform: rotate(40deg) scale(0.6, 0.2);
     opacity: 0;
-    transform: translateY(8px) scale(0.9, 0.6);
-    filter: saturate(0) sepia(0.8);
+    filter: saturate(0) sepia(0.9) brightness(0.7);
+  }
+}
+@keyframes mound-go {
+  to {
+    transform: translateY(4px) scale(0.7, 0.3);
+    opacity: 0;
   }
 }

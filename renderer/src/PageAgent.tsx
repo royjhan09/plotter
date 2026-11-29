@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { SproutBot } from './SproutBot'
-import ledge from '../../assets/agent-ledge.webp'
 
 /**
  * Plotter's agent on a page: its sprout-bot, which the user can pick up and drag anywhere (the spot is kept), and
  * its speech bubble, opened by a click and placed on whichever side of the bot has room. The bot is a plant: where
- * it rests it stands planted on a small hand-painted ledge, side-on as in a 2D game (tufted grass over its feet, a
- * band of earth with stones). It reacts to what is done to it:
+ * it rests it stands on a small mound of earth drawn in its own flat style, where little sprouts like its own come
+ * up beside it, nearest first, and a flower opens last, as if life spreads from it. It reacts to what is done to it:
  * it sways under the pointer, stretches up when clicked, is pulled up and swings with the drag, and settles with a
  * squash when put down. Carried off, its patch of ground slowly withers away and a new one rises where it lands.
  */
@@ -20,24 +19,69 @@ const GAP = 14
 /** Where the bot's feet are (its body's bottom edge), and how deep they sink into the ground. */
 const FEET = Math.round(((211 - 64) / 152) * H)
 const SINK = 3
-/** The ledge it stands on, side-on as in a 2D game: a hand-painted strip of tufted grass over a band of earth with
- * stones (a 360 by 61 picture), drawn a little wider than the bot. */
-const IW = 72
-const IH = Math.round((61 * IW) / 360)
+/** The ground it stands on, drawn like the bot itself (flat shapes, its own greens): a small mound of earth only a
+ * little wider than it, and little sprouts like its own coming up beside it. */
+const IW = 84
+const IH = 24
 const CX = IW / 2
-/** Where the grass top is: the bot's feet sink into the grass below it. */
-const TOP = 2
-/** Room kept under the bot so its ledge shows. */
+/** The top of the mound: the bot's feet sink just below it. */
+const TOP = 12
+/** Room kept under the bot so its ground shows. */
 const BELOW = IH - TOP - (H - FEET) - SINK
 
 type Spot = { x: number; y: number }
 
-/** The ledge at the bot's feet: rising where it rests, withering where it left. */
+/** The ground at the bot's feet: forming where it rests, withering where it left. */
 type Patch = { id: number; x: number; y: number; leaving: boolean }
 
+/** The little sprouts beside it, in the order they come up: nearest first, then outward; a flower opens last. */
+type Shoot = { x: number; size: number; lean: number; at: number; flower?: boolean }
+const SHOOTS: Shoot[] = [
+  { x: 17, size: 0.8, lean: -8, at: 0.55 },
+  { x: 67, size: 0.9, lean: 6, at: 0.7 },
+  { x: 9, size: 0.55, lean: -14, at: 1.0 },
+  { x: 75, size: 0.9, lean: 10, at: 1.15, flower: true }
+]
+
+function Sprout({ s }: { s: Shoot }): React.JSX.Element {
+  return (
+    <g transform={`translate(${s.x} ${TOP + 1.5}) scale(${s.size}) rotate(${s.lean})`}>
+      <g className={`agent-shoot ${s.flower ? 'flower' : ''}`} style={{ ['--at' as string]: `${s.at}s` }}>
+        <path d="M0 0 V-9" stroke="#2f9e44" strokeWidth="1.8" strokeLinecap="round" />
+        {s.flower ? (
+          <g className="agent-bloom" transform="translate(0 -10)">
+            {[0, 72, 144, 216, 288].map((a) => (
+              <circle key={a} cx={Math.cos((a * Math.PI) / 180) * 2.3} cy={Math.sin((a * Math.PI) / 180) * 2.3} r="1.9" fill="#ffd43b" />
+            ))}
+            <circle r="1.5" fill="#e8590c" />
+          </g>
+        ) : (
+          <>
+            <path d="M-0.6 -4.5 C-2 -8.5 -6 -9.8 -9.5 -9 C-8.5 -5.5 -4.5 -3.8 -0.6 -4.5 Z" fill="#69db7c" />
+            <path d="M0.6 -7 C1.8 -11.5 5.5 -14 10 -14 C9.4 -10 5.6 -7.2 0.6 -7 Z" fill="#40c057" />
+          </>
+        )}
+      </g>
+    </g>
+  )
+}
+
 function Ground({ patch }: { patch: Patch }): React.JSX.Element {
-  // in front of the bot, so its feet stand in the grass
-  return <img className={`agent-ground ${patch.leaving ? 'leaving' : ''}`} style={{ left: patch.x, top: patch.y }} src={ledge} width={IW} height={IH} alt="" draggable={false} />
+  return (
+    <svg className={`agent-ground ${patch.leaving ? 'leaving' : ''}`} style={{ left: patch.x, top: patch.y }} viewBox={`0 0 ${IW} ${IH}`} width={IW} height={IH} aria-hidden="true">
+      {/* the mound of earth, spreading out from under its feet */}
+      <g className="agent-mound">
+        <path d={`M10 ${IH - 3} Q12 ${TOP} 26 ${TOP - 1} L58 ${TOP - 1} Q72 ${TOP} 74 ${IH - 3} Q${CX} ${IH} 10 ${IH - 3} Z`} fill="#9c6640" />
+        <path d={`M14 ${IH - 4.5} Q${CX} ${IH - 1} 70 ${IH - 4.5} Q${CX} ${IH + 1.5} 14 ${IH - 4.5} Z`} fill="#7a4a2c" />
+        <ellipse cx="22" cy={TOP + 5} rx="2.2" ry="1.4" fill="#b98258" />
+        <ellipse cx="63" cy={TOP + 6} rx="1.6" ry="1.1" fill="#b98258" />
+        <path d={`M24 ${TOP - 0.2} Q${CX} ${TOP - 2.2} 60 ${TOP - 0.2}`} stroke="#5fb93a" strokeWidth="2.4" strokeLinecap="round" fill="none" />
+      </g>
+      {SHOOTS.map((s) => (
+        <Sprout key={s.x} s={s} />
+      ))}
+    </svg>
+  )
 }
 const patchAt = (s: Spot): { x: number; y: number } => ({ x: s.x + W / 2 - CX, y: s.y + FEET - SINK - TOP })
 
