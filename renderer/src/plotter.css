@@ -6894,6 +6894,82 @@ body,
 .role-editor-side {
   overflow-y: auto;
 }
+/* the role dialog: who it is on top (its look behind a click), its job in one scrolling body, the buttons always in view */
+.role-dialog {
+  width: min(720px, 94vw);
+  height: min(860px, 90vh);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-radius: 18px;
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+}
+.role-dialog-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--sand);
+}
+.role-dialog-bot {
+  flex: none;
+  width: 60px;
+  height: 60px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--role, #e8590c) 14%, var(--paper));
+  cursor: pointer;
+  transition: box-shadow 0.15s;
+}
+.role-dialog-bot:hover {
+  box-shadow: inset 0 0 0 1.5px var(--sand-strong);
+}
+.role-dialog-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.role-dialog-title .kit-editor-name {
+  margin-left: -8px;
+}
+.role-dialog-head .btn.on {
+  background: var(--sand);
+}
+.role-dialog-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 20px 20px;
+}
+.role-look-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  margin-bottom: 6px;
+  border: 1px solid var(--sand);
+  border-radius: 14px;
+}
+.role-look-panel .role-look {
+  margin-top: 0;
+}
+.role-dialog-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--sand);
+}
 .role-fill {
   align-self: flex-start;
 }
