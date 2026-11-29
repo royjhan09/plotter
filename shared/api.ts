@@ -821,6 +821,8 @@ export interface PopularService {
   /** key services: what to paste and where to make it. */
   keyLabel?: string
   keyHelp?: string
+  /** key services: how to get the key, one step at a time, each with the page that does it. */
+  keySteps?: KeyStep[]
   /** The service's own website. */
   site: string
   examples: string[]
@@ -837,6 +839,15 @@ export interface PopularService {
 }
 
 /** Something in Plotter's own catalogue of skills and plugins. */
+/** One step of getting a key: what to do, a line on how, and the page where you do it. */
+export interface KeyStep {
+  title: string
+  detail: string
+  url?: string
+  /** The button's words (default: Open). */
+  link?: string
+}
+
 export interface CatalogEntry {
   kind: 'skill' | 'plugin'
   id: string
