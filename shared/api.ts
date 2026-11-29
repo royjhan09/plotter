@@ -842,6 +842,8 @@ export interface CatalogEntry {
   id: string
   name: string
   description: string
+  /** Plugins: a few words for its line in the list. */
+  short?: string
   category: string
   /** Plugins: logo, prompts to try, and the skills that come with it. */
   icon?: string
