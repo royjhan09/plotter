@@ -11331,14 +11331,14 @@ a.pop-item {
   gap: 6px;
   height: 32px;
   padding: 0 12px;
-  border: 1px solid var(--sand-strong);
+  border: 1px solid color-mix(in srgb, var(--orange) 45%, transparent);
   border-radius: 10px;
-  background: var(--surface);
-  color: var(--ink);
+  background: color-mix(in srgb, var(--orange) 10%, var(--surface));
+  color: var(--orange);
   font-size: var(--type-sm);
   font-weight: 600;
   text-decoration: none;
 }
 .key-guide-go:hover {
-  background: var(--cream);
+  background: color-mix(in srgb, var(--orange) 18%, var(--surface));
 }
