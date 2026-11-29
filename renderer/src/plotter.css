@@ -11432,3 +11432,107 @@ a.pop-item {
   font-size: var(--type-2xs);
   font-weight: 600;
 }
+
+/* ------------------------------------------------------------------ a model with tags, and a dropdown of them */
+.model-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.model-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: var(--type-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  --tag: #6b6b76;
+  background: color-mix(in srgb, var(--tag) 13%, var(--surface));
+  color: var(--tag);
+}
+.model-tag.rec {
+  --tag: var(--orange);
+}
+.model-tag.quality {
+  --tag: #7048e8;
+}
+.model-tag.speed {
+  --tag: #1c7ed6;
+}
+.model-tag.price {
+  --tag: #2f9e44;
+}
+.model-tag.size {
+  --tag: #0c8599;
+}
+.model-tag.feature {
+  --tag: #d6336c;
+}
+:root[data-theme='dark'] .model-tag {
+  color: color-mix(in srgb, var(--tag) 55%, #fff);
+  background: color-mix(in srgb, var(--tag) 24%, var(--surface));
+}
+.model-pick {
+  position: relative;
+}
+.model-pick-btn,
+.model-pick-list > button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  padding: 10px 12px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+}
+.model-pick-btn {
+  border: 1px solid var(--sand-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.model-pick-btn.one {
+  cursor: default;
+  opacity: 1;
+}
+.model-pick-btn b,
+.model-pick-list b {
+  font-size: var(--type-body);
+  font-weight: 600;
+}
+.model-pick-btn > svg {
+  margin-left: auto;
+  color: var(--muted);
+}
+.model-pick-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+.model-pick-list {
+  position: absolute;
+  z-index: 41;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  padding: 4px;
+  border: 1px solid var(--sand);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
+}
+.model-pick-list > button {
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+}
+.model-pick-list > button:hover,
+.model-pick-list > button.on {
+  background: var(--cream);
+}
+.model-pick-list > button > svg {
+  margin-left: auto;
+  color: var(--orange);
+}

@@ -172,12 +172,15 @@ export interface ImageOptions {
 /** Who makes the pictures: each has its own API key. */
 export type ImageProvider = 'openai' | 'google'
 
-/** An image model to choose from, with a few words on what it is good at. */
+/** What a tag says about a model, which sets its colour: how good, how fast, how cheap, how big, what else it can do. */
+export type ModelTagTone = 'quality' | 'speed' | 'price' | 'size' | 'feature'
+
+/** An image model to choose from, with tags for what sets it apart. */
 export interface ImageModelInfo {
   id: string
   provider: ImageProvider
   label: string
-  note: string
+  tags: { text: string; tone: ModelTagTone }[]
   /** Plotter's pick within its provider (selected by default). */
   recommended?: boolean
 }
