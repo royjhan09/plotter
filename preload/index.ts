@@ -53,6 +53,13 @@ const api: PlotterApi = {
     also: (chatId, history, spoke) => ipcRenderer.invoke('team:also', chatId, history, spoke),
     suggest: (purpose) => ipcRenderer.invoke('team:suggest', purpose)
   },
+  page: {
+    onActed: (listener) => {
+      const handler = (_e: unknown, payload: { action: string; args: unknown[] }): void => listener(payload)
+      ipcRenderer.on('page:acted', handler)
+      return () => ipcRenderer.removeListener('page:acted', handler)
+    }
+  },
   company: {
     get: () => ipcRenderer.invoke('company:get'),
     list: () => ipcRenderer.invoke('company:list'),

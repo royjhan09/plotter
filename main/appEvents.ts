@@ -22,6 +22,9 @@ export const rolesChanged = (): void => emitter('roles:changed', {})
 /** The company's name or org chart changed. */
 export const companyChanged = (): void => emitter('company:changed', {})
 
+/** The chat beside a page did something on it (the window applies what it keeps itself, e.g. the theme, and refreshes the page). */
+export const pageActed = (action: string, args: unknown[]): void => emitter('page:acted', { action, args })
+
 /** The Lab's ideas, a test's progress or its result changed. */
 export const labChanged = (): void => emitter('lab:changed', {})
 

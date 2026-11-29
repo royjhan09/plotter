@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { SproutBot } from './SproutBot'
 import type { PageKind, AuthState, CanvasDoc, ChatKind, ChatMetaPatch, ChatSummary, HandOff, Model, Project, BesideChat, RoleEntity, TeamSetup } from '../../shared/api'
 import { useThemeSetting } from './theme'
 import { CanvasContext, CanvasPanel } from './Canvas'
@@ -87,6 +88,14 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   const [deleting, setDeleting] = useState<{ id: string; title: string } | null>(null)
   const [showWelcome, setShowWelcome] = useState(auth.planUsage && !auth.welcomeSeen)
   const [theme, setTheme] = useThemeSetting()
+  useEffect(
+    () =>
+      window.plotter.page.onActed(({ action, args }) => {
+        if (action === 'theme:set' && (args[0] === 'light' || args[0] === 'dark')) setTheme(args[0])
+        if (/^(features|memory|connectors|market|plugins|skills|images|theme):/.test(action)) setPageRev((n) => n + 1)
+      }),
+    []
+  )
   const [accountMenu, setAccountMenu] = useState(false)
 
   // Two sides: the left chat always; the right one when split. Each can show any chat, of either kind.
@@ -186,6 +195,8 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   const [pageChatOpen, setPageChatOpen] = useState(false)
   const [pageChatId, setPageChatId] = useState<string | null>(null)
   const [pageChatNew, setPageChatNew] = useState<NewChat>({ kind: 'chatgpt', n: 0 })
+  // bumped when the chat beside a page changed something the page keeps its own copy of (it then reloads)
+  const [pageRev, setPageRev] = useState(0)
   const [browserOpen, setBrowserOpen] = useState(() => BROWSER && localStorage.getItem('plotter-browser-open') === '1')
   useEffect(() => localStorage.setItem('plotter-browser-open', browserOpen ? '1' : '0'), [browserOpen])
   // a chat opens an address while the pane is closed: open the pane with it (an open pane takes it itself)
@@ -795,7 +806,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
 
       {marketOpen && !settingsOpen && (
         <Market
-          key={JSON.stringify(marketStart ?? {})}
+          key={`${JSON.stringify(marketStart ?? {})}-${pageRev}`}
           {...(marketStart ? { start: marketStart } : {})}
           onClose={() => (setMarketOpen(false), setMarketStart(null))}
           onTryInChat={(text) => {
@@ -881,6 +892,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
 
       {settingsOpen && (
         <Settings
+          key={pageRev}
           initialTab={settingsTab}
           onClose={() => setSettingsOpen(false)}
           account={auth.account}
@@ -906,10 +918,8 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
 
       {/* every page has a chat button: the chat beside it knows the page, and can act on it */}
       {pageOn && !pageChatOpen && (
-        <button className="page-chat-btn" title="Ask about this page, or have it changed" onClick={() => setPageChatOpen(true)}>
-          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M4 5h16v11H10l-5 4v-4H4z" />
-          </svg>
+        <button className="page-chat-btn" title="Ask Plotter about this page, or have it changed" aria-label="Chat about this page" onClick={() => setPageChatOpen(true)}>
+          <SproutBot size={58} className="hello-bot page-chat-bot" />
         </button>
       )}
       {pageOn && pageChatOpen && (

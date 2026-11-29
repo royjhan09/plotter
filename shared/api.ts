@@ -1259,6 +1259,10 @@ export interface PlotterApi {
     stop: (id: string) => Promise<void>
     onChanged: (listener: () => void) => () => void
   }
+  page: {
+    /** The chat beside a page did something on it: which action, with what. */
+    onActed: (listener: (e: { action: string; args: unknown[] }) => void) => () => void
+  }
   company: {
     /** The company open on the Company page. */
     get: () => Promise<Company>

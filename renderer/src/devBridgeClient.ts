@@ -39,6 +39,7 @@ const listeners = {
   kits: new Set<(kitId: string) => void>(),
   roles: new Set<() => void>(),
   company: new Set<() => void>(),
+  pageActed: new Set<(e: { action: string; args: unknown[] }) => void>(),
   lab: new Set<() => void>(),
   browserOpen: new Set<(url: string) => void>(),
   browserAgent: new Set<(a: { who: string; what: string }) => void>(),
@@ -56,6 +57,7 @@ export function installDevBridge(): void {
   events.addEventListener('side:deliver', (e) => listeners.side.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('projects:changed', () => listeners.projects.forEach((l) => l()))
   events.addEventListener('company:changed', () => listeners.company.forEach((l) => l()))
+  events.addEventListener('page:acted', (e) => listeners.pageActed.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('lab:changed', () => listeners.lab.forEach((l) => l()))
   events.addEventListener('browser:open', (e) => listeners.browserOpen.forEach((l) => l(JSON.parse((e as MessageEvent).data).url)))
   events.addEventListener('browser:agent', (e) => listeners.browserAgent.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
@@ -113,6 +115,12 @@ export function installDevBridge(): void {
       route: (chatId, history) => call('team:route', chatId, history),
       also: (chatId, history, spoke) => call('team:also', chatId, history, spoke),
       suggest: (purpose) => call('team:suggest', purpose)
+    },
+    page: {
+      onActed: (l) => {
+        listeners.pageActed.add(l)
+        return () => listeners.pageActed.delete(l)
+      }
     },
     company: {
       get: () => call('company:get'),

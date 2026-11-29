@@ -12091,23 +12091,32 @@ a.pop-item {
 /* ------------------------------------------------------------------ the chat beside a page: a button on every page, a drawer at the right */
 .page-chat-btn {
   position: fixed;
-  right: 24px;
-  bottom: 24px;
+  right: 22px;
+  bottom: 18px;
   z-index: 30;
-  width: 54px;
-  height: 54px;
-  display: grid;
-  place-items: center;
+  padding: 6px;
   border: 0;
-  border-radius: 50%;
-  background: var(--orange);
-  color: #fff;
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--orange) 40%, transparent), 0 2px 6px rgba(0, 0, 0, 0.12);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.08);
   cursor: pointer;
   transition: transform 0.15s;
 }
 .page-chat-btn:hover {
-  transform: translateY(-2px) scale(1.04);
+  transform: translateY(-3px) scale(1.05);
+}
+/* Plotter's sprout-bot, glancing and blinking as on the start screen, its sprout swaying a little */
+.page-chat-bot .sprout-bot-sprout {
+  animation: bot-sway 4.5s ease-in-out infinite;
+}
+@keyframes bot-sway {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-6deg);
+  }
 }
 .page-chat {
   position: fixed;

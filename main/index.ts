@@ -1,4 +1,5 @@
 import { writeFile } from 'node:fs/promises'
+import { registerPageActions } from './pageChat'
 import { app, BrowserWindow, dialog, ipcMain, shell, nativeImage, nativeTheme, protocol, session } from 'electron'
 import { join } from 'node:path'
 import { authState, cancelSignIn, loadSession, signIn, signOut } from './auth'
@@ -524,6 +525,9 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   // PDF export (private: see @private/main/pdf)
   ...pdfHandlers(() => win, BROWSER_ONLY)
 }
+
+// the chat beside a page may do on it what the user can (pageChat.ts keeps the list of what, per page)
+registerPageActions(handlers)
 
 function registerIpc(): void {
   for (const [channel, fn] of Object.entries(handlers)) {

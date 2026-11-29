@@ -6,6 +6,7 @@ import { listProjects } from './projects'
 import { COMPANY, createCompany, firstCompanyId, getCompany, linkRoles, listCompanies, labelLine, placeRole, renameCompany, switchCompany, unlinkRoles } from '@private/main/company'
 import { cleanDraft, getRole, listRoles, saveRole } from '@private/main/roles'
 import { addIdeas, adoptIdeas } from '@private/main/roleKit'
+import { pageActed } from './appEvents'
 
 /**
  * The chat beside a page (public: it is how Plotter uses ChatGPT): it knows which page the user is on, and on the
@@ -192,20 +193,228 @@ function companyTools(model: string): LocalTool[] {
   ]
 }
 
-/** What the chat gets for the page the user is on: a line saying where they are, and that page's tools (if any). */
+/** What the chat gets for the page the user is on: a line saying where they are, and everything it can do there. */
 export function pageSetup(page: PageKind, model: string): { instructions: string; tools: LocalTool[] } {
   const where = `The user is talking to you from ${PAGE_NAMES[page] ?? page}, beside it on screen. Questions are probably about it.`
-  if (page === 'company' && COMPANY)
+  const how = `You can do on this page whatever the user can do by hand: look with page_state (it gives the ids), act with page_action. When they ask for something plain (switch this, add that, rename it), just do it and say what you did. When the ask is open (set up a team, reorganise) or the change is big, say in a few lines what you would do and ask first. Always ask before removing or clearing anything. Keys, tokens and signing in stay with the user: say where to do it.`
+  const tools = pageTools(page)
+  if ((page === 'company' || page === 'roles') && COMPANY) {
+    const company = companyTools(model).filter((t) => (page === 'company' ? ['company_overview', 'create_role', 'start_team_chat'] : ['company_overview', 'create_role']).includes(t.name))
     return {
-      instructions: `${where}
-You can change their company with your tools. Start with company_overview. Talk a change through first: say in a few lines what you would make or change (which roles, who reports to whom, which team chats) and ask; make it only once they agree, then say what you did. Make roles the job needs that they do not have (create_role), reuse the ones they have, and keep teams small.`,
-      tools: companyTools(model)
+      instructions: `${where}\n${how} Start with company_overview. Make roles the job needs that they do not have (create_role, then place them), reuse the ones they have, and keep teams small.`,
+      tools: [...company, editRoleTool(), ...tools]
     }
-  if (page === 'roles' && COMPANY)
-    return {
-      instructions: `${where}
-You can make roles (create_role) and put them on the company's chart (place_role); start with company_overview. Propose first and ask; make it once they agree.`,
-      tools: companyTools(model).filter((t) => ['company_overview', 'create_role', 'place_role', 'link_roles'].includes(t.name))
+  }
+  return { instructions: `${where}\n${how}`, tools }
+}
+
+// ---------------------------------------------------------------- everything the user can do on a page, by the page's own actions
+
+/** The app's actions (the same ones its pages call), handed over when the app starts. */
+let actions: Record<string, (...args: never[]) => unknown> = {}
+export const registerPageActions = (h: Record<string, (...args: never[]) => unknown>): void => {
+  actions = h
+}
+
+/**
+ * What the chat may do on each page: the page's own actions with their arguments, as the user does them by hand.
+ * Keys, tokens and sign-ins stay with the user (no action here takes one).
+ */
+const PAGE_ACTIONS: Record<PageKind, Record<string, string>> = {
+  company: {
+    'company:create': '(name) a new company, which opens',
+    'company:switchTo': '(companyId) open another company',
+    'company:rename': '(name) rename the open company',
+    'company:remove': '(companyId) remove a company (not the last); its projects and team chats move to the first',
+    'company:place': '(roleId, reportsTo: "you" | roleId | null) put a role on the chart, or take it off with null',
+    'company:labelLine': '(roleId, label) what the line to its manager says ("" = manages)',
+    'company:link': '({from: roleId, to: roleId, kind: hands-off|reviews|advises|works-with|depends|custom, label?}) a working relation',
+    'company:unlink': '(linkId) remove a working relation',
+    'company:setPrefer': '("cost" | "speed") what combining roles favours',
+    'roles:remove': '(roleId) delete a role',
+    'roles:restore': '(roleId) bring back a retired role'
+  },
+  roles: {
+    'roles:remove': '(roleId) delete a role',
+    'roles:restore': '(roleId) bring back a retired role',
+    'roles:link': '(roleId, kind: skill|plugin|tool, refId, on: boolean) give a role one of the user\'s skills or plugins, or take it away',
+    'roles:dismissIdea': '(roleId, ideaName) drop a suggestion',
+    'roles:grantWish': '(roleId, tool, give: boolean) give or refuse a tool it asked for',
+    'roles:suggestMore': '(roleId) suggest more skills and plugins for its job',
+    'company:place': '(roleId, reportsTo: "you" | roleId | null) put a role on the chart'
+  },
+  market: {
+    'plugins:addPopular': '(popularId) add a popular plugin that needs no key (one that needs a key or sign-in: tell the user to add it from its page)',
+    'plugins:addFromCatalog': '(kind: skill|plugin, catalogId) add one of Plotter\'s own skills or plugins',
+    'plugins:remove': '(pluginId) remove a plugin (its tools and skills go with it)',
+    'skills:setEnabled': '(skillId, on: boolean) switch a skill on or off for chats',
+    'skills:remove': '(skillId) delete a skill',
+    'market:setConnected': '(toolId, on: boolean) switch a tool on or off for chats',
+    'market:setApproval': '(toolId, level: ask|read|low|all) when chats must ask before using it',
+    'market:remove': '(toolId) remove a tool',
+    'plugins:setBuiltinApproval': '(builtinId, level: ask|read|low|all) the same for a built-in tool',
+    'images:setOptions': '({model?: modelId, quality?: low|medium|high}) the image model and default quality',
+    'images:setOn': '(on: boolean) image generation on or off'
+  },
+  lab: {
+    'lab:add': '({title, claim}) a new idea to test',
+    'lab:update': '(ideaId, change) change an idea (title, claim, status)',
+    'lab:remove': '(ideaId) delete an idea',
+    'lab:run': '(ideaId, {kind: "check"}) run its check',
+    'lab:stop': '(ideaId) stop a running test',
+    'lab:setCapture': '(on: boolean) whether chats note ideas for the Lab'
+  },
+  kits: {
+    'kits:get': '(kitId) a kit\'s rules, tokens and components',
+    'kits:create': '(name, copyFromKitId?) a new kit',
+    'kits:update': '(kitId, {name?, description?, tokens?}) rename or retune a kit',
+    'kits:remove': '(kitId) delete a kit',
+    'kits:setDefault': '(kitId) the kit new projects use',
+    'kits:saveRule': '(kitId, {text, category?, id?}) add a rule, or change one (with its id)',
+    'kits:removeRule': '(kitId, ruleId) remove a rule',
+    'kits:removeComponent': '(kitId, componentId) remove a component',
+    'brands:get': '(brandId) a brand\'s tokens and rules',
+    'brands:create': '(name, copyFromBrandId?) a new brand',
+    'brands:update': '(brandId, {name?, tokens?}) rename or recolour a brand',
+    'brands:remove': '(brandId) delete a brand',
+    'brands:setDefault': '(brandId) the default brand',
+    'brands:saveRule': '(brandId, {text, category?, id?}) add or change a brand rule',
+    'brands:removeRule': '(brandId, ruleId) remove a brand rule'
+  },
+  settings: {
+    'features:set': '({webSearch?, memory?, python?, canvas?}: booleans) switch features on or off',
+    'memory:remove': '(memoryId) forget one memory',
+    'memory:clear': '() forget everything (ask first, it cannot be undone)',
+    'connectors:setEnabled': '(google|notion, on: boolean) use a connection in chats or not',
+    'connectors:disconnect': '(google|notion) disconnect it',
+    'theme:set': '("light" | "dark") the app\'s look',
+    'images:setOn': '(on: boolean) image generation on or off'
+  },
+  project: {
+    'projects:rename': '(projectId, name)',
+    'projects:remove': '(projectId) delete a project (its chats stay)',
+    'projects:addNote': '(projectId, text) a note to its shared memory',
+    'projects:editNote': '(projectId, noteId, text)',
+    'projects:removeNote': '(projectId, noteId)',
+    'projects:setRole': '(projectId, {roleId, tools: [], skillIds?, marketIds?, notes?}) put a role to work in it, or change how',
+    'projects:removeRole': '(projectId, roleId)',
+    'projects:setKit': '(projectId, kitId | null) its design kit',
+    'projects:setBrand': '(projectId, brandId | "none" | null) its brand',
+    'projects:recruit': '(projectId) ask the Recruiter for a team',
+    'projects:hire': '(projectId, pickIndex) take one of the Recruiter\'s suggested teams'
+  }
+}
+
+/** What each page shows, read the way the page reads it. */
+const PAGE_READS: Record<PageKind, string[]> = {
+  company: ['company:get', 'company:list', 'roles:list', 'projects:list'],
+  roles: ['roles:list'],
+  market: ['plugins:list', 'skills:list', 'market:list', 'plugins:popular', 'plugins:catalog', 'images:status'],
+  lab: ['lab:get'],
+  kits: ['kits:list', 'brands:list'],
+  settings: ['features:get', 'memory:list', 'connectors:list', 'images:status'],
+  project: ['projects:list', 'roles:list', 'kits:list', 'brands:list']
+}
+
+/** Drops what the chat does not need to see (pictures, file contents, long code) and keeps the rest short. */
+const lean = (x: unknown): unknown =>
+  JSON.parse(
+    JSON.stringify(x, (k, v: unknown) => {
+      if (typeof v === 'string' && (v.startsWith('data:') || v.length > 600)) return v.startsWith('data:') ? '[picture]' : `${v.slice(0, 600)}…`
+      if (['code', 'body', 'icon', 'logo', 'svg', 'files', 'history', 'messages', 'figures'].includes(k)) return undefined
+      return v
+    }) ?? 'null'
+  ) as unknown
+
+function pageTools(page: PageKind): LocalTool[] {
+  const allowed = PAGE_ACTIONS[page] ?? {}
+  const names = Object.keys(allowed)
+  return [
+    {
+      name: 'page_state',
+      description: 'What is on the page the user is looking at now, with the ids the page actions take.',
+      parameters: { type: 'object', properties: {} },
+      label: () => 'Looking at the page…',
+      run: async () => {
+        const out: Record<string, unknown> = {}
+        for (const ch of PAGE_READS[page] ?? []) {
+          try {
+            out[ch] = lean(await (actions[ch] as () => unknown)?.())
+          } catch (e) {
+            out[ch] = { error: e instanceof Error ? e.message : String(e) }
+          }
+        }
+        return { output: JSON.stringify(out).slice(0, 24000) }
+      }
+    },
+    ...(names.length
+      ? [
+          {
+            name: 'page_action',
+            description: `Do something on this page, as the user would by hand. Actions (arguments in order):\n${names.map((n) => `- ${n} ${allowed[n]}`).join('\n')}`,
+            parameters: {
+              type: 'object',
+              properties: { action: { type: 'string', enum: names }, args: { type: 'array', description: 'The arguments, in order.', items: {} } },
+              required: ['action', 'args']
+            },
+            label: (a: Record<string, unknown>) => `${String(a['action'] ?? 'Working').split(':')[1] ?? 'Working'}…`,
+            run: async (a: Record<string, unknown>) => {
+              const name = String(a['action'] ?? '')
+              const fn = actions[name] as ((...x: unknown[]) => unknown) | undefined
+              if (!names.includes(name) || !fn) return { output: JSON.stringify({ error: `Not an action on this page: ${name}` }) }
+              try {
+                const args = (Array.isArray(a['args']) ? a['args'] : []) as unknown[]
+                const result = await fn(...args)
+                pageActed(name, args)
+                return { output: JSON.stringify({ done: name, result: lean(result) }).slice(0, 8000), run: card(`${PAGE_ACTION_TITLE(name)}`, (allowed[name] ?? '').replace(/^\([^)]*\)\s*/, '')) }
+              } catch (e) {
+                return { output: JSON.stringify({ error: e instanceof Error ? e.message : String(e) }) }
+              }
+            }
+          } satisfies LocalTool
+        ]
+      : [])
+  ]
+}
+
+/** An action's name as a card title: "kits:saveRule" → "Save rule (design kit)". */
+const PAGE_ACTION_TITLE = (name: string): string => {
+  const [area, verb] = name.split(':') as [string, string]
+  const words = verb.replace(/([A-Z])/g, ' $1').toLowerCase()
+  const where: Record<string, string> = { company: 'company', roles: 'role', plugins: 'Market', skills: 'skill', market: 'Market tool', images: 'images', lab: 'Lab', kits: 'design kit', brands: 'brand', features: 'features', memory: 'memory', connectors: 'connection', theme: 'look', projects: 'project' }
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)} (${where[area] ?? area})`
+}
+
+/** Change a role's fields (its name, job, responsibilities, what it does not do, how it talks, tools, look). */
+function editRoleTool(): LocalTool {
+  return {
+    name: 'edit_role',
+    description: 'Change a role: any of name, tagline, purpose, responsibilities (list), boundaries, style, tools (list of: web, python, memory, pictures, kit, connectors, market, project, browser, skills).',
+    parameters: {
+      type: 'object',
+      properties: {
+        role: { type: 'string', description: 'Its name or id.' },
+        name: { type: 'string' },
+        tagline: { type: 'string' },
+        purpose: { type: 'string' },
+        responsibilities: { type: 'array', items: { type: 'string' } },
+        boundaries: { type: 'string' },
+        style: { type: 'string' },
+        tools: { type: 'array', items: { type: 'string' } }
+      },
+      required: ['role']
+    },
+    label: () => 'Changing the role…',
+    run: async (a) => {
+      try {
+        const r = findRole(a['role'])
+        const patch: Record<string, unknown> = {}
+        for (const k of ['name', 'tagline', 'purpose', 'responsibilities', 'boundaries', 'style', 'tools']) if (a[k] !== undefined) patch[k] = a[k]
+        const saved = saveRole({ ...r, ...cleanDraft({ ...r, ...patch }), id: r.id })
+        return { output: JSON.stringify({ changed: saved.name, fields: Object.keys(patch) }), run: card(`Changed the role ${saved.name}`, Object.keys(patch).join(', ')) }
+      } catch (e) {
+        return { output: JSON.stringify({ error: e instanceof Error ? e.message : String(e) }) }
+      }
     }
-  return { instructions: `${where} You cannot change things on this page yourself yet: say what to click, briefly.`, tools: [] }
+  }
 }
