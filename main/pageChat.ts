@@ -195,7 +195,7 @@ function companyTools(model: string): LocalTool[] {
 
 /** What the chat gets for the page the user is on: a line saying where they are, and everything it can do there. */
 export function pageSetup(page: PageKind, model: string): { instructions: string; tools: LocalTool[] } {
-  const where = `The user is talking to you from ${PAGE_NAMES[page] ?? page}, beside it on screen. Questions are probably about it.`
+  const where = `You are Plotter's agent, talking to the user in a small speech bubble beside ${PAGE_NAMES[page] ?? page}. Questions are probably about it. Keep replies short: a few lines, no headings or tables.`
   const how = `You can do on this page whatever the user can do by hand: look with page_state (it gives the ids), act with page_action. When they ask for something plain (switch this, add that, rename it), just do it and say what you did. When the ask is open (set up a team, reorganise) or the change is big, say in a few lines what you would do and ask first. Always ask before removing or clearing anything. Keys, tokens and signing in stay with the user: say where to do it.`
   const tools = pageTools(page)
   if ((page === 'company' || page === 'roles') && COMPANY) {

@@ -112,6 +112,8 @@ export interface ChatPaneProps {
   onKind: (kind: ChatKind) => void
   /** Shown beside a page: which page the user is on (each message says so, and gets that page's tools). */
   page?: PageKind
+  /** Plotter's agent: only its latest reply, as a speech bubble, and a plain message box (no top bar, no extras). */
+  bubble?: boolean
   /** The app's light/dark (a ChatGPT chat follows and switches it; a Claude Code chat has its own, dark by default). */
   theme: Theme
   setTheme: (t: Theme) => void
@@ -860,7 +862,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     <KitScope.Provider value={kitScope}>
     <main
       ref={paneRef}
-      className={`main pane ${isClaude ? `claude theme-${ccTheme}` : ''} ${p.split ? 'split' : ''} ${p.focused ? 'focused' : ''}`}
+      className={`main pane ${isClaude ? `claude theme-${ccTheme}` : ''} ${p.split ? 'split' : ''} ${p.focused ? 'focused' : ''} ${p.bubble ? 'bubble' : ''}`}
       onMouseDown={p.onFocus}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) e.preventDefault()
@@ -871,6 +873,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         void onDropFiles(e.dataTransfer.files)
       }}
     >
+      {!p.bubble && (
       <header className="topbar">
         <div className="pop-anchor">
           <button
@@ -948,9 +951,22 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           </button>
         )}
       </header>
+      )}
 
       <div className="scroller" ref={scroller}>
-        {messages.length === 0 ? (
+        {p.bubble ? (
+          // the agent's latest reply only (its tool cards included), or a hello while there is none
+          (() => {
+            const last = [...messages].reverse().find((m) => m.role === 'assistant')
+            return last ? (
+              <div className="thread bubble-thread">
+                <Message key={last.id} m={last} chatId={chat?.id} typing={!!pending && messages[messages.length - 1]?.id === last.id} activity={activity} />
+              </div>
+            ) : (
+              <div className="bubble-hello">Hi! Ask me about this page, or tell me what to change and I will do it.</div>
+            )
+          })()
+        ) : messages.length === 0 ? (
           <div className="hello">
             {team ? (
               <div className="team-hello-bots">
@@ -1120,7 +1136,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           setDraft={setDraft}
           attachments={attachments}
           setAttachments={setAttachments}
-          leadSlot={isClaude ? <span className="lead-gap" /> : undefined}
+          leadSlot={isClaude || p.bubble ? <span className="lead-gap" /> : undefined}
           pending={isClaude ? ccBusy : !!pending || teamBusy}
           ready={isClaude ? true : !!p.model}
           placeholder={

@@ -917,40 +917,41 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
       )}
 
       {/* every page has a chat button: the chat beside it knows the page, and can act on it */}
-      {pageOn && !pageChatOpen && (
-        <button className="page-chat-btn" title="Ask Plotter about this page, or have it changed" aria-label="Chat about this page" onClick={() => setPageChatOpen(true)}>
-          <SproutBot size={58} className="hello-bot page-chat-bot" />
-        </button>
-      )}
-      {pageOn && pageChatOpen && (
-        <aside className="page-chat" aria-label="Chat about this page">
-          <div className="page-chat-head">
-            <b>Ask about this page</b>
-            <button className="theme-btn topbar-icon" title="New chat" onClick={() => (setPageChatId(null), setPageChatNew((n) => ({ kind: 'chatgpt', n: n.n + 1 })))}>
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-            </button>
-            <button className="pane-close" title="Close" onClick={() => setPageChatOpen(false)}>
-              ×
-            </button>
-          </div>
-          <ChatPane
-            {...paneProps}
-            page={pageOn}
-            chatId={pageChatId}
-            onChatId={setPageChatId}
-            side="right"
-            split={false}
-            focused
-            onFocus={() => undefined}
-            newChat={pageChatNew}
-            onSendToClaude={(task, from, projectId) => newClaudeChat(true, task, from, projectId)}
-            projects={projects}
-            onOpenProject={setProjectOpen}
-            onKind={() => undefined}
-          />
-        </aside>
+      {/* every page has Plotter's agent: the sprout-bot, and a speech bubble with its latest reply when it is open */}
+      {pageOn && (
+        <div className={`page-agent ${pageChatOpen ? 'open' : ''}`}>
+          {pageChatOpen && (
+            <div className="page-bubble" role="dialog" aria-label="Plotter's agent">
+              <div className="page-bubble-head">
+                <button className="link" title="Start over" onClick={() => (setPageChatId(null), setPageChatNew((n) => ({ kind: 'chatgpt', n: n.n + 1 })))}>
+                  Start over
+                </button>
+                <button className="pane-close" title="Close" onClick={() => setPageChatOpen(false)}>
+                  ×
+                </button>
+              </div>
+              <ChatPane
+                {...paneProps}
+                bubble
+                page={pageOn}
+                chatId={pageChatId}
+                onChatId={setPageChatId}
+                side="right"
+                split={false}
+                focused
+                onFocus={() => undefined}
+                newChat={pageChatNew}
+                onSendToClaude={(task, from, projectId) => newClaudeChat(true, task, from, projectId)}
+                projects={projects}
+                onOpenProject={setProjectOpen}
+                onKind={() => undefined}
+              />
+            </div>
+          )}
+          <button className="page-chat-btn" title={pageChatOpen ? 'Close' : 'Ask Plotter about this page, or have it changed'} aria-label="Plotter's agent" onClick={() => setPageChatOpen(!pageChatOpen)}>
+            <SproutBot size={58} className="hello-bot page-chat-bot" />
+          </button>
+        </div>
       )}
 
       <div

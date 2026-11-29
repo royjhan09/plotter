@@ -12088,12 +12088,22 @@ a.pop-item {
   color: var(--ink);
 }
 
-/* ------------------------------------------------------------------ the chat beside a page: a button on every page, a drawer at the right */
-.page-chat-btn {
+/* ------------------------------------------------------------------ Plotter's agent on every page: the sprout-bot, and a speech bubble */
+.page-agent {
   position: fixed;
   right: 22px;
   bottom: 18px;
   z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 14px;
+  pointer-events: none;
+}
+.page-agent > * {
+  pointer-events: auto;
+}
+.page-chat-btn {
   padding: 6px;
   border: 0;
   border-radius: 22px;
@@ -12104,6 +12114,96 @@ a.pop-item {
 }
 .page-chat-btn:hover {
   transform: translateY(-3px) scale(1.05);
+}
+/* the bubble: its latest reply and a message box, a tail pointing down at the bot */
+.page-bubble {
+  position: relative;
+  width: min(400px, calc(100vw - 120px));
+  max-height: min(560px, calc(100vh - 140px));
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px 12px;
+  border: 2.5px solid var(--ink);
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: 0 6px 0 var(--ink), 0 18px 40px rgba(0, 0, 0, 0.18);
+  transform-origin: 90% 100%;
+  animation: bubble-pop 0.22s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.page-bubble::after {
+  content: '';
+  position: absolute;
+  right: 28px;
+  bottom: -15px;
+  width: 22px;
+  height: 22px;
+  border-right: 2.5px solid var(--ink);
+  border-bottom: 2.5px solid var(--ink);
+  background: var(--surface);
+  transform: rotate(45deg) skew(8deg, 8deg);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+@keyframes bubble-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.85) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.page-bubble-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 2px;
+}
+.page-bubble-head .link {
+  font-size: var(--type-xs);
+  color: var(--muted);
+}
+.page-bubble .pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: none;
+}
+.page-bubble .scroller {
+  flex: 1;
+  min-height: 60px;
+  overflow-y: auto;
+  padding: 0 4px 10px;
+}
+.page-bubble .thread {
+  padding: 0;
+  max-width: none;
+}
+/* the reply reads as the bot speaking: no avatar inside the bubble, bigger friendly text */
+.page-bubble .msg.assistant > .sprout {
+  display: none;
+}
+.page-bubble .msg.assistant {
+  padding: 0;
+  margin: 0;
+}
+.page-bubble .msg.assistant .body {
+  font-size: var(--role-body);
+}
+.bubble-hello {
+  padding: 6px 4px 12px;
+  font-size: var(--role-name);
+  font-weight: 600;
+  line-height: 1.4;
+}
+.page-bubble .composer {
+  box-shadow: none;
+  border-radius: 18px;
+}
+.page-bubble .effort-below,
+.page-bubble .composer-hint {
+  display: none;
 }
 /* Plotter's sprout-bot, glancing and blinking as on the start screen, its sprout swaying a little */
 .page-chat-bot .sprout-bot-sprout {
@@ -12150,7 +12250,7 @@ a.pop-item {
   display: flex;
   flex-direction: column;
 }
-/* the page keeps clear of the drawer */
-.shell:has(.page-chat) .market-page {
-  padding-right: min(460px, 46vw);
+.page-bubble .composer .icon-btn[title='Add files and more'],
+.page-bubble .msg .thought {
+  display: none;
 }
