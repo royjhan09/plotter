@@ -172,8 +172,8 @@ export function cleanSvg(raw: string): string {
 
 const IMAGE_INSTRUCTIONS = (model: boolean): string =>
   model
-    ? `Pictures: when the user asks you to make an image, picture, photo, illustration, logo, icon, poster or artwork, call generate_image with a detailed prompt (subject, style, composition, colours, any exact text in quotes). It uses OpenAI's image model and each picture is billed to the user's own API key, so make one picture per request unless they ask for more, and pick quality "low" for quick drafts. Use draw_picture instead when they ask for a vector/SVG or a simple flat graphic. Keep using chart, mermaid and ui blocks for charts, diagrams and UI mockups. The picture is shown to the user automatically: do not describe it at length or paste links.`
-    : `Pictures: when the user asks you to make an image, picture, illustration, logo, icon, poster or artwork, call draw_picture with a complete, polished SVG (viewBox set, no external images or fonts, text in the user's language). Aim for good design: clear shapes, a pleasing palette, balanced layout. You cannot make photos or photorealistic art; if they want that, say so briefly and mention that adding an OpenAI API key in Settings › Images lets Plotter use OpenAI's image model. Keep using chart, mermaid and ui blocks for charts, diagrams and UI mockups. The picture is shown to the user automatically.`
+    ? `Pictures: when the user asks you to make an image, picture, photo, illustration, logo, icon, poster or artwork, call generate_image with a detailed prompt (subject, style, composition, colours, any exact text in quotes). It uses the image model the user chose and each picture is billed to the user's own API key, so make one picture per request unless they ask for more, and pick quality "low" for quick drafts. Use draw_picture instead when they ask for a vector/SVG or a simple flat graphic. Keep using chart, mermaid and ui blocks for charts, diagrams and UI mockups. The picture is shown to the user automatically: do not describe it at length or paste links.`
+    : `Pictures: when the user asks you to make an image, picture, illustration, logo, icon, poster or artwork, call draw_picture with a complete, polished SVG (viewBox set, no external images or fonts, text in the user's language). Aim for good design: clear shapes, a pleasing palette, balanced layout. You cannot make photos or photorealistic art; if they want that, say so briefly and mention that adding an API key in the Market (Image generation) lets Plotter use an image model (OpenAI or Google). Keep using chart, mermaid and ui blocks for charts, diagrams and UI mockups. The picture is shown to the user automatically.`
 
 function imageTools(model: boolean): LocalTool[] {
   const tools: LocalTool[] = [
@@ -206,7 +206,7 @@ function imageTools(model: boolean): LocalTool[] {
   if (model)
     tools.push({
       name: 'generate_image',
-      description: "Make a picture with OpenAI's image model (billed to the user's API key).",
+      description: "Make a picture with the user's chosen image model (billed to their API key).",
       parameters: {
         type: 'object',
         properties: {

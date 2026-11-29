@@ -169,16 +169,29 @@ export interface ImageOptions {
   quality: 'low' | 'medium' | 'high'
 }
 
+/** Who makes the pictures: each has its own API key. */
+export type ImageProvider = 'openai' | 'google'
+
+/** An image model to choose from, with a few words on what it is good at. */
+export interface ImageModelInfo {
+  id: string
+  provider: ImageProvider
+  label: string
+  note: string
+}
+
 export interface ImageKeyStatus {
-  /** An OpenAI API key is saved (pictures from the image model are possible). */
+  /** The chosen model's provider has a key saved (pictures from the image model are possible). */
   set: boolean
   /** Set up and switched on in the Market: chats can make pictures with the image model. */
   on: boolean
-  /** The key's last characters, to recognise it. */
+  /** The chosen provider's key, its last characters, to recognise it. */
   hint?: string
+  /** Each provider's saved key, its last characters (missing: no key). */
+  keys: Partial<Record<ImageProvider, string>>
   options: ImageOptions
   /** The image models to choose from (empty when this build has no image model). */
-  models: string[]
+  models: ImageModelInfo[]
 }
 
 /** A connector or Market tool picked in the + menu ("$gmail"): the reply should use it. */
@@ -1146,9 +1159,9 @@ export interface PlotterApi {
   }
   images: {
     status: () => Promise<ImageKeyStatus>
-    /** Checks the key with OpenAI, then saves it encrypted. */
-    setKey: (key: string) => Promise<ImageKeyStatus>
-    clearKey: () => Promise<ImageKeyStatus>
+    /** Checks the key with its provider (OpenAI unless given), then saves it encrypted. */
+    setKey: (key: string, provider?: ImageProvider) => Promise<ImageKeyStatus>
+    clearKey: (provider?: ImageProvider) => Promise<ImageKeyStatus>
     setOptions: (patch: Partial<ImageOptions>) => Promise<ImageKeyStatus>
     /** Switches the image model on or off for chats (the key stays saved). */
     setOn: (on: boolean) => Promise<ImageKeyStatus>

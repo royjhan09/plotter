@@ -1,4 +1,4 @@
-import type { ImageKeyStatus, ImageOptions } from '../../shared/api'
+import type { ImageKeyStatus, ImageOptions, ImageProvider } from '../../shared/api'
 
 /** Public stand-in for the image model (in Plotter's private folder): switched off. Drawn pictures still work. */
 export const IMAGES = false
@@ -8,13 +8,14 @@ const options: ImageOptions = { model: '', quality: 'medium' }
 
 export const readImageOptions = (): ImageOptions => options
 export const setImageOptions = (_patch: Partial<ImageOptions>): ImageOptions => options
-export const imageKeyStatus = (): ImageKeyStatus => ({ set: false, on: false, options, models: [] })
+export const imageKeyStatus = (): ImageKeyStatus => ({ set: false, on: false, keys: {}, options, models: [] })
 export const setImageOn = (_on: boolean): ImageKeyStatus => imageKeyStatus()
-export async function setImageKey(_raw: string): Promise<ImageKeyStatus> {
+export async function setImageKey(_raw: string, _provider?: ImageProvider): Promise<ImageKeyStatus> {
   throw new Error(OFF)
 }
-export const clearImageKey = (): ImageKeyStatus => imageKeyStatus()
-export const imageKeyForRun = (): string | null => null
+export const clearImageKey = (_provider?: ImageProvider): ImageKeyStatus => imageKeyStatus()
+export const imageKeyForRun = (): { key: string; provider: ImageProvider } | null => null
+export const imageModelLabel = (): string => ''
 
 export interface ImageAsk {
   prompt: string

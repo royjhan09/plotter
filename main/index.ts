@@ -368,8 +368,8 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'library:list': () => listLibrary(),
   'library:get': (ref: LibraryRef) => getLibraryItem(ref),
   'images:status': () => imageKeyStatus(),
-  'images:setKey': (key: string) => setImageKey(String(key ?? '')),
-  'images:clearKey': () => clearImageKey(),
+  'images:setKey': (key: string, provider?: string) => setImageKey(String(key ?? ''), provider === 'google' ? 'google' : 'openai'),
+  'images:clearKey': (provider?: string) => clearImageKey(provider === 'google' ? 'google' : 'openai'),
   'images:setOn': (on: boolean) => setImageOn(!!on),
   'images:setOptions': (patch: Record<string, unknown>) => {
     setImageOptions({ model: typeof patch?.['model'] === 'string' ? patch['model'] : undefined, quality: patch?.['quality'] as 'low' | 'medium' | 'high' | undefined })
