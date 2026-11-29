@@ -611,6 +611,17 @@ export interface Company {
   updatedAt: number
 }
 
+/** A company as the Companies tab and the switchers list it. */
+export interface CompanySummary {
+  id: string
+  name: string
+  /** The one open on the Company page. */
+  active: boolean
+  /** Roles on its chart. */
+  onChart: number
+  updatedAt: number
+}
+
 /** Why two roles should, or should not, become one. */
 export interface CombineAdvice {
   combine: string[]
@@ -1247,7 +1258,7 @@ export interface PlotterApi {
     /** The company open on the Company page. */
     get: () => Promise<Company>
     /** All companies, one per idea (roles are shared between them). */
-    list: () => Promise<{ id: string; name: string; active: boolean }[]>
+    list: () => Promise<CompanySummary[]>
     /** A new company, which becomes the open one. */
     create: (name: string) => Promise<Company>
     switchTo: (id: string) => Promise<Company>
