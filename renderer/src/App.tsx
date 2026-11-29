@@ -801,6 +801,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
                 if (!pinned) setPanel(null)
               }}
               onNewProject={(id) => void newProject(id)}
+              onOpenCompanies={() => (panelGo.company('companies'), !pinned && setPanel(null))}
               dragged={() => (dragChat.current && !dragChat.current.startsWith('new:') ? dragChat.current : null)}
             />
           </>
@@ -843,6 +844,12 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
             setCompanyOpen(false)
             setRolesOpen(true)
           }}
+          onNewProject={() =>
+            void api.projects.create('New project').then((p) => {
+              refreshProjects()
+              newChatInProject(paneKind[side] ?? 'chatgpt', p.id)
+            })
+          }
         />
       )}
       {labOpen && !settingsOpen && !marketOpen && !kitsOpen && !rolesOpen && !companyOpen && !openProject && (

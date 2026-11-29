@@ -12731,3 +12731,151 @@ a.pop-item {
   color: var(--muted);
   font-size: var(--role-label);
 }
+/* ------------------------------------------------------------------ companies: what each is for, deleting one, making one */
+.co-card-wrap {
+  position: relative;
+  display: flex;
+}
+.co-card-wrap .co-card {
+  flex: 1;
+}
+/* delete sits in the card's corner, shown on hover (never on the only company) */
+.co-card-del {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.co-card-wrap:hover .co-card-del,
+.co-card-del:focus-visible {
+  opacity: 1;
+}
+.co-card-del:hover:not(:disabled) {
+  background: #fff0f0;
+  color: var(--bad);
+}
+.co-card-del:disabled {
+  cursor: not-allowed;
+}
+.co-card-about {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 4px;
+  font-size: var(--role-desc);
+  color: var(--muted);
+}
+/* what the company is for, under its name: quiet text, editable in place */
+.co-about {
+  display: block;
+  width: 100%;
+  margin-left: -6px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--role-desc);
+}
+.co-about:hover {
+  border-color: var(--sand);
+}
+.co-about:focus {
+  outline: none;
+  border-color: var(--sand-strong);
+  color: var(--ink);
+}
+.co-new-dialog {
+  width: min(460px, 92vw);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: left;
+}
+.co-new-dialog h3 {
+  margin: 0;
+}
+.co-new-dialog .confirm-actions {
+  justify-content: flex-end;
+}
+.co-new-dialog .kit-field em {
+  font-style: normal;
+  color: var(--muted);
+  font-weight: 400;
+  margin-left: 4px;
+}
+/* the sidebar: the open company above its projects, switched from its menu */
+.side-company {
+  padding: 2px 4px 4px;
+}
+.side-company-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--role-body);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.side-company-btn:hover,
+.side-company-btn[aria-expanded='true'] {
+  background: var(--sand);
+}
+.side-company-btn svg {
+  flex: none;
+  color: var(--muted);
+}
+.side-company-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.side-company-ic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: linear-gradient(145deg, var(--g1), var(--g2));
+  color: #fff;
+  font-size: var(--role-label);
+  font-weight: 700;
+}
+.side-company-check {
+  margin-left: auto;
+  color: var(--leaf);
+}
+/* its projects sit under it */
+.side-company + .project-label,
+.side-company ~ .project-label {
+  padding-left: 18px;
+}
+.side-company ~ .chat-list.projects {
+  padding-left: 8px;
+}
+.row-menu .side-company-ic {
+  flex: 0 0 22px;
+  width: 22px;
+}

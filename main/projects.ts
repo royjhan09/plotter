@@ -37,6 +37,12 @@ export function createProject(name: string, companyId?: string): Project {
   return p
 }
 
+/** Moves every project of one company to another (its company was removed). */
+export function moveProjectsToCompany(from: string, to: string): void {
+  const all = listProjects()
+  if (all.some((p) => p.companyId === from)) write(all.map((p) => (p.companyId === from ? { ...p, companyId: to, updatedAt: Date.now() } : p)))
+}
+
 export function renameProject(id: string, name: string): Project[] {
   const clean = name.trim().slice(0, 80)
   if (!clean) return listProjects()

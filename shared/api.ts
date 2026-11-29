@@ -679,6 +679,8 @@ export interface RoleMergeTradeoff {
 export interface Company {
   id: string
   name: string
+  /** What the user wants to do with it (the idea), in their words; optional. */
+  about?: string
   /** A role's id → the id of the role it reports to, or "you". Roles not in here are not on the chart yet. */
   reportsTo: Record<string, string>
   /** What the line from a role's manager to it means ("manages" when not set): role id → label. */
@@ -698,6 +700,7 @@ export interface Company {
 export interface CompanySummary {
   id: string
   name: string
+  about?: string
   /** The one open on the Company page. */
   active: boolean
   /** Roles on its chart. */
@@ -1351,8 +1354,10 @@ export interface PlotterApi {
     get: () => Promise<Company>
     /** All companies, one per idea (roles are shared between them). */
     list: () => Promise<CompanySummary[]>
-    /** A new company, which becomes the open one. */
-    create: (name: string) => Promise<Company>
+    /** A new company, which becomes the open one: its name, and what you want to do with it (optional). */
+    create: (name: string, about?: string) => Promise<Company>
+    /** What the open company is for, in your words (empty: nothing said). */
+    setAbout: (about: string) => Promise<Company>
     switchTo: (id: string) => Promise<Company>
     /** Removes a company (never the last); its projects and team chats move to the first. */
     remove: (id: string) => Promise<Company>

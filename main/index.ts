@@ -9,7 +9,7 @@ import { addCustomImageProvider, clearImageKey, imageKeyStatus, imageProviderIco
 import { addNote, createProject, editNote, listProjects, removeNote, removeProject, removeProjectRole, renameProject, setProjectBrand, setProjectKit, setProjectRole } from './projects'
 import { addWishes, cleanDraft, getRole, grantWish, listRoles, removeRole, saveCombined, saveRole, setRetired } from '@private/main/roles'
 import { addIdeas, adoptIdeas, dismissIdea, linkRole, roleKit } from '@private/main/roleKit'
-import { activeCompanyId, combineSuggestions, createCompany, dismissCombo, getCompany, listCompanies, removeCompany, switchCompany, labelLine, linkRoles, mergeTradeoff, noteHandoff, placeRole, renameCompany, replaceInChart, setPrefer, unlinkRoles } from '@private/main/company'
+import { activeCompanyId, combineSuggestions, createCompany, setCompanyAbout, dismissCombo, getCompany, listCompanies, removeCompany, switchCompany, labelLine, linkRoles, mergeTradeoff, noteHandoff, placeRole, renameCompany, replaceInChart, setPrefer, unlinkRoles } from '@private/main/company'
 import { addPieceFromReply } from '@private/main/kitOps'
 import { BROWSER, captureUrl, capturePage, saveMarkup, setupBrowser } from '@private/main/browser'
 import { setBrowserEmitter, setBrowserState, type BrowserTabState } from '@private/main/browserControl'
@@ -218,7 +218,8 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   },
   'company:get': () => getCompany(),
   'company:list': () => listCompanies(),
-  'company:create': (name: string) => createCompany(String(name ?? '')),
+  'company:create': (name: string, about?: string) => createCompany(String(name ?? ''), typeof about === 'string' ? about : undefined),
+  'company:setAbout': (about: string) => setCompanyAbout(String(about ?? '')),
   'company:switchTo': (id: string) => switchCompany(String(id ?? '')),
   'company:remove': (id: string) => removeCompany(String(id ?? '')),
   'company:rename': (name: string) => renameCompany(String(name ?? '')),

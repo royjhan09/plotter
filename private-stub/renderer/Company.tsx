@@ -3,6 +3,6 @@ import type { ChatSummary, Project, TeamSetup } from '../../shared/api'
 /** Public stand-in for the company page (in Plotter's private folder): switched off. */
 export const COMPANY = false
 
-export function Company(_p: { startTab?: 'company' | 'companies'; projects: Project[]; chats: ChatSummary[]; onClose: () => void; onOpenProject: (id: string) => void; onStartChat: (roleId: string) => void; onStartTeam: (team: TeamSetup) => void; onOpenChat: (chatId: string) => void; onOpenRoles: () => void }): React.JSX.Element | null {
+export function Company(_p: { startTab?: 'company' | 'companies'; projects: Project[]; chats: ChatSummary[]; onClose: () => void; onOpenProject: (id: string) => void; onStartChat: (roleId: string) => void; onStartTeam: (team: TeamSetup) => void; onOpenChat: (chatId: string) => void; onOpenRoles: () => void; onNewProject?: () => void }): React.JSX.Element | null {
   return null
 }

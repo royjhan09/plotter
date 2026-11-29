@@ -63,7 +63,8 @@ const api: PlotterApi = {
   company: {
     get: () => ipcRenderer.invoke('company:get'),
     list: () => ipcRenderer.invoke('company:list'),
-    create: (name) => ipcRenderer.invoke('company:create', name),
+    create: (name, about) => ipcRenderer.invoke('company:create', name, about),
+    setAbout: (about) => ipcRenderer.invoke('company:setAbout', about),
     switchTo: (id) => ipcRenderer.invoke('company:switchTo', id),
     remove: (id) => ipcRenderer.invoke('company:remove', id),
     rename: (name) => ipcRenderer.invoke('company:rename', name),

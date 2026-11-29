@@ -8,8 +8,9 @@ export const getCompany = (_id?: string): Company => NONE
 export const activeCompanyId = (): string => 'c1'
 export const firstCompanyId = (): string => 'c1'
 export const companyIdOf = (_chat: unknown): string => 'c1'
-export const listCompanies = (): { id: string; name: string; active: boolean; onChart: number; updatedAt: number }[] => [{ id: 'c1', name: NONE.name, active: true, onChart: 0, updatedAt: 0 }]
-export const createCompany = (_name: string): Company => NONE
+export const listCompanies = (): { id: string; name: string; about?: string; active: boolean; onChart: number; updatedAt: number }[] => [{ id: 'c1', name: NONE.name, active: true, onChart: 0, updatedAt: 0 }]
+export const createCompany = (_name: string, _about?: string): Company => NONE
+export const setCompanyAbout = (_about: string): Company => NONE
 export const switchCompany = (_id: string): Company => NONE
 export const removeCompany = (_id: string): Company => NONE
 export const renameCompany = (_name: string): Company => NONE

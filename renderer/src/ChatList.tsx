@@ -1,7 +1,8 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { RolesContext } from './roles'
-import type { ChatMetaPatch, ChatSummary, Project, RoleEntity } from '../../shared/api'
+import type { ChatMetaPatch, ChatSummary, CompanySummary, Project, RoleEntity } from '../../shared/api'
+import { tint } from './tint'
 import { ProjectIcon } from './Projects'
 import { ClaudeBuddy } from './ClaudeBuddy'
 import icon from '../../assets/sprout.svg'
@@ -104,13 +105,15 @@ interface Props {
   onNewProject: (chatId?: string) => void
   /** The chat being dragged from this list (so a drop on a project knows which). */
   dragged: () => string | null
+  /** Opens the list of companies. */
+  onOpenCompanies?: () => void
 }
 
 /**
  * The chat list, as in ChatGPT: rows show only the title until hovered; then a pin button and a ⋯ menu
  * (Pin, Rename, Convert to PDF, Archive, Delete) appear. Pinned chats sit on top; archived ones fold away at the bottom.
  */
-export function ChatList({ chats, activeIds, query, visible, onOpen, onUpdate, onDelete, onPdf, onOpenBeside, onDragStart, onDragEnd, projects, openProjectId, onOpenProject, onNewProject, dragged }: Props): React.JSX.Element {
+export function ChatList({ chats, activeIds, query, visible, onOpen, onUpdate, onDelete, onPdf, onOpenBeside, onDragStart, onDragEnd, projects: allProjects, openProjectId, onOpenProject, onNewProject, dragged, onOpenCompanies }: Props): React.JSX.Element {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(JSON.parse(localStorage.getItem('plotter.openProjects') ?? '[]') as string[]))
   const [dropOn, setDropOn] = useState<string | null>(null)
   const roles = useContext(RolesContext)
@@ -135,7 +138,21 @@ export function ChatList({ chats, activeIds, query, visible, onOpen, onUpdate, o
       localStorage.setItem('plotter.openProjects', JSON.stringify([...next]))
       return next
     })
-  const known = new Set(projects.map((p) => p.id))
+  // the projects shown are the open company's: the company sits above them, switched from its menu
+  const [companies, setCompanies] = useState<CompanySummary[]>([])
+  useEffect(() => {
+    const load = (): void => void window.plotter.company.list().then(setCompanies, () => setCompanies([]))
+    load()
+    return window.plotter.company.onChanged(load)
+  }, [])
+  const company = companies.find((c) => c.active)
+  const companyOf = (id: string | undefined): string | undefined => (id && companies.some((c) => c.id === id) ? id : companies[0]?.id)
+  const projects = company ? allProjects.filter((p) => companyOf(p.companyId) === company.id) : allProjects
+  const [coMenu, setCoMenu] = useState<{ left: number; top: number } | null>(null)
+  useEffect(() => {
+    if (!visible) setCoMenu(null)
+  }, [visible])
+  const known = new Set(allProjects.map((p) => p.id))
   const inAProject = (c: ChatSummary): boolean => !!c.projectId && known.has(c.projectId)
   const [menu, setMenu] = useState<{ id: string; left: number; top: number } | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
@@ -266,6 +283,59 @@ export function ChatList({ chats, activeIds, query, visible, onOpen, onUpdate, o
 
   return (
     <div className="chat-scroll" onScroll={() => setMenu(null)}>
+      {company && (
+        <div className="side-company">
+          <button
+            className="side-company-btn"
+            aria-expanded={!!coMenu}
+            title="Your companies: the projects below are this company's"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect()
+              setCoMenu(coMenu ? null : { left: r.left, top: r.bottom + 4 })
+            }}
+          >
+            <span className="side-company-ic" style={tint(company.name)}>
+              {company.name.trim().charAt(0).toUpperCase() || '?'}
+            </span>
+            <span className="side-company-name">{company.name}</span>
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+        </div>
+      )}
+      {coMenu && (
+        <>
+          <div className="co-menu-shade" onClick={() => setCoMenu(null)} />
+          <div className="row-menu side-company-menu" role="menu" style={{ left: coMenu.left, top: coMenu.top }}>
+            {companies.map((c) => (
+              <button
+                key={c.id}
+                role="menuitem"
+                className="row-menu-item"
+                onClick={() => {
+                  setCoMenu(null)
+                  if (!c.active) void window.plotter.company.switchTo(c.id)
+                }}
+              >
+                <span className="side-company-ic" style={tint(c.name)}>
+                  {c.name.trim().charAt(0).toUpperCase() || '?'}
+                </span>
+                {c.name}
+                {c.active && <span className="side-company-check">✓</span>}
+              </button>
+            ))}
+            {onOpenCompanies && (
+              <>
+                <div className="row-menu-sep" />
+                <button role="menuitem" className="row-menu-item" onClick={() => (setCoMenu(null), onOpenCompanies())}>
+                  All companies
+                </button>
+              </>
+            )}
+          </div>
+        </>
+      )}
       <div className="chat-list-label project-label">
         Projects
         <button className="row-btn" title="New project" onClick={() => onNewProject()}>
