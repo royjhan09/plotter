@@ -178,6 +178,8 @@ export interface ImageModelInfo {
   provider: ImageProvider
   label: string
   note: string
+  /** Plotter's pick within its provider (selected by default). */
+  recommended?: boolean
 }
 
 export interface ImageKeyStatus {
@@ -190,8 +192,10 @@ export interface ImageKeyStatus {
   /** Each provider's saved key, its last characters (missing: no key). */
   keys: Partial<Record<ImageProvider, string>>
   options: ImageOptions
-  /** The image models to choose from (empty when this build has no image model). */
+  /** The image models to choose from, the recommended provider first (empty when this build has no image model). */
   models: ImageModelInfo[]
+  /** The quality Plotter recommends. */
+  recommendedQuality: ImageOptions['quality']
 }
 
 /** A connector or Market tool picked in the + menu ("$gmail"): the reply should use it. */

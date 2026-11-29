@@ -11343,64 +11343,38 @@ a.pop-item {
   background: color-mix(in srgb, var(--orange) 18%, var(--surface));
 }
 
-/* ------------------------------------------------------------------ Image generation: the models to pick from */
-.img-models {
+/* ------------------------------------------------------------------ a key's state: saved or not, at a glance */
+.key-status {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  gap: 10px;
 }
-.img-models-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 0 2px 4px;
+.key-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: var(--type-sm);
+  font-weight: 600;
 }
-.img-models-head b {
-  font-size: var(--role-label);
-  font-weight: var(--role-label-weight);
+.key-pill.ok {
+  background: color-mix(in srgb, var(--leaf-text) 14%, var(--surface));
+  color: var(--leaf-text);
 }
-.img-models-head span {
+.key-pill.missing {
+  background: color-mix(in srgb, #f08c00 16%, var(--surface));
+  color: #b35c00;
+}
+:root[data-theme='dark'] .key-pill.missing {
+  color: #ffb057;
+}
+.key-status-hint {
   font-size: var(--type-xs);
   color: var(--muted);
 }
-.img-model {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 9px 12px;
-  border: 1px solid var(--sand);
-  border-radius: 12px;
-  background: var(--surface);
-  text-align: left;
-  cursor: pointer;
-}
-.img-model:hover {
-  background: var(--cream);
-}
-.img-model.on {
-  border-color: var(--orange);
-  background: color-mix(in srgb, var(--orange) 7%, var(--surface));
-}
-.img-model-dot {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  border: 1.5px solid var(--sand-strong);
-}
-.img-model.on .img-model-dot {
-  border: 5px solid var(--orange);
-}
-.img-model-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.img-model-text b {
-  font-size: var(--type-body);
-  font-weight: 600;
-}
-.img-model-text span {
+.key-status-remove {
+  margin-left: auto;
   font-size: var(--type-sm);
   color: var(--muted);
 }
