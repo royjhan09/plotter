@@ -6,7 +6,7 @@ import { useThemeSetting } from './theme'
 import { CanvasContext, CanvasPanel } from './Canvas'
 import { CustomizePanel, Settings, type Tab as SettingsTab } from './Settings'
 import { PDF_EXPORT, PdfPreview } from '@private/renderer/PdfPreview'
-import { ChatList } from './ChatList'
+import { ChatList, CompanySwitcher } from './ChatList'
 import { ProjectPage } from './Projects'
 import { ClaudeBuddy } from './ClaudeBuddy'
 import { CLAUDE_CODE } from '@private/renderer/ClaudeCode'
@@ -747,6 +747,8 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
                 </button>
               </div>
             </div>
+            {/* the open company first, apart from the New chat buttons: the projects below are its */}
+            <CompanySwitcher visible={shownPanel === 'chats'} onOpenCompanies={() => (panelGo.company('companies'), !pinned && setPanel(null))} />
             {searching && <input className="chat-search" autoFocus placeholder="Search chats" value={query} onChange={(e) => setQuery(e.target.value)} />}
             <button
               className="side-item"
@@ -801,7 +803,6 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
                 if (!pinned) setPanel(null)
               }}
               onNewProject={(id) => void newProject(id)}
-              onOpenCompanies={() => (panelGo.company('companies'), !pinned && setPanel(null))}
               dragged={() => (dragChat.current && !dragChat.current.startsWith('new:') ? dragChat.current : null)}
             />
           </>

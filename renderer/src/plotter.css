@@ -12816,9 +12816,11 @@ a.pop-item {
   font-weight: 400;
   margin-left: 4px;
 }
-/* the sidebar: the open company above its projects, switched from its menu */
+/* the sidebar: the open company at the top, set apart from the New chat buttons by a line; the projects below are its */
 .side-company {
-  padding: 2px 4px 4px;
+  padding: 2px 4px 10px;
+  margin: 0 6px 10px;
+  border-bottom: 1px solid var(--sand);
 }
 .side-company-btn {
   display: flex;
@@ -12866,14 +12868,6 @@ a.pop-item {
 .side-company-check {
   margin-left: auto;
   color: var(--leaf);
-}
-/* its projects sit under it */
-.side-company + .project-label,
-.side-company ~ .project-label {
-  padding-left: 18px;
-}
-.side-company ~ .chat-list.projects {
-  padding-left: 8px;
 }
 .row-menu .side-company-ic {
   flex: 0 0 22px;
