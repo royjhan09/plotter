@@ -10635,7 +10635,7 @@ a.pop-item {
 }
 
 /* ======================================================================
-   A role's screen, game-style: its bot on a stage, its level, skills (game skills), equipment (plugins and tools),
+   A role's screen, game-style: its bot on a stage, its level, skills (game skills), plugins,
    abilities and profile. Brighter than the rest of Plotter on purpose: a game palette used only here.
    ====================================================================== */
 .rs {
