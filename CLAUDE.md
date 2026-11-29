@@ -34,6 +34,11 @@ Plotter's own look is also the user's design kit (`private/main/plotterKit.ts`, 
   brand rules (the Plotter brand), not kit rules.
 - **Deliver it to existing kits** with a new step in `REFRESHES` (`plotter-N`) that adds what is missing and never
   overwrites what the user edited, and check it on the Design kits page.
+- **Do it every time, unasked, in the same piece of work**: the user should never have to remind you. This covers
+  behaviour, motion and interaction as much as looks (how something moves, is dragged, opens, reacts, is tuned to feel
+  right), and changes as much as new pieces: when a piece in the app changes, its component or rule in the kit changes
+  with it (a refresh step that updates it unless the user edited it). Before each commit that touches the interface,
+  list what it adds or changes there and check each has its component or rule.
 - **Text sizes come from the type scale** in `renderer/src/plotter.css` (`:root`): a role (`--role-page-title`,
   `--role-item-title`, `--role-section`, `--role-name`, `--role-desc`, `--role-body`, `--role-label`, with their
   weights) where one fits, else a step (`--type-2xs` … `--type-display`). Never a px font size for text (icons and
