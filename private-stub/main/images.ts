@@ -28,6 +28,8 @@ export interface ImageAsk {
   size?: string
   quality?: string
   transparent?: boolean
+  /** Pictures (data URLs) the image model should follow. */
+  references?: string[]
 }
 
 export async function generateWithKey(_ask: ImageAsk, _signal?: AbortSignal): Promise<string> {

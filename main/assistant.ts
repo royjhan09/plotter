@@ -172,10 +172,10 @@ export function cleanSvg(raw: string): string {
 
 const IMAGE_INSTRUCTIONS = (model: boolean): string =>
   model
-    ? `Pictures: when the user asks you to make an image, picture, photo, illustration, logo, icon, poster, artwork or a mockup of a screen or page, call generate_image with a detailed prompt (subject, style, composition, colours, any exact text in quotes). It uses the image model the user chose and each picture is billed to the user's own API key, so make one picture per request unless they ask for more, and pick quality "low" for quick drafts. Use draw_picture instead when they ask for a vector/SVG or a simple flat graphic. A mockup is a picture: do not open the design kit for it. Keep using chart and mermaid blocks for charts and diagrams. The picture is shown to the user automatically: do not describe it at length or paste links.`
+    ? `Pictures: when the user asks you to make an image, picture, photo, illustration, logo, icon, poster, artwork or a mockup of a screen or page, call generate_image with a detailed prompt (subject, style, composition, colours, any exact text in quotes). It uses the image model the user chose and each picture is billed to the user's own API key, so make one picture per request unless they ask for more, and pick quality "low" for quick drafts. Use draw_picture instead when they ask for a vector/SVG or a simple flat graphic. A mockup is a picture: do not open the design kit for it. When the user attached pictures for it to follow (screenshots, the current design), set use_attached_pictures. Keep using chart and mermaid blocks for charts and diagrams. The picture is shown to the user automatically: do not describe it at length or paste links.`
     : `Pictures: when the user asks you to make an image, picture, illustration, logo, icon, poster or artwork, call draw_picture with a complete, polished SVG (viewBox set, no external images or fonts, text in the user's language). Aim for good design: clear shapes, a pleasing palette, balanced layout. You cannot make photos or photorealistic art; if they want that, say so briefly and mention that adding an API key in the Market (Image generation) lets Plotter use an image model (OpenAI or Google). Keep using chart, mermaid and ui blocks for charts, diagrams and UI mockups. The picture is shown to the user automatically.`
 
-function imageTools(model: boolean): LocalTool[] {
+function imageTools(model: boolean, attached: () => string[] = () => []): LocalTool[] {
   const tools: LocalTool[] = [
     {
       name: 'draw_picture',
@@ -213,7 +213,8 @@ function imageTools(model: boolean): LocalTool[] {
           prompt: { type: 'string', description: 'A detailed description of the picture.' },
           size: { type: 'string', enum: ['auto', '1024x1024', '1536x1024', '1024x1536'], description: 'Square, landscape or portrait.' },
           quality: { type: 'string', enum: ['low', 'medium', 'high'], description: 'Leave out to use the user’s default.' },
-          transparent: { type: 'boolean', description: 'A transparent background (for logos and stickers).' }
+          transparent: { type: 'boolean', description: 'A transparent background (for logos and stickers).' },
+          use_attached_pictures: { type: 'boolean', description: 'Give the image model the pictures attached in this chat (screenshots, sketches, the current design) to follow.' }
         },
         required: ['prompt']
       },
@@ -222,7 +223,13 @@ function imageTools(model: boolean): LocalTool[] {
         const prompt = String(args['prompt'] ?? '')
         try {
           const png = await generateWithKey(
-            { prompt, size: args['size'] as string | undefined, quality: args['quality'] as string | undefined, transparent: !!args['transparent'] },
+            {
+              prompt,
+              size: args['size'] as string | undefined,
+              quality: args['quality'] as string | undefined,
+              transparent: !!args['transparent'],
+              ...(args['use_attached_pictures'] ? { references: attached() } : {})
+            },
             signal
           )
           return { output: JSON.stringify({ shown: true }), run: { kind: 'image', title: 'Made a picture', code: prompt, figures: [png] } }
@@ -233,6 +240,13 @@ function imageTools(model: boolean): LocalTool[] {
       }
     })
   return tools
+}
+
+/** The pictures attached in the chat, newest first (at most 6), for the image model to follow. */
+function chatPictures(req: SendRequest): string[] {
+  const out: string[] = []
+  for (const h of [...req.history].reverse()) for (const a of h.attachments ?? []) if (a.kind === 'image' && a.data.startsWith('data:image/') && out.length < 6) out.push(a.data)
+  return out
 }
 
 /** All files attached anywhere in the chat that Python can open. */
@@ -618,7 +632,7 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
   const imageModel = IMAGES && imageKeyStatus().on
   if (can('pictures', true) || req.modes?.image) {
     add('pictures', IMAGE_INSTRUCTIONS(imageModel))
-    use('pictures', imageTools(imageModel))
+    use('pictures', imageTools(imageModel, () => chatPictures(req)))
   }
   const picked = modeInstructions(req, imageModel)
   add('picked', picked)
