@@ -56,7 +56,7 @@ function anchorIn(world: HTMLElement): Anchor | null {
   const e = earth.getBoundingClientRect()
   const t = title.getBoundingClientRect()
   // the mound is drawn in the lower part of its box: its top (the grass line) is a little above the box's middle
-  return { cx: s.left + s.width / 2 - b.left, cy: s.top + s.height / 2 - b.top, sky: s.width, mound: e.width * 0.75, moundTop: e.top + e.height * 0.55 - b.top, moundH: e.height * 0.42, line: t.top - b.top - 6, w: b.width }
+  return { cx: s.left + s.width / 2 - b.left, cy: s.top + s.height / 2 - b.top, sky: s.width, mound: e.width * 0.75, moundTop: e.top + e.height * 0.55 - b.top, moundH: e.height * 0.42, line: Math.min(t.top - b.top - 6, e.top + e.height * 0.97 - b.top), w: b.width }
 }
 
 /** How big the sky is at each stage (times the small one), and how far the mound runs to each side (px). */

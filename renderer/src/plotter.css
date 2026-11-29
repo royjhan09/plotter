@@ -12908,7 +12908,15 @@ a.pop-item {
   background: transparent;
   border-color: transparent;
 }
-/* only above the welcome line: its height ends there */
+/* once the world grows, the welcome's own small sky (its sun and two clouds) gives way to it, so there is one sky */
+.hello .agent-sky.inline {
+  transition: opacity 1.2s;
+}
+.idle-grown .hello .agent-sky.inline {
+  animation: none;
+  opacity: 0;
+}
+/* only above the welcome line: it ends at the mascot's ground line */
 .idle-world {
   position: absolute;
   left: 0;
