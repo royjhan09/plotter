@@ -1136,7 +1136,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           setDraft={setDraft}
           attachments={attachments}
           setAttachments={setAttachments}
-          leadSlot={isClaude || p.bubble ? <span className="lead-gap" /> : undefined}
+          leadSlot={isClaude ? <span className="lead-gap" /> : undefined}
           pending={isClaude ? ccBusy : !!pending || teamBusy}
           ready={isClaude ? true : !!p.model}
           placeholder={

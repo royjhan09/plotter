@@ -12104,11 +12104,11 @@ a.pop-item {
   pointer-events: auto;
 }
 .page-chat-btn {
-  padding: 6px;
+  padding: 0;
   border: 0;
-  border-radius: 22px;
-  background: var(--surface);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.08);
+  background: none;
+  /* the mascot itself, no tile: a soft shadow under its own shape */
+  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.22));
   cursor: pointer;
   transition: transform 0.15s;
 }
@@ -12250,7 +12250,15 @@ a.pop-item {
   display: flex;
   flex-direction: column;
 }
-.page-bubble .composer .icon-btn[title='Add files and more'],
-.page-bubble .msg .thought {
+.page-bubble .msg .thought,
+.page-bubble .composer-below {
   display: none;
+}
+/* the message box takes only its own height */
+.page-bubble .composer-wrap {
+  padding: 0;
+}
+/* the + menu may reach above the bubble */
+.page-bubble .pane {
+  overflow: visible;
 }
