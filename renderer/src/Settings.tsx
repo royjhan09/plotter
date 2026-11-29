@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ChatMetaPatch, ChatSummary, ConnectorStatus, Features, ImageKeyStatus, MarketTool, Memory, PythonStatus, ToolApproval } from '../../shared/api'
 import type { Theme } from './theme'
 import { ADVICE_LABEL, VISIBILITY } from './visibility'
+import { GetKey, KeyField, KeyStatus } from './KeyField'
 
 const api = window.plotter
 
@@ -109,7 +110,7 @@ export const NAV: { group: string; items: { tab: Tab; label: string; words: stri
     items: [
       { tab: 'general', label: 'General', words: 'theme appearance dark light mode' },
       { tab: 'features', label: 'Features', words: 'web search python canvas tools' },
-      { tab: 'images', label: 'Images', words: 'image picture photo generate draw openai api key gpt-image' },
+      { tab: 'images', label: 'Images', words: 'image picture photo generate draw openai google gemini nano banana flux api key gpt-image' },
       { tab: 'memory', label: 'Memory', words: 'remember forget memories' },
       { tab: 'connectors', label: 'Connections', words: 'connectors connections plugins google gmail calendar drive notion permissions sign in mcp' }
     ]
@@ -328,8 +329,8 @@ function FeaturesTab(): React.JSX.Element {
 }
 
 /**
- * Pictures: drawn by the chats (free, always on). OpenAI's image model, with the user's own API key, is a
- * ready-made tool in the Market, set up and switched on there.
+ * Pictures: drawn by the chats (free, always on). An image model (OpenAI, Google or the user's own provider), with
+ * the user's own API key, is a ready-made tool in the Market, set up and switched on there.
  */
 function ImagesTab({ onOpenMarket }: { onOpenMarket?: () => void }): React.JSX.Element {
   const [st, setSt] = useState<ImageKeyStatus | null>(null)
@@ -339,7 +340,7 @@ function ImagesTab({ onOpenMarket }: { onOpenMarket?: () => void }): React.JSX.E
     <>
       <h3>Images</h3>
       <p className="settings-lead">
-        Ask any chat for a picture. ChatGPT and Claude Code draw it themselves as a vector picture (free, on your plans): good for icons, logos, illustrations and banners. For photos and detailed artwork, set up Image generation in the Market with your own OpenAI API key.
+        Ask any chat for a picture. ChatGPT and Claude Code draw it themselves as a vector picture (free, on your plans): good for icons, logos, illustrations and banners. For photos and detailed artwork, set up Image generation in the Market with your own API key (OpenAI, Google or another provider).
       </p>
       <div className="setting-row">
         <div className="setting-text">
@@ -350,15 +351,15 @@ function ImagesTab({ onOpenMarket }: { onOpenMarket?: () => void }): React.JSX.E
       </div>
       <div className="setting-row">
         <div className="setting-text">
-          <div className="setting-name">Image generation (OpenAI)</div>
+          <div className="setting-name">Image generation</div>
           <div className="setting-desc">
             {st.models.length === 0
               ? 'Not part of this build.'
               : st.on
-                ? `Connected in the Market: ${st.options.model}, key ${st.hint}.`
+                ? `On in the Market: ${st.models.find((m) => m.id === st.options.model)?.label ?? st.options.model}.`
                 : st.set
                   ? 'Set up but switched off in the Market.'
-                  : 'A tool in the Market: add your OpenAI API key there to use it.'}
+                  : 'A tool in the Market: add a provider’s API key there to use it.'}
           </div>
         </div>
         {st.models.length > 0 && onOpenMarket && (
@@ -458,8 +459,6 @@ function ConnectorsTab({ onOpenMarket }: { onOpenMarket?: () => void }): React.J
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [gid, setGid] = useState('')
-  const [gsecret, setGsecret] = useState('')
-  const [ntoken, setNtoken] = useState('')
   const load = (): void => {
     void api.connectors.list().then(setList)
     void api.market
@@ -470,9 +469,12 @@ function ConnectorsTab({ onOpenMarket }: { onOpenMarket?: () => void }): React.J
       .builtinApproval()
       .then(setLevels)
       .catch(() => setLevels({}))
-    void Promise.all([api.plugins.list(), api.plugins.popularIcons()])
-      .then(([plugins, icons]) => {
+    void Promise.all([api.plugins.list(), api.plugins.popularIcons(), api.images.icons().catch(() => ({}) as Record<string, string>)])
+      .then(([plugins, icons, providers]) => {
         const byTool: Record<string, { src: string; made?: boolean }> = {}
+        // the built-in connections show their providers' own logos too
+        if (providers['google']) byTool['google'] = { src: providers['google'] }
+        if (icons['notion']) byTool['notion'] = { src: icons['notion'] }
         for (const p of plugins) {
           // a popular service's official logo, else the plugin's own (or the one Plotter made for it)
           const id = p.catalogId?.startsWith('popular:') ? p.catalogId.slice(8) : ''
@@ -541,8 +543,8 @@ function ConnectorsTab({ onOpenMarket }: { onOpenMarket?: () => void }): React.J
         › {name}
       </div>
       <div className="conn-detail-head">
-        <span className="conn-icon big">
-          <ConnIcon name={icon} size={24} />
+        <span className={`conn-icon big ${logos[name.toLowerCase()] ? 'logo' : ''}`}>
+          {logos[name.toLowerCase()] ? <img src={logos[name.toLowerCase()]!.src} alt="" /> : <ConnIcon name={icon} size={24} />}
         </span>
         <span className="conn-text">
           <b>{name}</b>
@@ -561,33 +563,32 @@ function ConnectorsTab({ onOpenMarket }: { onOpenMarket?: () => void }): React.J
         <h4>Account</h4>
         {!google.configured ? (
           <div className="connector-setup">
-            <ol className="steps">
-              <li>
-                Open <b>console.cloud.google.com</b>, create a project, and enable the <b>Gmail</b>, <b>Google Calendar</b> and <b>Google Drive</b> APIs.
-              </li>
-              <li>
-                <b>OAuth consent screen</b>: External, keep it in <b>Testing</b>, and add your own Google account as a test user.
-              </li>
-              <li>
-                <b>Credentials → Create credentials → OAuth client ID → Desktop app</b>. Copy its Client ID and Client secret here.
-              </li>
-            </ol>
-            <input placeholder="Client ID (…apps.googleusercontent.com)" value={gid} onChange={(e) => setGid(e.target.value)} />
-            <input placeholder="Client secret" type="password" value={gsecret} onChange={(e) => setGsecret(e.target.value)} />
-            <button className="btn primary" disabled={!gid || !gsecret || busy !== null} onClick={() => void act('g-save', () => api.connectors.setGoogleClient(gid, gsecret))}>
-              Save
-            </button>
+            <KeyStatus name="Google" saved={false} missingText="No Google sign-in app yet" />
+            <label className="tf-field">
+              <span>Client ID</span>
+              <input placeholder="…apps.googleusercontent.com" value={gid} spellCheck={false} onChange={(e) => setGid(e.target.value)} />
+            </label>
+            <KeyField
+              label="Client secret"
+              saveLabel="Save"
+              note="Kept encrypted on this PC and sent only to Google."
+              onSave={async (secret) => {
+                if (!gid.trim()) throw new Error('Paste the Client ID too.')
+                await api.connectors.setGoogleClient(gid.trim(), secret)
+                load()
+              }}
+            />
+            <div className="key-gets">
+              <GetKey url="https://console.cloud.google.com/flows/enableapi?apiid=gmail.googleapis.com,calendar-json.googleapis.com,drive.googleapis.com" label="Turn on Gmail, Calendar and Drive" />
+              <GetKey url="https://console.cloud.google.com/auth/audience" label="Add yourself as a test user" />
+              <GetKey url="https://console.cloud.google.com/auth/clients/create" label="Create a desktop sign-in app" />
+            </div>
           </div>
         ) : google.connected ? (
-          <div className="conn-account">
-            <span>Connected{google.account ? ` as ${google.account}` : ''}</span>
-            <button className="btn small" disabled={busy !== null} onClick={() => void act('g-off', () => api.connectors.disconnect('google'))}>
-              Disconnect
-            </button>
-          </div>
+          <KeyStatus name="Google" saved savedText={`Connected${google.account ? ` as ${google.account}` : ''}`} removeLabel="Disconnect" onRemove={() => void act('g-off', () => api.connectors.disconnect('google'))} />
         ) : (
           <div className="conn-account">
-            <span>Not connected</span>
+            <KeyStatus name="Google" saved={false} missingText="Not connected" />
             <button className="btn small primary" disabled={busy !== null} onClick={() => void act('g-on', () => api.connectors.connect('google'))}>
               {busy === 'g-on' ? 'Finish in your browser…' : 'Connect Google'}
             </button>
@@ -607,26 +608,25 @@ function ConnectorsTab({ onOpenMarket }: { onOpenMarket?: () => void }): React.J
         {detailHead('link', 'Notion', notion.covers, notion.connected ? <Toggle on={notion.enabled} label="Use Notion in chats" onChange={(v) => void act('n-en', () => api.connectors.setEnabled('notion', v))} /> : undefined)}
         <h4>Account</h4>
         {notion.connected ? (
-          <div className="conn-account">
-            <span>Connected{notion.account ? ` to ${notion.account}` : ''}</span>
-            <button className="btn small" disabled={busy !== null} onClick={() => void act('n-off', () => api.connectors.disconnect('notion'))}>
-              Disconnect
-            </button>
-          </div>
+          <>
+            <KeyStatus name="Notion" saved savedText={`Connected${notion.account ? ` to ${notion.account}` : ''}`} removeLabel="Disconnect" onRemove={() => void act('n-off', () => api.connectors.disconnect('notion'))} />
+            <p className="conn-note">Chats see the pages you share with it in Notion (a page’s ⋯ › Connections).</p>
+          </>
         ) : (
           <div className="connector-setup">
-            <ol className="steps">
-              <li>
-                Open <b>notion.so/profile/integrations</b> → <b>New integration</b> (Internal, read content only) and copy its secret.
-              </li>
-              <li>
-                In Notion, open each page you want Plotter to read → <b>⋯ → Connections</b> → add your integration.
-              </li>
-            </ol>
-            <input placeholder="Integration secret (ntn_… or secret_…)" type="password" value={ntoken} onChange={(e) => setNtoken(e.target.value)} />
-            <button className="btn primary" disabled={!ntoken || busy !== null} onClick={() => void act('n-save', () => api.connectors.setNotionToken(ntoken))}>
-              {busy === 'n-save' ? 'Checking…' : 'Connect Notion'}
-            </button>
+            <KeyStatus name="Notion" saved={false} missingText="No Notion secret yet" />
+            <KeyField
+              label="Integration secret"
+              placeholder="ntn_…"
+              saveLabel="Connect"
+              note="Kept encrypted on this PC and sent only to Notion."
+              getUrl="https://www.notion.so/profile/integrations"
+              getLabel="Get a Notion integration secret"
+              onSave={async (token) => {
+                await api.connectors.setNotionToken(token)
+                load()
+              }}
+            />
           </div>
         )}
         <h4>Permissions</h4>
