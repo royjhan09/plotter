@@ -16,9 +16,25 @@ const PAIRS: [string, string][] = [
   ['#9BB0C9', '#4D6280']
 ]
 
+/** The kinds seen side by side most often get colours that differ at a glance (indexes into PAIRS). */
+const FIXED: Record<string, number> = {
+  'icon:plugin': 1,
+  'icon:skill': 2,
+  'icon:sparkle': 5,
+  'icon:folder': 3,
+  'icon:team': 4,
+  'icon:tool': 6,
+  'icon:idea': 0,
+  'icon:company': 7,
+  'icon:lab': 8,
+  'icon:roles': 4,
+  'icon:kits': 0,
+  'icon:more': 9
+}
+
 export function tint(name: string): React.CSSProperties {
   let h = 0
   for (const c of name.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0
-  const [a, b] = PAIRS[h % PAIRS.length]!
+  const [a, b] = PAIRS[FIXED[name] ?? h % PAIRS.length]!
   return { ['--g1' as string]: a, ['--g2' as string]: b }
 }
