@@ -12118,11 +12118,21 @@ a.pop-item {
 }
 .page-chat-btn.mood-held .page-chat-body {
   animation: none;
+  transform: translateY(-10px) scale(1.12);
+  transition: transform 0.18s ease-out;
+}
+/* the swing, set every frame by a soft pendulum (no transition, which would fight it) */
+.page-chat-swing {
+  display: block;
   transform-origin: 50% 8%;
-  transform: translateY(-10px) scale(1.12) rotate(var(--tilt, 0deg));
+  transform: rotate(var(--tilt, 0deg));
+}
+/* let go: it swings back upright softly rather than snapping */
+.page-chat-btn:not(.mood-held) .page-chat-swing {
+  transition: transform 0.35s ease-out;
 }
 .page-chat-btn.mood-held .sprout-bot-sprout {
-  animation: bot-sway 0.32s ease-in-out infinite;
+  animation: bot-sway 0.9s ease-in-out infinite;
 }
 /* dropped: squash, then bounce back */
 .page-chat-btn.mood-landed .page-chat-body {
