@@ -5,7 +5,8 @@ import { SproutBot } from './SproutBot'
  * Plotter's agent on a page: its sprout-bot, which the user can pick up and drag anywhere (the spot is kept), and
  * its speech bubble, opened by a click and placed on whichever side of the bot has room. The bot reacts to what
  * is done to it: it bobs while waiting, wiggles under the pointer, lifts and swings with the drag, squashes and
- * bounces when dropped, and hops when clicked.
+ * bounces when dropped, and hops when clicked. Where it rests a little grass grows at its feet; when it is carried
+ * off, that patch slowly withers away, and a new one grows where it is put down.
  */
 
 const KEY = 'plotter.agentSpot'
@@ -16,6 +17,39 @@ const MARGIN = 10
 const GAP = 14
 
 type Spot = { x: number; y: number }
+
+/** A patch of grass at the bot's feet: growing where it rests, withering where it left. */
+type Patch = { id: number; x: number; y: number; leaving: boolean }
+const BLADES: { x: number; h: number; lean: number; tint: string; delay: number }[] = [
+  { x: 6, h: 9, lean: -10, tint: '#8ce99a', delay: 0.5 },
+  { x: 12, h: 15, lean: -6, tint: '#51cf66', delay: 0.15 },
+  { x: 18, h: 11, lean: 4, tint: '#69db7c', delay: 0.35 },
+  { x: 24, h: 18, lean: -2, tint: '#40c057', delay: 0 },
+  { x: 30, h: 13, lean: 8, tint: '#51cf66', delay: 0.25 },
+  { x: 36, h: 20, lean: 3, tint: '#37b24d', delay: 0.1 },
+  { x: 42, h: 12, lean: -7, tint: '#69db7c', delay: 0.4 },
+  { x: 48, h: 16, lean: 6, tint: '#40c057', delay: 0.2 },
+  { x: 54, h: 10, lean: 11, tint: '#8ce99a', delay: 0.55 },
+  { x: 60, h: 7, lean: 14, tint: '#b2f2bb', delay: 0.65 }
+]
+
+function Grass({ patch }: { patch: Patch }): React.JSX.Element {
+  return (
+    <svg className={`agent-grass ${patch.leaving ? 'leaving' : ''}`} style={{ left: patch.x, top: patch.y }} viewBox="0 0 66 24" width={66} height={24} aria-hidden="true">
+      <ellipse className="agent-grass-soil" cx="33" cy="22.5" rx="30" ry="2.6" />
+      {BLADES.map((b) => (
+        <path
+          key={b.x}
+          className="agent-grass-blade"
+          style={{ ['--d' as string]: `${b.delay}s`, transformOrigin: `${b.x}px 23px` }}
+          d={`M${b.x - 2} 23 Q${b.x + b.lean / 3} ${23 - b.h * 0.6} ${b.x + b.lean / 2} ${23 - b.h} Q${b.x + 1} ${23 - b.h * 0.45} ${b.x + 2} 23 Z`}
+          fill={b.tint}
+        />
+      ))}
+    </svg>
+  )
+}
+const patchAt = (s: Spot): { x: number; y: number } => ({ x: s.x + W / 2 - 33, y: s.y + H - 18 })
 
 const corner = (): Spot => ({ x: window.innerWidth - W - 22, y: window.innerHeight - H - 18 })
 const clamp = (s: Spot): Spot => ({
@@ -36,12 +70,26 @@ export function PageAgent({ open, onToggle, children }: { open: boolean; onToggl
   // how it is being handled: waiting, held up in the air, just dropped, or just clicked
   const [mood, setMood] = useState<'idle' | 'held' | 'landed' | 'hop'>('idle')
   const [tilt, setTilt] = useState(0)
-  const drag = useRef<{ dx: number; dy: number; x0: number; y0: number; lastX: number; moved: boolean } | null>(null)
+  const drag = useRef<{ dx: number; dy: number; x0: number; y0: number; lastX: number; moved: boolean; at?: Spot } | null>(null)
   const settle = useRef<number | undefined>(undefined)
+  // the grass where it rests, and patches it left behind that are withering
+  const seq = useRef(1)
+  const [patches, setPatches] = useState<Patch[]>(() => [{ id: 0, ...patchAt(savedSpot()), leaving: false }])
+  const wither = (): void => {
+    setPatches((ps) => ps.map((p) => (p.leaving ? p : { ...p, leaving: true })))
+    // gone once it has faded (the fade takes about two seconds)
+    window.setTimeout(() => setPatches((ps) => ps.filter((p) => !p.leaving)), 2300)
+  }
+  const grow = (s: Spot): void => setPatches((ps) => [...ps, { id: seq.current++, ...patchAt(s), leaving: false }])
 
   // a window made smaller keeps the bot on screen
   useEffect(() => {
-    const fit = (): void => setSpot((s) => clamp(s))
+    const fit = (): void =>
+      setSpot((s) => {
+        const c = clamp(s)
+        setPatches((ps) => ps.map((p) => (p.leaving ? p : { ...p, ...patchAt(c) })))
+        return c
+      })
     window.addEventListener('resize', fit)
     return () => window.removeEventListener('resize', fit)
   }, [])
@@ -65,11 +113,13 @@ export function PageAgent({ open, onToggle, children }: { open: boolean; onToggl
     if (!d.moved) {
       d.moved = true
       setMood('held')
+      wither()
     }
     // it swings the way it is pulled, more the faster it goes
     setTilt(Math.max(-28, Math.min(28, (e.clientX - d.lastX) * 2.2)))
     d.lastX = e.clientX
-    setSpot(clamp({ x: e.clientX - d.dx, y: e.clientY - d.dy }))
+    d.at = clamp({ x: e.clientX - d.dx, y: e.clientY - d.dy })
+    setSpot(d.at)
   }
   const up = (e: React.PointerEvent<HTMLButtonElement>): void => {
     const d = drag.current
@@ -83,10 +133,9 @@ export function PageAgent({ open, onToggle, children }: { open: boolean; onToggl
       return
     }
     react('landed')
-    setSpot((s) => {
-      localStorage.setItem(KEY, JSON.stringify(s))
-      return s
-    })
+    const at = d.at ?? spot
+    localStorage.setItem(KEY, JSON.stringify(at))
+    grow(at)
   }
 
   // the bubble goes where there is room: above the bot in the lower half, below it in the upper; toward the middle
@@ -99,6 +148,9 @@ export function PageAgent({ open, onToggle, children }: { open: boolean; onToggl
 
   return (
     <>
+      {patches.map((p) => (
+        <Grass key={p.id} patch={p} />
+      ))}
       {open && (
         <div className={`page-bubble-wrap ${above ? 'above' : 'below'} ${toLeft ? 'to-left' : 'to-right'}`} style={bubbleStyle}>
           {children}

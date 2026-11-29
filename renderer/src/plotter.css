@@ -12355,3 +12355,68 @@ a.pop-item {
 .page-bubble .pane {
   overflow: visible;
 }
+
+/* ------------------------------------------------------------------ grass at the agent's feet: it grows where the bot rests, withers where it left */
+.agent-grass {
+  position: fixed;
+  z-index: 29;
+  pointer-events: none;
+  overflow: visible;
+}
+.agent-grass-soil {
+  fill: color-mix(in srgb, #2f9e44 22%, transparent);
+  transform-origin: 33px 23px;
+  animation: grass-soil 1.2s ease-out both;
+}
+.agent-grass-blade {
+  transform: scaleY(0);
+  animation:
+    grass-grow 1.4s cubic-bezier(0.2, 1.3, 0.4, 1) var(--d) forwards,
+    grass-sway 3.6s ease-in-out calc(var(--d) + 1.4s) infinite;
+}
+.agent-grass.leaving .agent-grass-soil,
+.agent-grass.leaving .agent-grass-blade {
+  animation: grass-wither 2.2s ease-in forwards;
+}
+@keyframes grass-soil {
+  from {
+    transform: scaleX(0.2);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes grass-grow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@keyframes grass-sway {
+  0%,
+  100% {
+    transform: scaleY(1) skewX(0deg);
+  }
+  50% {
+    transform: scaleY(1) skewX(-5deg);
+  }
+}
+@keyframes grass-wither {
+  0% {
+    transform: scaleY(1);
+    opacity: 1;
+    filter: saturate(1);
+  }
+  40% {
+    filter: saturate(0.3) sepia(0.6);
+  }
+  100% {
+    transform: scaleY(0.15) skewX(12deg);
+    opacity: 0;
+    filter: saturate(0) sepia(0.8);
+  }
+}
