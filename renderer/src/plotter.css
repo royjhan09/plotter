@@ -12370,11 +12370,11 @@ a.pop-item {
   z-index: 32;
 }
 .agent-soil {
-  transform-origin: 50% 12px;
+  transform-origin: 50% 13px;
   animation: ground-rise 0.7s cubic-bezier(0.2, 1.2, 0.4, 1) both;
 }
 .agent-turf {
-  transform-origin: 62px 12px;
+  transform-origin: 46px 12px;
   animation: ground-turf 0.55s ease-out both;
 }
 .agent-grass-blade {
