@@ -2151,7 +2151,7 @@ body,
   border: 0;
   border-radius: 10px;
   background: none;
-  color: var(--muted);
+  color: var(--nav-icon, var(--muted));
   display: grid;
   place-items: center;
 }
@@ -2322,7 +2322,7 @@ body,
   background: var(--sand);
 }
 .side-item svg {
-  color: var(--muted);
+  color: var(--nav-icon, var(--muted));
   flex: none;
 }
 .side-meta {
@@ -4267,7 +4267,7 @@ body,
 .rail-panel-pic svg:not(.role-bot) {
   width: 18px;
   height: 18px;
-  color: var(--muted);
+  color: var(--nav-icon, var(--muted));
 }
 /* a role's own bot keeps its shape (its sprout reaches above its head) */
 .rail-panel-pic .role-bot {
@@ -6535,6 +6535,8 @@ body,
   --sand-strong: #3d3d44;
   --ink: #f2f2f3;
   --muted: #9a9aa3;
+  /* icons on the ink rail and panel: light enough to read at a glance (grey text stays --muted) */
+  --nav-icon: #d4d4d8;
   --placeholder: #74747d;
   --focus: #f2f2f3;
   --orange-tint: rgba(247, 103, 7, 0.2);
