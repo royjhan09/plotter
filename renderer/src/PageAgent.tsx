@@ -4,8 +4,9 @@ import { SproutBot } from './SproutBot'
 /**
  * Plotter's agent on a page: its sprout-bot, which the user can pick up and drag anywhere (the spot is kept), and
  * its speech bubble, opened by a click and placed on whichever side of the bot has room. The bot is a plant: where
- * it rests it stands on a small mound of earth drawn in its own flat style, where little sprouts like its own come
- * up beside it, nearest first, and a flower opens last, as if life spreads from it. It reacts to what is done to it:
+ * it rests it stands on a small slice of ground seen from the side like a cut cake (grass, quiet layers of earth, its
+ * roots), where little sprouts like its own come up beside it, nearest first, and a flower opens last, as if life
+ * spreads from it. It reacts to what is done to it:
  * it sways under the pointer, stretches up when clicked, is pulled up and swings with the drag, and settles with a
  * squash when put down. Carried off, its patch of ground slowly withers away and a new one rises where it lands.
  */
@@ -18,14 +19,17 @@ const MARGIN = 10
 const GAP = 14
 /** Where the bot's feet are (its body's bottom edge), and how deep they sink into the ground. */
 const FEET = Math.round(((211 - 64) / 152) * H)
-const SINK = 3
-/** The ground it stands on, drawn like the bot itself (flat shapes, its own greens): a small mound of earth only a
- * little wider than it, and little sprouts like its own coming up beside it. */
+const SINK = 0
+/** The ground it stands on, seen cut through from the side like a slice of cake: a thin band of grass on top, soft
+ * layers of earth below with its roots in them, only a little wider than it. Little sprouts like its own come up
+ * beside it. Drawn like the bot itself (flat shapes, no outlines), in quiet colours so it stays in the background. */
 const IW = 84
 const IH = 24
 const CX = IW / 2
-/** The top of the mound: the bot's feet sink just below it. */
+/** The top of the grass: the bot stands on it. */
 const TOP = 12
+const L = 12
+const R = IW - 12
 /** Room kept under the bot so its ground shows. */
 const BELOW = IH - TOP - (H - FEET) - SINK
 
@@ -45,7 +49,7 @@ const SHOOTS: Shoot[] = [
 
 function Sprout({ s }: { s: Shoot }): React.JSX.Element {
   return (
-    <g transform={`translate(${s.x} ${TOP + 1.5}) scale(${s.size}) rotate(${s.lean})`}>
+    <g transform={`translate(${s.x} ${TOP + 0.6}) scale(${s.size}) rotate(${s.lean})`}>
       <g className={`agent-shoot ${s.flower ? 'flower' : ''}`} style={{ ['--at' as string]: `${s.at}s` }}>
         <path d="M0 0 V-9" stroke="#2f9e44" strokeWidth="1.8" strokeLinecap="round" />
         {s.flower ? (
@@ -66,16 +70,33 @@ function Sprout({ s }: { s: Shoot }): React.JSX.Element {
   )
 }
 
+/** A soft wavy line across the slice, for the edge between two layers. */
+const seam = (y: number, w: number): string => `M${L} ${y} Q${L + 13} ${y - w} ${CX - 8} ${y} T${CX + 18} ${y} T${R} ${y}`
+
 function Ground({ patch }: { patch: Patch }): React.JSX.Element {
+  const clip = `agent-slice-${patch.id}`
+  const layer = (top: number, w: number): string => `${seam(top, w)} L${R} ${IH} L${L} ${IH} Z`
   return (
     <svg className={`agent-ground ${patch.leaving ? 'leaving' : ''}`} style={{ left: patch.x, top: patch.y }} viewBox={`0 0 ${IW} ${IH}`} width={IW} height={IH} aria-hidden="true">
-      {/* the mound of earth, spreading out from under its feet */}
-      <g className="agent-mound">
-        <path d={`M10 ${IH - 3} Q12 ${TOP} 26 ${TOP - 1} L58 ${TOP - 1} Q72 ${TOP} 74 ${IH - 3} Q${CX} ${IH} 10 ${IH - 3} Z`} fill="#9c6640" />
-        <path d={`M14 ${IH - 4.5} Q${CX} ${IH - 1} 70 ${IH - 4.5} Q${CX} ${IH + 1.5} 14 ${IH - 4.5} Z`} fill="#7a4a2c" />
-        <ellipse cx="22" cy={TOP + 5} rx="2.2" ry="1.4" fill="#b98258" />
-        <ellipse cx="63" cy={TOP + 6} rx="1.6" ry="1.1" fill="#b98258" />
-        <path d={`M24 ${TOP - 0.2} Q${CX} ${TOP - 2.2} 60 ${TOP - 0.2}`} stroke="#5fb93a" strokeWidth="2.4" strokeLinecap="round" fill="none" />
+      <defs>
+        <clipPath id={clip}>
+          <rect x={L} y={TOP - 1} width={R - L} height={IH - TOP + 1} rx="2.5" />
+        </clipPath>
+      </defs>
+      {/* the slice: grass on top, then layers of earth, its roots reaching down through them */}
+      <g className="agent-slice" clipPath={`url(#${clip})`}>
+        <rect x={L} y={TOP - 1} width={R - L} height={IH - TOP + 1} fill="#93d27a" />
+        <path d={layer(TOP + 2.2, 0.6)} fill="#e4ccb0" />
+        <path d={layer(TOP + 5.8, 0.9)} fill="#d6b894" />
+        <path d={layer(TOP + 9, 0.7)} fill="#c8a57f" />
+        <ellipse cx={L + 9} cy={TOP + 7.5} rx="1.6" ry="1" fill="#efdcc6" />
+        <ellipse cx={R - 11} cy={TOP + 10.2} rx="1.3" ry="0.8" fill="#e0c6a7" />
+        <ellipse cx={CX + 16} cy={TOP + 4.4} rx="0.9" ry="0.6" fill="#efdcc6" />
+        <g className="agent-roots" stroke="#f6ead9" strokeWidth="0.9" strokeLinecap="round" fill="none">
+          <path pathLength={1} d={`M${CX} ${TOP + 2} C${CX - 1} ${TOP + 5} ${CX + 1} ${TOP + 8} ${CX - 1} ${IH - 1}`} />
+          <path pathLength={1} d={`M${CX - 1} ${TOP + 4} C${CX - 5} ${TOP + 5.5} ${CX - 8} ${TOP + 7} ${CX - 11} ${TOP + 10}`} />
+          <path pathLength={1} d={`M${CX} ${TOP + 5} C${CX + 4} ${TOP + 6} ${CX + 7} ${TOP + 8} ${CX + 9} ${TOP + 11}`} />
+        </g>
       </g>
       {SHOOTS.map((s) => (
         <Sprout key={s.x} s={s} />
