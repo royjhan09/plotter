@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { SproutBot } from './SproutBot'
+import { PageAgent } from './PageAgent'
 import type { PageKind, AuthState, CanvasDoc, ChatKind, ChatMetaPatch, ChatSummary, HandOff, Model, Project, BesideChat, RoleEntity, TeamSetup } from '../../shared/api'
 import { useThemeSetting } from './theme'
 import { CanvasContext, CanvasPanel } from './Canvas'
@@ -919,8 +920,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
       {/* every page has a chat button: the chat beside it knows the page, and can act on it */}
       {/* every page has Plotter's agent: the sprout-bot, and a speech bubble with its latest reply when it is open */}
       {pageOn && (
-        <div className={`page-agent ${pageChatOpen ? 'open' : ''}`}>
-          {pageChatOpen && (
+        <PageAgent open={pageChatOpen} onToggle={() => setPageChatOpen((o) => !o)}>
             <div className="page-bubble" role="dialog" aria-label="Plotter's agent">
               <div className="page-bubble-head">
                 <button className="link" title="Start over" onClick={() => (setPageChatId(null), setPageChatNew((n) => ({ kind: 'chatgpt', n: n.n + 1 })))}>
@@ -947,11 +947,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
                 onKind={() => undefined}
               />
             </div>
-          )}
-          <button className="page-chat-btn" title={pageChatOpen ? 'Close' : 'Ask Plotter about this page, or have it changed'} aria-label="Plotter's agent" onClick={() => setPageChatOpen(!pageChatOpen)}>
-            <SproutBot size={58} className="hello-bot page-chat-bot" />
-          </button>
-        </div>
+        </PageAgent>
       )}
 
       <div

@@ -12089,31 +12089,104 @@ a.pop-item {
 }
 
 /* ------------------------------------------------------------------ Plotter's agent on every page: the sprout-bot, and a speech bubble */
-.page-agent {
-  position: fixed;
-  right: 22px;
-  bottom: 18px;
-  z-index: 30;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 14px;
-  pointer-events: none;
-}
-.page-agent > * {
-  pointer-events: auto;
-}
+/* the bot: placed where the user left it (inline left/top), picked up and moved with the pointer */
 .page-chat-btn {
+  position: fixed;
+  z-index: 31;
   padding: 0;
   border: 0;
   background: none;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
   /* the mascot itself, no tile: a soft shadow under its own shape */
   filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.22));
-  cursor: pointer;
-  transition: transform 0.15s;
+  transition: filter 0.15s;
 }
-.page-chat-btn:hover {
-  transform: translateY(-3px) scale(1.05);
+.page-chat-body {
+  display: block;
+  transform-origin: 50% 100%;
+  transition: transform 0.12s ease-out;
+  animation: agent-bob 3.2s ease-in-out infinite;
+}
+/* under the pointer: a happy wiggle */
+.page-chat-btn.mood-idle:hover .page-chat-body {
+  animation: agent-wiggle 0.55s ease-in-out;
+}
+/* picked up: lifted (a bigger, softer shadow), hanging from the pointer and swinging the way it is pulled, sprout flapping */
+.page-chat-btn.mood-held {
+  cursor: grabbing;
+  filter: drop-shadow(0 24px 18px rgba(0, 0, 0, 0.26));
+}
+.page-chat-btn.mood-held .page-chat-body {
+  animation: none;
+  transform-origin: 50% 8%;
+  transform: translateY(-10px) scale(1.12) rotate(var(--tilt, 0deg));
+}
+.page-chat-btn.mood-held .sprout-bot-sprout {
+  animation: bot-sway 0.32s ease-in-out infinite;
+}
+/* dropped: squash, then bounce back */
+.page-chat-btn.mood-landed .page-chat-body {
+  animation: agent-land 0.5s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+/* clicked: a little hop */
+.page-chat-btn.mood-hop .page-chat-body {
+  animation: agent-hop 0.4s ease-out;
+}
+@keyframes agent-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+@keyframes agent-wiggle {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-7deg) scale(1.04);
+  }
+  60% {
+    transform: rotate(6deg) scale(1.04);
+  }
+}
+@keyframes agent-land {
+  0% {
+    transform: scale(1.25, 0.72);
+  }
+  45% {
+    transform: scale(0.9, 1.12) translateY(-6px);
+  }
+  75% {
+    transform: scale(1.05, 0.96);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes agent-hop {
+  0% {
+    transform: scale(1.1, 0.88);
+  }
+  40% {
+    transform: translateY(-12px) scale(0.95, 1.06);
+  }
+  75% {
+    transform: translateY(0) scale(1.06, 0.94);
+  }
+  100% {
+    transform: none;
+  }
+}
+/* the bubble sits beside the bot, on the side with room */
+.page-bubble-wrap {
+  position: fixed;
+  z-index: 30;
 }
 /* the bubble: its latest reply and a message box, a tail pointing down at the bot */
 .page-bubble {
@@ -12133,7 +12206,7 @@ a.pop-item {
 .page-bubble::after {
   content: '';
   position: absolute;
-  right: 28px;
+  right: 22px;
   bottom: -15px;
   width: 22px;
   height: 22px;
@@ -12142,6 +12215,26 @@ a.pop-item {
   background: var(--surface);
   transform: rotate(45deg) skew(8deg, 8deg);
   box-shadow: 4px 4px 0 var(--ink);
+}
+.to-right .page-bubble::after {
+  right: auto;
+  left: 22px;
+}
+.to-right .page-bubble {
+  transform-origin: 10% 100%;
+}
+/* below the bot: the tail on top, pointing up */
+.below .page-bubble::after {
+  bottom: auto;
+  top: -15px;
+  transform: rotate(225deg) skew(8deg, 8deg);
+  box-shadow: none;
+}
+.below .page-bubble {
+  transform-origin: 90% 0%;
+}
+.below.to-right .page-bubble {
+  transform-origin: 10% 0%;
 }
 @keyframes bubble-pop {
   from {
