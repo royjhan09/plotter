@@ -116,6 +116,10 @@ export function installDevBridge(): void {
     },
     company: {
       get: () => call('company:get'),
+      list: () => call('company:list'),
+      create: (name) => call('company:create', name),
+      switchTo: (id) => call('company:switchTo', id),
+      remove: (id) => call('company:remove', id),
       rename: (name) => call('company:rename', name),
       place: (roleId, reportsTo) => call('company:place', roleId, reportsTo),
       labelLine: (roleId, label) => call('company:labelLine', roleId, label),

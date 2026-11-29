@@ -30,9 +30,9 @@ const newId = (): string => Math.random().toString(36).slice(2, 10)
 
 export const getProject = (id: string | undefined): Project | null => (id ? (listProjects().find((p) => p.id === id) ?? null) : null)
 
-export function createProject(name: string): Project {
+export function createProject(name: string, companyId?: string): Project {
   const now = Date.now()
-  const p: Project = { id: newId(), name: name.trim().slice(0, 80) || 'New project', notes: [], createdAt: now, updatedAt: now }
+  const p: Project = { id: newId(), name: name.trim().slice(0, 80) || 'New project', notes: [], ...(companyId ? { companyId } : {}), createdAt: now, updatedAt: now }
   write([...listProjects(), p])
   return p
 }

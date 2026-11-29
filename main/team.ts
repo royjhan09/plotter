@@ -1,6 +1,6 @@
 import { ROLE_TOOL_INFO, type Chat, type HistoryItem, type RoleEntity, type TeamAlso, type TeamRoute, type TeamTurn } from '../shared/api'
 import { getRole, listRoles } from '@private/main/roles'
-import { getCompany, roleTeam } from '@private/main/company'
+import { companyIdOf, getCompany, roleTeam } from '@private/main/company'
 import { primaryModel, streamRound, toInput } from './openai'
 
 /**
@@ -10,8 +10,8 @@ import { primaryModel, streamRound, toInput } from './openai'
  */
 
 /** One member as the facilitator and the other members see it: its job, its tools, and how it works with the others. */
-export function memberLine(r: RoleEntity): string {
-  const t = roleTeam(r)
+export function memberLine(r: RoleEntity, companyId?: string): string {
+  const t = roleTeam(r, companyId)
   const team = t ? [t.manager ? `reports to ${t.manager.replace(/, who .*$/, '')}` : '', ...t.relations.map((x) => x.replace(/\byou\b/g, r.name).replace(/^You /, `${r.name} `))].filter(Boolean).join('; ') : ''
   const tools =
     r.engine === 'claude'
@@ -79,7 +79,7 @@ export async function nextSpeaker(chat: Chat, history: HistoryItem[], turnsLeft:
   // what stays the same comes first (company, purpose, members, the earlier conversation), what changes last
   const j = await askJson(
     FACILITATOR,
-    `Company: ${getCompany().name}\nPurpose of this chat: ${chat.team?.purpose ?? chat.title}\nMembers:\n${members.map(memberLine).join('\n')}\n\nThe conversation so far:\n${t.earlier || '(nothing yet)'}\n\nThe newest message:\n${t.latest}\n\nTurns left before the user is asked again: ${turnsLeft}`,
+    `Company: ${getCompany(companyIdOf(chat)).name}\nPurpose of this chat: ${chat.team?.purpose ?? chat.title}\nMembers:\n${members.map((m) => memberLine(m, companyIdOf(chat))).join('\n')}\n\nThe conversation so far:\n${t.earlier || '(nothing yet)'}\n\nThe newest message:\n${t.latest}\n\nTurns left before the user is asked again: ${turnsLeft}`,
     tag,
     `team:${chat.id}:facilitator`
   )
@@ -98,7 +98,7 @@ export async function suggestMembers(purpose: string): Promise<string[]> {
   if (!roles.length || !purpose.trim()) return []
   const j = await askJson(
     'You pick which of the user\'s roles should be in a team chat for a purpose: only those whose job the work needs (usually 2 to 4). Answer with JSON only: {"members": ["<role name>", ...]}',
-    `Purpose: ${purpose}\nRoles:\n${roles.map(memberLine).join('\n')}`,
+    `Purpose: ${purpose}\nRoles:\n${roles.map((m) => memberLine(m)).join('\n')}`,
     'suggest-members'
   )
   const names = Array.isArray(j['members']) ? (j['members'] as unknown[]).map((x) => String(x).toLowerCase()) : []
@@ -141,7 +141,7 @@ const byName = (members: RoleEntity[], name: unknown): RoleEntity | undefined =>
 export async function routeIn(g: GroupView, history: HistoryItem[], tag = 'route'): Promise<TeamRoute> {
   if (g.members.length <= 1) return { answer: g.members.map((m) => m.id) }
   const t = transcript(history, 20, (id) => g.members.find((m) => m.id === id)?.name)
-  const j = await askJson(ROUTE, `Purpose of this chat: ${g.purpose}\nMembers:\n${g.members.map(memberLine).join('\n')}\n\nThe conversation so far:\n${t.earlier || '(nothing yet)'}\n\nThe newest message:\n${t.latest}`, tag, `team:${g.key}:router`)
+  const j = await askJson(ROUTE, `Purpose of this chat: ${g.purpose}\nMembers:\n${g.members.map((m) => memberLine(m)).join('\n')}\n\nThe conversation so far:\n${t.earlier || '(nothing yet)'}\n\nThe newest message:\n${t.latest}`, tag, `team:${g.key}:router`)
   const answer = (Array.isArray(j['answer']) ? (j['answer'] as unknown[]) : [])
     .map((n) => byName(g.members, n)?.id)
     .filter((id): id is string => !!id)
@@ -162,7 +162,7 @@ export async function alsoIn(g: GroupView, history: HistoryItem[], spoke: string
     .join('\n\n')
   const j = await askJson(
     ALSO,
-    `Purpose of this chat: ${g.purpose}\nMembers:\n${g.members.map(memberLine).join('\n')}\n\nEarlier in the chat:\n${before || '(nothing)'}\n\nThis round:\n${round}\n\nTook part in this round: ${g.members.filter((m) => spoke.includes(m.id)).map((m) => m.name).join(', ') || 'nobody'}\nDid not: ${rest.map((m) => m.name).join(', ')}`,
+    `Purpose of this chat: ${g.purpose}\nMembers:\n${g.members.map((m) => memberLine(m)).join('\n')}\n\nEarlier in the chat:\n${before || '(nothing)'}\n\nThis round:\n${round}\n\nTook part in this round: ${g.members.filter((m) => spoke.includes(m.id)).map((m) => m.name).join(', ') || 'nobody'}\nDid not: ${rest.map((m) => m.name).join(', ')}`,
     tag,
     `team:${g.key}:router`
   )

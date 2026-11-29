@@ -11872,3 +11872,94 @@ a.pop-item {
 .rel-open {
   margin-top: 12px;
 }
+
+/* ------------------------------------------------------------------ My company: several companies, one per idea */
+.co-switch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.co-switch .company-name {
+  width: auto;
+  field-sizing: content;
+  min-width: 6ch;
+  max-width: 100%;
+}
+.co-switch-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  margin-top: 6px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.co-switch-btn:hover,
+.co-switch-btn[aria-expanded='true'] {
+  border-color: var(--sand);
+  background: var(--surface);
+  color: var(--ink);
+}
+.co-menu-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+.co-menu {
+  position: absolute;
+  z-index: 41;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 260px;
+  padding: 6px;
+  border: 1px solid var(--sand);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.14);
+}
+.co-menu-label {
+  padding: 6px 10px 4px;
+  font-size: var(--role-label);
+  font-weight: var(--role-label-weight);
+  color: var(--muted);
+}
+.co-menu button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-body);
+  text-align: left;
+  cursor: pointer;
+}
+.co-menu button:hover,
+.co-menu button.on {
+  background: var(--cream);
+}
+.co-menu button.on {
+  font-weight: 600;
+}
+.co-menu button.danger {
+  color: var(--bad, #c92a2a);
+}
+.co-menu-check {
+  margin-left: auto;
+  color: var(--orange);
+}
+.co-menu-sep {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--sand);
+}

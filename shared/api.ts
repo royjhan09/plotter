@@ -121,6 +121,8 @@ export interface TeamSetup {
   mode?: 'tag' | 'auto'
   /** Where Claude Code members work (a group with one needs a folder). */
   folder?: string
+  /** The company it belongs to (unset: the first company). */
+  companyId?: string
   /** What Claude Code members may do there: edit files, or only read and answer. */
   ccMode?: ClaudeCodeMode
 }
@@ -278,6 +280,8 @@ export interface Project {
   brandId?: string
   /** Roles working in this project, each a generic role with this project's own tool picks and notes. */
   roles?: RoleDeployment[]
+  /** The company it belongs to (unset: the first company, as before there could be several). */
+  companyId?: string
   /** The Recruiter's suggested team for this project (made when the project is made, or asked again). */
   recruit?: RecruitSuggestion
   createdAt: number
@@ -590,6 +594,7 @@ export interface RoleMergeTradeoff {
 }
 /** Your company: its name and who reports to whom (the roles' org chart, with you at the top). */
 export interface Company {
+  id: string
   name: string
   /** A role's id → the id of the role it reports to, or "you". Roles not in here are not on the chart yet. */
   reportsTo: Record<string, string>
@@ -962,6 +967,8 @@ export interface ChatSummary {
   roleId?: string
   /** A team chat's members (role ids). */
   teamMembers?: string[]
+  /** A team chat's company (unset: the first company). */
+  teamCompanyId?: string
 }
 
 export interface Account {
@@ -1237,7 +1244,15 @@ export interface PlotterApi {
     onChanged: (listener: () => void) => () => void
   }
   company: {
+    /** The company open on the Company page. */
     get: () => Promise<Company>
+    /** All companies, one per idea (roles are shared between them). */
+    list: () => Promise<{ id: string; name: string; active: boolean }[]>
+    /** A new company, which becomes the open one. */
+    create: (name: string) => Promise<Company>
+    switchTo: (id: string) => Promise<Company>
+    /** Removes a company (never the last); its projects and team chats move to the first. */
+    remove: (id: string) => Promise<Company>
     rename: (name: string) => Promise<Company>
     /** Puts a role on the chart under someone ("you" or a role's id), or takes it off (null). */
     place: (roleId: string, reportsTo: string | null) => Promise<Company>

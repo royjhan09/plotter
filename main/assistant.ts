@@ -9,7 +9,7 @@ import { BROWSER_GUIDE, browserToolSpecs } from '@private/main/browserControl'
 import { approveCall, browserRisk, builtinApprovals } from '@private/main/approvals'
 import { skillSetup } from './skillsChat'
 import { addWishes, bumpRole, getRole } from '@private/main/roles'
-import { getCompany, roleTeam } from '@private/main/company'
+import { companyIdOf, getCompany, roleTeam } from '@private/main/company'
 import { labCapture, noteIdea } from '@private/main/lab'
 import { memberLine } from './team'
 import { ROLE_TOOL_INFO, type Kit, type RoleEntity, type RoleTool } from '../shared/api'
@@ -315,11 +315,11 @@ function modeInstructions(req: SendRequest, imageModel: boolean): string {
 }
 
 /** Where a role sits in the user's company: who it reports to and who reports to it. */
-function teamLine(r: RoleEntity): string {
-  const t = roleTeam(r)
+function teamLine(r: RoleEntity, companyId?: string): string {
+  const t = roleTeam(r, companyId)
   if (!t) return ''
   return [
-    `You work at ${getCompany().name}.`,
+    `You work at ${getCompany(companyId).name}.`,
     t.manager ? `You report to ${t.manager}.` : '',
     t.reports.length ? `Reporting to you: ${t.reports.join(', ')}. Keep their work in mind, and say when something is theirs to do.` : '',
     t.relations.length ? `How you work with the others: ${t.relations.join(' ')} Act on these: say when to hand something on, or what the other role would check.` : ''
@@ -332,8 +332,8 @@ function teamLine(r: RoleEntity): string {
 function TEAM_PROMPT(r: RoleEntity, chat: Chat, _req: SendRequest): string {
   const others = (chat.team?.members ?? []).filter((id) => id !== r.id).map((id) => getRole(id)).filter((x): x is RoleEntity => !!x)
   return [
-    `This is a team chat at ${getCompany().name}. Its purpose: ${chat.team?.purpose ?? chat.title}`,
-    others.length ? `The other members:\n${others.map(memberLine).join('\n')}` : '',
+    `This is a team chat at ${getCompany(companyIdOf(chat)).name}. Its purpose: ${chat.team?.purpose ?? chat.title}`,
+    others.length ? `The other members:\n${others.map((o) => memberLine(o, companyIdOf(chat))).join('\n')}` : '',
     chat.team?.mode === 'tag'
       ? 'Members answer only when a message is for them (they are tagged, or it is about their job). Tag another member with @Name only when you need something from them or what you did changes their work, and say exactly what; otherwise tag nobody. A Claude Code member works in the project folder: it changes the code and runs it, and posts what it did.'
       : '',
@@ -376,14 +376,14 @@ function teamHistory(history: SendRequest['history'], me: string, req: SendReque
 }
 
 /** A role's job, said to ChatGPT before everything else. */
-const ROLE_PROMPT = (r: RoleEntity): string =>
+const ROLE_PROMPT = (r: RoleEntity, companyId?: string): string =>
   [
     `In this chat you are "${r.name}"${r.tagline ? `: ${r.tagline}` : ''}. This is your name and identity here: introduce yourself by it, not as Plotter or ChatGPT.`,
     r.purpose,
     r.responsibilities.length ? `You are responsible for:\n${r.responsibilities.map((x) => `- ${x}`).join('\n')}` : '',
     r.boundaries ? `You do not: ${r.boundaries}` : '',
     r.style ? `How you talk: ${r.style}` : '',
-    teamLine(r),
+    teamLine(r, companyId),
     `Your tools: ${r.tools.length ? r.tools.map((t) => ROLE_TOOL_INFO[t].label).join(', ') : 'none (answer from what you know)'}.${r.skillIds?.length ? ' Your skills are listed below: follow the one that matches a job, as a professional follows their own practice.' : ''} Stay in this role in every reply. When asked for something outside it, say so in a line and help as far as the role allows, or say who or what would be better placed.`,
     wishLine(r)
   ]
@@ -529,7 +529,7 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
   const add = (name: string, text: string): void => void (text && parts.push({ name, text }))
   const use = (pack: string, list: LocalTool[]): void => void tools.push(...list.map((t) => ({ ...t, pack })))
   add('base', INSTRUCTIONS)
-  if (role) add('role', ROLE_PROMPT(role))
+  if (role) add('role', ROLE_PROMPT(role, companyIdOf(chat)))
   const team = req.asRole && role && chat?.team ? TEAM_PROMPT(role, chat, req) : ''
   add('team', team)
   if (webSearch) add('web', WEB_INSTRUCTIONS)

@@ -3,15 +3,22 @@ import type { CombineAdvice, CombineSuggestion, Company, RoleEntity, RoleLink, R
 /** Public stand-in for the company page (in Plotter's private folder): none. */
 export const COMPANY = false
 
-const NONE: Company = { name: 'My company', reportsTo: {}, updatedAt: 0 }
-export const getCompany = (): Company => NONE
+const NONE: Company = { id: 'c1', name: 'My company', reportsTo: {}, updatedAt: 0 }
+export const getCompany = (_id?: string): Company => NONE
+export const activeCompanyId = (): string => 'c1'
+export const firstCompanyId = (): string => 'c1'
+export const companyIdOf = (_chat: unknown): string => 'c1'
+export const listCompanies = (): { id: string; name: string; active: boolean }[] => [{ id: 'c1', name: NONE.name, active: true }]
+export const createCompany = (_name: string): Company => NONE
+export const switchCompany = (_id: string): Company => NONE
+export const removeCompany = (_id: string): Company => NONE
 export const renameCompany = (_name: string): Company => NONE
 export const placeRole = (_roleId: string, _reportsTo: string | null): Company => NONE
 export const labelLine = (_roleId: string, _label: string): Company => NONE
 export const linkRoles = (_input: Omit<RoleLink, 'id'>): Company => NONE
 export const unlinkRoles = (_id: string): Company => NONE
 export const linkWords = (l: RoleLink): string => l.label ?? ''
-export const roleTeam = (_role: RoleEntity): { manager?: string; reports: string[]; relations: string[] } | null => null
+export const roleTeam = (_role: RoleEntity, _companyId?: string): { manager?: string; reports: string[]; relations: string[] } | null => null
 export const replaceInChart = (_a: string, _b: string, _merged: string): Company => NONE
 export const mergeTradeoff = (_a: RoleEntity, _b: RoleEntity, _draft: Pick<RoleEntity, 'name' | 'tagline' | 'purpose' | 'responsibilities' | 'boundaries' | 'style' | 'tools'>): RoleMergeTradeoff => ({
   setupTokens: { a: 0, b: 0, merged: 0 },

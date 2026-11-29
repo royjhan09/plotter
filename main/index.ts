@@ -8,7 +8,7 @@ import { addCustomImageProvider, clearImageKey, imageKeyStatus, imageProviderIco
 import { addNote, createProject, editNote, listProjects, removeNote, removeProject, removeProjectRole, renameProject, setProjectBrand, setProjectKit, setProjectRole } from './projects'
 import { addWishes, cleanDraft, getRole, grantWish, listRoles, removeRole, saveCombined, saveRole, setRetired } from '@private/main/roles'
 import { addIdeas, adoptIdeas, dismissIdea, linkRole, roleKit } from '@private/main/roleKit'
-import { combineSuggestions, dismissCombo, getCompany, labelLine, linkRoles, mergeTradeoff, noteHandoff, placeRole, renameCompany, replaceInChart, setPrefer, unlinkRoles } from '@private/main/company'
+import { activeCompanyId, combineSuggestions, createCompany, dismissCombo, getCompany, listCompanies, removeCompany, switchCompany, labelLine, linkRoles, mergeTradeoff, noteHandoff, placeRole, renameCompany, replaceInChart, setPrefer, unlinkRoles } from '@private/main/company'
 import { addPieceFromReply } from '@private/main/kitOps'
 import { BROWSER, captureUrl, capturePage, saveMarkup, setupBrowser } from '@private/main/browser'
 import { setBrowserEmitter, setBrowserState, type BrowserTabState } from '@private/main/browserControl'
@@ -137,7 +137,8 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
 
   'projects:list': () => listProjects(),
   'projects:create': (name: string) => {
-    const p = createProject(String(name ?? ''))
+    // a new project joins the company open on the Company page
+    const p = createProject(String(name ?? ''), activeCompanyId())
     projectsChanged()
     // the Recruiter suggests a team, once the project has something to go on (not while it is a bare "New project")
     if (worthRecruiting(p)) void runRecruit(p.id)
@@ -214,6 +215,10 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     if (BROWSER_ONLY) usageLog.length = 0
   },
   'company:get': () => getCompany(),
+  'company:list': () => listCompanies(),
+  'company:create': (name: string) => createCompany(String(name ?? '')),
+  'company:switchTo': (id: string) => switchCompany(String(id ?? '')),
+  'company:remove': (id: string) => removeCompany(String(id ?? '')),
   'company:rename': (name: string) => renameCompany(String(name ?? '')),
   'company:place': (roleId: string, reportsTo: string | null) => placeRole(String(roleId), reportsTo ? String(reportsTo) : null),
   'company:labelLine': (roleId: string, label: string) => labelLine(String(roleId), String(label ?? '')),
