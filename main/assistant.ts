@@ -599,7 +599,7 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
     add('project', PROJECT_INSTRUCTIONS(project.text))
     use('project', projectTools(project.project.id, title))
   }
-  const kit = can('kit', true) ? kitFor(project?.project.kitId) : null
+  const kit = can('kit', true) ? kitFor(project?.project.kitId, project?.project.id) : null
   // the brand (colours, type, logo) comes with the kit when it is opened, so it costs nothing until then
   const brand = kit ? brandFor(project?.project.brandId, project?.project.kitId) : null
   if (kit)

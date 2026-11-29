@@ -882,6 +882,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
           onNewChat={(kind) => newChatInProject(kind, openProject.id)}
           onRemoveChat={(id) => updateChat(id, { projectId: null })}
           onRoleChat={(roleId) => newRoleChat(roleId, openProject.id)}
+          onOpenKit={(scopedId) => (setKitsStart({ kitId: scopedId }), setKitsOpen(true))}
           onDeleted={() => {
             setProjectOpen(null)
             refreshProjects()

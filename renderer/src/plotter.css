@@ -12496,3 +12496,207 @@ a.pop-item {
     transform: scale(1.12);
   }
 }
+/* ------------------------------------------------------------------ a project's copy of its design kit: updates it takes one by one */
+.pk-sync {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-top: 12px;
+}
+.pk-sync-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--role-desc);
+  color: var(--muted);
+}
+.pk-sync-head b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.pk-sync-group h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+}
+.pk-sync-count {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--sand);
+  color: var(--muted);
+  font-size: var(--role-label);
+  font-weight: 500;
+}
+.pk-sync-none {
+  margin: 0;
+  font-size: var(--role-desc);
+  color: var(--muted);
+}
+.pk-sync-row {
+  border: 1px solid var(--sand-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  margin-bottom: 8px;
+}
+.pk-sync-row.open {
+  border-color: var(--ink);
+}
+.pk-sync-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+}
+/* what kind of piece: a coloured tag (components purple, rules blue, tokens teal) */
+.pk-sync-kind {
+  flex: none;
+  margin-top: 1px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: var(--role-label);
+  font-weight: 600;
+}
+.pk-sync-kind.component {
+  background: #f3f0ff;
+  color: #6741d9;
+}
+.pk-sync-kind.rule {
+  background: #e7f5ff;
+  color: #1c7ed6;
+}
+.pk-sync-kind.tokens {
+  background: #e6fcf5;
+  color: #0c8599;
+}
+.pk-sync-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pk-sync-main b {
+  font-size: var(--role-body);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pk-sync-main span {
+  font-size: var(--role-desc);
+  color: var(--muted);
+}
+.pk-sync-main .pk-sync-why {
+  color: var(--ink);
+}
+/* how the update meets the project's own change: ready (green), merges (blue), changed here too (accent) */
+.pk-sync-state {
+  flex: none;
+  margin-top: 1px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: var(--role-label);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pk-sync-state.clean {
+  background: var(--leaf-tint);
+  color: var(--leaf-text);
+}
+.pk-sync-state.mergeable {
+  background: #e7f5ff;
+  color: #1c7ed6;
+}
+.pk-sync-state.conflict {
+  background: var(--orange-tint);
+  color: var(--orange);
+}
+.pk-sync-acts {
+  flex: none;
+  display: flex;
+  gap: 6px;
+}
+.pk-sync-fold {
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  color: var(--muted);
+  font-size: var(--role-desc);
+  cursor: pointer;
+}
+.pk-sync-compare {
+  border-top: 1px solid var(--sand);
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pk-sync-sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+.pk-sync-side {
+  margin: 0;
+  border: 1px solid var(--sand);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--paper);
+}
+.pk-sync-side.accent {
+  border-color: var(--orange);
+}
+.pk-sync-side figcaption {
+  padding: 6px 10px;
+  font-size: var(--role-label);
+  font-weight: 600;
+  color: var(--muted);
+  border-bottom: 1px solid var(--sand);
+}
+.pk-sync-side pre {
+  margin: 0;
+  padding: 10px;
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: var(--role-label);
+}
+.pk-sync-empty {
+  display: grid;
+  place-items: center;
+  height: 100px;
+  color: var(--muted);
+  font-size: var(--role-desc);
+}
+.pk-sync-choose {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: var(--role-desc);
+  color: var(--muted);
+}
+/* the Design kits page showing a project's copy: says so, with a way to the kit itself */
+.kit-scope {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--orange-tint);
+  font-size: var(--role-desc);
+}
+.kit-version {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--sand);
+  color: var(--muted);
+  font-size: var(--role-label);
+}

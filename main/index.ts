@@ -13,6 +13,7 @@ import { activeCompanyId, combineSuggestions, createCompany, dismissCombo, getCo
 import { addPieceFromReply } from '@private/main/kitOps'
 import { BROWSER, captureUrl, capturePage, saveMarkup, setupBrowser } from '@private/main/browser'
 import { setBrowserEmitter, setBrowserState, type BrowserTabState } from '@private/main/browserControl'
+import { compareKitChange, dropOwnKitChange, mergeKitChangeWithAI, offerKitChange, projectKit, skipKitChange, takeKitChange } from '@private/main/kits'
 import { addUseWhen, createBrand, createKit, getBrand, getKit, kitFolder, listBrands, removeBrand, removeBrandRule, saveBrandRule, setDefaultBrand, updateBrand, kitFor, listKits, listUsage, removeComponent, removeKit, removeRule, restoreVersion, saveComponent, saveRule, setDefaultKit, updateKit, versionCode } from '@private/main/kits'
 import { alsoIn, groupOf, nextSpeaker, routeIn, suggestMembers } from './team'
 import { runRouteTests } from './routeTests'
@@ -348,12 +349,19 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     saveComponent(String(id), { ...c, name: String(c?.name ?? ''), code: String(c?.code ?? '') }),
   'kits:removeComponent': (id: string, cid: string) => removeComponent(String(id), String(cid)),
   'kits:usage': (id: string) => listUsage(String(id)),
+  'kits:projectState': (projectId: string) => projectKit(String(projectId)),
+  'kits:compare': (projectId: string, changeId: string) => compareKitChange(String(projectId), String(changeId)),
+  'kits:take': (projectId: string, changeId: string, merged?: string) => takeKitChange(String(projectId), String(changeId), typeof merged === 'string' ? merged : undefined),
+  'kits:skip': (projectId: string, changeId: string) => skipKitChange(String(projectId), String(changeId)),
+  'kits:mergeWithAI': (projectId: string, changeId: string) => mergeKitChangeWithAI(String(projectId), String(changeId)),
+  'kits:offer': (projectId: string, key: string, asVariant?: boolean) => offerKitChange(String(projectId), String(key), !!asVariant),
+  'kits:dropOwn': (projectId: string, key: string) => dropOwnKitChange(String(projectId), String(key)),
   'browser:capture': (webContentsId: number) => capturePage(Number(webContentsId)),
   'browser:captureUrl': (url: string, width: number, height: number) => captureUrl(String(url), Number(width), Number(height)),
   'browser:saveMarkup': (dataUrl: string) => saveMarkup(String(dataUrl)),
   'browser:state': (s: { open: boolean; active: number | null; tabs: BrowserTabState[] }) => setBrowserState(s),
   'kits:addFromReply': (projectId: string | null, piece: KitPieceOffer, chatTitle?: string) => {
-    const kit = kitFor(listProjects().find((p) => p.id === projectId)?.kitId)
+    const kit = kitFor(listProjects().find((p) => p.id === projectId)?.kitId, projectId ?? undefined)
     if (!kit) throw new Error('There is no design kit to add it to.')
     return addPieceFromReply(kit.id, { name: String(piece?.name ?? ''), code: String(piece?.code ?? ''), useWhen: piece?.useWhen, of: piece?.of, uses: piece?.uses }, chatTitle ? String(chatTitle) : undefined)
   },

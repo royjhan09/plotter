@@ -218,6 +218,13 @@ export function installDevBridge(): void {
       restoreVersion: (id, cid, v) => call('kits:restoreVersion', id, cid, v),
       addUseWhen: (id, cid, situation) => call('kits:addUseWhen', id, cid, situation),
       addFromReply: (projectId, piece, chatTitle) => call('kits:addFromReply', projectId, piece, chatTitle),
+      projectState: (projectId) => call('kits:projectState', projectId),
+      compare: (projectId, changeId) => call('kits:compare', projectId, changeId),
+      take: (projectId, changeId, merged) => call('kits:take', projectId, changeId, merged),
+      skip: (projectId, changeId) => call('kits:skip', projectId, changeId),
+      mergeWithAI: (projectId, changeId) => call('kits:mergeWithAI', projectId, changeId),
+      offer: (projectId, key, asVariant) => call('kits:offer', projectId, key, asVariant),
+      dropOwn: (projectId, key) => call('kits:dropOwn', projectId, key),
       onChanged: (l) => {
         listeners.kits.add(l)
         return () => listeners.kits.delete(l)

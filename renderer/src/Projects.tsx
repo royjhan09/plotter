@@ -5,6 +5,7 @@ import { ROLES } from '@private/renderer/Roles'
 import { RolesContext } from './roles'
 import { ClaudeBuddy } from './ClaudeBuddy'
 import { CLAUDE_CODE } from '@private/renderer/ClaudeCode'
+import { ProjectKit } from '@private/renderer/ProjectKit'
 import icon from '../../assets/sprout.svg'
 
 const api = window.plotter
@@ -38,6 +39,7 @@ export function ProjectPage({
   onRemoveChat,
   onDeleted,
   onRoleChat,
+  onOpenKit,
   toast
 }: {
   project: Project
@@ -49,6 +51,8 @@ export function ProjectPage({
   onDeleted: () => void
   /** A chat with a role, in this project (with this project's tool picks and notes for it). */
   onRoleChat?: (roleId: string) => void
+  /** Opens this project's copy of its kit on the Design kits page (what is changed there stays in the project). */
+  onOpenKit?: (scopedId: string) => void
   toast: (m: string) => void
 }): React.JSX.Element {
   const [name, setName] = useState(project.name)
@@ -221,7 +225,8 @@ export function ProjectPage({
                 ))}
               </select>
             </div>
-            <p className="project-lead">The rules and components this project’s chats build with.</p>
+            <p className="project-lead">The rules and components this project’s chats build with. The project keeps its own copy: changes to the kit reach it only when you take them, and what it changes stays here until you offer it to the kit.</p>
+            {onOpenKit && <ProjectKit project={project} onOpenKit={onOpenKit} />}
           </section>
         )}
 

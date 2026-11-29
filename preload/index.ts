@@ -164,6 +164,13 @@ const api: PlotterApi = {
     restoreVersion: (id, cid, v) => ipcRenderer.invoke('kits:restoreVersion', id, cid, v),
     addUseWhen: (id, cid, situation) => ipcRenderer.invoke('kits:addUseWhen', id, cid, situation),
     addFromReply: (projectId, piece, chatTitle) => ipcRenderer.invoke('kits:addFromReply', projectId, piece, chatTitle),
+    projectState: (projectId) => ipcRenderer.invoke('kits:projectState', projectId),
+    compare: (projectId, changeId) => ipcRenderer.invoke('kits:compare', projectId, changeId),
+    take: (projectId, changeId, merged) => ipcRenderer.invoke('kits:take', projectId, changeId, merged),
+    skip: (projectId, changeId) => ipcRenderer.invoke('kits:skip', projectId, changeId),
+    mergeWithAI: (projectId, changeId) => ipcRenderer.invoke('kits:mergeWithAI', projectId, changeId),
+    offer: (projectId, key, asVariant) => ipcRenderer.invoke('kits:offer', projectId, key, asVariant),
+    dropOwn: (projectId, key) => ipcRenderer.invoke('kits:dropOwn', projectId, key),
     onChanged: (listener) => {
       const handler = (_e: IpcRendererEvent, p: { kitId: string }): void => listener(p.kitId)
       ipcRenderer.on('kits:changed', handler)

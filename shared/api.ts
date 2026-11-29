@@ -346,6 +346,89 @@ export interface Kit {
   imported?: string[]
   createdAt: number
   updatedAt: number
+  /** How many changes the kit has had (its version), counted since versions were kept. */
+  version?: number
+  /** Set when this is a project's own copy of the kit (its id is "<kit id>~<project id>"). */
+  scope?: KitScope
+}
+
+/**
+ * A project's own copy of a kit: it starts as the kit, and nothing the kit later changes reaches it until the
+ * project takes that change (each one apart, so a project can take one and skip another). What the project changes
+ * stays in the project until it is offered to the kit.
+ */
+export interface KitScope {
+  projectId: string
+  projectName: string
+  kitId: string
+  kitName: string
+  /** The kit's version now. */
+  version: number
+  /** The project's own changes, and the kit's changes it has not decided on yet. */
+  own: number
+  waiting: number
+}
+
+export type KitItemKind = 'component' | 'rule' | 'tokens'
+
+/** One change to a kit: one component, rule or the tokens, before and after. */
+export interface KitChangeView {
+  id: string
+  /** The kit's version this change made. */
+  n: number
+  at: number
+  by: string
+  kind: KitItemKind
+  /** Which piece: c:<component id>, r:<rule id> or t (the tokens). */
+  key: string
+  name: string
+  why?: string
+  /** Offered from a project (its id and name). */
+  fromProject?: string
+  fromProjectName?: string
+  added?: boolean
+  removed?: boolean
+}
+
+/** A kit change a project has not taken: clean (nothing of its own there), mergeable (its own change and this one touch different parts) or a conflict. */
+export interface KitUpdate extends KitChangeView {
+  state: 'clean' | 'mergeable' | 'conflict'
+  skipped?: boolean
+  /** How often this project's chats used the piece. */
+  usedHere: number
+}
+
+/** A change a project made to its copy of the kit (not in the kit yet). */
+export interface KitOwnChange {
+  key: string
+  kind: KitItemKind
+  name: string
+  why?: string
+  at: number
+  by: string
+  added?: boolean
+  removed?: boolean
+}
+
+export interface ProjectKitState {
+  projectId: string
+  kitId: string
+  kitName: string
+  /** The id to open the project's copy with (kits.get, saveComponent… on it change only this project). */
+  scopedId: string
+  version: number
+  updates: KitUpdate[]
+  own: KitOwnChange[]
+}
+
+/** One piece three ways, as text: the kit before a change, after it, this project's, and a merge of the two when one could be made. */
+export interface KitCompare {
+  kind: KitItemKind
+  name: string
+  before: string
+  after: string
+  mine: string
+  merged?: string
 }
 
 /**
@@ -1354,6 +1437,20 @@ export interface PlotterApi {
     onChanged: (listener: (kitId: string) => void) => () => void
     /** Adds a piece a reply made to the kit of the chat's project (or the default kit). Returns the kit's name. */
     addFromReply: (projectId: string | null, piece: KitPieceOffer, chatTitle?: string) => Promise<string>
+    /** A project's copy of its kit: the kit's changes it has not taken, and its own changes. */
+    projectState: (projectId: string) => Promise<ProjectKitState>
+    /** One kit change against the project's copy (before, after, the project's, and a merge when one can be made). */
+    compare: (projectId: string, changeId: string) => Promise<KitCompare>
+    /** Takes a kit change into the project (merged with its own change when they touch different parts; or the merge given). */
+    take: (projectId: string, changeId: string, merged?: string) => Promise<ProjectKitState>
+    /** Leaves a kit change out of the project (it can be taken later). */
+    skip: (projectId: string, changeId: string) => Promise<ProjectKitState>
+    /** A merge of a kit change and the project's own change of the same piece, written by the model (shown before it is taken). */
+    mergeWithAI: (projectId: string, changeId: string) => Promise<string>
+    /** Offers the project's own change to the kit (every other project then gets it as an update); or a component as a variant. */
+    offer: (projectId: string, key: string, asVariant?: boolean) => Promise<ProjectKitState>
+    /** Drops the project's own change: the piece is the kit's again. */
+    dropOwn: (projectId: string, key: string) => Promise<ProjectKitState>
   }
   /** A chat sent something to the chat beside it. */
   onSideDelivery: (listener: (d: SideDelivery) => void) => () => void

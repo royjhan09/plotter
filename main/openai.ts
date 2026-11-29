@@ -467,6 +467,35 @@ export async function generateSuggestion(kind: 'chatgpt' | 'claude', userText: s
     .slice(0, 120)
 }
 
+const MERGE_INSTRUCTIONS = `You merge two edits of one piece of a design kit (a component's HTML with its <style>, a design rule, or the kit's tokens as JSON).
+"before" -> "after" is an update from the shared kit. "mine" is this project's version: it started from "before" and has the project's own changes.
+Write "mine" with the update's change applied to it: keep every change the project made, and bring in what the update changed. Where both changed the same part, keep the project's look and fit the update's purpose in as well as you can.
+Reply with the merged piece only: no code fence, no explanation.`
+
+/** A design-kit piece merged from a kit update and a project's own change of it, for the user to check before it is taken. */
+export async function mergeKitPiece(p: { kind: string; name: string; before: string; after: string; mine: string; why?: string; mineWhy?: string }): Promise<string> {
+  const model = await primaryModel()
+  const effort = model.efforts.find((e) => e.effort === 'medium')?.effort ?? model.defaultEffort
+  const clip = (s: string): string => (s.length > 60_000 ? `${s.slice(0, 60_000)}…` : s)
+  const prompt = [
+    `The ${p.kind} "${p.name}".`,
+    p.why ? `Why the kit changed it: ${p.why}` : '',
+    p.mineWhy ? `Why the project changed it: ${p.mineWhy}` : '',
+    `<before>\n${clip(p.before)}\n</before>`,
+    `<after>\n${clip(p.after)}\n</after>`,
+    `<mine>\n${clip(p.mine)}\n</mine>`
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+  let out = ''
+  await streamRound(
+    { model: model.slug, effort, instructions: MERGE_INSTRUCTIONS, input: [toInput({ role: 'user', text: prompt })], tools: [], verbosity: 'low', tag: 'kit-merge' },
+    { onDelta: (t) => (out += t), onActivity: () => undefined, onSource: () => undefined },
+    AbortSignal.timeout(120_000)
+  )
+  return out.trim().replace(/^```[a-z]*\n/i, '').replace(/\n```$/, '').trim()
+}
+
 const BRIEF_INSTRUCTIONS = `You turn a chat between a user and ChatGPT into a project brief for Claude Code, a coding agent that will build the project in a new, empty folder. It sees only your brief, not the chat.
 
 Pick out what matters for building and leave out the rest (greetings, detours, ideas the user dropped, citations). Where the chat changed its mind, keep only the final decision. Keep concrete details exactly: names, texts on the page, colours, sizes, data, URLs, the order of sections. If the chat has visuals (code blocks tagged ui, chart or mermaid) that show what to build, copy the relevant ones in full; they are the design. Write in the language the user wrote in, but keep code and file names in English.
