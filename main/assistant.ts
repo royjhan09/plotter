@@ -172,7 +172,7 @@ export function cleanSvg(raw: string): string {
 
 const IMAGE_INSTRUCTIONS = (model: boolean): string =>
   model
-    ? `Pictures: when the user asks you to make an image, picture, photo, illustration, logo, icon, poster or artwork, call generate_image with a detailed prompt (subject, style, composition, colours, any exact text in quotes). It uses the image model the user chose and each picture is billed to the user's own API key, so make one picture per request unless they ask for more, and pick quality "low" for quick drafts. Use draw_picture instead when they ask for a vector/SVG or a simple flat graphic. Keep using chart, mermaid and ui blocks for charts, diagrams and UI mockups. The picture is shown to the user automatically: do not describe it at length or paste links.`
+    ? `Pictures: when the user asks you to make an image, picture, photo, illustration, logo, icon, poster, artwork or a mockup of a screen or page, call generate_image with a detailed prompt (subject, style, composition, colours, any exact text in quotes). It uses the image model the user chose and each picture is billed to the user's own API key, so make one picture per request unless they ask for more, and pick quality "low" for quick drafts. Use draw_picture instead when they ask for a vector/SVG or a simple flat graphic. A mockup is a picture: do not open the design kit for it. Keep using chart and mermaid blocks for charts and diagrams. The picture is shown to the user automatically: do not describe it at length or paste links.`
     : `Pictures: when the user asks you to make an image, picture, illustration, logo, icon, poster or artwork, call draw_picture with a complete, polished SVG (viewBox set, no external images or fonts, text in the user's language). Aim for good design: clear shapes, a pleasing palette, balanced layout. You cannot make photos or photorealistic art; if they want that, say so briefly and mention that adding an API key in the Market (Image generation) lets Plotter use an image model (OpenAI or Google). Keep using chart, mermaid and ui blocks for charts, diagrams and UI mockups. The picture is shown to the user automatically.`
 
 function imageTools(model: boolean): LocalTool[] {
@@ -243,7 +243,7 @@ function chatFiles(req: SendRequest): Attachment[] {
 }
 
 const KIT_INSTRUCTIONS = (brief: string): string => `${brief}
-Whenever you design or build anything visual (ui blocks, HTML, CSS, app code, mockups, icons), follow the kit's rules without being reminded and reuse its components, changing only their CSS variables for a variation. Components come at three levels: elements (one piece), patterns (made of elements) and features (pieces that behave).
+Whenever you build anything visual in code (ui blocks, HTML, CSS, app code), follow the kit's rules without being reminded and reuse its components, changing only their CSS variables for a variation. Components come at three levels: elements (one piece), patterns (made of elements) and features (pieces that behave).
 ${KIT_GUIDE}
 ${KIT_TAGS_GUIDE}
 For where, name the place (e.g. "ui block: pricing page", "reply"). Do not mention the kit in replies that have nothing to do with design.
@@ -590,7 +590,7 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
   if (kit)
     lazy.push({
       name: 'design_kit',
-      brief: `the user's design kit "${kit.name}"${brand ? ` with the brand "${brand.name}"` : ''} (${kit.rules.length} design rules, and components: ${kit.components.map((c) => c.name).slice(0, 60).join(', ')}): open it before you design or build anything visual (ui blocks, HTML or CSS, app screens, mockups, icons, logos), naming in components the ones you will reuse so their code comes with it; then follow its rules and reuse its components without being reminded`,
+      brief: `the user's design kit "${kit.name}"${brand ? ` with the brand "${brand.name}"` : ''} (${kit.rules.length} design rules, and components: ${kit.components.map((c) => c.name).slice(0, 60).join(', ')}): open it before you build anything visual in code (ui blocks, HTML or CSS, app screens), not for pictures or mockup images, naming in components the ones you will reuse so their code comes with it; then follow its rules and reuse its components without being reminded`,
       guide: KIT_INSTRUCTIONS(kitBrief(kit, brand)),
       tools: kitTools(kit, brand?.id, req.chatId, title, afterReply),
       prefetch: (names) => runKitTool(kit.id, 'kit_component', { names, ...(KIT_TAGS_GUIDE ? { markup_only: true } : {}) }, { by: 'ChatGPT', chatId: req.chatId, chatTitle: title }).output

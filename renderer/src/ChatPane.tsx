@@ -922,6 +922,12 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             <span>{projectOf.name}</span>
           </button>
         )}
+        {/* Create project: the whole chat summed up into a brief for Claude Code (once there is a reply to build from) */}
+        {!isClaude && !team && CLAUDE_CODE && lastReply >= 0 && (
+          <button className="theme-btn topbar-icon project-top" title="Create project: sum up this chat into a brief and start building it with Claude Code" onClick={() => void createProject()} disabled={!!pending || briefBusy}>
+            <ClaudeBuddy size={20} working={briefBusy} />
+          </button>
+        )}
         {PDF_EXPORT && messages.length > 0 && (
           <button className="theme-btn topbar-icon" title="Convert this chat to a PDF" onClick={() => chat && p.savePdf(undefined, chat)} disabled={!!pending || ccBusy || p.pdfBusy}>
             <PdfBadge />
@@ -1022,8 +1028,6 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                 chatId={chat?.id}
                 typing={!!pending && i === messages.length - 1 && m.role === 'assistant'}
                 activity={activity}
-                onProject={isClaude || team || !CLAUDE_CODE || i !== lastReply ? undefined : () => void createProject()}
-                projectBusy={briefBusy}
                 role={m.speaker ? roleById(m.speaker) : role}
                 teamFirst={!m.speaker || messages[i - 1]?.speaker !== m.speaker}
                 side={

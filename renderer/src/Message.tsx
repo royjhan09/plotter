@@ -136,7 +136,7 @@ export function Message({
           </div>
         )}
         {m.text ? (
-          <Markdown text={m.text} streaming={typing} runs={m.toolRuns} />
+          <Markdown text={m.text} streaming={typing} runs={shownRuns(m.toolRuns)} />
         ) : typing && !activity ? (
           <span className="dots">
             <i />
@@ -169,6 +169,9 @@ export function Message({
   )
 }
 
+/** Tool cards to show: not the note of which design-kit pieces were reused (older chats saved one). */
+const shownRuns = (runs: ChatMessage['toolRuns']): ChatMessage['toolRuns'] => runs?.filter((r) => !(r.kind === 'kit' && r.title === 'Used from your design kit'))
+
 const clock = (t: number): string => new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
 
 /** A team member's message, messenger style: its bot and name on the first of a run, a bubble in its colour, @who it is for. */
@@ -191,7 +194,7 @@ function TeamMessage({ m, role, typing, activity, first, chatId }: { m: ChatMess
             // a Claude Code member: what it did (steps folded), then its answer
             <ClaudeTurn m={m} chatId={memberKey(chatId, m.speaker ?? '')} />
           ) : m.text ? (
-            <Markdown text={m.text} streaming={typing} runs={m.toolRuns} />
+            <Markdown text={m.text} streaming={typing} runs={shownRuns(m.toolRuns)} />
           ) : typing && !activity ? (
             <span className="dots">
               <i />
