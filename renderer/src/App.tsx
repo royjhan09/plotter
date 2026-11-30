@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { SproutBot } from './SproutBot'
 import { PageAgent } from './PageAgent'
 import type { PageKind, AuthState, CanvasDoc, ChatKind, ChatMetaPatch, ChatSummary, HandOff, Model, Project, BesideChat, RoleEntity, TeamSetup } from '../../shared/api'
 import { useThemeSetting } from './theme'
 import { CanvasContext, CanvasPanel } from './Canvas'
 import { WorkflowContext, WorkflowPanel, type WorkflowTarget } from './Workflow'
-import { keptSideWidth } from './SplitHandle'
+import { keptSideWidth, SplitHandle } from './SplitHandle'
 import { CustomizePanel, Settings, type Tab as SettingsTab } from './Settings'
 import { PDF_EXPORT, PdfPreview } from '@private/renderer/PdfPreview'
 import { ChatList, CompanySwitcher } from './ChatList'
@@ -106,7 +106,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   const [rightId, setRightId] = useState<string | null>(null)
   const [split, setSplit] = useState(false)
   const [focus, setFocus] = useState<'left' | 'right'>('left')
-  const [dropSide, setDropSide] = useState<'left' | 'right' | null>(null)
+  const [dropSide, setDropSide] = useState<'left' | 'right' | 'side' | null>(null)
   const side = split ? focus : 'left'
   const setSideId = (s: 'left' | 'right', id: string | null): void => (s === 'left' ? setLeftId(id) : setRightId(id))
   // What a side's *new* chat is (a ChatGPT chat, or a Claude Code chat), and text to start its message box with.
@@ -550,6 +550,68 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     else if (id) openChat(id, sideAt(e))
   }
 
+  // While a chat is dragged, the whole screen takes it: the main side (a chat or a page) and the panel beside it
+  // (a diagram, a document, a chat). Dropped on a side, it replaces what is there; the other side stays.
+  type DropKey = 'left' | 'right' | 'side'
+  const pageOpen = settingsOpen || marketOpen || kitsOpen || rolesOpen || companyOpen || labOpen || !!openProject
+  /** A chat beside a page: the right-hand chat shows in the panel's place while a page has the main side. */
+  const sideChat = pageOpen && split && !canvas && !workflow && !settingsOpen
+  const [dropZones, setDropZones] = useState<{ key: DropKey; x1: number; x2: number; label: string }[] | null>(null)
+  useLayoutEffect(() => {
+    if (!dragging) return setDropZones(null)
+    const mainEl = document.querySelector(pageOpen ? '.shell > .market-page, .shell > .settings-page' : '.shell > .panes')
+    if (!mainEl) return setDropZones(null)
+    const m = mainEl.getBoundingClientRect()
+    const s = document.querySelector('.shell > .canvas-panel')?.getBoundingClientRect()
+    const mid = m.left + m.width / 2
+    const what = workflow ? 'the diagram' : canvas ? 'the document' : 'that chat'
+    const zones: { key: DropKey; x1: number; x2: number; label: string }[] = pageOpen
+      ? [{ key: 'left', x1: m.left, x2: s ? m.right : mid, label: 'Open here' }, s ? { key: 'side', x1: s.left, x2: s.right, label: `Open here instead of ${what}` } : { key: 'right', x1: mid, x2: m.right, label: 'Open side by side' }]
+      : [
+          { key: 'left', x1: m.left, x2: mid, label: split ? 'Open on the left' : 'Open here' },
+          { key: 'right', x1: mid, x2: m.right, label: split ? 'Open on the right' : 'Open side by side' },
+          ...(s ? [{ key: 'side' as const, x1: s.left, x2: s.right, label: `Open here instead of ${what}` }] : [])
+        ]
+    setDropZones(zones)
+  }, [dragging])
+  const zoneAt = (x: number): DropKey | null => dropZones?.find((z) => x >= z.x1 && x < z.x2)?.key ?? null
+  /** A chat (or a new one) beside a page, in the panel's place; the page stays. */
+  const openBeside = (id: string): void => {
+    setSplit(true)
+    if (id.startsWith('new:')) {
+      setSideNew('right', id === 'new:claude' ? 'claude' : 'chatgpt')
+      setSideId('right', null)
+    } else setSideId('right', id)
+    setFocus('right')
+  }
+  const dropOn = (key: DropKey, id: string): void => {
+    if (key === 'side') {
+      setWorkflow(null)
+      setCanvas(null)
+    }
+    if (key !== 'left' && pageOpen) return openBeside(id)
+    const where = key === 'side' ? 'right' : key
+    if (id.startsWith('new:')) openNew(id === 'new:claude' ? 'claude' : 'chatgpt', where)
+    else openChat(id, where)
+  }
+  const onLayerDragOver = (e: React.DragEvent<HTMLDivElement>): void => {
+    if (!chatDrag(e)) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'move'
+    const key = zoneAt(e.clientX)
+    setDropSide(key)
+  }
+  const onLayerDrop = (e: React.DragEvent<HTMLDivElement>): void => {
+    if (!chatDrag(e)) return
+    e.preventDefault()
+    e.stopPropagation()
+    const id = dragChat.current ?? (e.dataTransfer.getData('application/x-plotter-chat') || null)
+    const key = zoneAt(e.clientX)
+    dragChat.current = null
+    setDropSide(null)
+    if (id && key) dropOn(key, id)
+  }
+
   const paneProps = {
     model,
     modelError,
@@ -567,11 +629,32 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     onToggleBrowser: BROWSER ? () => setBrowserOpen((o) => !o) : undefined
   }
 
+  const rightPane = (
+          <ChatPane
+            {...paneProps}
+            chatId={rightId}
+            onChatId={onRightId}
+            side="right"
+            split
+            focused={focus === 'right'}
+            onFocus={() => setFocus('right')}
+            onClose={closeRight}
+            newChat={rightNew}
+            onSendToClaude={(task, from, projectId) => newClaudeChat(true, task, from, projectId)}
+            beside={sideInfo('left')}
+            incoming={rightIn}
+            projects={projects}
+            onOpenProject={setProjectOpen}
+            onKind={onRightKind}
+            sendBeside={(from) => setLeftIn((prev) => ({ from, attach: true, n: (prev?.n ?? 0) + 1 }))}
+          />
+  )
+
   return (
     <RolesContext.Provider value={roles}>
     <CanvasContext.Provider value={canvasApi}>
     <WorkflowContext.Provider value={workflowApi}>
-    <div className={`shell ${canvas || workflow ? 'with-canvas' : ''} ${pinned ? 'pinned' : ''} ${workflow && sideFull && !settingsOpen ? 'side-full' : ''}`} style={sideWidth}>
+    <div className={`shell ${canvas || workflow || sideChat ? 'with-canvas' : ''} ${pinned ? 'pinned' : ''} ${workflow && sideFull && !settingsOpen ? 'side-full' : ''}`} style={sideWidth}>
       {/* The rail: always there. Hovering an icon slides its panel out (Chats, Customize); a docked panel stays. */}
       <nav className="rail">
         <div className="rail-top">
@@ -996,28 +1079,9 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
         onDrop={onPanesDrop}
       >
         <ChatPane {...paneProps} chatId={leftId} onChatId={onLeftId} side="left" split={split} focused={!split || focus === 'left'} onFocus={() => setFocus('left')} newChat={leftNew} onSendToClaude={(task, from, projectId) => newClaudeChat(true, task, from, projectId)} beside={split ? sideInfo('right') : undefined} incoming={leftIn} projects={projects} onOpenProject={setProjectOpen} onKind={onLeftKind} sendBeside={split ? (from) => setRightIn((prev) => ({ from, attach: true, n: (prev?.n ?? 0) + 1 })) : undefined} />
-        {split && (
-          <ChatPane
-            {...paneProps}
-            chatId={rightId}
-            onChatId={onRightId}
-            side="right"
-            split
-            focused={focus === 'right'}
-            onFocus={() => setFocus('right')}
-            onClose={closeRight}
-            newChat={rightNew}
-            onSendToClaude={(task, from, projectId) => newClaudeChat(true, task, from, projectId)}
-            beside={sideInfo('left')}
-            incoming={rightIn}
-            projects={projects}
-            onOpenProject={setProjectOpen}
-            onKind={onRightKind}
-            sendBeside={(from) => setLeftIn((prev) => ({ from, attach: true, n: (prev?.n ?? 0) + 1 }))}
-          />
-        )}
+        {split && !pageOpen && rightPane}
         {BROWSER && browserOpen && <BrowserPane onClose={() => setBrowserOpen(false)} />}
-        {dropSide && (
+        {dropSide && !dropZones && dropSide !== 'side' && (
           <div className="drop-zones">
             <div className={`drop-zone ${dropSide === 'left' ? 'on' : ''}`}>{split ? 'Open on the left' : 'Open here'}</div>
             <div className={`drop-zone ${dropSide === 'right' ? 'on' : ''}`}>{split ? 'Open on the right' : 'Open side by side'}</div>
@@ -1027,6 +1091,29 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
 
       {canvas && !workflow && !settingsOpen && <CanvasPanel doc={canvas} onChange={setCanvas} onClose={() => setCanvas(null)} />}
       {workflow && !settingsOpen && <WorkflowPanel target={workflow} full={sideFull} onFull={setSideFull} onCopy={setWorkflowCopy} onClose={() => setWorkflow(null)} />}
+      {sideChat && (
+        <aside className="canvas-panel side-chat">
+          <SplitHandle />
+          {rightPane}
+        </aside>
+      )}
+      {dropZones && (
+        <div
+          className="drop-layer"
+          style={{ left: dropZones[0]!.x1 }}
+          onDragOver={onLayerDragOver}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropSide(null)
+          }}
+          onDrop={onLayerDrop}
+        >
+          {dropZones.map((z) => (
+            <div key={z.key} className={`drop-zone ${dropSide === z.key ? 'on' : ''}`} style={{ left: z.x1 - dropZones[0]!.x1, width: z.x2 - z.x1 }}>
+              {z.label}
+            </div>
+          ))}
+        </div>
+      )}
 
       {toast && (
         <div className="toast floating" onClick={() => setToast(null)}>

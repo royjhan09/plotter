@@ -174,14 +174,22 @@ export function MascotScene({ size, children }: { size: number; children: React.
   )
 }
 
+/** Where the agent may be: the page it belongs to (a panel or a chat beside the page is not its ground), else the window. */
+function area(): { left: number; right: number } {
+  const page = document.querySelector('.shell > .market-page, .shell > .settings-page')?.getBoundingClientRect()
+  return page && page.width > 0 ? { left: page.left, right: page.right } : { left: 0, right: window.innerWidth }
+}
 const corner = (): Spot => ({
-  x: window.innerWidth - W - 40,
+  x: area().right - W - 40,
   y: window.innerHeight - H - BELOW - 12
 })
-const clamp = (s: Spot): Spot => ({
-  x: Math.min(Math.max(MARGIN, s.x), window.innerWidth - W - MARGIN),
-  y: Math.min(Math.max(MARGIN, s.y), window.innerHeight - H - BELOW - MARGIN)
-})
+const clamp = (s: Spot): Spot => {
+  const a = area()
+  return {
+    x: Math.min(Math.max(a.left + MARGIN, s.x), a.right - W - MARGIN),
+    y: Math.min(Math.max(MARGIN, s.y), window.innerHeight - H - BELOW - MARGIN)
+  }
+}
 function savedSpot(): Spot {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Spot | null
@@ -192,7 +200,18 @@ function savedSpot(): Spot {
 }
 
 export function PageAgent({ open, onToggle, children }: { open: boolean; onToggle: () => void; children: React.ReactNode }): React.JSX.Element {
-  const [spot, setSpot] = useState<Spot>(savedSpot)
+  // the spot the user left it at; shown kept inside the page as the page grows or shrinks (a panel opens beside it)
+  const [kept, setSpot] = useState<Spot>(savedSpot)
+  const [, setRoom] = useState(0)
+  useEffect(() => {
+    const again = (): void => setRoom((n) => n + 1)
+    const page = document.querySelector('.shell > .market-page, .shell > .settings-page')
+    const ro = new ResizeObserver(again)
+    if (page) ro.observe(page)
+    window.addEventListener('resize', again)
+    return () => (ro.disconnect(), window.removeEventListener('resize', again))
+  }, [])
+  const spot = clamp(kept)
   // how it is being handled: waiting, held up in the air, just dropped, or just clicked
   const [mood, setMood] = useState<'idle' | 'held' | 'landed' | 'hop'>('idle')
   // while held, once a frame: it follows the pointer softly (so it has a little weight, and a shaky hand does not shake

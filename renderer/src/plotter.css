@@ -1638,8 +1638,14 @@ body,
 .shell.with-canvas.side-full.pinned {
   grid-template-columns: 56px 264px 1fr;
 }
-.shell.side-full .panes {
+.shell.side-full > .panes,
+.shell.side-full > .market-page,
+.shell.side-full > .settings-page {
   display: none;
+}
+/* a chat beside a page, in the panel's place */
+.side-chat {
+  flex-direction: row;
 }
 /* the line between the chat and the panel: drag to resize, double-click for the usual size */
 .split-handle {
@@ -3697,6 +3703,23 @@ body.resizing-side webview {
   z-index: 40;
   pointer-events: none;
   background: rgba(0, 0, 0, 0.06);
+}
+/* a chat being dragged: the main side and the panel beside it each take it, whatever they show */
+.drop-layer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  background: rgba(0, 0, 0, 0.06);
+}
+.drop-layer .drop-zone {
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  margin: 0 6px;
+  box-sizing: border-box;
+  pointer-events: none;
 }
 .drop-zone {
   border: 2px dashed rgba(0, 0, 0, 0.18);
@@ -6398,11 +6421,15 @@ body.resizing-side webview {
 /* design kits: levels and built-from */
 .kit-levels {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin: -6px 0 18px;
 }
+/* a chip keeps its label on one line; a narrow row wraps whole chips instead */
 .kit-levels button,
 .kit-level-pick button {
+  flex: none;
+  white-space: nowrap;
   height: 28px;
   padding: 0 12px;
   border-radius: 999px;
