@@ -1275,10 +1275,10 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           </div>
         )}
         {chat?.guest && (
-          <div className="guest-bar">
+          <div className="guest-bar" title="Answers in this chat until dismissed. Start a message with @ChatGPT to ask ChatGPT.">
             {guestFace(22, !!pending)}
             <span className="guest-bar-text">
-              <b>Workflow mapper</b> is in this chat and answers until you dismiss it. Start a message with @ChatGPT to ask ChatGPT.
+              <b>Workflow mapper</b>
             </span>
             <span className="guest-bar-acts">
               <button className="btn small" onClick={() => workflow.open(chat.guest!.workflowId, undefined, paneSide)} disabled={workflow.current?.id === chat.guest.workflowId}>
