@@ -13087,6 +13087,8 @@ a.pop-item {
   min-height: 0;
   overflow: hidden;
   cursor: grab;
+  /* dragging the diagram never selects text (on the steps or on the buttons floating over it) */
+  user-select: none;
   background-color: var(--surface);
   background-image: radial-gradient(var(--sand) 1px, transparent 1px);
   background-size: 22px 22px;
@@ -13407,6 +13409,7 @@ a.pop-item {
   color: var(--ink);
 }
 .wf-inspector {
+  user-select: text;
   right: 12px;
   bottom: 12px;
   width: 300px;

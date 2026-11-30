@@ -444,6 +444,9 @@ export function WorkflowPanel({ target, onCopy, onClose }: { target: WorkflowTar
   }
   const onBackgroundDown = (e: React.PointerEvent): void => {
     if ((e.target as HTMLElement).closest('.wf-node, .wf-edge-hit, .wf-inspector, .wf-float')) return
+    // a drag pans the diagram: it never starts a text selection (on the page or the buttons over it)
+    e.preventDefault()
+    window.getSelection()?.removeAllRanges()
     setSel(null)
     const start = { x: e.clientX, y: e.clientY, cx: cam.current.x, cy: cam.current.y }
     let panned = false
@@ -482,6 +485,7 @@ export function WorkflowPanel({ target, onCopy, onClose }: { target: WorkflowTar
   const onNodeDown = (e: React.PointerEvent, n: WorkflowNode): void => {
     if ((e.target as HTMLElement).closest('.wf-plus, input')) return
     e.stopPropagation()
+    e.preventDefault()
     if (!copy) return
     const start = toWorld(e.clientX, e.clientY)
     const p = disp.current.get(n.id) ?? layout.get(n.id)!
@@ -810,7 +814,6 @@ export function WorkflowPanel({ target, onCopy, onClose }: { target: WorkflowTar
           )}
         </div>
       )}
-      <footer className="canvas-foot">Edit by hand (double-click to rename, drag + to link). The mapper is told what you changed with your next message.</footer>
     </aside>
   )
 }
