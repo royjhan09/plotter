@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react'
+import { SplitHandle } from './SplitHandle'
 import type { CanvasDoc } from '../../shared/api'
 import { Markdown } from './Markdown'
 
@@ -62,6 +63,7 @@ export function CanvasPanel({ doc, onChange, onClose }: { doc: CanvasDoc; onChan
   }
   return (
     <aside className="canvas-panel">
+      <SplitHandle />
       <header className="canvas-head">
         <span className="canvas-title" title={doc.title}>
           {doc.title}

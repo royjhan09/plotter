@@ -5,6 +5,7 @@ import type { PageKind, AuthState, CanvasDoc, ChatKind, ChatMetaPatch, ChatSumma
 import { useThemeSetting } from './theme'
 import { CanvasContext, CanvasPanel } from './Canvas'
 import { WorkflowContext, WorkflowPanel, type WorkflowTarget } from './Workflow'
+import { keptSideWidth } from './SplitHandle'
 import { CustomizePanel, Settings, type Tab as SettingsTab } from './Settings'
 import { PDF_EXPORT, PdfPreview } from '@private/renderer/PdfPreview'
 import { ChatList, CompanySwitcher } from './ChatList'
@@ -245,6 +246,12 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   const canvasApi = useMemo(() => ({ open: (doc: CanvasDoc) => (setWorkflow(null), setCanvas(doc)), current: canvas }), [canvas])
   // a workflow diagram beside the chat (the Workflow mapper's, or one opened from a project)
   const [workflow, setWorkflow] = useState<WorkflowTarget | null>(null)
+  // the workflow diagram in full screen (the chat steps aside until it is closed or shrunk again)
+  const [sideFull, setSideFull] = useState(false)
+  useEffect(() => {
+    if (!workflow) setSideFull(false)
+  }, [workflow])
+  const sideWidth = useMemo(keptSideWidth, [])
   const workflowApi = useMemo(
     () => ({ open: (id: string, copyId?: string) => (setCanvas(null), setWorkflow((w) => (w?.id === id && !copyId ? w : { id, ...(copyId ? { copyId } : {}) }))), close: () => setWorkflow(null), current: workflow }),
     [workflow]
@@ -564,7 +571,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     <RolesContext.Provider value={roles}>
     <CanvasContext.Provider value={canvasApi}>
     <WorkflowContext.Provider value={workflowApi}>
-    <div className={`shell ${canvas || workflow ? 'with-canvas' : ''} ${pinned ? 'pinned' : ''}`}>
+    <div className={`shell ${canvas || workflow ? 'with-canvas' : ''} ${pinned ? 'pinned' : ''} ${workflow && sideFull && !settingsOpen ? 'side-full' : ''}`} style={sideWidth}>
       {/* The rail: always there. Hovering an icon slides its panel out (Chats, Customize); a docked panel stays. */}
       <nav className="rail">
         <div className="rail-top">
@@ -1019,7 +1026,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
       </div>
 
       {canvas && !workflow && !settingsOpen && <CanvasPanel doc={canvas} onChange={setCanvas} onClose={() => setCanvas(null)} />}
-      {workflow && !settingsOpen && <WorkflowPanel target={workflow} onCopy={setWorkflowCopy} onClose={() => setWorkflow(null)} />}
+      {workflow && !settingsOpen && <WorkflowPanel target={workflow} full={sideFull} onFull={setSideFull} onCopy={setWorkflowCopy} onClose={() => setWorkflow(null)} />}
 
       {toast && (
         <div className="toast floating" onClick={() => setToast(null)}>

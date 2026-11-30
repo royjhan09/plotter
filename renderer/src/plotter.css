@@ -1629,9 +1629,57 @@ body,
 
 /* ---------- canvas: editable document/code beside the chat ---------- */
 .shell.with-canvas {
-  grid-template-columns: 264px minmax(360px, 1fr) minmax(380px, 46%);
+  grid-template-columns: 264px minmax(360px, 1fr) minmax(320px, var(--side-w, 46%));
+}
+/* the panel beside the chat in full screen: the chat steps aside (the rail and a docked chat list stay) */
+.shell.with-canvas.side-full {
+  grid-template-columns: 56px 1fr;
+}
+.shell.with-canvas.side-full.pinned {
+  grid-template-columns: 56px 264px 1fr;
+}
+.shell.side-full .panes {
+  display: none;
+}
+/* the line between the chat and the panel: drag to resize, double-click for the usual size */
+.split-handle {
+  position: absolute;
+  left: -5px;
+  top: 0;
+  bottom: 0;
+  width: 9px;
+  z-index: 6;
+  cursor: col-resize;
+  touch-action: none;
+}
+.split-handle::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: transparent;
+  transition: background 0.15s;
+}
+.split-handle:hover::after,
+body.resizing-side .split-handle::after {
+  background: var(--leaf);
+}
+.shell.side-full .split-handle {
+  display: none;
+}
+body.resizing-side {
+  cursor: col-resize;
+  user-select: none;
+}
+body.resizing-side iframe,
+body.resizing-side webview {
+  pointer-events: none;
 }
 .canvas-panel {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -2094,10 +2142,10 @@ body,
   grid-template-columns: 56px 264px 1fr;
 }
 .shell.with-canvas {
-  grid-template-columns: 56px minmax(360px, 1fr) minmax(380px, 46%);
+  grid-template-columns: 56px minmax(360px, 1fr) minmax(320px, var(--side-w, 46%));
 }
 .shell.with-canvas.pinned {
-  grid-template-columns: 56px 264px minmax(360px, 1fr) minmax(380px, 46%);
+  grid-template-columns: 56px 264px minmax(360px, 1fr) minmax(320px, var(--side-w, 46%));
 }
 
 .rail {
@@ -2250,7 +2298,7 @@ body,
 @media (max-width: 1150px) {
   .shell.with-canvas,
   .shell.with-canvas.pinned {
-    grid-template-columns: 56px minmax(300px, 1fr) minmax(320px, 1fr);
+    grid-template-columns: 56px minmax(300px, 1fr) minmax(320px, var(--side-w, 1fr));
   }
   .shell.with-canvas.pinned .sidebar {
     position: absolute;
@@ -13911,8 +13959,9 @@ a.pop-item {
 }
 .guest-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
   max-width: 760px;
   margin: 0 auto 8px;
   padding: 7px 10px 7px 12px;
@@ -13923,8 +13972,13 @@ a.pop-item {
   animation: wf-rise 220ms ease-out;
 }
 .guest-bar-text {
-  flex: 1;
+  flex: 1 1 220px;
+  min-width: 0;
   color: var(--muted);
+}
+/* a narrow chat: the buttons drop under the text instead of squeezing it */
+.guest-bar button {
+  white-space: nowrap;
 }
 .guest-bar-text b {
   color: var(--ink);

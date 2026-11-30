@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ToolRun } from '../../shared/api'
+import { SplitHandle } from './SplitHandle'
 import {
   applyOps,
   backEdges,
@@ -49,15 +50,17 @@ export const useWorkflow = (): { open: (id: string, copyId?: string) => void; cl
 
 /** The Workflow mapper's own face: a round leaf-green badge with a little flow (three steps, two lines). */
 export function MapperAvatar({ size = 30, working = false, className = '' }: { size?: number; working?: boolean; className?: string }): React.JSX.Element {
+  // its own gradient id: a shared one breaks every copy whose first match is hidden (the chat, in full screen)
+  const g = `mapper-g${useId().replace(/:/g, '')}`
   return (
     <svg className={`mapper-avatar ${working ? 'working' : ''} ${className}`} viewBox="0 0 32 32" width={size} height={size} aria-hidden="true">
       <defs>
-        <linearGradient id="mapper-g" x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id={g} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#69db7c" />
           <stop offset="1" stopColor="#2f9e44" />
         </linearGradient>
       </defs>
-      <circle cx="16" cy="16" r="15" fill="url(#mapper-g)" />
+      <circle cx="16" cy="16" r="15" fill={`url(#${g})`} />
       <path className="mapper-line" d="M9 12 C13 12 13 20 17 20 M17 20 C20 20 20 12 23 12" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" />
       <rect x="5.5" y="9.5" width="6" height="5" rx="1.6" fill="#fff" />
       <rect className="mapper-mid" x="14" y="17.5" width="6" height="5" rx="1.6" fill="#ffe066" />
@@ -305,9 +308,9 @@ function StepMark({ n, num }: { n: WorkflowNode; num?: number }): React.JSX.Elem
 }
 
 /** Quality as five small stars. */
-function Stars({ q }: { q: number }): React.JSX.Element {
+function Stars({ q, why }: { q: number; why?: string }): React.JSX.Element {
   return (
-    <span className={`wf-stars q${Math.round(q)}`} title={`Quality ${q} of 5`}>
+    <span className={`wf-stars q${Math.round(q)}`} title={`Quality: ${q} of 5${why ? ` (${why})` : ''}`}>
       {[1, 2, 3, 4, 5].map((i) => (
         <i key={i} className={i <= Math.round(q) ? 'on' : ''}>
           ★
@@ -339,7 +342,18 @@ function StageTrack({ stages, just }: { stages: WorkflowStage[]; just: Set<strin
 
 // ---------------------------------------------------------------- the panel
 
-export function WorkflowPanel({ target, onCopy, onClose }: { target: WorkflowTarget; onCopy: (copyId: string) => void; onClose: () => void }): React.JSX.Element {
+export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }: { target: WorkflowTarget; full?: boolean; onFull?: (on: boolean) => void; onCopy: (copyId: string) => void; onClose: () => void }): React.JSX.Element {
+  // Esc leaves full screen (not while typing in a field)
+  useEffect(() => {
+    if (!full) return
+    const key = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape' || (e.target as HTMLElement).closest?.('input, textarea, [contenteditable]')) return
+      e.stopPropagation()
+      onFull?.(false)
+    }
+    window.addEventListener('keydown', key, true)
+    return () => window.removeEventListener('keydown', key, true)
+  }, [full, onFull])
   const [wf, setWf] = useState<Workflow | null>(null)
   const [missing, setMissing] = useState(false)
   const wfRef = useRef<Workflow | null>(null)
@@ -365,6 +379,25 @@ export function WorkflowPanel({ target, onCopy, onClose }: { target: WorkflowTar
   const busyUntil = useRef(0)
   const dragPos = useRef(new Map<string, { x: number; y: number }>())
   const [, setFrame] = useState(0)
+  // the panel grows or shrinks (full screen, the line beside it dragged): the diagram stays centred where it was
+  useEffect(() => {
+    const el = viewRef.current
+    if (!el) return
+    let w = el.clientWidth
+    let h = el.clientHeight
+    const ro = new ResizeObserver(() => {
+      const dx = (el.clientWidth - w) / 2
+      const dy = (el.clientHeight - h) / 2
+      w = el.clientWidth
+      h = el.clientHeight
+      if (!dx && !dy) return
+      cam.current = { ...cam.current, x: cam.current.x + dx, y: cam.current.y + dy }
+      if (camGoal.current) camGoal.current = { ...camGoal.current, x: camGoal.current.x + dx, y: camGoal.current.y + dy }
+      setFrame((x) => x + 1)
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [view, wf === null])
   const timers = useRef<number[]>([])
 
   const layout = useMemo(() => (copy ? layoutCopy(copy) : new Map<string, Placed>()), [copy])
@@ -730,6 +763,7 @@ export function WorkflowPanel({ target, onCopy, onClose }: { target: WorkflowTar
 
   return (
     <aside className="canvas-panel wf-panel" onClick={() => setMenu(false)}>
+      <SplitHandle />
       <header className="canvas-head wf-head">
         <MapperAvatar size={22} />
         <span className="canvas-title" title={wf.goal || wf.title}>
@@ -767,6 +801,13 @@ export function WorkflowPanel({ target, onCopy, onClose }: { target: WorkflowTar
             </div>
           )}
         </div>
+        {onFull && (
+          <button className={`canvas-btn wf-full ${full ? 'on' : ''}`} title={full ? 'Exit full screen (Esc)' : 'Full screen'} aria-label={full ? 'Exit full screen' : 'Full screen'} onClick={() => onFull(!full)}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              {full ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
+            </svg>
+          </button>
+        )}
         <button className="canvas-btn close" title="Close the workflow (it stays in this chat and its project)" onClick={onClose}>
           ×
         </button>
@@ -800,7 +841,7 @@ export function WorkflowPanel({ target, onCopy, onClose }: { target: WorkflowTar
             + Copy
           </button>
         </div>
-        <span className="wf-totals" title={t.measured ? `${t.measured} of ${t.steps} steps measured` : 'Not measured yet'}>
+        <span className="wf-totals" title={t.measured ? `The whole path: time, cost and average quality (★ out of 5); ${t.measured} of ${t.steps} steps measured` : 'Not measured yet'}>
           {t.steps} steps{t.measured ? ` · ${minutesLabel(t.minutes)} · ${costLabel(t.cost)}${t.quality ? ` · ★${t.quality}` : ''}` : ''}
         </span>
       </div>
@@ -900,11 +941,15 @@ export function WorkflowPanel({ target, onCopy, onClose }: { target: WorkflowTar
                       <div className="wf-node-label">{n.label}</div>
                     )}
                     {m && (m.minutes !== undefined || m.cost !== undefined || m.quality || (m.repeats ?? 1) > 1) && (
-                      <div className="wf-badges" title={goal ? 'The whole path, repeats counted' : undefined}>
-                        {m.minutes !== undefined && <span>⏱ {minutesLabel(m.minutes)}</span>}
-                        {m.cost !== undefined && <span>{costLabel(m.cost)}</span>}
-                        {m.quality ? <Stars q={m.quality} /> : null}
-                        {(m.repeats ?? 1) > 1 && <span className="wf-reps">×{m.repeats}</span>}
+                      <div className="wf-badges">
+                        {m.minutes !== undefined && <span title={goal ? 'Time for the whole path' : 'Time, hands-on, each time it is done'}>⏱ {minutesLabel(m.minutes)}</span>}
+                        {m.cost !== undefined && <span title={goal ? 'Cost of the whole path' : 'Cost each time it is done'}>{costLabel(m.cost)}</span>}
+                        {m.quality ? <Stars q={m.quality} why={goal ? 'average of the steps' : m.qualityWhy} /> : null}
+                        {(m.repeats ?? 1) > 1 && (
+                          <span className="wf-reps" title={`Done ${m.repeats} times in one run (back-and-forth)`}>
+                            ×{m.repeats}
+                          </span>
+                        )}
                       </div>
                     )}
                   </div>
