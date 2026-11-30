@@ -8,6 +8,7 @@ import { KIT_GUIDE, KIT_TAGS_GUIDE, kitToolSpecs, runKitTool } from '@private/ma
 import { BROWSER_GUIDE, browserToolSpecs } from '@private/main/browserControl'
 import { approveCall, browserRisk, builtinApprovals } from '@private/main/approvals'
 import { skillSetup } from './skillsChat'
+import { getSkill } from '@private/main/skills'
 import { addWishes, bumpRole, getRole, workflowMapper } from '@private/main/roles'
 import { companyIdOf, getCompany, roleTeam } from '@private/main/company'
 import { labCapture, noteIdea } from '@private/main/lab'
@@ -24,6 +25,18 @@ import type { Attachment, BesideChat, Chat, SendRequest } from '../shared/api'
  * Builds one reply from the user's settings: which tools the model may use (web search, memory, Python,
  * connected services) and what it is told (memories, deep research, the open canvas).
  */
+
+/** The Workflow mapper's method, sent with its ability's guide (see buildSetup). */
+const WORKFLOW_SKILL = 'workflow-mapping'
+/** A skill's instructions, to send already open ('' when it is missing or switched off in the Market). */
+function openNow(name: string): string {
+  try {
+    const s = getSkill(name)
+    return s.enabled ? s.body.trim() : ''
+  } catch {
+    return ''
+  }
+}
 
 const MEMORY_INSTRUCTIONS = (list: { id: string; text: string }[]): string => `Memory: you can remember lasting facts about the user across chats.
 ${list.length ? `What you remember now (id: fact):\n${list.map((m) => `- ${m.id}: ${m.text}`).join('\n')}` : 'You do not remember anything about the user yet.'}
@@ -386,8 +399,9 @@ const ROLE_PROMPT = (r: RoleEntity, companyId?: string): string =>
     r.boundaries ? `You do not: ${r.boundaries}` : '',
     r.style ? `How you talk: ${r.style}` : '',
     teamLine(r, companyId),
-    `Your tools: ${r.tools.length ? r.tools.map((t) => ROLE_TOOL_INFO[t].label).join(', ') : 'none (answer from what you know)'}.${r.skillIds?.length ? ' Your skills are listed below: follow the one that matches a job, as a professional follows their own practice.' : ''} Stay in this role in every reply. When asked for something outside it, say so in a line and help as far as the role allows, or say who or what would be better placed.`,
-    wishLine(r)
+    `Your tools: ${r.tools.length ? r.tools.map((t) => ROLE_TOOL_INFO[t].label).join(', ') : 'none (answer from what you know)'}.${r.skillIds?.length ? ' Your skills are in these instructions (a list to open from, or already open): follow the one that matches a job, as a professional follows their own practice.' : ''} Stay in this role in every reply. When asked for something outside it, say so in a line and help as far as the role allows, or say who or what would be better placed.`,
+    // Plotter's own locked roles cannot be given tools, so they are not asked to wish for any
+    r.builtin === 'workflow-mapper' ? '' : wishLine(r)
   ]
     .filter(Boolean)
     .join('\n')
@@ -545,8 +559,16 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
     use('memory', memoryTools())
   }
   // the Workflow diagrams ability: its guide, and its tools on the chat's workflow (only where a guest has one)
+  // its method (the workflow-mapping skill) is needed in nearly every reply and never changes, so it is sent with
+  // the guide, where it stays cached, rather than opened with open_skill (a whole extra round each reply)
+  let ownSkill: string | undefined
   if (role && role.tools.includes('workflow') && req.guest) {
-    add('workflow', WORKFLOW_GUIDE)
+    const method = role.skillIds?.includes(WORKFLOW_SKILL) ? openNow(WORKFLOW_SKILL) : ''
+    if (method) ownSkill = WORKFLOW_SKILL
+    add('workflow', method ? `${WORKFLOW_GUIDE}
+
+Your skill ${WORKFLOW_SKILL}, already open (follow it):
+${method}` : WORKFLOW_GUIDE)
     use('workflow', workflowTools(req.guest.workflowId, req.guest.copyId))
   }
   if (can('python', f.python)) {
@@ -599,7 +621,8 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
     })
   // skills: their names and descriptions always (as in ChatGPT); a skill's instructions only when opened
   // a role with its own skills sees only those (and pays only for their lines); others keep the switch
-  const skills = role?.skillIds?.length ? skillSetup(role.skillIds) : can('skills', true) ? skillSetup() : null
+  const roleSkills = role?.skillIds?.filter((id) => id !== ownSkill)
+  const skills = role?.skillIds?.length ? (roleSkills?.length ? skillSetup(roleSkills) : null) : can('skills', true) ? skillSetup() : null
   if (skills) {
     add('skills', skills.instructions)
     use('skills', skills.tools)

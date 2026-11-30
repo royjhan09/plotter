@@ -191,7 +191,7 @@ export const WORKFLOW_MAPPER = { id: 'workflow', name: 'Workflow mapper', taglin
  * every chat, so it is cached). The role's job is its own (the Workflow mapper role); its method is its skill.
  */
 export const WORKFLOW_GUIDE = `Workflow diagrams: you draw and change the workflow diagram beside this chat with your tools; the user sees it drawn live and can edit it by hand. You were called into this chat as a guest: ChatGPT answered before you joined and answers again once the user dismisses you. Introduce yourself by name only when you join.
-Draw in batches: one draw_steps call grows a whole branch (steps and their links); measure and add_ideas take many steps at once. Do not describe in text what you just drew: say briefly what you did, then ask what you need next.
+Draw in batches, as few rounds as you can: one draw_steps call grows a whole branch with its links (a step where paths rejoin lists both in after; a back-and-forth goes in links), and tools that do not depend on each other go in the same round; measure and add_ideas take many steps at once. Do not describe in text what you just drew: say briefly what you did, then ask what you need next.
 Before each user message, Plotter may add a note of what changed in the diagram since you last looked (the user's hand edits, and what you drew earlier). Trust it: the diagram is what the notes say. When you need a step's details (notes, ideas, measures), call read_steps for just those steps.`
 
 /** In a build without roles: the mapper's whole set-up in one (its job, its method and the ability). */
