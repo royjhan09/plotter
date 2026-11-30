@@ -9,8 +9,14 @@ import { Markdown } from './Markdown'
  * "make the second paragraph shorter" edits the canvas, and the model answers with the updated document.
  */
 
-export const CanvasContext = createContext<{ open: (doc: CanvasDoc) => void; current: CanvasDoc | null }>({ open: () => undefined, current: null })
-export const useCanvas = (): { open: (doc: CanvasDoc) => void; current: CanvasDoc | null } => useContext(CanvasContext)
+/** Which chat a piece of the screen belongs to (left or right), so what it opens beside keeps that chat on screen. */
+export const PaneSideContext = createContext<'left' | 'right' | undefined>(undefined)
+export const CanvasContext = createContext<{ open: (doc: CanvasDoc, side?: 'left' | 'right') => void; current: CanvasDoc | null }>({ open: () => undefined, current: null })
+export function useCanvas(): { open: (doc: CanvasDoc) => void; current: CanvasDoc | null } {
+  const c = useContext(CanvasContext)
+  const side = useContext(PaneSideContext)
+  return { current: c.current, open: (doc) => c.open(doc, side) }
+}
 
 /** ```canvas / ```canvas:python block → { title, text, lang }. The first line is the title. */
 export function parseCanvas(lang: string, src: string): CanvasDoc {

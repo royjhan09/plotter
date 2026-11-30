@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ToolRun } from '../../shared/api'
 import { SplitHandle } from './SplitHandle'
+import { PaneSideContext } from './Canvas'
 import {
   applyOps,
   backEdges,
@@ -45,8 +46,14 @@ const api = window.plotter
 
 export type WorkflowTarget = { id: string; copyId?: string }
 
-export const WorkflowContext = createContext<{ open: (id: string, copyId?: string) => void; close: () => void; current: WorkflowTarget | null }>({ open: () => undefined, close: () => undefined, current: null })
-export const useWorkflow = (): { open: (id: string, copyId?: string) => void; close: () => void; current: WorkflowTarget | null } => useContext(WorkflowContext)
+type WorkflowApi = { open: (id: string, copyId?: string, side?: 'left' | 'right') => void; close: () => void; current: WorkflowTarget | null }
+export const WorkflowContext = createContext<WorkflowApi>({ open: () => undefined, close: () => undefined, current: null })
+/** Opening a diagram from a chat keeps that chat on screen beside it (its side comes with the open, unless given). */
+export function useWorkflow(): WorkflowApi {
+  const w = useContext(WorkflowContext)
+  const side = useContext(PaneSideContext)
+  return { ...w, open: (id, copyId, s) => w.open(id, copyId, s ?? side) }
+}
 
 /** The Workflow mapper's own face: a round leaf-green badge with a little flow (three steps, two lines). */
 export function MapperAvatar({ size = 30, working = false, className = '' }: { size?: number; working?: boolean; className?: string }): React.JSX.Element {

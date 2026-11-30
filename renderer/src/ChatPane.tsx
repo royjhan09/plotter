@@ -4,7 +4,7 @@ import { memberKey, mentionsIn } from '../../shared/mentions'
 import { Composer, EffortMenu } from './Composer'
 import { VoiceMode } from './VoiceMode'
 import { toAttachment } from './attachments'
-import { CanvasContext } from './Canvas'
+import { CanvasContext, PaneSideContext } from './Canvas'
 import { PDF_EXPORT, PdfBadge } from '@private/renderer/PdfPreview'
 import { BROWSER, BrowserIcon, type BrowserAttach } from '@private/renderer/Browser'
 import { Arrow, HandOffCard, Message, sideName } from './Message'
@@ -153,6 +153,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const [voice, setVoice] = useState(false)
   const canvas = useContext(CanvasContext)
   const workflow = useWorkflow()
+  // the side this chat is on (the agent's bubble belongs to no side): what it opens beside keeps it on screen
+  const paneSide = p.bubble ? undefined : p.side
   const workflowRef = useRef(workflow.current)
   workflowRef.current = workflow.current
   const chatRef = useRef<Chat | null>(null)
@@ -360,7 +362,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       api.workflow.onOps((e) => {
         const g = chatRef.current?.guest
         if (!g || g.workflowId !== e.workflowId || !pendingRef.current || !e.ops.some((o) => o.by === 'role')) return
-        if (workflowRef.current?.id !== e.workflowId) workflow.open(e.workflowId)
+        if (workflowRef.current?.id !== e.workflowId) workflow.open(e.workflowId, undefined, paneSide)
       }),
     [workflow]
   )
@@ -673,7 +675,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     let base: Chat = chatRef.current ?? { id: newId(), title: first ? titleFrom(first, []) : 'Workflow', model: p.model.slug, messages: [], createdAt: now, updatedAt: now, ...(newProject ? { projectId: newProject } : {}), ...(newRole ? { roleId: newRole } : {}) }
     if (base.team) return toast('The Workflow mapper joins one-on-one chats, not team chats.')
     if (base.guest) {
-      workflow.open(base.guest.workflowId)
+      workflow.open(base.guest.workflowId, undefined, paneSide)
       if (first) void sendRef.current(first).catch(() => undefined)
       return
     }
@@ -693,7 +695,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       setChat(base)
       await api.chats.save(base)
       refreshList()
-      workflow.open(wfId)
+      workflow.open(wfId, undefined, paneSide)
       await (first ? sendRef.current(first) : sendRef.current(undefined, undefined, true))
     } catch (e) {
       toast(`Could not call in the Workflow mapper: ${cleanError(e)}`)
@@ -979,6 +981,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const welcomeWorld = !p.bubble && messages.length === 0 && !team && !role && !isClaude
   const idleStage = useIdleStage(welcomeWorld)
   return (
+    <PaneSideContext.Provider value={paneSide}>
     <KitScope.Provider value={kitScope}>
     <main
       ref={paneRef}
@@ -1062,7 +1065,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             onClick={() => {
               const id = chat.workflows![chat.workflows!.length - 1]!
               if (workflow.current?.id === id) workflow.close()
-              else workflow.open(id)
+              else workflow.open(id, undefined, paneSide)
             }}
           >
             <MapperAvatar size={20} />
@@ -1277,12 +1280,14 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             <span className="guest-bar-text">
               <b>Workflow mapper</b> is in this chat and answers until you dismiss it. Start a message with @ChatGPT to ask ChatGPT.
             </span>
-            <button className="btn small" onClick={() => workflow.open(chat.guest!.workflowId)} disabled={workflow.current?.id === chat.guest.workflowId}>
-              Open diagram
-            </button>
-            <button className="btn small ghost" onClick={() => void dismissGuest()} disabled={!!pending}>
-              Dismiss
-            </button>
+            <span className="guest-bar-acts">
+              <button className="btn small" onClick={() => workflow.open(chat.guest!.workflowId, undefined, paneSide)} disabled={workflow.current?.id === chat.guest.workflowId}>
+                Open diagram
+              </button>
+              <button className="btn small ghost" onClick={() => void dismissGuest()} disabled={!!pending}>
+                Dismiss
+              </button>
+            </span>
           </div>
         )}
         {mention && (
@@ -1422,5 +1427,6 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       )}
     </main>
     </KitScope.Provider>
+    </PaneSideContext.Provider>
   )
 }

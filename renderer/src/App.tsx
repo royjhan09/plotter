@@ -243,7 +243,10 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setPanel(null)
   }
   const [canvas, setCanvas] = useState<CanvasDoc | null>(null)
-  const canvasApi = useMemo(() => ({ open: (doc: CanvasDoc) => (setWorkflow(null), setCanvas(doc)), current: canvas }), [canvas])
+  // A panel beside the chats (a document, a diagram) and two chats never share the screen: opening one keeps only the
+  // chat it came from (the focused one when it says nothing), and opening a second chat puts the panel away.
+  const keepOneRef = useRef<(side?: 'left' | 'right') => void>(() => undefined)
+  const canvasApi = useMemo(() => ({ open: (doc: CanvasDoc, side?: 'left' | 'right') => (setWorkflow(null), setCanvas(doc), keepOneRef.current(side)), current: canvas }), [canvas])
   // a workflow diagram beside the chat (the Workflow mapper's, or one opened from a project)
   const [workflow, setWorkflow] = useState<WorkflowTarget | null>(null)
   // the workflow diagram in full screen (the chat steps aside until it is closed or shrunk again)
@@ -253,7 +256,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   }, [workflow])
   const sideWidth = useMemo(keptSideWidth, [])
   const workflowApi = useMemo(
-    () => ({ open: (id: string, copyId?: string) => (setCanvas(null), setWorkflow((w) => (w?.id === id && !copyId ? w : { id, ...(copyId ? { copyId } : {}) }))), close: () => setWorkflow(null), current: workflow }),
+    () => ({ open: (id: string, copyId?: string, side?: 'left' | 'right') => (setCanvas(null), setWorkflow((w) => (w?.id === id && !copyId ? w : { id, ...(copyId ? { copyId } : {}) })), keepOneRef.current(side)), close: () => setWorkflow(null), current: workflow }),
     [workflow]
   )
   /** A workflow from a project or company page: its chat, with the diagram beside it. */
@@ -262,6 +265,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     else closePages()
     setCanvas(null)
     setWorkflow({ id: w.id })
+    keepOneRef.current()
   }
   const setWorkflowCopy = useCallback((copyId: string) => setWorkflow((w) => (w ? { ...w, copyId } : w)), [])
 
@@ -389,6 +393,21 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setRightId(null)
     setFocus('left')
   }
+  /** Two chats on screen and a panel opening: the chat it belongs to stays (moved to the left), the other closes. */
+  keepOneRef.current = (from?: 'left' | 'right'): void => {
+    if (!split) return
+    if ((from ?? focus) === 'right' && rightId) setLeftId(rightId)
+    closeRight()
+  }
+  // a second chat opening beside a panel puts the panel away (it is still in its chat, one click to open again)
+  const wasSplit = useRef(split)
+  useEffect(() => {
+    if (split && !wasSplit.current) {
+      setWorkflow(null)
+      setCanvas(null)
+    }
+    wasSplit.current = split
+  }, [split])
 
   /** Converts a whole chat, or one reply with its question, to a PDF and shows it; Download in the preview saves it. */
   const savePdf = useCallback((messageId: string | undefined, target: { id: string; title: string }): void => {
@@ -550,8 +569,8 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     else if (id) openChat(id, sideAt(e))
   }
 
-  // While a chat is dragged, the whole screen takes it: the chats (or the page, which a dropped chat replaces) and the
-  // panel beside the chats (a diagram, a document). Dropped on a side, it replaces what is there; the other side stays.
+  // While a chat is dragged, the whole screen takes it: the chat (or the page, which a dropped chat replaces) and the
+  // panel beside it (a diagram, a document), or two chats side by side. Dropped on a side, it replaces what is there.
   // A page is never beside anything: while one is open, the panel waits until the chats are back.
   type DropKey = 'left' | 'right' | 'side'
   const pageOpen = settingsOpen || marketOpen || kitsOpen || rolesOpen || companyOpen || labOpen || !!openProject
@@ -566,11 +585,15 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     const what = workflow ? 'the diagram' : 'the document'
     const zones: { key: DropKey; x1: number; x2: number; label: string }[] = pageOpen
       ? [{ key: 'left', x1: m.left, x2: mid, label: 'Open here' }, { key: 'right', x1: mid, x2: m.right, label: 'Open side by side' }]
-      : [
-          { key: 'left', x1: m.left, x2: mid, label: split ? 'Open on the left' : 'Open here' },
-          { key: 'right', x1: mid, x2: m.right, label: split ? 'Open on the right' : 'Open side by side' },
-          ...(s ? [{ key: 'side' as const, x1: s.left, x2: s.right, label: `Open here instead of ${what}` }] : [])
-        ]
+      : s
+        ? [
+            { key: 'left', x1: m.left, x2: m.right, label: 'Open here' },
+            { key: 'side', x1: s.left, x2: s.right, label: `Open here instead of ${what}` }
+          ]
+        : [
+            { key: 'left', x1: m.left, x2: mid, label: split ? 'Open on the left' : 'Open here' },
+            { key: 'right', x1: mid, x2: m.right, label: split ? 'Open on the right' : 'Open side by side' }
+          ]
     setDropZones(zones)
   }, [dragging])
   const zoneAt = (x: number): DropKey | null => dropZones?.find((z) => x >= z.x1 && x < z.x2)?.key ?? null
