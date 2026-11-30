@@ -27,7 +27,10 @@ import {
   type WorkflowNode,
   type WorkflowNodeKind,
   type WorkflowOp,
-  type WorkflowSummary
+  kindName,
+  type WorkflowSummary,
+  type WorkflowStage,
+  workflowStages
 } from '../../shared/workflow'
 
 /**
@@ -129,12 +132,15 @@ function wrap(s: string, max: number): string[] {
 
 const KIND_FILL: Record<WorkflowNodeKind, [string, string]> = {
   start: ['#ebfbee', '#2f9e44'],
-  end: ['#ebfbee', '#2f9e44'],
+  end: ['#fff6db', '#f59f00'],
   step: ['#ffffff', '#adb5bd'],
   manual: ['#fff9db', '#f08c00'],
   decision: ['#fff4e6', '#e8590c'],
   wait: ['#f1f3f5', '#868e96']
 }
+
+/** The step marks' colours in the picture (as in the panel). */
+const MARK_FILL: Record<WorkflowNodeKind, string> = { start: '#2f9e44', end: '#ffc61a', step: '#5c636c', manual: '#f08c00', decision: '#e8590c', wait: '#ffffff' }
 
 function badgeText(m?: WorkflowMeasures): string {
   if (!m) return ''
@@ -147,11 +153,13 @@ export function workflowSvg(wf: Workflow, c: WorkflowCopy): string {
   const b = boxOf([...at.values()]) ?? { x1: 0, y1: 0, x2: NODE_W, y2: NODE_H }
   const pad = 40
   const head = 56
+  const back = backEdges(c)
   const x0 = b.x1 - pad
   const y0 = b.y1 - pad - 60 - head
-  const w = b.x2 - b.x1 + pad * 2
+  // room on the right for back-and-forth arcs and their labels, and for the title
+  const title = `${wf.title} — ${c.name}`
+  const w = Math.max(b.x2 - b.x1 + pad * 2 + (back.size ? 110 : 0), title.length * 10 + pad * 2)
   const h = b.y2 - b.y1 + pad * 2 + 60 + head
-  const back = backEdges(c)
   const edges = c.edges
     .map((e) => {
       const a = at.get(e.from)
@@ -162,19 +170,56 @@ export function workflowSvg(wf: Workflow, c: WorkflowCopy): string {
       return `<path d="${p.d}" fill="none" stroke="${isBack ? '#f08c00' : '#868e96'}" stroke-width="1.8" ${isBack ? 'stroke-dasharray="6 5"' : ''}/><polygon points="${p.tip}" fill="${isBack ? '#f08c00' : '#868e96'}"/>${e.label ? `<text x="${p.mid.x + (isBack ? 6 : 8)}" y="${p.mid.y + 4}" font-size="11" fill="#495057">${xml(e.label)}</text>` : ''}`
     })
     .join('')
+  const nums = stepNumbers(at, c)
+  const t = totals(c)
   const nodes = c.nodes
     .map((n) => {
       const p = at.get(n.id)!
       const [fill, stroke] = KIND_FILL[n.kind] ?? KIND_FILL.step
-      const lines = wrap(n.label, 22)
-      const sub = [n.who, n.tool].filter(Boolean).join(' · ')
-      const badge = badgeText(n.measures)
-      return `<g transform="translate(${p.x},${p.y})"><rect width="${NODE_W}" height="${NODE_H}" rx="${n.kind === 'start' || n.kind === 'end' ? NODE_H / 2 : 12}" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>${lines.map((l, i) => `<text x="14" y="${22 + i * 16}" font-size="13" font-weight="600" fill="#212529">${xml(l)}</text>`).join('')}${sub ? `<text x="14" y="${NODE_H - (badge ? 24 : 10)}" font-size="10.5" fill="#868e96">${xml(sub.slice(0, 30))}</text>` : ''}${badge ? `<text x="14" y="${NODE_H - 9}" font-size="10.5" fill="#495057">${xml(badge)}</text>` : ''}</g>`
+      const goal = n.kind === 'end'
+      const round = n.kind === 'start' || goal
+      const cy = NODE_H / 2
+      // the step's mark, as in the panel
+      const markFill = MARK_FILL[n.kind] ?? MARK_FILL.step
+      const mark =
+        n.kind === 'decision'
+          ? `<rect x="14" y="${cy - 11}" width="22" height="22" rx="6" fill="${markFill}" transform="rotate(45 25 ${cy})"/>`
+          : n.kind === 'wait'
+            ? `<circle cx="25" cy="${cy}" r="12" fill="#ffffff" stroke="#868e96" stroke-width="2" stroke-dasharray="3 2.5"/>`
+            : `<circle cx="25" cy="${cy}" r="13" fill="${markFill}"/>`
+      const glyph =
+        n.kind === 'start'
+          ? `<path d="M21.5 ${cy - 6} v12 l9.5 -6 Z" fill="#ffffff"/>`
+          : goal
+            ? `<g transform="translate(18 ${cy - 7}) scale(0.58)" fill="none" stroke="#5c3d00" stroke-width="2.4" stroke-linecap="round"><path d="M7.5 4.5h9v4a4.5 4.5 0 0 1-9 0Z"/><path d="M7.5 6H5a2.5 2.5 0 0 0 3 3.2M16.5 6H19a2.5 2.5 0 0 1-3 3.2M12 13v3.5M8.5 20h7"/></g>`
+            : `<text x="25" y="${cy + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="${n.kind === 'wait' ? '#868e96' : '#ffffff'}">${nums.get(n.id) ?? ''}</text>`
+      const over = stepOverline(n).toUpperCase()
+      const lines = wrap(n.label, 20).slice(0, 2)
+      const m: WorkflowMeasures | undefined = goal ? (t.measured ? { minutes: t.minutes, cost: t.cost, ...(t.quality ? { quality: t.quality } : {}) } : undefined) : n.measures
+      const badge = badgeText(m && { ...m, quality: undefined })
+      const q = m?.quality ? Math.round(m.quality) : 0
+      const hasBadge = !!badge || q > 0
+      const tall = (over ? 13 : 0) + lines.length * 16 + (hasBadge ? 16 : 0)
+      let y = cy - tall / 2 + 11
+      const parts: string[] = []
+      if (over) {
+        parts.push(`<text x="46" y="${y - 1}" font-size="9.5" font-weight="600" letter-spacing=".4" fill="${goal ? '#a86b00' : '#868e96'}">${xml(over.slice(0, 26))}</text>`)
+        y += 13
+      }
+      for (const l of lines) {
+        parts.push(`<text x="46" y="${y}" font-size="13" font-weight="${goal ? 700 : 600}" fill="#212529">${xml(l)}</text>`)
+        y += 16
+      }
+      if (hasBadge)
+        parts.push(
+          `<text x="46" y="${y}" font-size="10.5" fill="#495057">${xml(badge)}${q ? `<tspan dx="${badge ? 6 : 0}" fill="${q <= 2 ? '#d9302c' : '#f59f00'}">${'★'.repeat(q)}</tspan><tspan fill="#c9c9cf">${'★'.repeat(5 - q)}</tspan>` : ''}</text>`
+        )
+      const ring = goal ? `<rect x="-4" y="-4" width="${NODE_W + 8}" height="${NODE_H + 8}" rx="${NODE_H / 2 + 4}" fill="none" stroke="#f59f00" stroke-opacity=".22" stroke-width="4"/>` : ''
+      return `<g transform="translate(${p.x},${p.y})">${ring}<rect width="${NODE_W}" height="${NODE_H}" rx="${round ? NODE_H / 2 : 14}" fill="${fill}" stroke="${stroke}" stroke-width="${goal ? 2 : 1.6}" ${n.kind === 'wait' ? 'stroke-dasharray="6 4"' : ''}/>${mark}${glyph}${parts.join('')}</g>`
     })
     .join('')
-  const t = totals(c)
   const sum = `${t.steps} steps · ${minutesLabel(t.minutes)} · ${costLabel(t.cost)}${t.quality ? ` · quality ${t.quality}` : ''}`
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${y0} ${w} ${h}" width="${w}" height="${h}" font-family="Segoe UI, Malgun Gothic, system-ui, sans-serif"><rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="#ffffff"/><text x="${x0 + pad}" y="${y0 + 34}" font-size="18" font-weight="600" fill="#212529">${xml(`${wf.title} — ${c.name}`)}</text><text x="${x0 + pad}" y="${y0 + 56}" font-size="12" fill="#868e96">${xml(sum)}</text>${edges}${nodes}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${y0} ${w} ${h}" width="${w}" height="${h}" font-family="Segoe UI, Malgun Gothic, system-ui, sans-serif"><rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="#ffffff"/><text x="${x0 + pad}" y="${y0 + 34}" font-size="18" font-weight="600" fill="#212529">${xml(title)}</text><text x="${x0 + pad}" y="${y0 + 56}" font-size="12" fill="#868e96">${xml(sum)}</text>${edges}${nodes}</svg>`
 }
 
 async function savePng(name: string, svg: string): Promise<void> {
@@ -217,6 +262,81 @@ export async function downloadWorkflow(wf: Workflow, c: WorkflowCopy, format: Wo
   return save(`${base}.drawio`, text(toDrawio(wf, c), 'application/xml'))
 }
 
+// ---------------------------------------------------------------- the steps' look
+
+/** The word over a step's name: its kind (plain steps need none), then who and with what. */
+export function stepOverline(n: WorkflowNode): string {
+  const kind = n.kind === 'start' ? 'Start' : n.kind === 'end' ? 'Goal' : n.kind === 'step' ? '' : kindName(n.kind)
+  return [kind, n.who, n.tool].filter(Boolean).join(' · ')
+}
+
+/** The middle steps numbered in the order they are done (top to bottom, then left to right). */
+function stepNumbers(layout: Map<string, Placed>, c: WorkflowCopy): Map<string, number> {
+  const mid = c.nodes.filter((n) => n.kind !== 'start' && n.kind !== 'end' && layout.has(n.id))
+  mid.sort((a, b) => layout.get(a.id)!.rank - layout.get(b.id)!.rank || layout.get(a.id)!.x - layout.get(b.id)!.x)
+  return new Map(mid.map((n, i) => [n.id, i + 1]))
+}
+
+/** A step's round mark: its number, a play sign at the start, a trophy at the goal. */
+function StepMark({ n, num }: { n: WorkflowNode; num?: number }): React.JSX.Element {
+  const p = { viewBox: '0 0 24 24', width: 14, height: 14, fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true }
+  if (n.kind === 'start')
+    return (
+      <span className="wf-mark">
+        <svg {...p}>
+          <path d="M8.5 6v12l9.5-6Z" fill="currentColor" />
+        </svg>
+      </span>
+    )
+  if (n.kind === 'end')
+    return (
+      <span className="wf-mark">
+        <svg {...p}>
+          <path d="M7.5 4.5h9v4a4.5 4.5 0 0 1-9 0Z" fill="currentColor" fillOpacity=".25" />
+          <path d="M7.5 6H5a2.5 2.5 0 0 0 3 3.2M16.5 6H19a2.5 2.5 0 0 1-3 3.2M12 13v3.5M8.5 20h7M10 16.5h4" />
+        </svg>
+      </span>
+    )
+  return (
+    <span className="wf-mark">
+      <b>{num ?? ''}</b>
+    </span>
+  )
+}
+
+/** Quality as five small stars. */
+function Stars({ q }: { q: number }): React.JSX.Element {
+  return (
+    <span className={`wf-stars q${Math.round(q)}`} title={`Quality ${q} of 5`}>
+      {[1, 2, 3, 4, 5].map((i) => (
+        <i key={i} className={i <= Math.round(q) ? 'on' : ''}>
+          ★
+        </i>
+      ))}
+    </span>
+  )
+}
+
+/** Where the workflow stands: Map, Measure, Improve, Plan, Compare; a stage just finished pops its tick. */
+function StageTrack({ stages, just }: { stages: WorkflowStage[]; just: Set<string> }): React.JSX.Element {
+  return (
+    <ol className="wf-stages">
+      {stages.map((x) => (
+        <li key={x.key} className={`wf-stg ${x.state} ${just.has(x.key) ? 'just' : ''}`} title={`${x.label}: ${x.about}`}>
+          <span className="wf-stg-dot">
+            {x.state === 'done' && (
+              <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="m5 12.5 4.5 4.5L19 7.5" />
+              </svg>
+            )}
+          </span>
+          {x.label}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
 // ---------------------------------------------------------------- the panel
 
 export function WorkflowPanel({ target, onCopy, onClose }: { target: WorkflowTarget; onCopy: (copyId: string) => void; onClose: () => void }): React.JSX.Element {
@@ -251,6 +371,24 @@ export function WorkflowPanel({ target, onCopy, onClose }: { target: WorkflowTar
   const layoutRef = useRef(layout)
   layoutRef.current = layout
   const back = useMemo(() => (copy ? backEdges(copy) : new Set<string>()), [copy])
+  const nums = useMemo(() => (copy ? stepNumbers(layout, copy) : new Map<string, number>()), [layout, copy])
+  // the step under the pointer: its lines light up
+  const [hover, setHover] = useState<string | null>(null)
+  // stages finished since the panel opened pop their tick once
+  const stages = useMemo(() => (wf && copy ? workflowStages(wf, copy) : []), [wf, copy])
+  const doneBefore = useRef<Set<string> | null>(null)
+  const [just, setJust] = useState<Set<string>>(new Set())
+  useEffect(() => {
+    const done = new Set(stages.filter((x) => x.state === 'done').map((x) => x.key))
+    const was = doneBefore.current
+    doneBefore.current = done
+    if (!was) return
+    const fresh = [...done].filter((k) => !was.has(k))
+    if (!fresh.length) return
+    setJust(new Set(fresh))
+    const t = setTimeout(() => setJust(new Set()), 1200)
+    return () => clearTimeout(t)
+  }, [stages])
 
   const size = (): { w: number; h: number } => ({ w: viewRef.current?.clientWidth ?? 600, h: viewRef.current?.clientHeight ?? 500 })
   const fitAll = useCallback((jump = false) => {
@@ -666,6 +804,7 @@ export function WorkflowPanel({ target, onCopy, onClose }: { target: WorkflowTar
           {t.steps} steps{t.measured ? ` · ${minutesLabel(t.minutes)} · ${costLabel(t.cost)}${t.quality ? ` · ★${t.quality}` : ''}` : ''}
         </span>
       </div>
+      <StageTrack stages={stages} just={just} />
       {view === 'compare' ? (
         <Compare wf={wf} onOpen={(id) => (setView('diagram'), onCopy(id))} onRemove={(id) => void apply([{ op: 'removeCopy', copyId: id }]).then(() => id === copy.id && onCopy(wf.copies.find((x) => x.id !== id)!.id))} />
       ) : (
@@ -681,9 +820,12 @@ export function WorkflowPanel({ target, onCopy, onClose }: { target: WorkflowTar
                 const d = delay(f.edges, ed.id)
                 const reps = copy.nodes.find((n) => n.id === ed.from)?.measures?.repeats
                 const tip = p.tip
+                const focus = hover ?? sel?.node
+                const lit = !!focus && (ed.from === focus || ed.to === focus)
                 return (
-                  <g key={ed.id} className={`wf-edge ${isBack ? 'back' : ''} ${d !== undefined ? 'enter' : ''} ${sel?.edge === ed.id ? 'sel' : ''}`} style={d !== undefined ? { ['--d' as string]: `${d}ms` } : undefined}>
+                  <g key={ed.id} className={`wf-edge ${isBack ? 'back' : ''} ${d !== undefined ? 'enter' : ''} ${sel?.edge === ed.id ? 'sel' : ''} ${lit ? 'lit' : ''}`} style={d !== undefined ? { ['--d' as string]: `${d}ms` } : undefined}>
                     <path className="wf-edge-line" d={p.d} {...(d !== undefined ? { pathLength: 1 } : {})} />
+                    {lit && <path className="wf-edge-flow" d={p.d} />}
                     <polygon className="wf-edge-tip" points={tip} />
                     <path
                       className="wf-edge-hit"
@@ -719,8 +861,10 @@ export function WorkflowPanel({ target, onCopy, onClose }: { target: WorkflowTar
               if (!p) return null
               const d = delay(f.nodes, n.id)
               const pulse = delay(f.pulse, n.id)
-              const sub = [n.who, n.tool].filter(Boolean).join(' · ')
-              const m = n.measures
+              const over = stepOverline(n)
+              const goal = n.kind === 'end'
+              // the goal shows what the whole path takes, once it is measured
+              const m: WorkflowMeasures | undefined = goal ? (t.measured ? { minutes: t.minutes, cost: t.cost, ...(t.quality ? { quality: t.quality } : {}) } : undefined) : n.measures
               return (
                 <div
                   key={n.id}
@@ -728,36 +872,48 @@ export function WorkflowPanel({ target, onCopy, onClose }: { target: WorkflowTar
                   className={`wf-node kind-${n.kind} ${d !== undefined ? 'enter' : ''} ${pulse !== undefined && d === undefined ? 'pulse' : ''} ${sel?.node === n.id ? 'sel' : ''} ${n.pos ? 'pinned' : ''}`}
                   style={{ transform: `translate(${p.x}px, ${p.y}px)`, ...(d !== undefined ? { ['--d' as string]: `${d}ms` } : pulse !== undefined ? { ['--d' as string]: `${pulse}ms` } : {}) }}
                   onPointerDown={(e) => onNodeDown(e, n)}
+                  onPointerEnter={() => setHover(n.id)}
+                  onPointerLeave={() => setHover((h) => (h === n.id ? null : h))}
                   onDoubleClick={() => setRenaming(n.id)}
                 >
-                  {renaming === n.id ? (
-                    <input
-                      className="wf-node-input"
-                      autoFocus
-                      defaultValue={n.label === 'New step' ? '' : n.label}
-                      placeholder="Name this step"
-                      onFocus={(e) => e.target.select()}
-                      onBlur={(e) => {
-                        const v = e.target.value.trim()
-                        if (v && v !== n.label) void apply([{ op: 'update', copyId: copy.id, nodeId: n.id, patch: { label: v } }])
-                        setRenaming(null)
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-                        if (e.key === 'Escape') setRenaming(null)
-                      }}
-                    />
-                  ) : (
-                    <div className="wf-node-label">{n.label}</div>
-                  )}
-                  {sub && <div className="wf-node-sub">{sub}</div>}
-                  {m && (m.minutes !== undefined || m.cost !== undefined || m.quality || (m.repeats ?? 1) > 1) && (
-                    <div className="wf-badges">
-                      {m.minutes !== undefined && <span>⏱ {minutesLabel(m.minutes)}</span>}
-                      {m.cost !== undefined && <span>{costLabel(m.cost)}</span>}
-                      {m.quality ? <span className={`q q${m.quality}`}>★{m.quality}</span> : null}
-                      {(m.repeats ?? 1) > 1 && <span>×{m.repeats}</span>}
-                    </div>
+                  <StepMark n={n} num={nums.get(n.id)} />
+                  <div className="wf-node-body">
+                    {over && <div className="wf-node-over">{over}</div>}
+                    {renaming === n.id ? (
+                      <input
+                        className="wf-node-input"
+                        autoFocus
+                        defaultValue={n.label === 'New step' ? '' : n.label}
+                        placeholder="Name this step"
+                        onFocus={(e) => e.target.select()}
+                        onBlur={(e) => {
+                          const v = e.target.value.trim()
+                          if (v && v !== n.label) void apply([{ op: 'update', copyId: copy.id, nodeId: n.id, patch: { label: v } }])
+                          setRenaming(null)
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+                          if (e.key === 'Escape') setRenaming(null)
+                        }}
+                      />
+                    ) : (
+                      <div className="wf-node-label">{n.label}</div>
+                    )}
+                    {m && (m.minutes !== undefined || m.cost !== undefined || m.quality || (m.repeats ?? 1) > 1) && (
+                      <div className="wf-badges" title={goal ? 'The whole path, repeats counted' : undefined}>
+                        {m.minutes !== undefined && <span>⏱ {minutesLabel(m.minutes)}</span>}
+                        {m.cost !== undefined && <span>{costLabel(m.cost)}</span>}
+                        {m.quality ? <Stars q={m.quality} /> : null}
+                        {(m.repeats ?? 1) > 1 && <span className="wf-reps">×{m.repeats}</span>}
+                      </div>
+                    )}
+                  </div>
+                  {goal && d !== undefined && (
+                    <span className="wf-sparks" aria-hidden="true">
+                      {Array.from({ length: 8 }, (_, i) => (
+                        <i key={i} style={{ ['--a' as string]: `${i * 45 + 22}deg` }} />
+                      ))}
+                    </span>
                   )}
                   {n.ideas && n.ideas.length > 0 && (
                     <span className="wf-ideas-dot" title={n.ideas.map((i) => i.name).join(', ')}>

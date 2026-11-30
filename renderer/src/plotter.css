@@ -13075,6 +13075,84 @@ a.pop-item {
   font-size: var(--type-xs);
   color: var(--muted);
 }
+.wf-panel {
+  --wf-gold: #f59f00;
+}
+/* where the workflow stands: Map, Measure, Improve, Plan, Compare */
+.wf-stages {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 8px 16px;
+  list-style: none;
+  border-bottom: 1px solid var(--sand);
+  font-size: var(--type-2xs);
+  font-weight: 600;
+  color: var(--muted);
+}
+.wf-stg {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: nowrap;
+}
+.wf-stg:first-child {
+  flex: 0 0 auto;
+}
+.wf-stg + .wf-stg {
+  padding-left: 8px;
+}
+.wf-stg + .wf-stg::before {
+  content: '';
+  flex: 1 1 auto;
+  min-width: 8px;
+  height: 2px;
+  margin-right: 2px;
+  border-radius: 1px;
+  background: var(--sand);
+}
+.wf-stg.done::before,
+.wf-stg.now::before {
+  background: var(--leaf);
+}
+.wf-stg-dot {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+  border: 2px solid var(--sand-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.wf-stg.done {
+  color: var(--ink);
+}
+.wf-stg.done .wf-stg-dot {
+  border-color: var(--leaf);
+  background: var(--leaf);
+}
+.wf-stg.now {
+  color: var(--leaf-text);
+}
+.wf-stg.now .wf-stg-dot {
+  border-color: var(--leaf);
+  animation: wf-stage-now 2.4s ease-in-out infinite;
+}
+@keyframes wf-stage-now {
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--leaf) 20%, transparent);
+  }
+}
+/* a stage just finished: its tick pops in once */
+.wf-stg.just .wf-stg-dot {
+  animation: wf-mark-pop 480ms cubic-bezier(0.2, 0.9, 0.3, 1.7);
+}
 .wf-view {
   position: relative;
   flex: 1;
@@ -13106,7 +13184,34 @@ a.pop-item {
 .wf-edge-line {
   fill: none;
   stroke: var(--sand-strong);
-  stroke-width: 1.8;
+  stroke-width: 2;
+  stroke-linecap: round;
+  transition: stroke 0.15s;
+}
+.wf-edge.lit .wf-edge-line {
+  stroke: var(--leaf);
+  stroke-width: 2.4;
+}
+.wf-edge.lit .wf-edge-tip {
+  fill: var(--leaf);
+}
+.wf-edge.back.lit .wf-edge-line {
+  stroke: #e67700;
+}
+/* beads running along a lit line, the way it goes */
+.wf-edge-flow {
+  fill: none;
+  stroke: var(--surface);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-dasharray: 1 9;
+  pointer-events: none;
+  animation: wf-flow 0.9s linear infinite;
+}
+@keyframes wf-flow {
+  to {
+    stroke-dashoffset: -10;
+  }
 }
 .wf-edge.back .wf-edge-line {
   stroke-dasharray: 6 5;
@@ -13168,24 +13273,47 @@ a.pop-item {
   position: absolute;
   left: 0;
   top: 0;
-  width: 176px;
-  height: 72px;
+  width: 196px;
+  height: 84px;
   box-sizing: border-box;
-  padding: 9px 12px 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px 8px 11px;
   border: 1.6px solid var(--sand-strong);
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--surface);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 4px 14px rgba(0, 0, 0, 0.06);
   cursor: pointer;
   user-select: none;
   transform-origin: 50% 0;
+  transition: translate 0.15s, box-shadow 0.15s;
 }
-.wf-node.kind-start,
-.wf-node.kind-end {
-  border-radius: 36px;
+/* a step lifts a little under the pointer, and its lines light up */
+.wf-node:hover {
+  translate: 0 -2px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.06), 0 10px 22px rgba(0, 0, 0, 0.1);
+}
+.wf-node.kind-start {
+  border-radius: 42px;
   border-color: var(--leaf);
   background: color-mix(in srgb, var(--leaf) 9%, var(--surface));
-  padding-left: 18px;
+}
+/* the goal is the prize: a gold-ringed badge with a trophy, showing what the whole path takes */
+.wf-node.kind-end {
+  border-radius: 42px;
+  border: 2px solid var(--wf-gold);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--wf-gold) 16%, var(--surface)), color-mix(in srgb, var(--leaf) 12%, var(--surface)));
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--wf-gold) 18%, transparent), 0 6px 18px color-mix(in srgb, var(--wf-gold) 22%, transparent);
+  animation: wf-goal-glow 3.6s ease-in-out infinite alternate;
+}
+.wf-node.kind-end .wf-node-label {
+  font-weight: 700;
+}
+@keyframes wf-goal-glow {
+  to {
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--wf-gold) 10%, transparent), 0 6px 22px color-mix(in srgb, var(--wf-gold) 30%, transparent);
+  }
 }
 .wf-node.kind-manual {
   border-color: #f08c00;
@@ -13194,14 +13322,6 @@ a.pop-item {
 .wf-node.kind-decision {
   border-color: var(--orange);
   background: color-mix(in srgb, var(--orange) 8%, var(--surface));
-}
-.wf-node.kind-decision::before {
-  content: '◆';
-  position: absolute;
-  right: 10px;
-  top: 7px;
-  color: var(--orange);
-  font-size: 10px;
 }
 .wf-node.kind-wait {
   border-style: dashed;
@@ -13213,19 +13333,95 @@ a.pop-item {
 .wf-node.pinned::after {
   content: '';
   position: absolute;
-  left: 6px;
-  top: 6px;
+  right: 8px;
+  top: 8px;
   width: 4px;
   height: 4px;
   border-radius: 50%;
   background: var(--sand-strong);
 }
-/* a new step forms at the tip of its line, with a little settle */
-.wf-node.enter {
-  animation: wf-form 380ms cubic-bezier(0.2, 0.8, 0.3, 1.25) var(--d, 0ms) both;
+/* the step's mark: its number in the order it is done (a play sign at the start, a trophy at the goal) */
+.wf-node-body {
+  flex: 1;
+  min-width: 0;
 }
-.wf-node.enter .wf-node-label {
+.wf-mark {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--muted);
+  color: #fff;
+  font-size: var(--type-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.18);
+}
+.kind-start .wf-mark {
+  background: var(--leaf);
+}
+.kind-end .wf-mark {
+  background: linear-gradient(160deg, #ffd43b, var(--wf-gold));
+  color: #5c3d00;
+}
+.kind-manual .wf-mark {
+  background: #f08c00;
+}
+.kind-decision .wf-mark {
+  border-radius: 7px;
+  rotate: 45deg;
+  width: 23px;
+  height: 23px;
+  margin: 1.5px;
+  background: var(--orange);
+}
+.kind-decision .wf-mark b {
+  rotate: -45deg;
+}
+.kind-wait .wf-mark {
+  background: var(--surface);
+  border: 2px dashed var(--muted);
+  color: var(--muted);
+  box-shadow: none;
+}
+.wf-mark b {
+  font: inherit;
+}
+.wf-node-over {
+  margin-bottom: 1px;
+  font-size: var(--type-2xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kind-end .wf-node-over {
+  color: #a86b00;
+}
+/* a new step forms at the tip of its line with a little settle; its mark pops in and a ring spreads once */
+.wf-node.enter {
+  animation:
+    wf-form 380ms cubic-bezier(0.2, 0.8, 0.3, 1.25) var(--d, 0ms) both,
+    wf-ring 650ms ease-out calc(var(--d, 0ms) + 220ms);
+}
+.wf-node.kind-end.enter {
+  animation:
+    wf-form 420ms cubic-bezier(0.2, 0.8, 0.3, 1.35) var(--d, 0ms) both,
+    wf-goal-glow 3.6s ease-in-out calc(var(--d, 0ms) + 900ms) infinite alternate;
+}
+.wf-node.enter .wf-node-label,
+.wf-node.enter .wf-node-over {
   animation: wf-fade 240ms ease-out calc(var(--d, 0ms) + 160ms) both;
+}
+.wf-node.enter .wf-mark {
+  animation: wf-mark-pop 380ms cubic-bezier(0.2, 0.9, 0.3, 1.6) calc(var(--d, 0ms) + 180ms) both;
 }
 @keyframes wf-form {
   from {
@@ -13234,6 +13430,53 @@ a.pop-item {
   }
   60% {
     opacity: 1;
+  }
+}
+@keyframes wf-ring {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--leaf) 40%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 12px transparent;
+  }
+}
+@keyframes wf-mark-pop {
+  from {
+    scale: 0;
+  }
+}
+/* the goal arriving: a small burst of gold and green, once */
+.wf-sparks {
+  position: absolute;
+  left: 24px;
+  top: 50%;
+  pointer-events: none;
+}
+.wf-sparks i {
+  position: absolute;
+  left: -3px;
+  top: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--wf-gold);
+  animation: wf-spark 760ms cubic-bezier(0.2, 0.7, 0.4, 1) calc(var(--d, 0ms) + 320ms) both;
+}
+.wf-sparks i:nth-child(even) {
+  background: var(--leaf-light);
+  border-radius: 50%;
+}
+@keyframes wf-spark {
+  from {
+    opacity: 0;
+    transform: rotate(var(--a)) translateY(-8px) scale(1);
+  }
+  15% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: rotate(var(--a)) translateY(-40px) scale(0.4);
   }
 }
 .wf-node.pulse {
@@ -13275,35 +13518,48 @@ a.pop-item {
   font-weight: 600;
   color: var(--ink);
 }
-.wf-node-sub {
-  margin-top: 1px;
-  font-size: var(--type-2xs);
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .wf-badges {
-  position: absolute;
-  left: 12px;
-  right: 10px;
-  bottom: 6px;
+  margin-top: 4px;
   display: flex;
-  gap: 7px;
+  align-items: center;
+  gap: 8px;
   font-size: var(--type-2xs);
   color: var(--muted);
   white-space: nowrap;
 }
-.wf-badges .q {
-  font-weight: 600;
+.wf-stars {
+  display: inline-flex;
+  letter-spacing: -0.5px;
 }
-.wf-badges .q1,
-.wf-badges .q2 {
+.wf-stars i {
+  font-style: normal;
+  color: var(--sand-strong);
+}
+.wf-stars i.on {
+  color: var(--wf-gold);
+}
+.wf-stars.q1 i.on,
+.wf-stars.q2 i.on {
   color: var(--bad);
 }
-.wf-badges .q4,
-.wf-badges .q5 {
-  color: var(--leaf-text);
+/* without motion: no idle glow, no running beads, no burst */
+@media (prefers-reduced-motion: reduce) {
+  .wf-node.kind-end,
+  .wf-node.kind-end.enter,
+  .wf-stg.now .wf-stg-dot,
+  .wf-edge-flow {
+    animation: none;
+  }
+  .wf-sparks {
+    display: none;
+  }
+}
+.wf-reps {
+  padding: 0 5px;
+  border-radius: 6px;
+  background: color-mix(in srgb, #f08c00 16%, transparent);
+  color: #a85d00;
+  font-weight: 700;
 }
 .wf-ideas-dot {
   position: absolute;

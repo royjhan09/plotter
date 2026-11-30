@@ -374,10 +374,43 @@ export function changeNote(wf: Workflow, seen: number, copyId?: string): string 
   return `[Workflow "${wf.title}": changes since you last looked (v${seen}→v${wf.version})]\n${lines.map((l) => `- ${l}`).join('\n')}`
 }
 
+// ---------------------------------------------------------------- stages
+
+export type WorkflowStageKey = 'map' | 'measure' | 'improve' | 'plan' | 'compare'
+export interface WorkflowStage {
+  key: WorkflowStageKey
+  label: string
+  /** What the stage is, and what to ask for (a tooltip). */
+  about: string
+  state: 'done' | 'now' | 'next'
+}
+
+/** Where a workflow stands in the mapper's five stages, from what it holds (a stage is done once its work shows). */
+export function workflowStages(wf: Workflow, c: WorkflowCopy): WorkflowStage[] {
+  const middle = c.nodes.filter((n) => n.kind !== 'start' && n.kind !== 'end')
+  const measured = (n: WorkflowNode): boolean => !!n.measures && (n.measures.minutes !== undefined || n.measures.cost !== undefined || !!n.measures.quality)
+  const done: Record<WorkflowStageKey, boolean> = {
+    map: middle.length >= 2,
+    measure: middle.length > 0 && middle.every(measured),
+    improve: wf.copies.some((x) => x.nodes.some((n) => (n.ideas ?? []).length > 0)),
+    plan: wf.copies.length > 1,
+    compare: wf.copies.some((x) => !!x.tried)
+  }
+  const list: Omit<WorkflowStage, 'state'>[] = [
+    { key: 'map', label: 'Map', about: 'The steps as they are done now, manual ones too' },
+    { key: 'measure', label: 'Measure', about: 'Time, cost, quality and repeats for each step' },
+    { key: 'improve', label: 'Improve', about: 'Ideas that make steps faster, cheaper or better' },
+    { key: 'plan', label: 'Plan', about: 'Copies of the workflow, each a plan to try' },
+    { key: 'compare', label: 'Compare', about: 'The plans side by side, then the real numbers once one is tried' }
+  ]
+  const now = list.find((x) => !done[x.key])?.key
+  return list.map((x) => ({ ...x, state: done[x.key] ? 'done' : x.key === now ? 'now' : 'next' }))
+}
+
 // ---------------------------------------------------------------- layout
 
-export const NODE_W = 176
-export const NODE_H = 72
+export const NODE_W = 196
+export const NODE_H = 84
 /** Between steps side by side (branches), and between one step and the next (top to bottom). */
 const GAP_X = 34
 const GAP_Y = 54
@@ -479,7 +512,7 @@ const csvCell = (s: string | number | undefined): string => {
   const t = s === undefined ? '' : String(s)
   return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t
 }
-const kindName = (k: WorkflowNodeKind): string => NODE_KINDS.find((x) => x.kind === k)?.label ?? 'Step'
+export const kindName = (k: WorkflowNodeKind): string => NODE_KINDS.find((x) => x.kind === k)?.label ?? 'Step'
 
 /** Steps in the order they happen (by row, then left to right). */
 export function stepsInOrder(c: WorkflowCopy): WorkflowNode[] {
