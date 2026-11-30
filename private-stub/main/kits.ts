@@ -13,6 +13,7 @@ export const getKit = (_id: string): Kit => off()
 export const createKit = (_name: string, _copyFrom?: string): Kit => off()
 export const updateKit = (_id: string, _patch: KitPatch): Kit => off()
 export const removeKit = (_id: string): KitSummary[] => []
+export const forgetProjectInKits = (_projectId: string): void => {}
 export const setDefaultKit = (_id: string): KitSummary[] => []
 export const saveRule = (_id: string, _rule: Partial<KitRule> & { text: string }): Kit => off()
 export const removeRule = (_id: string, _ruleId: string): Kit => off()
