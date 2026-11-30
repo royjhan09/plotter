@@ -157,10 +157,9 @@ export function workflowSvg(wf: Workflow, c: WorkflowCopy): string {
       const a = at.get(e.from)
       const z = at.get(e.to)
       if (!a || !z) return ''
-      const isBack = back.has(e.id) || z.x <= a.x
+      const isBack = back.has(e.id) || z.y <= a.y
       const p = edgePath(a, z, isBack)
-      const tip = isBack ? `${z.x + NODE_W / 2 - 5},${z.y - 8} ${z.x + NODE_W / 2 + 5},${z.y - 8} ${z.x + NODE_W / 2},${z.y}` : `${z.x - 9},${z.y + NODE_H / 2 - 5} ${z.x - 9},${z.y + NODE_H / 2 + 5} ${z.x},${z.y + NODE_H / 2}`
-      return `<path d="${p.d}" fill="none" stroke="#868e96" stroke-width="1.8" ${isBack ? 'stroke-dasharray="6 5"' : ''}/><polygon points="${tip}" fill="#868e96"/>${e.label ? `<text x="${p.mid.x}" y="${p.mid.y - 6}" text-anchor="middle" font-size="11" fill="#495057">${xml(e.label)}</text>` : ''}`
+      return `<path d="${p.d}" fill="none" stroke="${isBack ? '#f08c00' : '#868e96'}" stroke-width="1.8" ${isBack ? 'stroke-dasharray="6 5"' : ''}/><polygon points="${p.tip}" fill="${isBack ? '#f08c00' : '#868e96'}"/>${e.label ? `<text x="${p.mid.x + (isBack ? 6 : 8)}" y="${p.mid.y + 4}" font-size="11" fill="#495057">${xml(e.label)}</text>` : ''}`
     })
     .join('')
   const nodes = c.nodes
@@ -526,7 +525,7 @@ export function WorkflowPanel({ target, onCopy, onClose }: { target: WorkflowTar
       if (moved && over && over !== n.id) {
         const p = layout.get(n.id)
         const q = layout.get(over)
-        void apply([{ op: 'connect', copyId: copy.id, edge: { id: '', from: n.id, to: over, ...(p && q && q.x <= p.x ? { loop: true } : {}) } }])
+        void apply([{ op: 'connect', copyId: copy.id, edge: { id: '', from: n.id, to: over, ...(p && q && q.y <= p.y ? { loop: true } : {}) } }])
         return
       }
       const id = fid()
@@ -673,11 +672,11 @@ export function WorkflowPanel({ target, onCopy, onClose }: { target: WorkflowTar
                 const a = pos(ed.from)
                 const z = pos(ed.to)
                 if (!a || !z) return null
-                const isBack = back.has(ed.id) || z.x <= a.x
+                const isBack = back.has(ed.id) || z.y <= a.y
                 const p = edgePath(a, z, isBack)
                 const d = delay(f.edges, ed.id)
                 const reps = copy.nodes.find((n) => n.id === ed.from)?.measures?.repeats
-                const tip = isBack ? `${z.x + NODE_W / 2 - 5},${z.y - 8} ${z.x + NODE_W / 2 + 5},${z.y - 8} ${z.x + NODE_W / 2},${z.y}` : `${z.x - 9},${z.y + NODE_H / 2 - 5} ${z.x - 9},${z.y + NODE_H / 2 + 5} ${z.x},${z.y + NODE_H / 2}`
+                const tip = p.tip
                 return (
                   <g key={ed.id} className={`wf-edge ${isBack ? 'back' : ''} ${d !== undefined ? 'enter' : ''} ${sel?.edge === ed.id ? 'sel' : ''}`} style={d !== undefined ? { ['--d' as string]: `${d}ms` } : undefined}>
                     <path className="wf-edge-line" d={p.d} {...(d !== undefined ? { pathLength: 1 } : {})} />
@@ -691,7 +690,7 @@ export function WorkflowPanel({ target, onCopy, onClose }: { target: WorkflowTar
                       }}
                     />
                     {(ed.label || (isBack && reps && reps > 1)) && (
-                      <text className="wf-edge-label" x={p.mid.x} y={p.mid.y - 6} textAnchor="middle">
+                      <text className="wf-edge-label" x={p.mid.x + (isBack ? 6 : 8)} y={p.mid.y + 4}>
                         {[ed.label, isBack && reps && reps > 1 ? `×${reps}` : ''].filter(Boolean).join(' ')}
                       </text>
                     )}
@@ -701,7 +700,7 @@ export function WorkflowPanel({ target, onCopy, onClose }: { target: WorkflowTar
               {linking &&
                 (() => {
                   const a = pos(linking.from)
-                  return a ? <path className="wf-edge-draft" d={`M ${a.x + NODE_W} ${a.y + NODE_H / 2} L ${linking.x} ${linking.y}`} /> : null
+                  return a ? <path className="wf-edge-draft" d={`M ${a.x + NODE_W / 2} ${a.y + NODE_H} L ${linking.x} ${linking.y}`} /> : null
                 })()}
             </svg>
             {f.ghosts

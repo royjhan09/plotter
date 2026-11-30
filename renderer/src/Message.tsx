@@ -112,18 +112,18 @@ export function Message({
       </div>
     )
   return (
-    m.speaker && role ? (
+    m.speaker && role && m.speaker !== 'workflow' ? (
       <TeamMessage m={m} role={role} typing={typing} activity={activity} first={teamFirst !== false} chatId={chatId ?? ''} />
     ) : (
     <div className={`msg assistant ${m.speaker === 'workflow' ? 'guest-msg' : ''}`} data-msg-id={m.id}>
-      {m.speaker === 'workflow' ? <MapperAvatar size={30} working={typing} className="sprout" /> : role ? <RoleBot identity={role.identity} replies={role.replies} size={30} working={typing} className="sprout" /> : <SproutBot size={30} working={typing} className="sprout" />}
+      {m.speaker === 'workflow' && !role ? <MapperAvatar size={30} working={typing} className="sprout" /> : role ? <RoleBot identity={role.identity} replies={role.replies} size={30} working={typing} className="sprout" /> : <SproutBot size={30} working={typing} className="sprout" />}
       <div className="body">
         {m.speaker === 'workflow' && (
           <div className="msg-speaker guest">
-            <b>Workflow mapper</b>
+            <b>{role?.name ?? 'Workflow mapper'}</b>
           </div>
         )}
-        {m.speaker && role && (
+        {m.speaker && role && m.speaker !== 'workflow' && (
           <div className="msg-speaker">
             <b>{role.name}</b>
             {m.speakerTo && <span> → {m.speakerTo === 'you' ? 'You' : m.speakerTo}</span>}

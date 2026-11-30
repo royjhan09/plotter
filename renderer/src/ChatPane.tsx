@@ -960,6 +960,9 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const role = useRole(chat ? chat.roleId : newRole)
   const team = isClaude ? undefined : chat ? chat.team : newTeam
   const roleById = (id: string | undefined): RoleEntity | undefined => (id ? roles.find((r) => r.id === id) : undefined)
+  // the Workflow mapper: Plotter's own role (its face from the Roles page; a plain badge in a build without roles)
+  const mapperRole = roles.find((r) => r.builtin === 'workflow-mapper')
+  const guestFace = (size: number, working = false): React.JSX.Element => (mapperRole ? <RoleBot identity={mapperRole.identity} replies={mapperRole.replies} size={size} working={working} /> : <MapperAvatar size={size} working={working} />)
   // the @ picker in a tag-mode group: members whose name starts with what follows the last @
   const mention = (() => {
     const t = chat ? chat.team : newTeam
@@ -1174,7 +1177,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             {messages.map((m, i) =>
               m.event ? (
                 <div key={m.id} className="chat-event">
-                  <MapperAvatar size={18} />
+                  {guestFace(18)}
                   <span>
                     <b>Workflow mapper</b> {m.event.kind === 'joined' ? 'joined the chat' : 'left the chat'}
                   </span>
@@ -1186,7 +1189,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                 chatId={chat?.id}
                 typing={!!pending && i === messages.length - 1 && m.role === 'assistant'}
                 activity={activity}
-                role={m.speaker ? roleById(m.speaker) : role}
+                role={m.speaker === 'workflow' ? mapperRole : m.speaker ? roleById(m.speaker) : role}
                 teamFirst={!m.speaker || messages[i - 1]?.speaker !== m.speaker}
                 side={
                   p.beside && p.sendBeside && m.role === 'assistant'
@@ -1204,7 +1207,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
               const last = messages[messages.length - 1]
               return !chat?.guest && !pending && last?.role === 'assistant' && last.offer ? (
                 <div className="guest-offer">
-                  <MapperAvatar size={26} />
+                  {guestFace(26)}
                   <span className="guest-offer-text">
                     <b>Workflow mapper</b> {last.offer.why}
                   </span>
@@ -1270,7 +1273,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         )}
         {chat?.guest && (
           <div className="guest-bar">
-            <MapperAvatar size={22} working={!!pending} />
+            {guestFace(22, !!pending)}
             <span className="guest-bar-text">
               <b>Workflow mapper</b> is in this chat and answers until you dismiss it. Start a message with @ChatGPT to ask ChatGPT.
             </span>

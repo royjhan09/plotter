@@ -13182,7 +13182,7 @@ a.pop-item {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 4px 14px rgba(0, 0, 0, 0.06);
   cursor: pointer;
   user-select: none;
-  transform-origin: 0 50%;
+  transform-origin: 50% 0;
 }
 .wf-node.kind-start,
 .wf-node.kind-end {
@@ -13328,11 +13328,11 @@ a.pop-item {
 }
 .wf-plus {
   position: absolute;
-  right: -12px;
-  top: 50%;
+  left: 50%;
+  bottom: -12px;
   width: 22px;
   height: 22px;
-  margin-top: -11px;
+  margin-left: -11px;
   padding: 0;
   border: 1.5px solid var(--leaf);
   border-radius: 50%;
@@ -13726,4 +13726,29 @@ a.pop-item {
 .wf-open-file {
   grid-column: 1 / -1;
   justify-self: start;
+}
+/* a role that comes with Plotter and cannot be changed (the Workflow mapper): its screen, read-only */
+.rs-lock {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.rs-lock:disabled {
+  opacity: 0.92;
+}
+.rs-locked-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--leaf) 8%, var(--surface));
+  color: var(--muted);
+  font-size: var(--role-desc);
+}
+.rs-locked-note svg {
+  flex: 0 0 auto;
+  color: var(--leaf-text);
 }

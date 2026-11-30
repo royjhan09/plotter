@@ -564,7 +564,7 @@ export interface KitVariant {
 }
 
 /** The tools a role may use (each one switched on for its chats, the rest off). */
-export type RoleTool = 'web' | 'python' | 'memory' | 'pictures' | 'kit' | 'connectors' | 'market' | 'project' | 'browser' | 'skills'
+export type RoleTool = 'web' | 'python' | 'memory' | 'pictures' | 'kit' | 'connectors' | 'market' | 'project' | 'browser' | 'skills' | 'workflow'
 
 /** What each role tool gives its chats. */
 export const ROLE_TOOL_INFO: Record<RoleTool, { label: string; hint: string }> = {
@@ -577,8 +577,12 @@ export const ROLE_TOOL_INFO: Record<RoleTool, { label: string; hint: string }> =
   market: { label: 'Market tools', hint: 'Uses the tools you added from the Market.' },
   project: { label: 'Project memory', hint: "Reads and adds to its project's shared memory." },
   browser: { label: 'Browser', hint: 'Opens, reads and uses web pages in the browser pane beside the chat.' },
-  skills: { label: 'Skills', hint: 'Follows the skills you added in the Market when a job matches one.' }
+  skills: { label: 'Skills', hint: 'Follows the skills you added in the Market when a job matches one.' },
+  workflow: { label: 'Workflow diagrams', hint: 'Draws, measures and changes a workflow diagram beside the chat it is called into.' }
 }
+
+/** Abilities only Plotter's own roles have (the role editor does not offer them). */
+export const OWN_ROLE_TOOLS: RoleTool[] = ['workflow']
 
 /** A role's look: the sprout-bot in a colour and a costume. */
 export interface RoleIdentity {
@@ -624,8 +628,8 @@ export interface RoleEntity {
   mergedFrom?: string[]
   /** Retired (combined into another role): hidden from the lists, its old chats keep its look. */
   retired?: boolean
-  /** One of Plotter's own roles (the Recruiter), made for you. */
-  builtin?: 'recruiter'
+  /** One of Plotter's own roles, made for you: the Recruiter (yours to edit), the Workflow mapper (locked). */
+  builtin?: 'recruiter' | 'workflow-mapper'
   createdAt: number
   updatedAt: number
 }

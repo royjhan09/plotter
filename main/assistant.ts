@@ -8,16 +8,16 @@ import { KIT_GUIDE, KIT_TAGS_GUIDE, kitToolSpecs, runKitTool } from '@private/ma
 import { BROWSER_GUIDE, browserToolSpecs } from '@private/main/browserControl'
 import { approveCall, browserRisk, builtinApprovals } from '@private/main/approvals'
 import { skillSetup } from './skillsChat'
-import { addWishes, bumpRole, getRole } from '@private/main/roles'
+import { addWishes, bumpRole, getRole, workflowMapper } from '@private/main/roles'
 import { companyIdOf, getCompany, roleTeam } from '@private/main/company'
 import { labCapture, noteIdea } from '@private/main/lab'
 import { memberLine } from './team'
-import { ROLE_TOOL_INFO, type Kit, type RoleEntity, type RoleTool } from '../shared/api'
+import { OWN_ROLE_TOOLS, ROLE_TOOL_INFO, type Kit, type RoleEntity, type RoleTool } from '../shared/api'
 import { pythonTool } from './python'
 import { connectorTools } from './connectors'
 import { marketTools } from './marketChat'
 import { pageSetup } from './pageChat'
-import { GUEST_OFFER, WORKFLOW_ROLE, workflowTools } from './workflow'
+import { GUEST_OFFER, WORKFLOW_GUIDE, WORKFLOW_ROLE, workflowTools } from './workflow'
 import type { Attachment, BesideChat, Chat, SendRequest } from '../shared/api'
 
 /**
@@ -394,7 +394,7 @@ const ROLE_PROMPT = (r: RoleEntity, companyId?: string): string =>
 
 /** How a role says it lacked a tool: a note at the end of its reply that Plotter records (on the Roles page) and hides. */
 function wishLine(r: RoleEntity): string {
-  const missing = (Object.keys(ROLE_TOOL_INFO) as RoleTool[]).filter((t) => !r.tools.includes(t))
+  const missing = (Object.keys(ROLE_TOOL_INFO) as RoleTool[]).filter((t) => !r.tools.includes(t) && !OWN_ROLE_TOOLS.includes(t))
   return `If a tool you do not have would clearly have made this reply better${missing.length ? ` (you do not have: ${missing.map((t) => `${t} = ${ROLE_TOOL_INFO[t].label}`).join(', ')})` : ''}, or one Plotter does not offer at all (e.g. testing in a real browser), end your reply with a block Plotter reads and hides, as the very last thing:
 \`\`\`role-wish
 [{"tool": "<the id above, or a short name for a tool Plotter does not have>", "why": "<one line: what it would have let you do here>"}]
@@ -509,8 +509,11 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
   const chat = lab ? lab.chat : getChat(req.chatId)
   // a role decides which tools its chats get (the user's own picks for one message still count)
   // a generic role, as this project uses it: the tools the project picked, and what is different here
-  const base = getRole(req.asRole ?? chat?.roleId)
-  const dep = base ? roleInProject(chat?.projectId, base.id) : undefined
+  // a guest called into the chat answers as its role: the Workflow mapper (Plotter's own role, with its ability and skill)
+  const guestRole = req.guest?.id === 'workflow' && !lab ? workflowMapper() : undefined
+  const base = guestRole ?? getRole(req.asRole ?? chat?.roleId)
+  // Plotter's locked roles are used as they ship (a project does not change their tools)
+  const dep = base && base.builtin !== 'workflow-mapper' ? roleInProject(chat?.projectId, base.id) : undefined
   // in a project, the role uses the part of its own skills and tools the project picked (all of them if it picked none)
   const role =
     base && dep
@@ -531,8 +534,8 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
   const add = (name: string, text: string): void => void (text && parts.push({ name, text }))
   const use = (pack: string, list: LocalTool[]): void => void tools.push(...list.map((t) => ({ ...t, pack })))
   add('base', INSTRUCTIONS)
-  // a guest role called into this chat (the Workflow mapper) answers with its own set-up, not the chat's
-  if (req.guest?.id === 'workflow' && !lab) return guestSetup(req, chat ?? undefined, f.webSearch || !!req.modes?.search)
+  // a build without roles: the Workflow mapper's own set-up in one
+  if (req.guest?.id === 'workflow' && !lab && !guestRole) return guestSetup(req, chat ?? undefined, f.webSearch || !!req.modes?.search)
   if (role) add('role', ROLE_PROMPT(role, companyIdOf(chat)))
   const team = req.asRole && role && chat?.team ? TEAM_PROMPT(role, chat, req) : ''
   add('team', team)
@@ -540,6 +543,11 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
   if (can('memory', f.memory)) {
     add('memory', MEMORY_INSTRUCTIONS(recentMemories()))
     use('memory', memoryTools())
+  }
+  // the Workflow diagrams ability: its guide, and its tools on the chat's workflow (only where a guest has one)
+  if (role && role.tools.includes('workflow') && req.guest) {
+    add('workflow', WORKFLOW_GUIDE)
+    use('workflow', workflowTools(req.guest.workflowId, req.guest.copyId))
   }
   if (can('python', f.python)) {
     add('python', PYTHON_INSTRUCTIONS)
@@ -640,7 +648,8 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
   }
   const picked = modeInstructions(req, imageModel)
   add('picked', picked)
-  if (f.canvas || req.canvas) add('canvas', CANVAS_INSTRUCTIONS)
+  // (not for a guest called in for its own job: the Workflow mapper draws diagrams, not documents)
+  if ((f.canvas || req.canvas) && !req.guest) add('canvas', CANVAS_INSTRUCTIONS)
   if (!lab && labCapture()) add('lab', LAB_NOTE)
   // a plain chat may offer to call in the Workflow mapper (one stable line, cached with the rest)
   if (!lab && !role && !chat?.team && !req.page) add('guests', GUEST_OFFER)
@@ -653,7 +662,7 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
   }
   if (req.research) add('research', RESEARCH_INSTRUCTIONS)
   // shared, unchanging parts first (they are cached across messages and chats); this chat's and this turn's last
-  const ORDER = ['base', 'web', 'python', 'pictures', 'canvas', 'lab', 'guests', 'capabilities', 'skills', 'research', 'role', 'memory', 'project', 'side', 'team', 'picked', 'canvas-now', 'page']
+  const ORDER = ['base', 'web', 'workflow', 'python', 'pictures', 'canvas', 'lab', 'guests', 'capabilities', 'skills', 'research', 'role', 'memory', 'project', 'side', 'team', 'picked', 'canvas-now', 'page']
   parts.sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name))
   return { parts, tools, webSearch, afterReply, ...(role ? { role } : {}), team, ...(chat ? { chat } : {}) }
 }

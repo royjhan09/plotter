@@ -378,8 +378,9 @@ export function changeNote(wf: Workflow, seen: number, copyId?: string): string 
 
 export const NODE_W = 176
 export const NODE_H = 72
-const GAP_X = 64
-const GAP_Y = 34
+/** Between steps side by side (branches), and between one step and the next (top to bottom). */
+const GAP_X = 34
+const GAP_Y = 54
 
 export interface Placed {
   x: number
@@ -409,8 +410,9 @@ export function backEdges(c: WorkflowCopy): Set<string> {
 }
 
 /**
- * Left-to-right layers: each step one column after the latest step before it; steps in a column ordered by where
- * the steps before them sit (so branches do not cross), centred on the middle line. A step you dragged stays put.
+ * Top-to-bottom layers (a panel beside the chat is taller than it is wide): each step one row below the latest step
+ * before it; steps in a row ordered by where the steps before them sit (so branches do not cross), centred on the
+ * middle line. A step you dragged stays put.
  */
 export function layoutCopy(c: WorkflowCopy): Map<string, Placed> {
   const back = backEdges(c)
@@ -444,25 +446,30 @@ export function layoutCopy(c: WorkflowCopy): Map<string, Placed> {
   const placed = new Map<string, Placed>()
   for (const n of c.nodes) {
     const r = rank.get(n.id) ?? 0
-    placed.set(n.id, n.pos ? { x: n.pos.x, y: n.pos.y, rank: r } : { x: r * (NODE_W + GAP_X), y: (order.get(n.id) ?? 0) * (NODE_H + GAP_Y), rank: r })
+    placed.set(n.id, n.pos ? { x: n.pos.x, y: n.pos.y, rank: r } : { x: (order.get(n.id) ?? 0) * (NODE_W + GAP_X), y: r * (NODE_H + GAP_Y), rank: r })
   }
   return placed
 }
 
-/** The line between two steps: right side to left side, or (back) an arc over the top. */
-export function edgePath(a: Placed, b: Placed, back: boolean): { d: string; mid: { x: number; y: number } } {
-  if (back || b.x <= a.x) {
-    const x1 = a.x + NODE_W / 2
-    const x2 = b.x + NODE_W / 2
-    const top = Math.min(a.y, b.y) - 34 - Math.min(60, Math.abs(x1 - x2) * 0.12)
-    return { d: `M ${x1} ${a.y} C ${x1} ${top}, ${x2} ${top}, ${x2} ${b.y}`, mid: { x: (x1 + x2) / 2, y: top + 8 } }
+/**
+ * The line between two steps: bottom middle to top middle, with its arrowhead; or, back to an earlier step (a
+ * back-and-forth), an arc out to the right side.
+ */
+export function edgePath(a: Placed, b: Placed, back: boolean): { d: string; mid: { x: number; y: number }; tip: string } {
+  if (back || b.y <= a.y) {
+    const x1 = a.x + NODE_W
+    const y1 = a.y + NODE_H / 2
+    const x2 = b.x + NODE_W
+    const y2 = b.y + NODE_H / 2
+    const side = Math.max(x1, x2) + 36 + Math.min(60, Math.abs(y1 - y2) * 0.12)
+    return { d: `M ${x1} ${y1} C ${side} ${y1}, ${side} ${y2}, ${x2} ${y2}`, mid: { x: side - 4, y: (y1 + y2) / 2 }, tip: `${x2 + 9},${y2 - 5} ${x2 + 9},${y2 + 5} ${x2},${y2}` }
   }
-  const x1 = a.x + NODE_W
-  const y1 = a.y + NODE_H / 2
-  const x2 = b.x
-  const y2 = b.y + NODE_H / 2
-  const dx = Math.max(30, (x2 - x1) / 2)
-  return { d: `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`, mid: { x: (x1 + x2) / 2, y: (y1 + y2) / 2 } }
+  const x1 = a.x + NODE_W / 2
+  const y1 = a.y + NODE_H
+  const x2 = b.x + NODE_W / 2
+  const y2 = b.y
+  const dy = Math.max(24, (y2 - y1) / 2)
+  return { d: `M ${x1} ${y1} C ${x1} ${y1 + dy}, ${x2} ${y2 - dy}, ${x2} ${y2}`, mid: { x: (x1 + x2) / 2, y: (y1 + y2) / 2 }, tip: `${x2 - 5},${y2 - 9} ${x2 + 5},${y2 - 9} ${x2},${y2}` }
 }
 
 // ---------------------------------------------------------------- files
@@ -474,10 +481,10 @@ const csvCell = (s: string | number | undefined): string => {
 }
 const kindName = (k: WorkflowNodeKind): string => NODE_KINDS.find((x) => x.kind === k)?.label ?? 'Step'
 
-/** Steps in the order they happen (by column, then top to bottom). */
+/** Steps in the order they happen (by row, then left to right). */
 export function stepsInOrder(c: WorkflowCopy): WorkflowNode[] {
   const at = layoutCopy(c)
-  return [...c.nodes].sort((a, b) => (at.get(a.id)!.rank - at.get(b.id)!.rank) || (at.get(a.id)!.y - at.get(b.id)!.y))
+  return [...c.nodes].sort((a, b) => (at.get(a.id)!.rank - at.get(b.id)!.rank) || (at.get(a.id)!.x - at.get(b.id)!.x))
 }
 
 export function toCsv(wf: Workflow, c: WorkflowCopy): string {
@@ -523,7 +530,7 @@ export function toMermaid(c: WorkflowCopy): string {
   }
   const back = backEdges(c)
   return [
-    'flowchart LR',
+    'flowchart TD',
     ...c.nodes.map((n) => `  ${shape(n)}`),
     ...c.edges.map((e) => `  ${id(e.from)} ${back.has(e.id) ? '-.->' : '-->'}${e.label ? `|"${label(e.label)}"|` : ''} ${id(e.to)}`)
   ].join('\n')
