@@ -174,14 +174,15 @@ export function MascotScene({ size, children }: { size: number; children: React.
   )
 }
 
-/** Where the agent may be: the page it belongs to (a panel or a chat beside the page is not its ground), else the window. */
+/** Where the agent may be: the page on screen, else the whole window (a chat, with anything beside it). */
 function area(): { left: number; right: number } {
   const page = document.querySelector('.shell > .market-page, .shell > .settings-page')?.getBoundingClientRect()
   return page && page.width > 0 ? { left: page.left, right: page.right } : { left: 0, right: window.innerWidth }
 }
+// at first: the bottom right, raised over the message box when there is no page (a chat is on screen)
 const corner = (): Spot => ({
   x: area().right - W - 40,
-  y: window.innerHeight - H - BELOW - 12
+  y: window.innerHeight - H - BELOW - 12 - (document.querySelector('.shell > .market-page, .shell > .settings-page') ? 0 : 130)
 })
 const clamp = (s: Spot): Spot => {
   const a = area()
@@ -200,7 +201,7 @@ function savedSpot(): Spot {
 }
 
 export function PageAgent({ open, onToggle, children }: { open: boolean; onToggle: () => void; children: React.ReactNode }): React.JSX.Element {
-  // the spot the user left it at; shown kept inside the page as the page grows or shrinks (a panel opens beside it)
+  // the spot the user left it at; shown kept on screen as the window or page changes size
   const [kept, setSpot] = useState<Spot>(savedSpot)
   const [, setRoom] = useState(0)
   useEffect(() => {
@@ -339,8 +340,9 @@ export function PageAgent({ open, onToggle, children }: { open: boolean; onToggl
 
   return (
     <>
+      {/* the ground it rests on is always under it, wherever it is shown (patches it left behind stay put as they wither) */}
       {patches.map((p) => (
-        <Ground key={p.id} patch={p} />
+        <Ground key={p.id} patch={p.leaving ? p : { ...p, ...patchAt(spot) }} />
       ))}
       {open && (
         <div className={`page-bubble-wrap ${above ? 'above' : 'below'} ${toLeft ? 'to-left' : 'to-right'}`} style={bubbleStyle}>

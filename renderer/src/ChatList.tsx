@@ -84,6 +84,8 @@ interface Props {
   chats: ChatSummary[]
   /** The chats open on the left and right. */
   activeIds: string[]
+  /** Of the chats on screen, the one being worked in (the other, beside it, is only outlined). */
+  focusId?: string | null
   query: string
   /** False while the panel is closed: any open menu or rename is dropped. */
   visible: boolean
@@ -111,7 +113,7 @@ interface Props {
  * The chat list, as in ChatGPT: rows show only the title until hovered; then a pin button and a ⋯ menu
  * (Pin, Rename, Convert to PDF, Archive, Delete) appear. Pinned chats sit on top; archived ones fold away at the bottom.
  */
-export function ChatList({ chats, activeIds, query, visible, onOpen, onUpdate, onDelete, onPdf, onOpenBeside, onDragStart, onDragEnd, projects: allProjects, openProjectId, onOpenProject, onNewProject, dragged }: Props): React.JSX.Element {
+export function ChatList({ chats, activeIds, focusId, query, visible, onOpen, onUpdate, onDelete, onPdf, onOpenBeside, onDragStart, onDragEnd, projects: allProjects, openProjectId, onOpenProject, onNewProject, dragged }: Props): React.JSX.Element {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(JSON.parse(localStorage.getItem('plotter.openProjects') ?? '[]') as string[]))
   const [dropOn, setDropOn] = useState<string | null>(null)
   const roles = useContext(RolesContext)
@@ -205,7 +207,7 @@ export function ChatList({ chats, activeIds, query, visible, onOpen, onUpdate, o
   const row = (c: ChatSummary): React.JSX.Element => (
     <div
       key={c.id}
-      className={`chat-item ${c.kind === 'claude' ? 'claude' : 'chatgpt'} ${activeIds.includes(c.id) ? 'active' : ''} ${menu?.id === c.id ? 'menu-open' : ''} ${renaming === c.id ? 'renaming' : ''}`}
+      className={`chat-item ${c.kind === 'claude' ? 'claude' : 'chatgpt'} ${activeIds.includes(c.id) ? (activeIds.length > 1 && focusId && c.id !== focusId ? 'beside' : 'active') : ''} ${menu?.id === c.id ? 'menu-open' : ''} ${renaming === c.id ? 'renaming' : ''}`}
       onClick={() => renaming !== c.id && Date.now() - lastDrag.current > 400 && onOpen(c.id)}
       draggable={renaming !== c.id}
       onDragStart={(e) => {

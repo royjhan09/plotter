@@ -1638,14 +1638,8 @@ body,
 .shell.with-canvas.side-full.pinned {
   grid-template-columns: 56px 264px 1fr;
 }
-.shell.side-full > .panes,
-.shell.side-full > .market-page,
-.shell.side-full > .settings-page {
+.shell.side-full > .panes {
   display: none;
-}
-/* a chat beside a page, in the panel's place */
-.side-chat {
-  flex-direction: row;
 }
 /* the line between the chat and the panel: drag to resize, double-click for the usual size */
 .split-handle {
@@ -6677,6 +6671,13 @@ body.resizing-side webview {
   color: #ffffff;
   --muted: rgba(255, 255, 255, 0.78);
   --ink: #ffffff;
+}
+/* two chats side by side: the one being worked in is solid, the other only outlined */
+.sidebar .chat-item.beside {
+  box-shadow: inset 0 0 0 1.5px #d9480f;
+}
+.chat-item.beside {
+  box-shadow: inset 0 0 0 1.5px var(--orange);
 }
 .rail-btn.on {
   background: #d9480f;
