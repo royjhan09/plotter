@@ -20,6 +20,8 @@ import { runRouteTests } from './routeTests'
 import { usageLog } from './openai'
 import { draftCombinedRole, draftRole, forgetModel, roleInterview, suggestRoleKit, suggestRoleTools, generateProjectBrief, generateSuggestion, generateTitle, primaryModel, ReplyError } from './openai'
 import { buildSetup, reply } from './assistant'
+import { createWorkflow, editWorkflow, getWorkflow, importWorkflow, listWorkflows, removeWorkflow, workflowNote } from './workflow'
+import type { WorkflowEdit } from '../shared/workflow'
 import { hire, runRecruit, worthRecruiting } from './recruit'
 import { onPythonStatus, pythonStatus, PY_SCHEME } from './python'
 import { connect as connectService, disconnect as disconnectService, listConnectors, setEnabled as setConnectorEnabled, setGoogleClient, setNotionToken } from './connectors'
@@ -197,9 +199,10 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   // dev measurements only (the browser-mode server): token use per ChatGPT call
   'debug:usage': () => (BROWSER_ONLY ? usageLog : []),
   // dev measurements only: what a ChatGPT message in this chat is set up with, part by part (characters)
-  'debug:setup': async (chatId: string, part?: string) => {
+  // workflowId: as the Workflow mapper (a guest in the chat) is set up on that workflow
+  'debug:setup': async (chatId: string, part?: string, workflowId?: string) => {
     if (!BROWSER_ONLY) return null
-    const { parts, tools } = await buildSetup({ requestId: 'measure', chatId: String(chatId ?? ''), model: '', effort: '', history: [] })
+    const { parts, tools } = await buildSetup({ requestId: 'measure', chatId: String(chatId ?? ''), model: '', effort: '', history: [], ...(workflowId ? { guest: { id: 'workflow' as const, workflowId: String(workflowId) } } : {}) })
     // one part's whole text, to check what it says
     if (part) return parts.filter((p) => p.name === part).map((p) => p.text).join('\n\n')
     const byPack = new Map<string, { tools: number; chars: number }>()
@@ -489,6 +492,14 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     if (BROWSER_ONLY) return showInExplorer(folder)
     await shell.openPath(folder)
   },
+
+  'workflow:list': (filter: { chatId?: string; projectId?: string; companyId?: string }) => listWorkflows(filter && typeof filter === 'object' ? { ...(filter.chatId ? { chatId: String(filter.chatId) } : {}), ...(filter.projectId ? { projectId: String(filter.projectId) } : {}), ...(filter.companyId ? { companyId: String(filter.companyId) } : {}) } : {}),
+  'workflow:get': (id: string) => getWorkflow(String(id)),
+  'workflow:create': (input: { chatId?: string; projectId?: string; title?: string; goal?: string }) => createWorkflow(input ?? {}),
+  'workflow:apply': (id: string, edits: WorkflowEdit[]) => editWorkflow(String(id), Array.isArray(edits) ? edits : [], 'user').ops,
+  'workflow:remove': (id: string) => removeWorkflow(String(id)),
+  'workflow:note': (id: string, seen: number, copyId?: string) => workflowNote(String(id), Number.isFinite(Number(seen)) ? Number(seen) : 0, copyId ? String(copyId) : undefined),
+  'workflow:import': (text: string, projectId?: string) => importWorkflow(String(text ?? ''), projectId ? String(projectId) : undefined),
 
   'reply:send': (req: SendRequest) => {
     const ctrl = new AbortController()

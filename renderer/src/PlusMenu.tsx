@@ -3,7 +3,7 @@ import type { MessageModes, Project, ToolPick } from '../../shared/api'
 
 const api = window.plotter
 
-type IconName = 'files' | 'library' | 'image' | 'search' | 'project' | 'research' | 'sketch' | 'claude' | 'google' | 'notion' | 'back' | 'check' | 'plus'
+type IconName = 'files' | 'library' | 'image' | 'search' | 'project' | 'research' | 'sketch' | 'claude' | 'google' | 'notion' | 'back' | 'check' | 'plus' | 'workflow'
 
 /** The + menu's icons: small and colourful, as in ChatGPT's menu. */
 export function MenuIcon({ name }: { name: IconName }): React.JSX.Element {
@@ -92,6 +92,15 @@ export function MenuIcon({ name }: { name: IconName }): React.JSX.Element {
           <path d="m5 12.5 4.5 4.5L19 7.5" />
         </svg>
       )
+    case 'workflow':
+      return (
+        <svg {...p} stroke="#2f9e44" strokeWidth="1.8">
+          <rect x="2.5" y="4.5" width="6" height="5" rx="1.5" />
+          <rect x="15.5" y="4.5" width="6" height="5" rx="1.5" />
+          <rect x="9" y="14.5" width="6" height="5" rx="1.5" fill="#ffe066" stroke="#f08c00" />
+          <path d="M8.5 7h7M5.5 9.5c0 4 3.5 7.5 3.5 7.5M18.5 9.5c0 4-3.5 7.5-3.5 7.5" />
+        </svg>
+      )
     case 'plus':
       return (
         <svg {...p} stroke="currentColor">
@@ -119,6 +128,7 @@ export function PlusMenu(p: {
   onModes: (m: MessageModes) => void
   onStartInProject?: (id: string) => void
   onClaudeCode?: () => void
+  onWorkflow?: () => void
 }): React.JSX.Element {
   const [view, setView] = useState<'main' | 'projects'>('main')
   const [tools, setTools] = useState<(ToolPick & { desc: string })[]>([])
@@ -192,6 +202,7 @@ export function PlusMenu(p: {
           )}
         {item(<MenuIcon name="research" />, 'Deep research', 'Get a detailed, cited report', run(() => p.onResearch(!p.research)), p.research)}
         {p.canSketch && item(<MenuIcon name="sketch" />, 'Sketch', 'Draw a picture and attach it', run(p.onSketch))}
+        {p.onWorkflow && item(<MenuIcon name="workflow" />, 'Workflow mapper', 'Map how it’s made, then make it faster, cheaper, better', run(p.onWorkflow))}
         {p.onClaudeCode && item(<MenuIcon name="claude" />, 'Send to Claude Code', 'Hand a coding task to Claude Code', run(p.onClaudeCode))}
         {tools.length > 0 && <div className="plus-sep" />}
         {tools.map((t) =>

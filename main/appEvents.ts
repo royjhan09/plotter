@@ -1,4 +1,5 @@
 import type { SideDelivery } from '../shared/api'
+import type { WorkflowOp } from '../shared/workflow'
 
 /** Events the main process sends to the window from deep inside a reply (set up once by index.ts). */
 let emitter: (channel: string, payload: unknown) => void = () => undefined
@@ -36,3 +37,6 @@ export const pluginsChanged = (): void => emitter('plugins:changed', {})
 
 /** A chat wants to use a tool that needs the user's OK. */
 export const askApproval = (ask: unknown): void => emitter('approval:ask', ask)
+
+/** A workflow changed (the mapper drew, or you edited it): the windows play the changes. */
+export const workflowOps = (e: { workflowId: string; ops: WorkflowOp[] }): void => emitter('workflow:ops', e)

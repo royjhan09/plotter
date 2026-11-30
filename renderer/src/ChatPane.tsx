@@ -20,6 +20,8 @@ import { RolesContext, useRole } from './roles'
 import { CLAUDE_CODE, FolderPicker, sendClaudeTurn, startClaudeChat } from '@private/renderer/ClaudeCode'
 import icon from '../../assets/sprout.svg'
 import { KitScope } from './kitScope'
+import { MapperAvatar, useWorkflow } from './Workflow'
+import { guestOfferIn } from '../../shared/workflow'
 
 const api = window.plotter
 const newId = (): string => crypto.randomUUID().replace(/-/g, '')
@@ -30,6 +32,19 @@ function withHandOff(m: ChatMessage): string {
   const who = m.from.kind === 'side' ? `the ${m.from.sender === 'claude' ? 'Claude Code' : 'ChatGPT'} chat open beside this one (sent at the user's request)` : `the chat "${m.from.chat}"`
   const ask = m.text.trim() || (m.from.kind === 'side' ? 'Answer this message from the chat beside, for the user.' : 'Look at this.')
   return `${ask}\n\n<handed_over from="${who.replace(/"/g, "'")}">\n${m.from.text.trim()}\n</handed_over>`
+}
+
+/** A message as a ChatGPT reply reads it: a guest joining or leaving as a note, the mapper's replies marked as its
+ * own (when ChatGPT answers), and, for the mapper, the diagram changes that went with each message. */
+function messageText(m: ChatMessage, guestOn: boolean): string {
+  const t = m.event
+    ? m.event.kind === 'joined'
+      ? '[Plotter] The user called Workflow mapper into this chat.'
+      : '[Plotter] The user dismissed Workflow mapper; ChatGPT answers from here.'
+    : m.role === 'assistant' && m.speaker === 'workflow' && !guestOn
+      ? `[Workflow mapper] ${m.text}`
+      : withHandOff(m)
+  return guestOn && m.context ? `${t}\n\n${m.context}` : t
 }
 
 /** A group message as the members read it: a Claude Code member's turn with the files it changed. */
@@ -137,6 +152,9 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const [modes, setModes] = useState<MessageModes>({})
   const [voice, setVoice] = useState(false)
   const canvas = useContext(CanvasContext)
+  const workflow = useWorkflow()
+  const workflowRef = useRef(workflow.current)
+  workflowRef.current = workflow.current
   const chatRef = useRef<Chat | null>(null)
   chatRef.current = chat
   const pendingRef = useRef(pending)
@@ -336,6 +354,17 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     [refreshList]
   )
 
+  // The mapper drew in this chat's workflow: open the diagram beside it (if the user closed it, its next drawing reopens it)
+  useEffect(
+    () =>
+      api.workflow.onOps((e) => {
+        const g = chatRef.current?.guest
+        if (!g || g.workflowId !== e.workflowId || !pendingRef.current || !e.ops.some((o) => o.by === 'role')) return
+        if (workflowRef.current?.id !== e.workflowId) workflow.open(e.workflowId)
+      }),
+    [workflow]
+  )
+
   // While Python starts or downloads a library, say so in the reply's activity line.
   useEffect(
     () =>
@@ -404,7 +433,10 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         }
         setActivity(null)
         // Plotter's notes (kit-uses, role-wish, lab-idea) were read when the reply finished: not kept in it
-        if (/```[ \t]*(kit-uses|role-wish|lab-idea)/i.test(last.text)) msgs[msgs.length - 1] = { ...last, text: last.text.replace(/\n*```[ \t]*(kit-uses|role-wish|lab-idea)[ \t]*\n[\s\S]*?```/gi, '').replace(/\n*```[ \t]*(kit-uses|role-wish|lab-idea)[ \t]*\n[\s\S]*$/i, '') }
+        // ChatGPT's offer to call in the Workflow mapper: a button under the reply (not while the mapper is here)
+        const offer = !current.guest && !last.speaker ? guestOfferIn(last.text) : null
+        if (/```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer)/i.test(last.text)) msgs[msgs.length - 1] = { ...last, text: last.text.replace(/\n*```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer)[ \t]*\n[\s\S]*?```/gi, '').replace(/\n*```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer)[ \t]*\n[\s\S]*$/i, '') }
+        if (offer) msgs[msgs.length - 1] = { ...msgs[msgs.length - 1]!, offer }
         if (ev.type === 'error') {
           msgs[msgs.length - 1] = { ...msgs[msgs.length - 1]!, error: ev.message }
           if (ev.usageLimit) setLimitHit(true)
@@ -531,23 +563,44 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     refreshList()
   }
 
-  /** Sends a message (the composer's, or voice mode's text) and resolves with the full reply. */
-  const sendMessage = async (spoken?: string, incoming?: HandOff): Promise<string> => {
-    const typed = spoken === undefined && !incoming
-    const text = incoming ? '' : (spoken ?? draft).trim()
+  /**
+   * Sends a message (the composer's, or voice mode's text) and resolves with the full reply. With a guest in the chat
+   * (the Workflow mapper), the guest answers, told what changed in its diagram since it last looked; "@ChatGPT …"
+   * goes to ChatGPT. guestStart: the guest's first turn right after it was called in (no new message).
+   */
+  const sendMessage = async (spoken?: string, incoming?: HandOff, guestStart = false): Promise<string> => {
+    const typed = spoken === undefined && !incoming && !guestStart
+    const text = incoming || guestStart ? '' : (spoken ?? draft).trim()
     const files = typed ? attachments : []
     // a hand-off left in the message box (it arrived while this chat was busy) goes with the next message
     if (typed && handOff && !incoming) incoming = handOff
-    if ((!text && files.length === 0 && !incoming) || pendingRef.current || !p.model) return ''
+    if ((!text && files.length === 0 && !incoming && !guestStart) || pendingRef.current || !p.model) return ''
+    // "@Workflow …" calls the mapper in; the rest is the first message to it
+    if (typed && /^@workflow\b/i.test(text) && !chatRef.current?.guest && !isClaude && !(chatRef.current ? chatRef.current.team : newTeam)) {
+      setDraft('')
+      void callIn(text.replace(/^@workflow\b[:,]?\s*/i, ''))
+      return ''
+    }
     if (typed) setHandOff(null)
     const now = Date.now()
     const asResearch = research && typed
     const picked: MessageModes | undefined = typed && (modes.image || modes.search || modes.tools?.length) ? modes : undefined
-    const user: ChatMessage = { id: newId(), role: 'user', text, at: now, ...(files.length ? { attachments: files } : {}), ...(asResearch ? { research: true } : {}), ...(incoming ? { from: incoming } : {}), ...(typed && toSide && p.beside ? { toSide: true } : {}), ...(picked ? { modes: picked } : {}) }
-    const reply: ChatMessage = { id: newId(), role: 'assistant', text: '', at: now }
+    const user: ChatMessage | null = guestStart ? null : { id: newId(), role: 'user', text, at: now, ...(files.length ? { attachments: files } : {}), ...(asResearch ? { research: true } : {}), ...(incoming ? { from: incoming } : {}), ...(typed && toSide && p.beside ? { toSide: true } : {}), ...(picked ? { modes: picked } : {}) }
     const current = chatRef.current
-    const base: Chat = current ?? { id: newId(), title: incoming ? `From ${incoming.chat}`.slice(0, 60) : titleFrom(text, files), model: p.model.slug, messages: [], createdAt: now, updatedAt: now, ...(newProject ? { projectId: newProject } : {}), ...(newRole && !isClaude ? { roleId: newRole } : {}), ...(newTeam && !isClaude ? { team: newTeam, title: newTeam.purpose.slice(0, 60) } : {}) }
-    const history = [...base.messages.filter((m) => !(m.role === 'assistant' && !m.text)), user]
+    let base: Chat = current ?? { id: newId(), title: incoming ? `From ${incoming.chat}`.slice(0, 60) : titleFrom(text, files), model: p.model.slug, messages: [], createdAt: now, updatedAt: now, ...(newProject ? { projectId: newProject } : {}), ...(newRole && !isClaude ? { roleId: newRole } : {}), ...(newTeam && !isClaude ? { team: newTeam, title: newTeam.purpose.slice(0, 60) } : {}) }
+    // the guest answers unless the message is for ChatGPT; it is told only what changed in its diagram since it last looked
+    const guest = !isClaude && !base.team && !/^@chatgpt\b/i.test(text) ? base.guest : undefined
+    const guestCopy = guest && workflowRef.current?.id === guest.workflowId ? workflowRef.current.copyId : undefined
+    if (guest) {
+      const n = await api.workflow.note(guest.workflowId, guest.seen, guestCopy).catch(() => null)
+      if (n) {
+        if (n.note && user) user.context = n.note
+        else if (n.note) base = { ...base, messages: base.messages.map((m, i) => (i === base.messages.length - 1 ? { ...m, context: n.note } : m)) }
+        base = { ...base, guest: { ...guest, seen: n.version } }
+      }
+    }
+    const reply: ChatMessage = { id: newId(), role: 'assistant', text: '', at: now, ...(guest ? { speaker: 'workflow' } : {}) }
+    const history = [...base.messages.filter((m) => !(m.role === 'assistant' && !m.text)), ...(user ? [user] : [])]
     if (base.team) {
       // a team chat: the members take turns on it (runTeam), not one reply
       const next: Chat = { ...base, model: p.model.slug, messages: history, updatedAt: now }
@@ -588,11 +641,12 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         chatId: next.id,
         model: p.model.slug,
         effort: p.effort,
-        history: history.map((m) => ({ role: m.role, text: withHandOff(m), ...(m.attachments ? { attachments: m.attachments } : {}) })),
+        history: history.map((m) => ({ role: m.role, text: messageText(m, !!guest), ...(m.attachments ? { attachments: m.attachments } : {}) })),
         research: asResearch,
         ...(picked ? { modes: picked } : {}),
         canvas: canvas.current,
         ...(p.page ? { page: p.page } : {}),
+        ...(guest ? { guest: { id: 'workflow' as const, workflowId: guest.workflowId, ...(guestCopy ? { copyId: guestCopy } : {}) } } : {}),
         // only a message the user typed or spoke may send something to the chat beside (no ping-pong)
         ...(p.beside && typed ? { beside: p.beside, ...(toSide ? { toSide: true } : {}) } : {})
       })
@@ -607,6 +661,64 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       throw e
     }
     return finished
+  }
+
+  /**
+   * Calls the Workflow mapper into this chat (a guest, not a group): it gets the chat's workflow (a new one, or the
+   * one it had), the diagram opens beside the chat, and it answers first (or answers the message it was called with).
+   */
+  const callIn = async (first?: string): Promise<void> => {
+    if (pendingRef.current || !p.model || isClaude) return
+    const now = Date.now()
+    let base: Chat = chatRef.current ?? { id: newId(), title: first ? titleFrom(first, []) : 'Workflow', model: p.model.slug, messages: [], createdAt: now, updatedAt: now, ...(newProject ? { projectId: newProject } : {}), ...(newRole ? { roleId: newRole } : {}) }
+    if (base.team) return toast('The Workflow mapper joins one-on-one chats, not team chats.')
+    if (base.guest) {
+      workflow.open(base.guest.workflowId)
+      if (first) void sendRef.current(first).catch(() => undefined)
+      return
+    }
+    try {
+      // saved first, so the new workflow belongs to the chat's project
+      if (!chatRef.current) {
+        await api.chats.save(base)
+        chatRef.current = base
+        setChat(base)
+        onChatId(base.id)
+      }
+      const had = base.workflows?.[base.workflows.length - 1]
+      const wfId = had && (await api.workflow.get(had)) ? had : (await api.workflow.create({ chatId: base.id, ...(first ? { title: titleFrom(first, []) } : {}) })).id
+      const joined: ChatMessage = { id: newId(), role: 'user', text: '', at: now, event: { guest: 'workflow', kind: 'joined' } }
+      base = { ...base, guest: { id: 'workflow', workflowId: wfId, seen: -1, joinedAt: now }, workflows: [...new Set([...(base.workflows ?? []), wfId])], messages: [...base.messages.map(({ offer: _o, ...m }) => m), joined], updatedAt: now }
+      chatRef.current = base
+      setChat(base)
+      await api.chats.save(base)
+      refreshList()
+      workflow.open(wfId)
+      await (first ? sendRef.current(first) : sendRef.current(undefined, undefined, true))
+    } catch (e) {
+      toast(`Could not call in the Workflow mapper: ${cleanError(e)}`)
+    }
+  }
+
+  /** Dismisses the guest: ChatGPT answers again. Its diagram stays with the chat (and its project). */
+  const dismissGuest = async (): Promise<void> => {
+    const cur = chatRef.current
+    if (!cur?.guest || pendingRef.current) return
+    const { guest: _g, ...rest } = cur
+    const next: Chat = { ...rest, messages: [...cur.messages, { id: newId(), role: 'user', text: '', at: Date.now(), event: { guest: 'workflow', kind: 'left' } }], updatedAt: Date.now() }
+    chatRef.current = next
+    setChat(next)
+    await api.chats.save(next)
+  }
+
+  /** "Not now" on ChatGPT's offer to call in the mapper. */
+  const dropOffer = (id: string): void => {
+    const cur = chatRef.current
+    if (!cur) return
+    const next = { ...cur, messages: cur.messages.map((m) => (m.id === id ? (({ offer: _o, ...rest }) => rest)(m) : m)) }
+    chatRef.current = next
+    setChat(next)
+    void api.chats.save(next)
   }
 
   /** A team at work: the facilitator picks who speaks next, that member replies as its role, until done (or Stop). */
@@ -940,6 +1052,19 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             <ClaudeBuddy size={20} working={briefBusy} />
           </button>
         )}
+        {!isClaude && !!chat?.workflows?.length && (
+          <button
+            className={`theme-btn topbar-icon ${workflow.current && chat.workflows.includes(workflow.current.id) ? 'on' : ''}`}
+            title="Open this chat’s workflow diagram"
+            onClick={() => {
+              const id = chat.workflows![chat.workflows!.length - 1]!
+              if (workflow.current?.id === id) workflow.close()
+              else workflow.open(id)
+            }}
+          >
+            <MapperAvatar size={20} />
+          </button>
+        )}
         {PDF_EXPORT && messages.length > 0 && (
           <button className="theme-btn topbar-icon" title="Convert this chat to a PDF" onClick={() => chat && p.savePdf(undefined, chat)} disabled={!!pending || ccBusy || p.pdfBusy}>
             <PdfBadge />
@@ -1046,7 +1171,15 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                 {isClaude ? `Claude Code · ${chat?.cc?.folder ?? ''}` : 'Plotter'} · {new Date().toLocaleDateString()}
               </div>
             </div>
-            {messages.map((m, i) => (
+            {messages.map((m, i) =>
+              m.event ? (
+                <div key={m.id} className="chat-event">
+                  <MapperAvatar size={18} />
+                  <span>
+                    <b>Workflow mapper</b> {m.event.kind === 'joined' ? 'joined the chat' : 'left the chat'}
+                  </span>
+                </div>
+              ) : (
               <Message
                 key={m.id}
                 m={m}
@@ -1065,7 +1198,25 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                     : undefined
                 }
               />
-            ))}
+              )
+            )}
+            {(() => {
+              const last = messages[messages.length - 1]
+              return !chat?.guest && !pending && last?.role === 'assistant' && last.offer ? (
+                <div className="guest-offer">
+                  <MapperAvatar size={26} />
+                  <span className="guest-offer-text">
+                    <b>Workflow mapper</b> {last.offer.why}
+                  </span>
+                  <button className="btn small primary" onClick={() => void callIn()}>
+                    Call it in
+                  </button>
+                  <button className="link muted" onClick={() => dropOffer(last.id)}>
+                    Not now
+                  </button>
+                </div>
+              ) : null
+            })()}
             {team && teamBusy && !pending && !ccMember.current && <div className="team-status working">{team.mode === 'tag' ? (activity ?? 'Working out who this is for…') : 'Deciding who speaks next…'}</div>}
             {team && !teamBusy && teamDone && <div className="team-status">{teamDone}</div>}
             {team && !teamBusy && also.length > 0 && (
@@ -1117,6 +1268,20 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             </button>
           </div>
         )}
+        {chat?.guest && (
+          <div className="guest-bar">
+            <MapperAvatar size={22} working={!!pending} />
+            <span className="guest-bar-text">
+              <b>Workflow mapper</b> is in this chat and answers until you dismiss it. Start a message with @ChatGPT to ask ChatGPT.
+            </span>
+            <button className="btn small" onClick={() => workflow.open(chat.guest!.workflowId)} disabled={workflow.current?.id === chat.guest.workflowId}>
+              Open diagram
+            </button>
+            <button className="btn small ghost" onClick={() => void dismissGuest()} disabled={!!pending}>
+              Dismiss
+            </button>
+          </div>
+        )}
         {mention && (
           <div className="mention-pop" role="listbox" aria-label="Tag a member">
             {mention.map((r) => (
@@ -1165,7 +1330,9 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                   ? team.mode === 'tag'
                     ? 'Message the group (@ to tag someone)'
                     : 'Message the team'
-                  : `Ask ${role ? role.name : 'Plotter'} anything`
+                  : chat?.guest
+                    ? 'Message the Workflow mapper (@ChatGPT to ask ChatGPT)'
+                    : `Ask ${role ? role.name : 'Plotter'} anything`
                 : p.modelError
                   ? 'Plotter could not load its model'
                   : 'Loading…'
@@ -1181,6 +1348,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           projects={p.projects}
           onStartInProject={isClaude ? undefined : (id) => void startInProject(id)}
           onClaudeCode={isClaude || !CLAUDE_CODE ? undefined : () => p.onSendToClaude(draft)}
+          onWorkflow={isClaude || team || p.bubble || chat?.guest ? undefined : () => void callIn(draft.trim() || undefined).then(() => setDraft(''))}
           variant={isClaude ? 'claude' : 'chatgpt'}
           suggestion={handOff ? undefined : suggestion}
           topSlot={

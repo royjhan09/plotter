@@ -1,0 +1,581 @@
+/**
+ * Workflows: how something gets made, step by step, as a diagram (the Workflow mapper draws it in a chat; you can
+ * edit it by hand). Every change, the mapper's or yours, is one numbered op in the workflow's log, so the mapper is
+ * told only what changed since it last looked, never the whole diagram again. Shared by the main process (the store,
+ * the mapper's tools) and the window (the panel, which plays the ops as they arrive).
+ */
+
+export type WorkflowNodeKind = 'start' | 'step' | 'decision' | 'manual' | 'wait' | 'end'
+
+export const NODE_KINDS: { kind: WorkflowNodeKind; label: string }[] = [
+  { kind: 'start', label: 'Start' },
+  { kind: 'step', label: 'Step' },
+  { kind: 'manual', label: 'By hand' },
+  { kind: 'decision', label: 'Decision' },
+  { kind: 'wait', label: 'Waiting' },
+  { kind: 'end', label: 'End' }
+]
+
+/** About how long, how much, how good, and how many times a step is done (a back-and-forth repeats). */
+export interface WorkflowMeasures {
+  minutes?: number
+  cost?: number
+  /** 1 (poor) to 5 (excellent). */
+  quality?: number
+  qualityWhy?: string
+  repeats?: number
+}
+
+export type WorkflowIdeaKind = 'app' | 'tool' | 'buy' | 'process' | 'merge' | 'new-path'
+
+export const IDEA_KINDS: Record<WorkflowIdeaKind, string> = {
+  app: 'App or AI tool',
+  tool: 'Software tool',
+  buy: 'Something to buy',
+  process: 'A different way of working',
+  merge: 'Merge steps',
+  'new-path': 'A different path'
+}
+
+/** A way to make a step faster, cheaper or better, and what it would change. */
+export interface WorkflowIdea {
+  id: string
+  kind: WorkflowIdeaKind
+  name: string
+  why: string
+  link?: string
+  effect?: { minutes?: number; cost?: number; quality?: number }
+}
+
+export interface WorkflowNode {
+  id: string
+  label: string
+  kind: WorkflowNodeKind
+  who?: string
+  tool?: string
+  note?: string
+  measures?: WorkflowMeasures
+  ideas?: WorkflowIdea[]
+  /** Set only when you dragged it: then it stays where you put it. */
+  pos?: { x: number; y: number }
+}
+
+export interface WorkflowEdge {
+  id: string
+  from: string
+  to: string
+  label?: string
+  /** A back-and-forth (goes back to an earlier step). */
+  loop?: boolean
+}
+
+/** One version of the workflow: yours, the common way, or a plan to try. */
+export interface WorkflowCopy {
+  id: string
+  name: string
+  /** Made from this copy. */
+  from?: string
+  about?: string
+  nodes: WorkflowNode[]
+  edges: WorkflowEdge[]
+  /** Real numbers, once the plan was tried. */
+  tried?: WorkflowMeasures
+}
+
+/** A change, as made (before it is numbered). */
+export type WorkflowEdit =
+  | { op: 'add'; copyId: string; node: WorkflowNode }
+  | { op: 'update'; copyId: string; nodeId: string; patch: Partial<Omit<WorkflowNode, 'id'>> }
+  | { op: 'remove'; copyId: string; nodeId: string }
+  | { op: 'connect'; copyId: string; edge: WorkflowEdge }
+  | { op: 'disconnect'; copyId: string; edgeId: string }
+  | { op: 'edge'; copyId: string; edgeId: string; patch: { label?: string; loop?: boolean } }
+  | { op: 'move'; copyId: string; nodeId: string; pos: { x: number; y: number } | null }
+  | { op: 'copy'; copyId: string; from?: string; name: string; about?: string }
+  | { op: 'copyMeta'; copyId: string; name?: string; about?: string; tried?: WorkflowMeasures }
+  | { op: 'removeCopy'; copyId: string }
+  | { op: 'goal'; title?: string; goal?: string }
+
+/** A change as kept in the log: numbered, who made it, and what it replaced (to say what changed). */
+export type WorkflowOp = WorkflowEdit & { n: number; at: number; by: 'role' | 'user'; before?: Partial<WorkflowNode> & { edge?: WorkflowEdge; edges?: WorkflowEdge[] } }
+
+export interface Workflow {
+  id: string
+  title: string
+  goal: string
+  chatId?: string
+  projectId?: string
+  companyId?: string
+  copies: WorkflowCopy[]
+  /** The newest changes (older ones are dropped; n keeps counting). */
+  log: WorkflowOp[]
+  /** The number of the last change: the workflow's version. */
+  version: number
+  /** For new ids: s1, e1, c1 … */
+  seq: number
+  createdAt: number
+  updatedAt: number
+}
+
+export interface WorkflowTotals {
+  steps: number
+  minutes: number
+  cost: number
+  /** Average quality of the measured steps (0: none measured). */
+  quality: number
+  /** The weakest step's quality (0: none measured). */
+  weakest: number
+  measured: number
+}
+
+export interface WorkflowSummary {
+  id: string
+  title: string
+  goal: string
+  chatId?: string
+  chatTitle?: string
+  projectId?: string
+  companyId?: string
+  copies: { id: string; name: string; totals: WorkflowTotals }[]
+  updatedAt: number
+}
+
+/** The ops kept in a workflow's log. */
+export const LOG_CAP = 400
+
+// ---------------------------------------------------------------- applying changes
+
+const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T
+
+export function copyOf(wf: Workflow, copyId?: string): WorkflowCopy | undefined {
+  return wf.copies.find((c) => c.id === copyId) ?? (copyId ? undefined : wf.copies[0])
+}
+
+/** Applies one change to a workflow (in place). Returns what it replaced, or null when it does not apply. */
+export function applyEdit(wf: Workflow, e: WorkflowEdit): WorkflowOp['before'] | null {
+  if (e.op === 'goal') {
+    if (typeof e.title === 'string' && e.title.trim()) wf.title = e.title.trim().slice(0, 120)
+    if (typeof e.goal === 'string') wf.goal = e.goal.trim().slice(0, 600)
+    return {}
+  }
+  if (e.op === 'copy') {
+    if (wf.copies.some((c) => c.id === e.copyId)) return null
+    const src = e.from ? wf.copies.find((c) => c.id === e.from) : undefined
+    wf.copies.push({ id: e.copyId, name: e.name.slice(0, 60) || 'Plan', ...(e.from ? { from: e.from } : {}), ...(e.about ? { about: e.about.slice(0, 400) } : {}), nodes: src ? clone(src.nodes) : [], edges: src ? clone(src.edges) : [] })
+    return {}
+  }
+  const c = wf.copies.find((x) => x.id === e.copyId)
+  if (!c) return null
+  switch (e.op) {
+    case 'copyMeta':
+      if (e.name?.trim()) c.name = e.name.trim().slice(0, 60)
+      if (typeof e.about === 'string') c.about = e.about.slice(0, 400)
+      if (e.tried) c.tried = { ...c.tried, ...e.tried }
+      return {}
+    case 'removeCopy':
+      if (wf.copies.length < 2) return null
+      wf.copies = wf.copies.filter((x) => x.id !== c.id)
+      return {}
+    case 'add':
+      if (!e.node.id || c.nodes.some((n) => n.id === e.node.id)) return null
+      // a step always has a name and a kind (whoever made it)
+      c.nodes.push({ ...clone(e.node), label: String(e.node.label ?? '').trim().slice(0, 80) || 'Step', kind: NODE_KINDS.some((k) => k.kind === e.node.kind) ? e.node.kind : 'step' })
+      return {}
+    case 'update': {
+      const n = c.nodes.find((x) => x.id === e.nodeId)
+      if (!n) return null
+      const before: Partial<WorkflowNode> = {}
+      for (const k of Object.keys(e.patch) as (keyof WorkflowNode)[]) (before as Record<string, unknown>)[k] = n[k] === undefined ? null : clone(n[k])
+      Object.assign(n, clone(e.patch))
+      for (const k of Object.keys(n) as (keyof WorkflowNode)[]) if (n[k] === null || n[k] === '') delete n[k]
+      if (!n.label) n.label = (before.label as string) || 'Step'
+      if (!n.kind) n.kind = 'step'
+      return before
+    }
+    case 'remove': {
+      const n = c.nodes.find((x) => x.id === e.nodeId)
+      if (!n) return null
+      const edges = c.edges.filter((x) => x.from === n.id || x.to === n.id)
+      c.nodes = c.nodes.filter((x) => x.id !== n.id)
+      c.edges = c.edges.filter((x) => x.from !== n.id && x.to !== n.id)
+      return { ...clone(n), edges }
+    }
+    case 'connect':
+      if (!c.nodes.some((n) => n.id === e.edge.from) || !c.nodes.some((n) => n.id === e.edge.to)) return null
+      if (c.edges.some((x) => x.id === e.edge.id || (x.from === e.edge.from && x.to === e.edge.to))) return null
+      c.edges.push(clone(e.edge))
+      return {}
+    case 'disconnect': {
+      const ed = c.edges.find((x) => x.id === e.edgeId)
+      if (!ed) return null
+      c.edges = c.edges.filter((x) => x.id !== e.edgeId)
+      return { edge: ed }
+    }
+    case 'edge': {
+      const ed = c.edges.find((x) => x.id === e.edgeId)
+      if (!ed) return null
+      const before = clone(ed)
+      if (typeof e.patch.label === 'string') {
+        if (e.patch.label.trim()) ed.label = e.patch.label.trim().slice(0, 60)
+        else delete ed.label
+      }
+      if (typeof e.patch.loop === 'boolean') {
+        if (e.patch.loop) ed.loop = true
+        else delete ed.loop
+      }
+      return { edge: before }
+    }
+    case 'move': {
+      const n = c.nodes.find((x) => x.id === e.nodeId)
+      if (!n) return null
+      if (e.pos) n.pos = { x: Math.round(e.pos.x), y: Math.round(e.pos.y) }
+      else delete n.pos
+      return {}
+    }
+  }
+}
+
+/** Plays logged ops onto a workflow (the window's copy, as they arrive). Skips ones it already has. */
+export function applyOps(wf: Workflow, ops: WorkflowOp[]): Workflow {
+  const next = clone(wf)
+  for (const op of ops) {
+    if (op.n <= next.version) continue
+    applyEdit(next, op)
+    next.version = op.n
+  }
+  return next
+}
+
+// ---------------------------------------------------------------- totals
+
+export function totals(c: WorkflowCopy): WorkflowTotals {
+  let minutes = 0
+  let cost = 0
+  let q = 0
+  let qn = 0
+  let weakest = 0
+  let measured = 0
+  for (const n of c.nodes) {
+    const m = n.measures
+    if (!m) continue
+    const times = Math.max(1, m.repeats ?? 1)
+    if (m.minutes !== undefined || m.cost !== undefined || m.quality !== undefined) measured++
+    minutes += (m.minutes ?? 0) * times
+    cost += (m.cost ?? 0) * times
+    if (m.quality) {
+      q += m.quality
+      qn++
+      weakest = weakest ? Math.min(weakest, m.quality) : m.quality
+    }
+  }
+  return { steps: c.nodes.filter((n) => n.kind !== 'start' && n.kind !== 'end').length, minutes, cost, quality: qn ? Math.round((q / qn) * 10) / 10 : 0, weakest, measured }
+}
+
+export function minutesLabel(m: number): string {
+  if (!m) return '0m'
+  if (m < 60) return `${Math.round(m)}m`
+  if (m < 60 * 24) return `${Math.round((m / 60) * 10) / 10}h`
+  return `${Math.round((m / 60 / 8) * 10) / 10} work days`
+}
+
+export const costLabel = (c: number): string => `$${c >= 100 ? Math.round(c).toLocaleString() : Math.round(c * 100) / 100}`
+
+// ---------------------------------------------------------------- what the mapper reads
+
+function measureText(m?: WorkflowMeasures): string {
+  if (!m) return ''
+  const out: string[] = []
+  if (m.minutes !== undefined) out.push(minutesLabel(m.minutes))
+  if (m.cost !== undefined) out.push(costLabel(m.cost))
+  if (m.quality !== undefined) out.push(`q${m.quality}`)
+  if (m.repeats && m.repeats > 1) out.push(`×${m.repeats}`)
+  return out.join(' ')
+}
+
+/** One copy in a few lines: a line per step (id, name, kind, who, tool, measures), then the links. */
+export function compactCopy(c: WorkflowCopy): string {
+  const steps = c.nodes.map((n) => [`${n.id} ${n.label}`, n.kind !== 'step' ? n.kind : '', n.who ? `who: ${n.who}` : '', n.tool ? `tool: ${n.tool}` : '', measureText(n.measures), n.ideas?.length ? `${n.ideas.length} idea${n.ideas.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' | '))
+  const links = c.edges.map((e) => `${e.from}→${e.to}${e.loop ? ' (back)' : ''}${e.label ? ` "${e.label}"` : ''}`)
+  return `Copy "${c.name}" (${c.id})${c.about ? `: ${c.about}` : ''}\n${steps.join('\n') || '(no steps yet)'}${links.length ? `\nLinks: ${links.join(', ')}` : ''}`
+}
+
+/** The whole workflow as the mapper sees it when it joins (or when too much changed to list). */
+export function compactWorkflow(wf: Workflow, copyId?: string): string {
+  const open = copyOf(wf, copyId) ?? wf.copies[0]
+  const others = wf.copies.filter((c) => c !== open)
+  return [
+    `[Workflow "${wf.title}" v${wf.version}${wf.goal ? `. Goal: ${wf.goal}` : ''}]`,
+    open ? compactCopy(open) : '(no copies)',
+    others.length ? `Other copies: ${others.map((c) => `"${c.name}" (${c.id}, ${c.nodes.length} steps)`).join(', ')}. Read one with read_steps.` : ''
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+const name = (n?: Partial<WorkflowNode> | null): string => (n?.label ? `"${n.label}"` : '')
+
+/** One change in a short sentence ("You renamed s4 "Scan" → "Photograph""), from the mapper's side. */
+export function describeOp(op: WorkflowOp, wf?: Workflow): string {
+  const who = op.by === 'user' ? 'The user' : 'You'
+  const copyName = (id: string): string => (wf?.copies.find((c) => c.id === id)?.name ? `"${wf.copies.find((c) => c.id === id)!.name}"` : id)
+  const where = wf && wf.copies.length > 1 && 'copyId' in op ? ` in ${copyName(op.copyId)}` : ''
+  switch (op.op) {
+    case 'goal':
+      return `${who} set the goal${op.title ? ` (title "${op.title}")` : ''}${op.goal ? `: ${op.goal}` : ''}`
+    case 'copy':
+      return `${who} made the copy "${op.name}" (${op.copyId})${op.from ? ` from ${copyName(op.from)}` : ''}`
+    case 'copyMeta':
+      return `${who} changed the copy ${copyName(op.copyId)}${op.name ? `: named "${op.name}"` : ''}${op.tried ? `: tried numbers ${measureText(op.tried)}` : ''}`
+    case 'removeCopy':
+      return `${who} removed the copy ${op.copyId}`
+    case 'add':
+      return `${who} added ${op.node.id} "${op.node.label}"${op.node.kind !== 'step' ? ` (${op.node.kind})` : ''}${where}`
+    case 'remove':
+      return `${who} removed ${op.nodeId} ${name(op.before)}${op.before?.edges?.length ? ' and its links' : ''}${where}`
+    case 'connect':
+      return `${who} linked ${op.edge.from}→${op.edge.to}${op.edge.loop ? ' (back)' : ''}${op.edge.label ? ` "${op.edge.label}"` : ''}${where}`
+    case 'disconnect':
+      return `${who} unlinked ${op.before?.edge ? `${op.before.edge.from}→${op.before.edge.to}` : op.edgeId}${where}`
+    case 'edge':
+      return `${who} changed the link ${op.before?.edge ? `${op.before.edge.from}→${op.before.edge.to}` : op.edgeId}${op.patch.label !== undefined ? ` label "${op.patch.label}"` : ''}${op.patch.loop !== undefined ? (op.patch.loop ? ' to a back-and-forth' : ' to a forward link') : ''}${where}`
+    case 'move':
+      return ''
+    case 'update': {
+      const parts: string[] = []
+      const p = op.patch
+      if (p.label !== undefined) parts.push(`renamed ${name(op.before)} → "${p.label}"`)
+      if (p.kind !== undefined) parts.push(`made it ${p.kind}`)
+      if (p.who !== undefined) parts.push(p.who ? `who: ${p.who}` : 'cleared who')
+      if (p.tool !== undefined) parts.push(p.tool ? `tool: ${p.tool}` : 'cleared the tool')
+      if (p.note !== undefined) parts.push(p.note ? `note: ${p.note.slice(0, 120)}` : 'cleared the note')
+      if (p.measures !== undefined) parts.push(`measures ${measureText(p.measures ?? undefined) || 'cleared'}${p.measures?.qualityWhy ? ` (${p.measures.qualityWhy.slice(0, 80)})` : ''}`)
+      if (p.ideas !== undefined) parts.push(`ideas now: ${(p.ideas ?? []).map((i) => i.name).join(', ') || 'none'}`)
+      return `${who} changed ${op.nodeId}${p.label === undefined ? ` ${name(op.before)}` : ''}: ${parts.join('; ')}${where}`
+    }
+  }
+}
+
+/** Over this many changes, the mapper gets the diagram again in short instead of the list. */
+export const NOTE_LIST_MAX = 40
+
+/**
+ * What the mapper is told with the next message: nothing when nothing changed since `seen`, the changes in short
+ * sentences, or (first time, many changes, or changes older than the log keeps) the whole diagram in short.
+ */
+export function changeNote(wf: Workflow, seen: number, copyId?: string): string {
+  // seen -1: the mapper has just joined; it gets the diagram as it is (even an empty one)
+  if (seen < 0) return compactWorkflow(wf, copyId)
+  if (seen >= wf.version) return ''
+  const ops = wf.log.filter((o) => o.n > seen && o.op !== 'move')
+  const lost = !wf.log.length || wf.log[0]!.n > seen + 1
+  if (lost || ops.length > NOTE_LIST_MAX) return compactWorkflow(wf, copyId)
+  const lines = ops.map((o) => describeOp(o, wf)).filter(Boolean)
+  if (!lines.length) return ''
+  return `[Workflow "${wf.title}": changes since you last looked (v${seen}→v${wf.version})]\n${lines.map((l) => `- ${l}`).join('\n')}`
+}
+
+// ---------------------------------------------------------------- layout
+
+export const NODE_W = 176
+export const NODE_H = 72
+const GAP_X = 64
+const GAP_Y = 34
+
+export interface Placed {
+  x: number
+  y: number
+  rank: number
+}
+
+/** Which links go back to an earlier step (marked so, or closing a cycle). */
+export function backEdges(c: WorkflowCopy): Set<string> {
+  const back = new Set(c.edges.filter((e) => e.loop).map((e) => e.id))
+  const out = new Map<string, WorkflowEdge[]>()
+  for (const e of c.edges) if (!back.has(e.id)) out.set(e.from, [...(out.get(e.from) ?? []), e])
+  const state = new Map<string, 1 | 2>()
+  const visit = (id: string): void => {
+    state.set(id, 1)
+    for (const e of out.get(id) ?? []) {
+      const s = state.get(e.to)
+      if (s === 1) back.add(e.id)
+      else if (!s) visit(e.to)
+    }
+    state.set(id, 2)
+  }
+  const incoming = new Set(c.edges.filter((e) => !back.has(e.id)).map((e) => e.to))
+  for (const n of c.nodes) if (!incoming.has(n.id) && !state.get(n.id)) visit(n.id)
+  for (const n of c.nodes) if (!state.get(n.id)) visit(n.id)
+  return back
+}
+
+/**
+ * Left-to-right layers: each step one column after the latest step before it; steps in a column ordered by where
+ * the steps before them sit (so branches do not cross), centred on the middle line. A step you dragged stays put.
+ */
+export function layoutCopy(c: WorkflowCopy): Map<string, Placed> {
+  const back = backEdges(c)
+  const fwd = c.edges.filter((e) => !back.has(e.id))
+  const preds = new Map<string, string[]>()
+  for (const e of fwd) preds.set(e.to, [...(preds.get(e.to) ?? []), e.from])
+  const rank = new Map<string, number>()
+  const rankOf = (id: string, guard = 0): number => {
+    const r = rank.get(id)
+    if (r !== undefined) return r
+    if (guard > c.nodes.length) return 0
+    const ps = preds.get(id) ?? []
+    const v = ps.length ? Math.max(...ps.map((p) => rankOf(p, guard + 1))) + 1 : 0
+    rank.set(id, v)
+    return v
+  }
+  for (const n of c.nodes) rankOf(n.id)
+  const cols = new Map<number, string[]>()
+  for (const n of c.nodes) cols.set(rank.get(n.id)!, [...(cols.get(rank.get(n.id)!) ?? []), n.id])
+  const order = new Map<string, number>()
+  const ranks = [...cols.keys()].sort((a, b) => a - b)
+  for (const r of ranks) {
+    const ids = cols.get(r)!
+    const bary = (id: string): number => {
+      const ps = (preds.get(id) ?? []).map((p) => order.get(p)).filter((x): x is number => x !== undefined)
+      return ps.length ? ps.reduce((a, b) => a + b, 0) / ps.length : ids.indexOf(id)
+    }
+    const sorted = [...ids].sort((a, b) => bary(a) - bary(b) || ids.indexOf(a) - ids.indexOf(b))
+    sorted.forEach((id, i) => order.set(id, i - (sorted.length - 1) / 2))
+  }
+  const placed = new Map<string, Placed>()
+  for (const n of c.nodes) {
+    const r = rank.get(n.id) ?? 0
+    placed.set(n.id, n.pos ? { x: n.pos.x, y: n.pos.y, rank: r } : { x: r * (NODE_W + GAP_X), y: (order.get(n.id) ?? 0) * (NODE_H + GAP_Y), rank: r })
+  }
+  return placed
+}
+
+/** The line between two steps: right side to left side, or (back) an arc over the top. */
+export function edgePath(a: Placed, b: Placed, back: boolean): { d: string; mid: { x: number; y: number } } {
+  if (back || b.x <= a.x) {
+    const x1 = a.x + NODE_W / 2
+    const x2 = b.x + NODE_W / 2
+    const top = Math.min(a.y, b.y) - 34 - Math.min(60, Math.abs(x1 - x2) * 0.12)
+    return { d: `M ${x1} ${a.y} C ${x1} ${top}, ${x2} ${top}, ${x2} ${b.y}`, mid: { x: (x1 + x2) / 2, y: top + 8 } }
+  }
+  const x1 = a.x + NODE_W
+  const y1 = a.y + NODE_H / 2
+  const x2 = b.x
+  const y2 = b.y + NODE_H / 2
+  const dx = Math.max(30, (x2 - x1) / 2)
+  return { d: `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`, mid: { x: (x1 + x2) / 2, y: (y1 + y2) / 2 } }
+}
+
+// ---------------------------------------------------------------- files
+
+const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+const csvCell = (s: string | number | undefined): string => {
+  const t = s === undefined ? '' : String(s)
+  return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t
+}
+const kindName = (k: WorkflowNodeKind): string => NODE_KINDS.find((x) => x.kind === k)?.label ?? 'Step'
+
+/** Steps in the order they happen (by column, then top to bottom). */
+export function stepsInOrder(c: WorkflowCopy): WorkflowNode[] {
+  const at = layoutCopy(c)
+  return [...c.nodes].sort((a, b) => (at.get(a.id)!.rank - at.get(b.id)!.rank) || (at.get(a.id)!.y - at.get(b.id)!.y))
+}
+
+export function toCsv(wf: Workflow, c: WorkflowCopy): string {
+  const head = ['Step', 'Name', 'Kind', 'Who', 'Tool', 'Minutes', 'Cost', 'Quality (1-5)', 'Quality why', 'Repeats', 'Total minutes', 'Total cost', 'Ideas', 'Note']
+  const rows = stepsInOrder(c).map((n) => {
+    const m = n.measures ?? {}
+    const times = Math.max(1, m.repeats ?? 1)
+    return [n.id, n.label, kindName(n.kind), n.who, n.tool, m.minutes, m.cost, m.quality, m.qualityWhy, m.repeats, m.minutes !== undefined ? m.minutes * times : undefined, m.cost !== undefined ? m.cost * times : undefined, (n.ideas ?? []).map((i) => `${i.name}: ${i.why}`).join('; '), n.note].map(csvCell).join(',')
+  })
+  return `${[head.join(','), ...rows].join('\r\n')}\r\n`
+}
+
+export function toMarkdown(wf: Workflow, c: WorkflowCopy): string {
+  const t = totals(c)
+  const rows = stepsInOrder(c).map((n) => {
+    const m = n.measures ?? {}
+    return `| ${n.id} | ${n.label.replace(/\|/g, '/')} | ${kindName(n.kind)} | ${n.who ?? ''} | ${n.tool ?? ''} | ${m.minutes !== undefined ? minutesLabel(m.minutes) : ''} | ${m.cost !== undefined ? costLabel(m.cost) : ''} | ${m.quality ?? ''} | ${m.repeats ?? ''} |`
+  })
+  const ideas = c.nodes.flatMap((n) => (n.ideas ?? []).map((i) => `- **${n.label}**: ${i.name} (${IDEA_KINDS[i.kind]}): ${i.why}${i.link ? ` (${i.link})` : ''}`))
+  return [
+    `# ${wf.title}`,
+    wf.goal ? `\n${wf.goal}` : '',
+    `\n## ${c.name}${c.about ? `\n\n${c.about}` : ''}`,
+    `\n| Step | Name | Kind | Who | Tool | Time | Cost | Quality | Repeats |\n|---|---|---|---|---|---|---|---|---|\n${rows.join('\n')}`,
+    `\n**Total:** ${t.steps} steps · ${minutesLabel(t.minutes)} · ${costLabel(t.cost)}${t.quality ? ` · quality ${t.quality} (weakest ${t.weakest})` : ''}`,
+    ideas.length ? `\n## Ideas\n\n${ideas.join('\n')}` : '',
+    c.edges.length ? `\n## Links\n\n${c.edges.map((e) => `- ${e.from} → ${e.to}${e.loop ? ' (back-and-forth)' : ''}${e.label ? `: ${e.label}` : ''}`).join('\n')}` : ''
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+export function toMermaid(c: WorkflowCopy): string {
+  const id = (s: string): string => s.replace(/[^A-Za-z0-9_]/g, '_')
+  const label = (s: string): string => s.replace(/"/g, "'")
+  const shape = (n: WorkflowNode): string => {
+    const l = label(n.label)
+    if (n.kind === 'start' || n.kind === 'end') return `${id(n.id)}(["${l}"])`
+    if (n.kind === 'decision') return `${id(n.id)}{"${l}"}`
+    if (n.kind === 'manual') return `${id(n.id)}[/"${l}"/]`
+    if (n.kind === 'wait') return `${id(n.id)}(("${l}"))`
+    return `${id(n.id)}["${l}"]`
+  }
+  const back = backEdges(c)
+  return [
+    'flowchart LR',
+    ...c.nodes.map((n) => `  ${shape(n)}`),
+    ...c.edges.map((e) => `  ${id(e.from)} ${back.has(e.id) ? '-.->' : '-->'}${e.label ? `|"${label(e.label)}"|` : ''} ${id(e.to)}`)
+  ].join('\n')
+}
+
+/** A draw.io (diagrams.net) file, with the steps where they are drawn. */
+export function toDrawio(wf: Workflow, c: WorkflowCopy): string {
+  const at = layoutCopy(c)
+  const style = (n: WorkflowNode): string =>
+    n.kind === 'decision'
+      ? 'rhombus;whiteSpace=wrap;html=1;fillColor=#fff4e6;strokeColor=#e8590c;'
+      : n.kind === 'start' || n.kind === 'end'
+        ? 'rounded=1;arcSize=50;whiteSpace=wrap;html=1;fillColor=#ebfbee;strokeColor=#2f9e44;'
+        : n.kind === 'manual'
+          ? 'shape=document;whiteSpace=wrap;html=1;fillColor=#fff9db;strokeColor=#f08c00;'
+          : 'rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#868e96;'
+  const back = backEdges(c)
+  const cells = [
+    ...c.nodes.map((n) => {
+      const p = at.get(n.id)!
+      const m = measureText(n.measures)
+      return `<mxCell id="${esc(n.id)}" value="${esc(n.label + (m ? `\n${m}` : ''))}" style="${style(n)}" vertex="1" parent="1"><mxGeometry x="${Math.round(p.x)}" y="${Math.round(p.y + 400)}" width="${NODE_W}" height="${NODE_H}" as="geometry"/></mxCell>`
+    }),
+    ...c.edges.map((e) => `<mxCell id="${esc(e.id)}" value="${esc(e.label ?? '')}" style="edgeStyle=orthogonalEdgeStyle;curved=1;html=1;${back.has(e.id) ? 'dashed=1;' : ''}" edge="1" parent="1" source="${esc(e.from)}" target="${esc(e.to)}"><mxGeometry relative="1" as="geometry"/></mxCell>`)
+  ]
+  return `<mxfile host="Plotter"><diagram name="${esc(`${wf.title} - ${c.name}`)}"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells.join('')}</root></mxGraphModel></diagram></mxfile>`
+}
+
+/** A workflow from a .plotter-workflow.json file, checked enough to open (new id; no chat). */
+export function parseWorkflowFile(text: string): Omit<Workflow, 'id' | 'createdAt' | 'updatedAt'> {
+  const j = JSON.parse(text) as Partial<Workflow> & { plotterWorkflow?: number }
+  if (!Array.isArray(j.copies) || !j.copies.length) throw new Error('That is not a Plotter workflow file.')
+  const copies: WorkflowCopy[] = j.copies.map((c, i) => ({
+    id: String(c.id ?? `c${i + 1}`),
+    name: String(c.name ?? `Copy ${i + 1}`),
+    ...(c.from ? { from: String(c.from) } : {}),
+    ...(c.about ? { about: String(c.about) } : {}),
+    nodes: (Array.isArray(c.nodes) ? c.nodes : []).filter((n) => n && n.id).map((n) => ({ ...n, id: String(n.id), label: String(n.label ?? 'Step'), kind: NODE_KINDS.some((k) => k.kind === n.kind) ? n.kind : 'step' })),
+    edges: (Array.isArray(c.edges) ? c.edges : []).filter((e) => e && e.from && e.to).map((e, k) => ({ ...e, id: String(e.id ?? `e${k + 1}`), from: String(e.from), to: String(e.to) })),
+    ...(c.tried ? { tried: c.tried } : {})
+  }))
+  return { title: String(j.title ?? 'Workflow'), goal: String(j.goal ?? ''), copies, log: [], version: 0, seq: Math.max(Number(j.seq) || 0, 1000) }
+}
+
+/** The mapper a reply offered, from its guest-offer block. */
+export function guestOfferIn(text: string): { guest: 'workflow'; why: string } | null {
+  const m = /```[ \t]*guest-offer[ \t]*\n([\s\S]*?)(```|$)/i.exec(text)
+  if (!m) return null
+  try {
+    const j = JSON.parse(m[1]!.trim()) as Record<string, unknown>
+    return j['guest'] === 'workflow' ? { guest: 'workflow', why: String(j['why'] ?? '').trim().slice(0, 200) } : null
+  } catch {
+    return null
+  }
+}

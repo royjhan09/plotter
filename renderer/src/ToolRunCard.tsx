@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import type { ToolRun } from '../../shared/api'
 import { Figure } from './Figure'
+import { WorkflowRunCard } from './Workflow'
 
 /** A Plotter tool run inside a reply: "Ran Python" (code, output, figures), "Saved to memory", "Searched Gmail"… */
 export function ToolRunCard({ run }: { run: ToolRun }): React.JSX.Element {
   const [open, setOpen] = useState(false)
+  if (run.kind === 'workflow') return <WorkflowRunCard run={run} />
   const hasDetail = !!(run.code || run.output || run.error)
   const icon = run.kind === 'python' ? '🐍' : run.kind === 'memory' ? '🧠' : run.kind === 'market' ? '🧩' : run.kind === 'side' ? '↔' : run.kind === 'image' ? '🎨' : run.kind === 'kit' ? '◧' : run.kind === 'skill' ? '📘' : '🔗'
   return (

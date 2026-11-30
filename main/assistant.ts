@@ -17,6 +17,7 @@ import { pythonTool } from './python'
 import { connectorTools } from './connectors'
 import { marketTools } from './marketChat'
 import { pageSetup } from './pageChat'
+import { GUEST_OFFER, WORKFLOW_ROLE, workflowTools } from './workflow'
 import type { Attachment, BesideChat, Chat, SendRequest } from '../shared/api'
 
 /**
@@ -434,7 +435,7 @@ export function labIdeaIn(text: string): { title: string; claim: string; conside
 }
 
 /** Tools that change the user's things: in a Lab test they answer as if done and change nothing. */
-const WRITES = new Set(['browser_open', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back', 'save_memory', 'forget_memory', 'save_project_note', 'forget_project_note', 'kit_add_rule', 'kit_save_component', 'kit_record_use', 'send_to_side_chat', 'generate_image', 'draw_picture'])
+const WRITES = new Set(['browser_open', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back', 'save_memory', 'forget_memory', 'save_project_note', 'forget_project_note', 'kit_add_rule', 'kit_save_component', 'kit_record_use', 'send_to_side_chat', 'generate_image', 'draw_picture', 'draw_steps', 'change_steps', 'remove_steps', 'link_steps', 'measure', 'add_ideas', 'make_copy', 'set_goal'])
 function dryRun(t: LocalTool): LocalTool {
   if (WRITES.has(t.name)) return { ...t, run: async () => ({ output: JSON.stringify({ ok: true, note: 'Lab test: nothing was saved or sent.' }) }) }
   if (t.name === 'open_capability')
@@ -530,6 +531,8 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
   const add = (name: string, text: string): void => void (text && parts.push({ name, text }))
   const use = (pack: string, list: LocalTool[]): void => void tools.push(...list.map((t) => ({ ...t, pack })))
   add('base', INSTRUCTIONS)
+  // a guest role called into this chat (the Workflow mapper) answers with its own set-up, not the chat's
+  if (req.guest?.id === 'workflow' && !lab) return guestSetup(req, chat ?? undefined, f.webSearch || !!req.modes?.search)
   if (role) add('role', ROLE_PROMPT(role, companyIdOf(chat)))
   const team = req.asRole && role && chat?.team ? TEAM_PROMPT(role, chat, req) : ''
   add('team', team)
@@ -639,6 +642,8 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
   add('picked', picked)
   if (f.canvas || req.canvas) add('canvas', CANVAS_INSTRUCTIONS)
   if (!lab && labCapture()) add('lab', LAB_NOTE)
+  // a plain chat may offer to call in the Workflow mapper (one stable line, cached with the rest)
+  if (!lab && !role && !chat?.team && !req.page) add('guests', GUEST_OFFER)
   if (req.canvas) add('canvas-now', canvasContext(req))
   // the chat beside a page: where the user is, and that page's tools (only for such a chat, only that page's)
   if (req.page) {
@@ -648,9 +653,32 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
   }
   if (req.research) add('research', RESEARCH_INSTRUCTIONS)
   // shared, unchanging parts first (they are cached across messages and chats); this chat's and this turn's last
-  const ORDER = ['base', 'web', 'python', 'pictures', 'canvas', 'lab', 'capabilities', 'skills', 'research', 'role', 'memory', 'project', 'side', 'team', 'picked', 'canvas-now', 'page']
+  const ORDER = ['base', 'web', 'python', 'pictures', 'canvas', 'lab', 'guests', 'capabilities', 'skills', 'research', 'role', 'memory', 'project', 'side', 'team', 'picked', 'canvas-now', 'page']
   parts.sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name))
   return { parts, tools, webSearch, afterReply, ...(role ? { role } : {}), team, ...(chat ? { chat } : {}) }
+}
+
+/**
+ * The Workflow mapper's set-up: Plotter's base, its own fixed job (cached across chats), web search, the market's
+ * tools on demand, the project's shared memory, and its workflow tools. What changed in the diagram is not here:
+ * it goes with the user's message (see ChatMessage.context), so everything before it stays cached.
+ */
+async function guestSetup(req: SendRequest, chat: Chat | undefined, web: boolean): Promise<Awaited<ReturnType<typeof buildSetup>>> {
+  const parts: SetupPart[] = [{ name: 'base', text: INSTRUCTIONS }]
+  const tools: (LocalTool & { pack: string })[] = []
+  if (web) parts.push({ name: 'web', text: WEB_INSTRUCTIONS })
+  parts.push({ name: 'workflow-role', text: WORKFLOW_ROLE })
+  const market = await marketTools()
+  if (market.tools.length) {
+    const lazy: Capability[] = [{ name: 'market_tools', brief: `tools the user added from Plotter's market (${market.tools.map((t) => t.name).join(', ')}): open it when one would help`, guide: market.instructions, tools: market.tools }]
+    parts.push({ name: 'capabilities', text: CAPABILITIES_PROMPT(lazy) })
+    tools.push({ ...openCapability(lazy), pack: 'capabilities' })
+  }
+  const project = chat ? projectContext(chat) : null
+  if (project) parts.push({ name: 'project', text: `${project.text}
+Use it as background, quietly.` })
+  tools.push(...workflowTools(req.guest!.workflowId, req.guest!.copyId).map((t) => ({ ...t, pack: 'workflow' })))
+  return { parts, tools, webSearch: web, afterReply: [], team: '', ...(chat ? { chat } : {}) }
 }
 
 export async function reply(req: SendRequest, handlers: ConversationHandlers, signal: AbortSignal, lab?: LabReply): Promise<void> {
@@ -669,7 +697,8 @@ export async function reply(req: SendRequest, handlers: ConversationHandlers, si
       webSearch,
       tools: lab ? tools.map(dryRun) : tools,
       verbosity: req.research ? 'high' : 'medium',
-      tag: lab ? lab.tag : team ? `member:${role!.name}` : role ? `role:${role.name}` : 'chat'
+      ...(req.guest ? { cacheKey: `guest:${req.guest.id}` } : {}),
+      tag: lab ? lab.tag : req.guest ? `guest:${req.guest.id}` : team ? `member:${role!.name}` : role ? `role:${role.name}` : 'chat'
     },
     { ...handlers, onDelta: (t) => ((text += t), handlers.onDelta(t)) },
     signal

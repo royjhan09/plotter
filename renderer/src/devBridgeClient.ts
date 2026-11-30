@@ -1,3 +1,4 @@
+import type { WorkflowOp } from '../../shared/workflow'
 import type { ApprovalAsk, ClaudeCodeUpdate, PlotterApi, PythonStatus, ReplyEvent, SideDelivery, SpeechStatus } from '../../shared/api'
 
 /**
@@ -45,7 +46,8 @@ const listeners = {
   browserAgent: new Set<(a: { who: string; what: string }) => void>(),
   skills: new Set<() => void>(),
   plugins: new Set<() => void>(),
-  approval: new Set<(a: ApprovalAsk) => void>()
+  approval: new Set<(a: ApprovalAsk) => void>(),
+  workflow: new Set<(e: { workflowId: string; ops: WorkflowOp[] }) => void>()
 }
 
 export function installDevBridge(): void {
@@ -66,6 +68,7 @@ export function installDevBridge(): void {
   events.addEventListener('approval:ask', (e) => listeners.approval.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('roles:changed', () => listeners.roles.forEach((l) => l()))
   events.addEventListener('kits:changed', (e) => listeners.kits.forEach((l) => l(JSON.parse((e as MessageEvent).data).kitId)))
+  events.addEventListener('workflow:ops', (e) => listeners.workflow.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('speech:status', (e) => listeners.speech.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
 
   const api: PlotterApi = {
@@ -244,6 +247,19 @@ export function installDevBridge(): void {
       title: (userText, replyText) => call('chats:title', userText, replyText),
       suggest: (kind, userText, replyText) => call('chats:suggest', kind, userText, replyText),
       brief: (chatId) => call('chats:brief', chatId)
+    },
+    workflow: {
+      list: (filter) => call('workflow:list', filter),
+      get: (id) => call('workflow:get', id),
+      create: (input) => call('workflow:create', input),
+      apply: (id, edits) => call('workflow:apply', id, edits),
+      remove: (id) => call('workflow:remove', id),
+      note: (id, seen, copyId) => call('workflow:note', id, seen, copyId),
+      importFile: (text, projectId) => call('workflow:import', text, projectId),
+      onOps: (listener) => {
+        listeners.workflow.add(listener)
+        return () => listeners.workflow.delete(listener)
+      }
     },
     reply: {
       send: (request) => call('reply:send', request),

@@ -1,0 +1,1097 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import type { ToolRun } from '../../shared/api'
+import {
+  applyOps,
+  backEdges,
+  copyOf,
+  costLabel,
+  edgePath,
+  IDEA_KINDS,
+  layoutCopy,
+  minutesLabel,
+  NODE_H,
+  NODE_KINDS,
+  NODE_W,
+  toCsv,
+  toDrawio,
+  toMarkdown,
+  toMermaid,
+  totals,
+  type Placed,
+  type Workflow,
+  type WorkflowCopy,
+  type WorkflowEdit,
+  type WorkflowIdea,
+  type WorkflowIdeaKind,
+  type WorkflowMeasures,
+  type WorkflowNode,
+  type WorkflowNodeKind,
+  type WorkflowOp,
+  type WorkflowSummary
+} from '../../shared/workflow'
+
+/**
+ * The workflow panel beside the chat: the diagram the Workflow mapper draws (and you edit), played live. New lines
+ * grow out of their step and a step forms at the tip; the view follows what is changing, and zooms out to keep two
+ * things in view when they appear together. You can rename, move, link, measure and add ideas by hand; every change
+ * is saved as one numbered op, and the mapper is told only those changes with your next message.
+ */
+
+const api = window.plotter
+
+export type WorkflowTarget = { id: string; copyId?: string }
+
+export const WorkflowContext = createContext<{ open: (id: string, copyId?: string) => void; close: () => void; current: WorkflowTarget | null }>({ open: () => undefined, close: () => undefined, current: null })
+export const useWorkflow = (): { open: (id: string, copyId?: string) => void; close: () => void; current: WorkflowTarget | null } => useContext(WorkflowContext)
+
+/** The Workflow mapper's own face: a round leaf-green badge with a little flow (three steps, two lines). */
+export function MapperAvatar({ size = 30, working = false, className = '' }: { size?: number; working?: boolean; className?: string }): React.JSX.Element {
+  return (
+    <svg className={`mapper-avatar ${working ? 'working' : ''} ${className}`} viewBox="0 0 32 32" width={size} height={size} aria-hidden="true">
+      <defs>
+        <linearGradient id="mapper-g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#69db7c" />
+          <stop offset="1" stopColor="#2f9e44" />
+        </linearGradient>
+      </defs>
+      <circle cx="16" cy="16" r="15" fill="url(#mapper-g)" />
+      <path className="mapper-line" d="M9 12 C13 12 13 20 17 20 M17 20 C20 20 20 12 23 12" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" />
+      <rect x="5.5" y="9.5" width="6" height="5" rx="1.6" fill="#fff" />
+      <rect className="mapper-mid" x="14" y="17.5" width="6" height="5" rx="1.6" fill="#ffe066" />
+      <rect x="21" y="9.5" width="6" height="5" rx="1.6" fill="#fff" />
+    </svg>
+  )
+}
+
+/** The card a mapper's tool leaves in its reply: what it drew, and a way to open the diagram. */
+export function WorkflowRunCard({ run }: { run: ToolRun }): React.JSX.Element {
+  const { open, current } = useWorkflow()
+  const id = run.output ?? ''
+  return (
+    <div className="toolrun workflow">
+      <button className="toolrun-head" onClick={() => id && open(id)} disabled={!id || current?.id === id}>
+        <span className="toolrun-icon wf-run-icon">
+          <MapperAvatar size={16} />
+        </span>
+        <span className="toolrun-title">{run.title}</span>
+        {id && current?.id !== id && <span className="toolrun-toggle">Open diagram</span>}
+      </button>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- motion
+
+/** One step of a batch: its line grows, then the step forms at the tip. */
+const WAVE_MS = 620
+const GROW_MS = 420
+const FORM_MS = 380
+
+type Fresh = { nodes: Map<string, number>; edges: Map<string, number>; pulse: Map<string, number>; ghosts: { node: WorkflowNode; at: Placed; until: number }[] }
+type Cam = { x: number; y: number; k: number }
+type Box = { x1: number; y1: number; x2: number; y2: number }
+
+const boxOf = (pts: Placed[]): Box | null =>
+  pts.length ? { x1: Math.min(...pts.map((p) => p.x)), y1: Math.min(...pts.map((p) => p.y)), x2: Math.max(...pts.map((p) => p.x + NODE_W)), y2: Math.max(...pts.map((p) => p.y + NODE_H)) } : null
+
+function fitCam(b: Box, vw: number, vh: number, pad = 70, max = 1.1): Cam {
+  const k = Math.max(0.28, Math.min(max, (vw - pad * 2) / Math.max(1, b.x2 - b.x1), (vh - pad * 2) / Math.max(1, b.y2 - b.y1)))
+  return { k, x: vw / 2 - ((b.x1 + b.x2) / 2) * k, y: vh / 2 - ((b.y1 + b.y2) / 2) * k }
+}
+
+const fid = (): string => `u${Math.random().toString(36).slice(2, 7)}`
+
+// ---------------------------------------------------------------- files
+
+function save(name: string, blob: Blob): void {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = name.replace(/[\\/:*?"<>|]/g, '_')
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500)
+}
+
+const xml = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+function wrap(s: string, max: number): string[] {
+  const words = s.split(/\s+/)
+  const lines: string[] = []
+  let line = ''
+  for (const w of words) {
+    if ((line + ' ' + w).trim().length > max && line) {
+      lines.push(line)
+      line = w
+    } else line = (line + ' ' + w).trim()
+  }
+  if (line) lines.push(line)
+  return lines.slice(0, 2).map((l, i, a) => (i === 1 && a.length === 2 && lines.length > 2 ? `${l}…` : l))
+}
+
+const KIND_FILL: Record<WorkflowNodeKind, [string, string]> = {
+  start: ['#ebfbee', '#2f9e44'],
+  end: ['#ebfbee', '#2f9e44'],
+  step: ['#ffffff', '#adb5bd'],
+  manual: ['#fff9db', '#f08c00'],
+  decision: ['#fff4e6', '#e8590c'],
+  wait: ['#f1f3f5', '#868e96']
+}
+
+function badgeText(m?: WorkflowMeasures): string {
+  if (!m) return ''
+  return [m.minutes !== undefined ? `⏱ ${minutesLabel(m.minutes)}` : '', m.cost !== undefined ? costLabel(m.cost) : '', m.quality ? `★${m.quality}` : '', m.repeats && m.repeats > 1 ? `×${m.repeats}` : ''].filter(Boolean).join('  ')
+}
+
+/** The copy as a picture (SVG), drawn like the panel shows it, light. */
+export function workflowSvg(wf: Workflow, c: WorkflowCopy): string {
+  const at = layoutCopy(c)
+  const b = boxOf([...at.values()]) ?? { x1: 0, y1: 0, x2: NODE_W, y2: NODE_H }
+  const pad = 40
+  const head = 56
+  const x0 = b.x1 - pad
+  const y0 = b.y1 - pad - 60 - head
+  const w = b.x2 - b.x1 + pad * 2
+  const h = b.y2 - b.y1 + pad * 2 + 60 + head
+  const back = backEdges(c)
+  const edges = c.edges
+    .map((e) => {
+      const a = at.get(e.from)
+      const z = at.get(e.to)
+      if (!a || !z) return ''
+      const isBack = back.has(e.id) || z.x <= a.x
+      const p = edgePath(a, z, isBack)
+      const tip = isBack ? `${z.x + NODE_W / 2 - 5},${z.y - 8} ${z.x + NODE_W / 2 + 5},${z.y - 8} ${z.x + NODE_W / 2},${z.y}` : `${z.x - 9},${z.y + NODE_H / 2 - 5} ${z.x - 9},${z.y + NODE_H / 2 + 5} ${z.x},${z.y + NODE_H / 2}`
+      return `<path d="${p.d}" fill="none" stroke="#868e96" stroke-width="1.8" ${isBack ? 'stroke-dasharray="6 5"' : ''}/><polygon points="${tip}" fill="#868e96"/>${e.label ? `<text x="${p.mid.x}" y="${p.mid.y - 6}" text-anchor="middle" font-size="11" fill="#495057">${xml(e.label)}</text>` : ''}`
+    })
+    .join('')
+  const nodes = c.nodes
+    .map((n) => {
+      const p = at.get(n.id)!
+      const [fill, stroke] = KIND_FILL[n.kind] ?? KIND_FILL.step
+      const lines = wrap(n.label, 22)
+      const sub = [n.who, n.tool].filter(Boolean).join(' · ')
+      const badge = badgeText(n.measures)
+      return `<g transform="translate(${p.x},${p.y})"><rect width="${NODE_W}" height="${NODE_H}" rx="${n.kind === 'start' || n.kind === 'end' ? NODE_H / 2 : 12}" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>${lines.map((l, i) => `<text x="14" y="${22 + i * 16}" font-size="13" font-weight="600" fill="#212529">${xml(l)}</text>`).join('')}${sub ? `<text x="14" y="${NODE_H - (badge ? 24 : 10)}" font-size="10.5" fill="#868e96">${xml(sub.slice(0, 30))}</text>` : ''}${badge ? `<text x="14" y="${NODE_H - 9}" font-size="10.5" fill="#495057">${xml(badge)}</text>` : ''}</g>`
+    })
+    .join('')
+  const t = totals(c)
+  const sum = `${t.steps} steps · ${minutesLabel(t.minutes)} · ${costLabel(t.cost)}${t.quality ? ` · quality ${t.quality}` : ''}`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${y0} ${w} ${h}" width="${w}" height="${h}" font-family="Segoe UI, Malgun Gothic, system-ui, sans-serif"><rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="#ffffff"/><text x="${x0 + pad}" y="${y0 + 34}" font-size="18" font-weight="600" fill="#212529">${xml(`${wf.title} — ${c.name}`)}</text><text x="${x0 + pad}" y="${y0 + 56}" font-size="12" fill="#868e96">${xml(sum)}</text>${edges}${nodes}</svg>`
+}
+
+async function savePng(name: string, svg: string): Promise<void> {
+  const img = new Image()
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+  await img.decode()
+  const canvas = document.createElement('canvas')
+  canvas.width = img.width * 2
+  canvas.height = img.height * 2
+  const g = canvas.getContext('2d')!
+  g.scale(2, 2)
+  g.drawImage(img, 0, 0)
+  const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'))
+  if (blob) save(name, blob)
+}
+
+export type WorkflowFormat = 'png' | 'svg' | 'json' | 'csv' | 'md' | 'mmd' | 'drawio'
+export const WORKFLOW_FORMATS: { format: WorkflowFormat; label: string; desc: string }[] = [
+  { format: 'png', label: 'Picture (PNG)', desc: 'For slides and documents' },
+  { format: 'svg', label: 'Picture (SVG)', desc: 'Sharp at any size' },
+  { format: 'json', label: 'Plotter file (.json)', desc: 'Everything, to open in Plotter again' },
+  { format: 'csv', label: 'Steps table (.csv)', desc: 'For Excel and Sheets' },
+  { format: 'md', label: 'Steps table (.md)', desc: 'For notes and docs' },
+  { format: 'mmd', label: 'Mermaid (.mmd)', desc: 'For diagram tools that read Mermaid' },
+  { format: 'drawio', label: 'draw.io (.drawio)', desc: 'To edit in diagrams.net' }
+]
+
+export async function downloadWorkflow(wf: Workflow, c: WorkflowCopy, format: WorkflowFormat): Promise<void> {
+  const base = wf.copies.length > 1 ? `${wf.title} - ${c.name}` : wf.title
+  const text = (t: string, type = 'text/plain'): Blob => new Blob([t], { type: `${type};charset=utf-8` })
+  if (format === 'svg') return save(`${base}.svg`, text(workflowSvg(wf, c), 'image/svg+xml'))
+  if (format === 'png') return savePng(`${base}.png`, workflowSvg(wf, c))
+  if (format === 'json') {
+    const { log: _log, chatId: _c, ...rest } = wf
+    return save(`${wf.title}.plotter-workflow.json`, text(JSON.stringify({ plotterWorkflow: 1, ...rest }, null, 2), 'application/json'))
+  }
+  if (format === 'csv') return save(`${base}.csv`, new Blob(['﻿', toCsv(wf, c)], { type: 'text/csv;charset=utf-8' }))
+  if (format === 'md') return save(`${base}.md`, text(toMarkdown(wf, c), 'text/markdown'))
+  if (format === 'mmd') return save(`${base}.mmd`, text(toMermaid(c)))
+  return save(`${base}.drawio`, text(toDrawio(wf, c), 'application/xml'))
+}
+
+// ---------------------------------------------------------------- the panel
+
+export function WorkflowPanel({ target, onCopy, onClose }: { target: WorkflowTarget; onCopy: (copyId: string) => void; onClose: () => void }): React.JSX.Element {
+  const [wf, setWf] = useState<Workflow | null>(null)
+  const [missing, setMissing] = useState(false)
+  const wfRef = useRef<Workflow | null>(null)
+  wfRef.current = wf
+  const copy = wf ? (copyOf(wf, target.copyId) ?? wf.copies[0]) : undefined
+  const copyRef = useRef(copy?.id)
+  copyRef.current = copy?.id
+  const [view, setView] = useState<'diagram' | 'compare'>('diagram')
+  const [follow, setFollow] = useState(true)
+  const followRef = useRef(follow)
+  followRef.current = follow
+  const [sel, setSel] = useState<{ node?: string; edge?: string } | null>(null)
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const [menu, setMenu] = useState(false)
+  const [copyName, setCopyName] = useState<string | null>(null)
+  const viewRef = useRef<HTMLDivElement>(null)
+
+  // motion state (refs: changed every frame without re-rendering React until a frame is drawn)
+  const fresh = useRef<Fresh>({ nodes: new Map(), edges: new Map(), pulse: new Map(), ghosts: [] })
+  const disp = useRef(new Map<string, { x: number; y: number }>())
+  const cam = useRef<Cam>({ x: 0, y: 0, k: 1 })
+  const camGoal = useRef<Cam | null>(null)
+  const busyUntil = useRef(0)
+  const dragPos = useRef(new Map<string, { x: number; y: number }>())
+  const [, setFrame] = useState(0)
+  const timers = useRef<number[]>([])
+
+  const layout = useMemo(() => (copy ? layoutCopy(copy) : new Map<string, Placed>()), [copy])
+  const layoutRef = useRef(layout)
+  layoutRef.current = layout
+  const back = useMemo(() => (copy ? backEdges(copy) : new Set<string>()), [copy])
+
+  const size = (): { w: number; h: number } => ({ w: viewRef.current?.clientWidth ?? 600, h: viewRef.current?.clientHeight ?? 500 })
+  const fitAll = useCallback((jump = false) => {
+    const b = boxOf([...layoutRef.current.values()])
+    if (!b) return
+    const s = size()
+    const goal = fitCam(b, s.w, s.h, 60, 1)
+    if (jump) cam.current = goal
+    camGoal.current = goal
+  }, [])
+
+  // load
+  useEffect(() => {
+    let live = true
+    setMissing(false)
+    disp.current.clear()
+    void api.workflow.get(target.id).then((w) => {
+      if (!live) return
+      if (!w) return setMissing(true)
+      setWf(w)
+      requestAnimationFrame(() => fitAll(true))
+    })
+    return () => {
+      live = false
+    }
+  }, [target.id, fitAll])
+
+  // a new copy opened: show all of it
+  useEffect(() => {
+    disp.current.clear()
+    requestAnimationFrame(() => fitAll(true))
+    setSel(null)
+  }, [copy?.id, fitAll])
+
+  // changes as they come: play them
+  useEffect(() => {
+    const later = (ms: number, fn: () => void): void => void timers.current.push(window.setTimeout(fn, Math.max(0, ms)))
+    const off = api.workflow.onOps((e) => {
+      if (e.workflowId !== target.id) return
+      const prev = wfRef.current
+      if (!prev) return
+      const ops = e.ops.filter((o) => o.n > prev.version)
+      if (!ops.length) return
+      const next = applyOps(prev, ops)
+      // the mapper made a copy: open it
+      const made = [...ops].reverse().find((o): o is Extract<WorkflowOp, { op: 'copy' }> => o.op === 'copy' && o.by === 'role')
+      const cid = made ? made.copyId : (copyRef.current ?? next.copies[0]?.id)
+      if (made) onCopy(made.copyId)
+      const after = copyOf(next, cid)
+      const before = copyOf(prev, cid)
+      wfRef.current = next
+      setWf(next)
+      if (!after) return
+      const at = layoutCopy(after)
+      const mine = ops.filter((o) => 'copyId' in o && o.copyId === cid)
+      const added = new Set(mine.filter((o) => o.op === 'add').map((o) => (o as Extract<WorkflowOp, { op: 'add' }>).node.id).filter((id) => at.has(id)))
+      const links = mine.filter((o) => o.op === 'connect').map((o) => (o as Extract<WorkflowOp, { op: 'connect' }>).edge).filter((ed) => after.edges.some((x) => x.id === ed.id))
+      // waves: a step forms one wave after the new step it follows (two branches from one step form together)
+      const wave = new Map<string, number>()
+      const order = [...added].sort((a, b) => at.get(a)!.rank - at.get(b)!.rank)
+      for (const id of order) {
+        const into = after.edges.filter((x) => x.to === id && added.has(x.from) && at.get(x.from)!.rank < at.get(id)!.rank)
+        wave.set(id, 1 + Math.max(0, ...into.map((x) => wave.get(x.from) ?? 1)))
+      }
+      const now = performance.now()
+      const base = Math.max(0, busyUntil.current - now)
+      const hasLine = (id: string): boolean => links.some((l) => l.to === id)
+      const f = fresh.current
+      const maxWave = Math.max(0, ...wave.values(), links.length ? 1 : 0)
+      for (const id of added) f.nodes.set(id, base + ((wave.get(id) ?? 1) - 1) * WAVE_MS + (hasLine(id) ? GROW_MS * 0.8 : 0))
+      for (const l of links) {
+        const w = added.has(l.to) ? (wave.get(l.to) ?? 1) : added.has(l.from) ? (wave.get(l.from) ?? 1) + 0.6 : 1
+        f.edges.set(l.id, base + (w - 1) * WAVE_MS)
+      }
+      for (const o of mine) if (o.op === 'update') f.pulse.set(o.nodeId, base)
+      for (const o of mine)
+        if (o.op === 'remove' && before) {
+          const n = before.nodes.find((x) => x.id === o.nodeId)
+          const p = disp.current.get(o.nodeId) ?? layoutRef.current.get(o.nodeId)
+          if (n && p) f.ghosts.push({ node: n, at: { x: p.x, y: p.y, rank: 0 }, until: now + base + 360 })
+        }
+      busyUntil.current = now + base + maxWave * WAVE_MS + (added.size ? FORM_MS : 200)
+      // the view follows: each wave's new steps and the steps their lines grow from
+      // (not for your own edits: the view stays where you are working)
+      if (followRef.current && copyRef.current === cid && ops.some((o) => o.by === 'role')) {
+        const s = size()
+        for (let w = 1; w <= maxWave; w++) {
+          const ids = [...added].filter((id) => (wave.get(id) ?? 1) === w)
+          const from = links.filter((l) => ids.includes(l.to)).map((l) => l.from)
+          const pts = [...ids, ...from].map((id) => at.get(id)).filter((p): p is Placed => !!p)
+          if (!pts.length && w === 1) pts.push(...links.flatMap((l) => [at.get(l.from), at.get(l.to)]).filter((p): p is Placed => !!p))
+          const b = boxOf(pts)
+          if (b) later(base + (w - 1) * WAVE_MS, () => (camGoal.current = fitCam(b, s.w, s.h, 90, 1.05)))
+        }
+        if (!added.size) {
+          const changed = mine.filter((o) => o.op === 'update').map((o) => at.get((o as Extract<WorkflowOp, { op: 'update' }>).nodeId)).filter((p): p is Placed => !!p)
+          const b = boxOf(changed)
+          if (b && changed.length < after.nodes.length) later(base, () => (camGoal.current = fitCam(b, s.w, s.h, 90, 1.05)))
+        }
+      }
+      // forget what has finished playing (so a re-render does not play it again)
+      later(base + maxWave * WAVE_MS + FORM_MS + 400, () => {
+        const t = performance.now()
+        for (const [id, d] of f.nodes) if (now + d + FORM_MS < t) f.nodes.delete(id)
+        for (const [id, d] of f.edges) if (now + d + GROW_MS < t) f.edges.delete(id)
+        for (const [id, d] of f.pulse) if (now + d + 700 < t) f.pulse.delete(id)
+        f.ghosts = f.ghosts.filter((g) => g.until > t)
+        setFrame((x) => x + 1)
+      })
+    })
+    return () => {
+      off()
+      timers.current.forEach((t) => clearTimeout(t))
+      timers.current = []
+    }
+  }, [target.id, onCopy])
+
+  // the frame loop: steps glide to where the layout puts them, the view eases to where it is going
+  useEffect(() => {
+    let raf = 0
+    const tick = (): void => {
+      let moved = false
+      const lay = layoutRef.current
+      for (const [id, p] of lay) {
+        const goal = dragPos.current.get(id) ?? p
+        const d = disp.current.get(id)
+        if (!d) {
+          disp.current.set(id, { x: goal.x, y: goal.y })
+          moved = true
+        } else if (Math.abs(d.x - goal.x) > 0.3 || Math.abs(d.y - goal.y) > 0.3) {
+          const s = dragPos.current.has(id) ? 1 : 0.2
+          d.x += (goal.x - d.x) * s
+          d.y += (goal.y - d.y) * s
+          moved = true
+        }
+      }
+      for (const id of [...disp.current.keys()]) if (!lay.has(id)) disp.current.delete(id)
+      const g = camGoal.current
+      if (g) {
+        const c = cam.current
+        const e = 0.09
+        c.x += (g.x - c.x) * e
+        c.y += (g.y - c.y) * e
+        c.k += (g.k - c.k) * e
+        if (Math.abs(g.x - c.x) < 0.4 && Math.abs(g.y - c.y) < 0.4 && Math.abs(g.k - c.k) < 0.001) {
+          cam.current = { ...g }
+          camGoal.current = null
+        }
+        moved = true
+      }
+      if (moved) setFrame((x) => (x + 1) % 1e9)
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [])
+
+  const apply = useCallback(
+    (edits: WorkflowEdit[]): Promise<WorkflowOp[]> => api.workflow.apply(target.id, edits).catch(() => []),
+    [target.id]
+  )
+
+  // keys: Delete removes what is selected; Escape lets go
+  useEffect(() => {
+    const on = (e: KeyboardEvent): void => {
+      const t = e.target as HTMLElement
+      if (t.closest('input, textarea, select, [contenteditable]')) return
+      if (!viewRef.current?.isConnected || !copy) return
+      if (e.key === 'Escape') setSel(null)
+      if ((e.key === 'Delete' || e.key === 'Backspace') && sel) {
+        e.preventDefault()
+        if (sel.node) void apply([{ op: 'remove', copyId: copy.id, nodeId: sel.node }])
+        if (sel.edge) void apply([{ op: 'disconnect', copyId: copy.id, edgeId: sel.edge }])
+        setSel(null)
+      }
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [sel, copy, apply])
+
+  // ---- pointer: pan, zoom, drag a step, draw a link from a step's +
+  const toWorld = (cx: number, cy: number): { x: number; y: number } => {
+    const r = viewRef.current!.getBoundingClientRect()
+    const c = cam.current
+    return { x: (cx - r.left - c.x) / c.k, y: (cy - r.top - c.y) / c.k }
+  }
+  const [linking, setLinking] = useState<{ from: string; x: number; y: number } | null>(null)
+  const stopFollow = (): void => {
+    camGoal.current = null
+    setFollow(false)
+  }
+  const onBackgroundDown = (e: React.PointerEvent): void => {
+    if ((e.target as HTMLElement).closest('.wf-node, .wf-edge-hit, .wf-inspector, .wf-float')) return
+    setSel(null)
+    const start = { x: e.clientX, y: e.clientY, cx: cam.current.x, cy: cam.current.y }
+    let panned = false
+    const move = (ev: PointerEvent): void => {
+      if (!panned && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 3) return
+      if (!panned) stopFollow()
+      panned = true
+      cam.current = { ...cam.current, x: start.cx + ev.clientX - start.x, y: start.cy + ev.clientY - start.y }
+      setFrame((x) => x + 1)
+    }
+    const up = (): void => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+  useEffect(() => {
+    const el = viewRef.current
+    if (!el) return
+    const wheel = (e: WheelEvent): void => {
+      e.preventDefault()
+      stopFollow()
+      const r = el.getBoundingClientRect()
+      const c = cam.current
+      const k = Math.max(0.2, Math.min(2.2, c.k * Math.exp(-e.deltaY * 0.0015)))
+      const px = e.clientX - r.left
+      const py = e.clientY - r.top
+      cam.current = { k, x: px - ((px - c.x) / c.k) * k, y: py - ((py - c.y) / c.k) * k }
+      setFrame((x) => x + 1)
+    }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => el.removeEventListener('wheel', wheel)
+  }, [view, wf === null])
+
+  const onNodeDown = (e: React.PointerEvent, n: WorkflowNode): void => {
+    if ((e.target as HTMLElement).closest('.wf-plus, input')) return
+    e.stopPropagation()
+    if (!copy) return
+    const start = toWorld(e.clientX, e.clientY)
+    const p = disp.current.get(n.id) ?? layout.get(n.id)!
+    let dragging = false
+    const move = (ev: PointerEvent): void => {
+      const w = toWorld(ev.clientX, ev.clientY)
+      if (!dragging && Math.hypot(w.x - start.x, w.y - start.y) * cam.current.k < 4) return
+      dragging = true
+      dragPos.current.set(n.id, { x: p.x + w.x - start.x, y: p.y + w.y - start.y })
+    }
+    const up = (): void => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      const to = dragPos.current.get(n.id)
+      if (dragging && to) {
+        void apply([{ op: 'move', copyId: copy.id, nodeId: n.id, pos: to }]).then(() => setTimeout(() => dragPos.current.delete(n.id), 50))
+      } else setSel({ node: n.id })
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
+  /** The step's +: a click adds the next step; a drag to another step links them (to empty space: a new step there). */
+  const onPlusDown = (e: React.PointerEvent, n: WorkflowNode): void => {
+    e.stopPropagation()
+    e.preventDefault()
+    if (!copy) return
+    const start = { x: e.clientX, y: e.clientY }
+    let moved = false
+    const move = (ev: PointerEvent): void => {
+      if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 5) return
+      moved = true
+      const w = toWorld(ev.clientX, ev.clientY)
+      setLinking({ from: n.id, ...w })
+    }
+    const up = (ev: PointerEvent): void => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      setLinking(null)
+      const over = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest<HTMLElement>('[data-node]')?.dataset['node']
+      if (moved && over && over !== n.id) {
+        const p = layout.get(n.id)
+        const q = layout.get(over)
+        void apply([{ op: 'connect', copyId: copy.id, edge: { id: '', from: n.id, to: over, ...(p && q && q.x <= p.x ? { loop: true } : {}) } }])
+        return
+      }
+      const id = fid()
+      const w = toWorld(ev.clientX, ev.clientY)
+      void apply([
+        { op: 'add', copyId: copy.id, node: { id, label: 'New step', kind: 'step', ...(moved ? { pos: { x: w.x - NODE_W / 2, y: w.y - NODE_H / 2 } } : {}) } },
+        { op: 'connect', copyId: copy.id, edge: { id: '', from: n.id, to: id } }
+      ]).then(() => {
+        setSel({ node: id })
+        setRenaming(id)
+      })
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
+  const addFirst = (): void => {
+    if (!copy) return
+    const id = fid()
+    void apply([{ op: 'add', copyId: copy.id, node: { id, label: 'Start', kind: 'start' } }]).then(() => {
+      setSel({ node: id })
+      setRenaming(id)
+    })
+  }
+
+  if (missing)
+    return (
+      <aside className="canvas-panel wf-panel">
+        <header className="canvas-head">
+          <span className="canvas-title">Workflow</span>
+          <button className="canvas-btn close" title="Close" onClick={onClose}>
+            ×
+          </button>
+        </header>
+        <div className="wf-empty">This workflow was deleted.</div>
+      </aside>
+    )
+  if (!wf || !copy)
+    return (
+      <aside className="canvas-panel wf-panel">
+        <div className="wf-empty">Opening the workflow…</div>
+      </aside>
+    )
+
+  const c = cam.current
+  const t = totals(copy)
+  const now = performance.now()
+  const f = fresh.current
+  const pos = (id: string): Placed | undefined => {
+    const d = disp.current.get(id)
+    const l = layout.get(id)
+    return d && l ? { ...l, x: d.x, y: d.y } : l
+  }
+  const selNode = sel?.node ? copy.nodes.find((n) => n.id === sel.node) : undefined
+  const selEdge = sel?.edge ? copy.edges.find((x) => x.id === sel.edge) : undefined
+  const delay = (m: Map<string, number>, id: string): number | undefined => {
+    const d = m.get(id)
+    return d === undefined ? undefined : d
+  }
+
+  return (
+    <aside className="canvas-panel wf-panel" onClick={() => setMenu(false)}>
+      <header className="canvas-head wf-head">
+        <MapperAvatar size={22} />
+        <span className="canvas-title" title={wf.goal || wf.title}>
+          {wf.title}
+        </span>
+        <button className={`canvas-btn ${view === 'compare' ? 'on' : ''}`} title="Compare the copies: time, cost, quality and steps" onClick={() => setView(view === 'compare' ? 'diagram' : 'compare')} disabled={wf.copies.length < 2 && view === 'diagram'}>
+          Compare
+        </button>
+        <div className="pop-anchor">
+          <button
+            className="canvas-btn"
+            title="Download"
+            onClick={(e) => {
+              e.stopPropagation()
+              setMenu(!menu)
+            }}
+          >
+            Download
+          </button>
+          {menu && (
+            <div className="pop wf-download" onClick={(e) => e.stopPropagation()}>
+              {WORKFLOW_FORMATS.map((x) => (
+                <button
+                  key={x.format}
+                  className="pop-item"
+                  onClick={() => {
+                    setMenu(false)
+                    void downloadWorkflow(wf, copy, x.format)
+                  }}
+                >
+                  <b>{x.label}</b>
+                  <span>{x.desc}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <button className="canvas-btn close" title="Close the workflow (it stays in this chat and its project)" onClick={onClose}>
+          ×
+        </button>
+      </header>
+      <div className="wf-bar">
+        <div className="wf-copies" role="tablist">
+          {wf.copies.map((x) =>
+            copyName !== null && x.id === copy.id ? (
+              <input
+                key={x.id}
+                className="wf-copy-name"
+                autoFocus
+                value={copyName}
+                onChange={(e) => setCopyName(e.target.value)}
+                onBlur={() => {
+                  if (copyName.trim() && copyName.trim() !== x.name) void apply([{ op: 'copyMeta', copyId: x.id, name: copyName.trim() }])
+                  setCopyName(null)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+                  if (e.key === 'Escape') setCopyName(null)
+                }}
+              />
+            ) : (
+              <button key={x.id} role="tab" aria-selected={x.id === copy.id} className={`wf-copy ${x.id === copy.id ? 'on' : ''}`} onClick={() => (setView('diagram'), onCopy(x.id))} onDoubleClick={() => x.id === copy.id && setCopyName(x.name)} title={x.about ?? 'Double-click to rename'}>
+                {x.name}
+              </button>
+            )
+          )}
+          <button className="wf-copy add" title="Make a copy of this one to change into a plan" onClick={() => void apply([{ op: 'copy', copyId: '', from: copy.id, name: `Plan ${String.fromCharCode(64 + wf.copies.length)}` }]).then((ops) => ops[0]?.op === 'copy' && onCopy(ops[0].copyId))}>
+            + Copy
+          </button>
+        </div>
+        <span className="wf-totals" title={t.measured ? `${t.measured} of ${t.steps} steps measured` : 'Not measured yet'}>
+          {t.steps} steps{t.measured ? ` · ${minutesLabel(t.minutes)} · ${costLabel(t.cost)}${t.quality ? ` · ★${t.quality}` : ''}` : ''}
+        </span>
+      </div>
+      {view === 'compare' ? (
+        <Compare wf={wf} onOpen={(id) => (setView('diagram'), onCopy(id))} onRemove={(id) => void apply([{ op: 'removeCopy', copyId: id }]).then(() => id === copy.id && onCopy(wf.copies.find((x) => x.id !== id)!.id))} />
+      ) : (
+        <div className="wf-view" ref={viewRef} onPointerDown={onBackgroundDown}>
+          <div className="wf-stage" style={{ transform: `translate(${c.x}px, ${c.y}px) scale(${c.k})` }}>
+            <svg className="wf-lines" width="1" height="1" aria-hidden="true">
+              {copy.edges.map((ed) => {
+                const a = pos(ed.from)
+                const z = pos(ed.to)
+                if (!a || !z) return null
+                const isBack = back.has(ed.id) || z.x <= a.x
+                const p = edgePath(a, z, isBack)
+                const d = delay(f.edges, ed.id)
+                const reps = copy.nodes.find((n) => n.id === ed.from)?.measures?.repeats
+                const tip = isBack ? `${z.x + NODE_W / 2 - 5},${z.y - 8} ${z.x + NODE_W / 2 + 5},${z.y - 8} ${z.x + NODE_W / 2},${z.y}` : `${z.x - 9},${z.y + NODE_H / 2 - 5} ${z.x - 9},${z.y + NODE_H / 2 + 5} ${z.x},${z.y + NODE_H / 2}`
+                return (
+                  <g key={ed.id} className={`wf-edge ${isBack ? 'back' : ''} ${d !== undefined ? 'enter' : ''} ${sel?.edge === ed.id ? 'sel' : ''}`} style={d !== undefined ? { ['--d' as string]: `${d}ms` } : undefined}>
+                    <path className="wf-edge-line" d={p.d} {...(d !== undefined ? { pathLength: 1 } : {})} />
+                    <polygon className="wf-edge-tip" points={tip} />
+                    <path
+                      className="wf-edge-hit"
+                      d={p.d}
+                      onPointerDown={(e) => {
+                        e.stopPropagation()
+                        setSel({ edge: ed.id })
+                      }}
+                    />
+                    {(ed.label || (isBack && reps && reps > 1)) && (
+                      <text className="wf-edge-label" x={p.mid.x} y={p.mid.y - 6} textAnchor="middle">
+                        {[ed.label, isBack && reps && reps > 1 ? `×${reps}` : ''].filter(Boolean).join(' ')}
+                      </text>
+                    )}
+                  </g>
+                )
+              })}
+              {linking &&
+                (() => {
+                  const a = pos(linking.from)
+                  return a ? <path className="wf-edge-draft" d={`M ${a.x + NODE_W} ${a.y + NODE_H / 2} L ${linking.x} ${linking.y}`} /> : null
+                })()}
+            </svg>
+            {f.ghosts
+              .filter((g) => g.until > now)
+              .map((g) => (
+                <div key={`ghost-${g.node.id}`} className={`wf-node kind-${g.node.kind} leave`} style={{ transform: `translate(${g.at.x}px, ${g.at.y}px)` }}>
+                  <div className="wf-node-label">{g.node.label}</div>
+                </div>
+              ))}
+            {copy.nodes.map((n) => {
+              const p = pos(n.id)
+              if (!p) return null
+              const d = delay(f.nodes, n.id)
+              const pulse = delay(f.pulse, n.id)
+              const sub = [n.who, n.tool].filter(Boolean).join(' · ')
+              const m = n.measures
+              return (
+                <div
+                  key={n.id}
+                  data-node={n.id}
+                  className={`wf-node kind-${n.kind} ${d !== undefined ? 'enter' : ''} ${pulse !== undefined && d === undefined ? 'pulse' : ''} ${sel?.node === n.id ? 'sel' : ''} ${n.pos ? 'pinned' : ''}`}
+                  style={{ transform: `translate(${p.x}px, ${p.y}px)`, ...(d !== undefined ? { ['--d' as string]: `${d}ms` } : pulse !== undefined ? { ['--d' as string]: `${pulse}ms` } : {}) }}
+                  onPointerDown={(e) => onNodeDown(e, n)}
+                  onDoubleClick={() => setRenaming(n.id)}
+                >
+                  {renaming === n.id ? (
+                    <input
+                      className="wf-node-input"
+                      autoFocus
+                      defaultValue={n.label === 'New step' ? '' : n.label}
+                      placeholder="Name this step"
+                      onFocus={(e) => e.target.select()}
+                      onBlur={(e) => {
+                        const v = e.target.value.trim()
+                        if (v && v !== n.label) void apply([{ op: 'update', copyId: copy.id, nodeId: n.id, patch: { label: v } }])
+                        setRenaming(null)
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+                        if (e.key === 'Escape') setRenaming(null)
+                      }}
+                    />
+                  ) : (
+                    <div className="wf-node-label">{n.label}</div>
+                  )}
+                  {sub && <div className="wf-node-sub">{sub}</div>}
+                  {m && (m.minutes !== undefined || m.cost !== undefined || m.quality || (m.repeats ?? 1) > 1) && (
+                    <div className="wf-badges">
+                      {m.minutes !== undefined && <span>⏱ {minutesLabel(m.minutes)}</span>}
+                      {m.cost !== undefined && <span>{costLabel(m.cost)}</span>}
+                      {m.quality ? <span className={`q q${m.quality}`}>★{m.quality}</span> : null}
+                      {(m.repeats ?? 1) > 1 && <span>×{m.repeats}</span>}
+                    </div>
+                  )}
+                  {n.ideas && n.ideas.length > 0 && (
+                    <span className="wf-ideas-dot" title={n.ideas.map((i) => i.name).join(', ')}>
+                      {n.ideas.length}
+                    </span>
+                  )}
+                  <button className="wf-plus" title="Add the next step (or drag to another step to link them)" onPointerDown={(e) => onPlusDown(e, n)}>
+                    +
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+          {!copy.nodes.length && (
+            <div className="wf-empty-diagram">
+              <p>No steps yet. Ask the Workflow mapper in the chat, or start drawing.</p>
+              <button className="btn small" onClick={addFirst}>
+                Add the first step
+              </button>
+            </div>
+          )}
+          <div className="wf-float wf-viewbtns">
+            <button
+              className={`canvas-btn ${follow ? 'on' : ''}`}
+              title={follow ? 'The view follows what changes (move or zoom it yourself to stop)' : 'Follow what changes'}
+              onClick={() => {
+                setFollow(!follow)
+                if (!follow) fitAll()
+              }}
+            >
+              {follow ? 'Following' : 'Follow'}
+            </button>
+            <button className="canvas-btn" title="Show the whole workflow" onClick={() => fitAll()}>
+              Fit all
+            </button>
+          </div>
+          {selNode && <Inspector key={selNode.id} node={selNode} onApply={(patch) => void apply([{ op: 'update', copyId: copy.id, nodeId: selNode.id, patch }])} onRemove={() => (void apply([{ op: 'remove', copyId: copy.id, nodeId: selNode.id }]), setSel(null))} onClose={() => setSel(null)} />}
+          {selEdge && (
+            <div className="wf-float wf-edgebar">
+              <input
+                key={selEdge.id}
+                defaultValue={selEdge.label ?? ''}
+                placeholder="Label (e.g. yes, fix needed)"
+                onBlur={(e) => e.target.value.trim() !== (selEdge.label ?? '') && void apply([{ op: 'edge', copyId: copy.id, edgeId: selEdge.id, patch: { label: e.target.value } }])}
+                onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+              />
+              <label>
+                <input type="checkbox" checked={!!selEdge.loop} onChange={(e) => void apply([{ op: 'edge', copyId: copy.id, edgeId: selEdge.id, patch: { loop: e.target.checked } }])} /> Back-and-forth
+              </label>
+              <button className="link danger" onClick={() => (void apply([{ op: 'disconnect', copyId: copy.id, edgeId: selEdge.id }]), setSel(null))}>
+                Remove link
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      <footer className="canvas-foot">Edit by hand (double-click to rename, drag + to link). The mapper is told what you changed with your next message.</footer>
+    </aside>
+  )
+}
+
+/** One step in full: what it is, about how long, how much and how good, and the ideas for it. */
+function Inspector({ node, onApply, onRemove, onClose }: { node: WorkflowNode; onApply: (patch: Partial<WorkflowNode>) => void; onRemove: () => void; onClose: () => void }): React.JSX.Element {
+  const m = node.measures ?? {}
+  const text = (k: 'label' | 'who' | 'tool' | 'note', v: string): void => {
+    if ((node[k] ?? '') !== v.trim()) onApply({ [k]: v.trim() } as Partial<WorkflowNode>)
+  }
+  const measure = (patch: Partial<WorkflowMeasures>): void => {
+    const next = { ...m, ...patch }
+    for (const k of Object.keys(next) as (keyof WorkflowMeasures)[]) if (next[k] === undefined || next[k] === '' || (typeof next[k] === 'number' && isNaN(next[k] as number))) delete next[k]
+    onApply({ measures: next })
+  }
+  const numIn = (v: string): number | undefined => (v.trim() === '' ? undefined : Number(v))
+  const [idea, setIdea] = useState<{ name: string; kind: WorkflowIdeaKind; why: string; link: string } | null>(null)
+  return (
+    <div className="wf-float wf-inspector" onPointerDown={(e) => e.stopPropagation()}>
+      <div className="wf-ins-head">
+        <input className="wf-ins-name" defaultValue={node.label} onBlur={(e) => e.target.value.trim() && text('label', e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+        <select value={node.kind} onChange={(e) => onApply({ kind: e.target.value as WorkflowNodeKind })}>
+          {NODE_KINDS.map((k) => (
+            <option key={k.kind} value={k.kind}>
+              {k.label}
+            </option>
+          ))}
+        </select>
+        <button className="canvas-btn close" title="Close" onClick={onClose}>
+          ×
+        </button>
+      </div>
+      <div className="wf-ins-grid">
+        <label>
+          Who
+          <input defaultValue={node.who ?? ''} placeholder="e.g. you, a designer" onBlur={(e) => text('who', e.target.value)} />
+        </label>
+        <label>
+          Tool
+          <input defaultValue={node.tool ?? ''} placeholder="e.g. pencil, Aseprite" onBlur={(e) => text('tool', e.target.value)} />
+        </label>
+        <label>
+          Minutes
+          <input type="number" min={0} defaultValue={m.minutes ?? ''} onBlur={(e) => numIn(e.target.value) !== m.minutes && measure({ minutes: numIn(e.target.value) })} />
+        </label>
+        <label>
+          Cost ($)
+          <input type="number" min={0} step="any" defaultValue={m.cost ?? ''} onBlur={(e) => numIn(e.target.value) !== m.cost && measure({ cost: numIn(e.target.value) })} />
+        </label>
+        <label>
+          Quality
+          <select value={m.quality ?? ''} onChange={(e) => measure({ quality: numIn(e.target.value) })}>
+            <option value="">–</option>
+            {[1, 2, 3, 4, 5].map((q) => (
+              <option key={q} value={q}>
+                {'★'.repeat(q)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Repeats
+          <input type="number" min={1} defaultValue={m.repeats ?? ''} placeholder="1" onBlur={(e) => numIn(e.target.value) !== m.repeats && measure({ repeats: numIn(e.target.value) })} />
+        </label>
+      </div>
+      <label className="wf-ins-wide">
+        Why this quality
+        <input defaultValue={m.qualityWhy ?? ''} onBlur={(e) => e.target.value.trim() !== (m.qualityWhy ?? '') && measure({ qualityWhy: e.target.value.trim() || undefined })} />
+      </label>
+      <label className="wf-ins-wide">
+        Note
+        <textarea rows={2} defaultValue={node.note ?? ''} onBlur={(e) => text('note', e.target.value)} />
+      </label>
+      <div className="wf-ideas">
+        <div className="wf-ideas-head">
+          Ideas to improve it
+          {!idea && (
+            <button className="link" onClick={() => setIdea({ name: '', kind: 'app', why: '', link: '' })}>
+              + Add
+            </button>
+          )}
+        </div>
+        {(node.ideas ?? []).map((i) => (
+          <div key={i.id} className="wf-idea">
+            <span className="wf-idea-kind">{IDEA_KINDS[i.kind]}</span>
+            <b>{i.link ? <a href={i.link} target="_blank" rel="noreferrer">{i.name}</a> : i.name}</b>
+            <span className="wf-idea-why">{i.why}</span>
+            {i.effect && <span className="wf-idea-effect">{[i.effect.minutes !== undefined ? `→ ${minutesLabel(i.effect.minutes)}` : '', i.effect.cost !== undefined ? `→ ${costLabel(i.effect.cost)}` : '', i.effect.quality ? `→ ★${i.effect.quality}` : ''].filter(Boolean).join(' ')}</span>}
+            <button className="wf-idea-x" title="Remove this idea" onClick={() => onApply({ ideas: (node.ideas ?? []).filter((x) => x.id !== i.id) })}>
+              ×
+            </button>
+          </div>
+        ))}
+        {idea && (
+          <div className="wf-idea-new">
+            <input autoFocus placeholder="Name (an app, a tool, a change)" value={idea.name} onChange={(e) => setIdea({ ...idea, name: e.target.value })} />
+            <select value={idea.kind} onChange={(e) => setIdea({ ...idea, kind: e.target.value as WorkflowIdeaKind })}>
+              {(Object.keys(IDEA_KINDS) as WorkflowIdeaKind[]).map((k) => (
+                <option key={k} value={k}>
+                  {IDEA_KINDS[k]}
+                </option>
+              ))}
+            </select>
+            <input placeholder="What it would do here" value={idea.why} onChange={(e) => setIdea({ ...idea, why: e.target.value })} />
+            <input placeholder="Link (optional)" value={idea.link} onChange={(e) => setIdea({ ...idea, link: e.target.value })} />
+            <div className="wf-idea-acts">
+              <button className="link muted" onClick={() => setIdea(null)}>
+                Cancel
+              </button>
+              <button
+                className="btn small"
+                disabled={!idea.name.trim()}
+                onClick={() => {
+                  const add: WorkflowIdea = { id: '', kind: idea.kind, name: idea.name.trim(), why: idea.why.trim(), ...(/^https?:\/\//.test(idea.link.trim()) ? { link: idea.link.trim() } : {}) }
+                  onApply({ ideas: [...(node.ideas ?? []), add] })
+                  setIdea(null)
+                }}
+              >
+                Add idea
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+      <button className="link danger wf-ins-remove" onClick={onRemove}>
+        Remove step
+      </button>
+    </div>
+  )
+}
+
+/** The copies side by side: total time (with repeats), cost, quality, steps, and how each differs from the first. */
+function Compare({ wf, onOpen, onRemove }: { wf: Workflow; onOpen: (id: string) => void; onRemove: (id: string) => void }): React.JSX.Element {
+  const rows = wf.copies.map((c) => ({ c, t: totals(c) }))
+  const first = rows[0]!.t
+  const diff = (a: number, b: number, fmt: (n: number) => string, lowerIsBetter = true): React.ReactNode => {
+    if (!a || a === b) return null
+    // nothing to compare with (the first copy is free, or not measured): say how much it adds
+    if (!b) return <span className={`wf-diff ${lowerIsBetter ? 'bad' : 'good'}`}>+{fmt(a)}</span>
+    const better = lowerIsBetter ? a < b : a > b
+    const pct = Math.round(((a - b) / b) * 100)
+    return (
+      <span className={`wf-diff ${better ? 'good' : 'bad'}`}>
+        {pct > 0 ? '+' : ''}
+        {pct}% ({fmt(Math.abs(a - b))})
+      </span>
+    )
+  }
+  return (
+    <div className="wf-compare">
+      <table>
+        <thead>
+          <tr>
+            <th />
+            {rows.map(({ c }) => (
+              <th key={c.id}>
+                <button className="link" onClick={() => onOpen(c.id)}>
+                  {c.name}
+                </button>
+                {c.about && <small>{c.about}</small>}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Steps</td>
+            {rows.map(({ c, t }, i) => (
+              <td key={c.id}>
+                {t.steps} {i > 0 && diff(t.steps, first.steps, String)}
+              </td>
+            ))}
+          </tr>
+          <tr>
+            <td>Time</td>
+            {rows.map(({ c, t }, i) => (
+              <td key={c.id}>
+                {t.measured ? minutesLabel(t.minutes) : '–'} {i > 0 && diff(t.minutes, first.minutes, minutesLabel)}
+                {c.tried?.minutes !== undefined && <small className="wf-tried">tried: {minutesLabel(c.tried.minutes)}</small>}
+              </td>
+            ))}
+          </tr>
+          <tr>
+            <td>Cost</td>
+            {rows.map(({ c, t }, i) => (
+              <td key={c.id}>
+                {t.measured ? costLabel(t.cost) : '–'} {i > 0 && diff(t.cost, first.cost, costLabel)}
+                {c.tried?.cost !== undefined && <small className="wf-tried">tried: {costLabel(c.tried.cost)}</small>}
+              </td>
+            ))}
+          </tr>
+          <tr>
+            <td>Quality</td>
+            {rows.map(({ c, t }, i) => (
+              <td key={c.id}>
+                {t.quality ? `★${t.quality} (weakest ★${t.weakest})` : '–'} {i > 0 && diff(t.quality, first.quality, (n) => n.toFixed(1), false)}
+                {c.tried?.quality !== undefined && <small className="wf-tried">tried: ★{c.tried.quality}</small>}
+              </td>
+            ))}
+          </tr>
+          <tr>
+            <td>Measured</td>
+            {rows.map(({ c, t }) => (
+              <td key={c.id}>
+                {t.measured} of {t.steps}
+              </td>
+            ))}
+          </tr>
+          <tr>
+            <td />
+            {rows.map(({ c }, i) => (
+              <td key={c.id}>
+                {i > 0 && (
+                  <button className="link muted" onClick={() => onRemove(c.id)}>
+                    Remove copy
+                  </button>
+                )}
+              </td>
+            ))}
+          </tr>
+        </tbody>
+      </table>
+      <p className="wf-compare-note">Estimates until a plan is tried. Ask the mapper to fill in the numbers or explain a trade-off.</p>
+    </div>
+  )
+}
+
+/** A project's or company's workflows, as cards: each opens beside its chat. And a way to open a saved file. */
+export function WorkflowList({ filter, projectId, onOpen, empty }: { filter: { projectId?: string; companyId?: string }; projectId?: string; onOpen: (w: WorkflowSummary) => void; empty?: string }): React.JSX.Element {
+  const [list, setList] = useState<WorkflowSummary[] | null>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const key = JSON.stringify(filter)
+  const load = useCallback(() => void api.workflow.list(JSON.parse(key) as typeof filter).then(setList).catch(() => setList([])), [key])
+  useEffect(() => {
+    load()
+    return api.workflow.onOps(() => load())
+  }, [load])
+  const openFile = async (file: File): Promise<void> => {
+    try {
+      const wf = await api.workflow.importFile(await file.text(), projectId)
+      load()
+      onOpen({ id: wf.id, title: wf.title, goal: wf.goal, copies: [], updatedAt: wf.updatedAt })
+    } catch (e) {
+      alert(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
+    }
+  }
+  return (
+    <div className="wf-list">
+      {list && !list.length && <p className="muted">{empty ?? 'No workflows yet. Call in the Workflow mapper from a chat’s + menu.'}</p>}
+      {(list ?? []).map((w) => {
+        const main = w.copies[0]?.totals
+        return (
+          <button key={w.id} className="wf-card" onClick={() => onOpen(w)}>
+            <span className="wf-card-head">
+              <MapperAvatar size={22} />
+              <b>{w.title}</b>
+            </span>
+            {w.goal && <span className="wf-card-goal">{w.goal}</span>}
+            <span className="wf-card-meta">
+              {main ? `${main.steps} steps${main.measured ? ` · ${minutesLabel(main.minutes)} · ${costLabel(main.cost)}` : ''}` : ''}
+              {w.copies.length > 1 ? ` · ${w.copies.length} copies` : ''}
+              {w.chatTitle ? ` · in “${w.chatTitle}”` : ''}
+            </span>
+          </button>
+        )
+      })}
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (file) void openFile(file)
+        }}
+      />
+      <button className="link wf-open-file" onClick={() => fileRef.current?.click()}>
+        Open a workflow file…
+      </button>
+    </div>
+  )
+}

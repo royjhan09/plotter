@@ -193,6 +193,20 @@ const api: PlotterApi = {
     suggest: (kind, userText, replyText) => ipcRenderer.invoke('chats:suggest', kind, userText, replyText),
     brief: (chatId) => ipcRenderer.invoke('chats:brief', chatId)
   },
+  workflow: {
+    list: (filter) => ipcRenderer.invoke('workflow:list', filter),
+    get: (id) => ipcRenderer.invoke('workflow:get', id),
+    create: (input) => ipcRenderer.invoke('workflow:create', input),
+    apply: (id, edits) => ipcRenderer.invoke('workflow:apply', id, edits),
+    remove: (id) => ipcRenderer.invoke('workflow:remove', id),
+    note: (id, seen, copyId) => ipcRenderer.invoke('workflow:note', id, seen, copyId),
+    importFile: (text, projectId) => ipcRenderer.invoke('workflow:import', text, projectId),
+    onOps: (listener) => {
+      const handler = (_e: IpcRendererEvent, ev: Parameters<typeof listener>[0]): void => listener(ev)
+      ipcRenderer.on('workflow:ops', handler)
+      return () => ipcRenderer.removeListener('workflow:ops', handler)
+    }
+  },
   reply: {
     send: (request) => ipcRenderer.invoke('reply:send', request),
     stop: (requestId) => ipcRenderer.invoke('reply:stop', requestId),

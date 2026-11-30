@@ -111,6 +111,8 @@ interface Props {
   onStartInProject?: (id: string) => void
   /** Opens "Send to Claude Code" with the message box's text as the task (absent when there is no chat yet). */
   onClaudeCode?: () => void
+  /** Calls the Workflow mapper into this chat (the + menu). */
+  onWorkflow?: () => void
   /** claude: a Claude Code chat's box (no files, deep research or voice mode). */
   variant?: 'chatgpt' | 'claude'
   /** Shown where the + button is (a Claude Code chat's folder button). */
@@ -233,6 +235,7 @@ export function Composer(p: Props): React.JSX.Element {
           }}
           onStartInProject={p.onStartInProject}
           onClaudeCode={p.onClaudeCode}
+          onWorkflow={p.onWorkflow}
         />
       )}
       {(p.research || p.modes.image || p.modes.search || (p.modes.tools?.length ?? 0) > 0) && (

@@ -7,6 +7,8 @@ import { ClaudeBuddy } from './ClaudeBuddy'
 import { CLAUDE_CODE } from '@private/renderer/ClaudeCode'
 import { ProjectKit } from '@private/renderer/ProjectKit'
 import icon from '../../assets/sprout.svg'
+import { WorkflowList } from './Workflow'
+import type { WorkflowSummary } from '../../shared/workflow'
 
 const api = window.plotter
 
@@ -40,6 +42,7 @@ export function ProjectPage({
   onDeleted,
   onRoleChat,
   onOpenKit,
+  onOpenWorkflow,
   toast
 }: {
   project: Project
@@ -53,6 +56,8 @@ export function ProjectPage({
   onRoleChat?: (roleId: string) => void
   /** Opens this project's copy of its kit on the Design kits page (what is changed there stays in the project). */
   onOpenKit?: (scopedId: string) => void
+  /** Opens a workflow beside its chat. */
+  onOpenWorkflow?: (w: WorkflowSummary) => void
   toast: (m: string) => void
 }): React.JSX.Element {
   const [name, setName] = useState(project.name)
@@ -147,6 +152,16 @@ export function ProjectPage({
             </div>
           )}
         </section>
+
+        {onOpenWorkflow && (
+          <section className="project-section">
+            <div className="project-section-head">
+              <h3>Workflows</h3>
+            </div>
+            <p className="project-lead">How things in this project get made: the Workflow mapper’s diagrams from its chats, with their copies and numbers.</p>
+            <WorkflowList filter={{ projectId: project.id }} projectId={project.id} onOpen={onOpenWorkflow} empty="No workflows yet. In a chat here, pick Workflow mapper in the + menu (or type @Workflow)." />
+          </section>
+        )}
 
         {ROLES && <ProjectRoles project={project} onChat={onRoleChat} />}
 

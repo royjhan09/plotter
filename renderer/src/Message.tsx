@@ -1,3 +1,4 @@
+import { MapperAvatar } from './Workflow'
 import { useRef, useState } from 'react'
 import type { ChatKind, ChatMessage, HandOff, RoleEntity } from '../../shared/api'
 import { Markdown } from './Markdown'
@@ -114,9 +115,14 @@ export function Message({
     m.speaker && role ? (
       <TeamMessage m={m} role={role} typing={typing} activity={activity} first={teamFirst !== false} chatId={chatId ?? ''} />
     ) : (
-    <div className="msg assistant" data-msg-id={m.id}>
-      {role ? <RoleBot identity={role.identity} replies={role.replies} size={30} working={typing} className="sprout" /> : <SproutBot size={30} working={typing} className="sprout" />}
+    <div className={`msg assistant ${m.speaker === 'workflow' ? 'guest-msg' : ''}`} data-msg-id={m.id}>
+      {m.speaker === 'workflow' ? <MapperAvatar size={30} working={typing} className="sprout" /> : role ? <RoleBot identity={role.identity} replies={role.replies} size={30} working={typing} className="sprout" /> : <SproutBot size={30} working={typing} className="sprout" />}
       <div className="body">
+        {m.speaker === 'workflow' && (
+          <div className="msg-speaker guest">
+            <b>Workflow mapper</b>
+          </div>
+        )}
         {m.speaker && role && (
           <div className="msg-speaker">
             <b>{role.name}</b>

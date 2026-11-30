@@ -4,6 +4,7 @@ import { PageAgent } from './PageAgent'
 import type { PageKind, AuthState, CanvasDoc, ChatKind, ChatMetaPatch, ChatSummary, HandOff, Model, Project, BesideChat, RoleEntity, TeamSetup } from '../../shared/api'
 import { useThemeSetting } from './theme'
 import { CanvasContext, CanvasPanel } from './Canvas'
+import { WorkflowContext, WorkflowPanel, type WorkflowTarget } from './Workflow'
 import { CustomizePanel, Settings, type Tab as SettingsTab } from './Settings'
 import { PDF_EXPORT, PdfPreview } from '@private/renderer/PdfPreview'
 import { ChatList, CompanySwitcher } from './ChatList'
@@ -241,7 +242,21 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setPanel(null)
   }
   const [canvas, setCanvas] = useState<CanvasDoc | null>(null)
-  const canvasApi = useMemo(() => ({ open: (doc: CanvasDoc) => setCanvas(doc), current: canvas }), [canvas])
+  const canvasApi = useMemo(() => ({ open: (doc: CanvasDoc) => (setWorkflow(null), setCanvas(doc)), current: canvas }), [canvas])
+  // a workflow diagram beside the chat (the Workflow mapper's, or one opened from a project)
+  const [workflow, setWorkflow] = useState<WorkflowTarget | null>(null)
+  const workflowApi = useMemo(
+    () => ({ open: (id: string, copyId?: string) => (setCanvas(null), setWorkflow((w) => (w?.id === id && !copyId ? w : { id, ...(copyId ? { copyId } : {}) }))), close: () => setWorkflow(null), current: workflow }),
+    [workflow]
+  )
+  /** A workflow from a project or company page: its chat, with the diagram beside it. */
+  const openWorkflow = (w: { id: string; chatId?: string }): void => {
+    if (w.chatId && chats.some((c) => c.id === w.chatId)) openChat(w.chatId)
+    else closePages()
+    setCanvas(null)
+    setWorkflow({ id: w.id })
+  }
+  const setWorkflowCopy = useCallback((copyId: string) => setWorkflow((w) => (w ? { ...w, copyId } : w)), [])
 
   const refreshList = useCallback(() => void api.chats.list().then(setChats), [])
   const openProject = projectOpen ? projects.find((p) => p.id === projectOpen) : undefined
@@ -548,7 +563,8 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   return (
     <RolesContext.Provider value={roles}>
     <CanvasContext.Provider value={canvasApi}>
-    <div className={`shell ${canvas ? 'with-canvas' : ''} ${pinned ? 'pinned' : ''}`}>
+    <WorkflowContext.Provider value={workflowApi}>
+    <div className={`shell ${canvas || workflow ? 'with-canvas' : ''} ${pinned ? 'pinned' : ''}`}>
       {/* The rail: always there. Hovering an icon slides its panel out (Chats, Customize); a docked panel stays. */}
       <nav className="rail">
         <div className="rail-top">
@@ -845,6 +861,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
             setCompanyOpen(false)
             setRolesOpen(true)
           }}
+          onOpenWorkflow={openWorkflow}
           onNewProject={() =>
             void api.projects.create('New project').then((p) => {
               refreshProjects()
@@ -893,6 +910,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
           onRemoveChat={(id) => updateChat(id, { projectId: null })}
           onRoleChat={(roleId) => newRoleChat(roleId, openProject.id)}
           onOpenKit={(scopedId) => (setKitsStart({ kitId: scopedId }), setKitsOpen(true))}
+          onOpenWorkflow={openWorkflow}
           onDeleted={() => {
             setProjectOpen(null)
             refreshProjects()
@@ -1000,7 +1018,8 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
         )}
       </div>
 
-      {canvas && !settingsOpen && <CanvasPanel doc={canvas} onChange={setCanvas} onClose={() => setCanvas(null)} />}
+      {canvas && !workflow && !settingsOpen && <CanvasPanel doc={canvas} onChange={setCanvas} onClose={() => setCanvas(null)} />}
+      {workflow && !settingsOpen && <WorkflowPanel target={workflow} onCopy={setWorkflowCopy} onClose={() => setWorkflow(null)} />}
 
       {toast && (
         <div className="toast floating" onClick={() => setToast(null)}>
@@ -1040,6 +1059,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
         </div>
       )}
     </div>
+    </WorkflowContext.Provider>
     </CanvasContext.Provider>
     </RolesContext.Provider>
   )

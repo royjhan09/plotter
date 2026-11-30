@@ -1,5 +1,7 @@
 /** What the window and the main process say to each other. */
 
+import type { Workflow, WorkflowEdit, WorkflowOp, WorkflowSummary } from './workflow'
+
 export type Role = 'user' | 'assistant'
 
 /** A photo or file attached to a user message, kept inline. */
@@ -21,7 +23,7 @@ export interface Attachment {
 /** Something Plotter did with one of its own tools while answering (shown in the reply as a card). */
 export interface ToolRun {
   id: string
-  kind: 'python' | 'memory' | 'connector' | 'market' | 'side' | 'image' | 'kit' | 'skill' | 'page'
+  kind: 'python' | 'memory' | 'connector' | 'market' | 'side' | 'image' | 'kit' | 'skill' | 'page' | 'workflow'
   /** One line, e.g. "Ran Python", "Saved to memory", "Searched Gmail". */
   title: string
   /** Python: the code; connector: the request. */
@@ -59,6 +61,12 @@ export interface ChatMessage {
   /** In a team chat: the role that wrote this reply, and who it was speaking to (a member's name, or "you"). */
   speaker?: string
   speakerTo?: string
+  /** Sent with this message but not shown: what changed in the chat's workflow since its mapper last looked. */
+  context?: string
+  /** A reply offered to call in a guest role (shown as a button under it). */
+  offer?: { guest: 'workflow'; why: string }
+  /** A line in the chat, not a message: a guest joined or left. */
+  event?: { guest: 'workflow'; kind: 'joined' | 'left' }
   at: number
 }
 
@@ -108,9 +116,21 @@ export interface Chat {
   roleId?: string
   /** A team chat: several roles working on one purpose, talking to each other to get it done. */
   team?: TeamSetup
+  /** A guest role in this one-on-one chat (it answers until dismissed), and the workflow it works on. */
+  guest?: ChatGuest
+  /** The chat's workflows (kept after the mapper is dismissed). */
+  workflows?: string[]
 }
 
 /** What a team chat is for, and which roles are in it. */
+export interface ChatGuest {
+  id: 'workflow'
+  workflowId: string
+  /** The workflow version the guest last knew (it is told only what changed since). */
+  seen: number
+  joinedAt: number
+}
+
 export interface TeamSetup {
   purpose: string
   members: string[]
@@ -1139,6 +1159,8 @@ export interface SendRequest {
   teamNote?: string
   /** Sent from the chat beside a page: which page the user is on (that page's tools come with the reply). */
   page?: PageKind
+  /** The chat's guest role answers this message (its own set-up and tools), on this workflow and copy. */
+  guest?: { id: 'workflow'; workflowId: string; copyId?: string }
 }
 
 /** The pages the chat beside a page can be opened on. */
@@ -1472,6 +1494,20 @@ export interface PlotterApi {
     suggest: (kind: ChatKind, userText: string, replyText: string) => Promise<string>
     /** "Create project": the whole chat summarised by ChatGPT into a brief for Claude Code. */
     brief: (chatId: string) => Promise<ProjectBrief>
+  }
+  /** Workflow diagrams (the Workflow mapper's, or made by hand). */
+  workflow: {
+    list: (filter: { chatId?: string; projectId?: string; companyId?: string }) => Promise<WorkflowSummary[]>
+    get: (id: string) => Promise<Workflow | null>
+    create: (input: { chatId?: string; projectId?: string; title?: string; goal?: string }) => Promise<Workflow>
+    /** Your changes (ids left empty are filled in); returns them numbered, as played in every window. */
+    apply: (id: string, edits: WorkflowEdit[]) => Promise<WorkflowOp[]>
+    remove: (id: string) => Promise<void>
+    /** What the mapper is told with the next message: the changes since it last looked. */
+    note: (id: string, seen: number, copyId?: string) => Promise<{ note: string; version: number }>
+    /** Opens a .plotter-workflow.json file as a new workflow. */
+    importFile: (text: string, projectId?: string) => Promise<Workflow>
+    onOps: (listener: (e: { workflowId: string; ops: WorkflowOp[] }) => void) => () => void
   }
   reply: {
     send: (request: SendRequest) => Promise<void>
