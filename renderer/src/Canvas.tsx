@@ -103,7 +103,6 @@ export function CanvasPanel({ doc, onChange, onClose }: { doc: CanvasDoc; onChan
           </div>
         )}
       </div>
-      <footer className="canvas-foot">Edits here are sent with your next message. Ask Plotter to revise it in the chat.</footer>
     </aside>
   )
 }
