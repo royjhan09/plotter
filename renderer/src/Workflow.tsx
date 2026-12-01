@@ -1061,6 +1061,32 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
       {view === 'compare' ? (
         <Compare wf={wf} onOpen={(id) => (setView('diagram'), onCopy(id))} onRemove={(id) => void apply([{ op: 'removeCopy', copyId: id }]).then(() => id === copy.id && onCopy(wf.copies.find((x) => x.id !== id)!.id))} />
       ) : (
+        <div className="wf-body">
+          {/* the zoom bar in a strip of its own: the diagram starts beside it, never under it */}
+          <div className="wf-zoom-rail">
+            <div className="wf-zoom">
+              <button className="wf-zoom-btn" title="Zoom in" aria-label="Zoom in" onClick={() => zoomTo(c.k * 1.2)}>
+                +
+              </button>
+              <input
+                className="wf-zoom-bar"
+                type="range"
+                aria-label="Zoom"
+                title="Zoom"
+                min={Math.round(ZOOM_MIN * 100)}
+                max={Math.round(ZOOM_MAX * 100)}
+                step={5}
+                value={Math.round(c.k * 100)}
+                onChange={(e) => zoomTo(Number(e.target.value) / 100)}
+              />
+              <button className="wf-zoom-btn" title="Zoom out" aria-label="Zoom out" onClick={() => zoomTo(c.k / 1.2)}>
+                −
+              </button>
+              <button className="wf-zoom-pct" title="Back to full size" onClick={() => zoomTo(1)}>
+                {Math.round(c.k * 100)}%
+              </button>
+            </div>
+          </div>
         <div className="wf-view" ref={viewRef} onPointerDown={onBackgroundDown}>
           <div className="wf-stage" style={{ transform: `translate(${c.x}px, ${c.y}px) scale(${c.k})` }}>
             <svg className="wf-lines" width="1" height="1" aria-hidden="true">
@@ -1202,28 +1228,6 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
               </button>
             </div>
           )}
-          <div className="wf-float wf-zoom" onPointerDown={(e) => e.stopPropagation()}>
-            <button className="wf-zoom-btn" title="Zoom in" aria-label="Zoom in" onClick={() => zoomTo(c.k * 1.2)}>
-              +
-            </button>
-            <input
-              className="wf-zoom-bar"
-              type="range"
-              aria-label="Zoom"
-              title="Zoom"
-              min={Math.round(ZOOM_MIN * 100)}
-              max={Math.round(ZOOM_MAX * 100)}
-              step={5}
-              value={Math.round(c.k * 100)}
-              onChange={(e) => zoomTo(Number(e.target.value) / 100)}
-            />
-            <button className="wf-zoom-btn" title="Zoom out" aria-label="Zoom out" onClick={() => zoomTo(c.k / 1.2)}>
-              −
-            </button>
-            <button className="wf-zoom-pct" title="Back to full size" onClick={() => zoomTo(1)}>
-              {Math.round(c.k * 100)}%
-            </button>
-          </div>
           <div className="wf-float wf-viewbtns">
             <button
               className={`canvas-btn ${follow ? 'on' : ''}`}
@@ -1257,6 +1261,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
               </button>
             </div>
           )}
+        </div>
         </div>
       )}
     </aside>

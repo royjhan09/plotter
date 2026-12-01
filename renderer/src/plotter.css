@@ -13825,20 +13825,31 @@ a.pop-item {
   position: absolute;
   cursor: default;
 }
-/* the zoom bar, on the left side of the diagram: + on top, − below, the size under it (a click: back to 100%) */
+/* the zoom bar, in its strip on the left of the diagram: + on top, − below, the size under it (a click: back to 100%) */
+/* the view and the zoom bar's strip, side by side */
+.wf-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.wf-body > .wf-view {
+  flex: 1;
+  min-width: 0;
+}
+.wf-zoom-rail {
+  flex: none;
+  width: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-right: 1px solid var(--sand);
+  background: var(--surface);
+}
 .wf-zoom {
-  left: 12px;
-  top: 50%;
-  translate: 0 -50%;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  padding: 6px 4px;
-  border: 1px solid var(--sand);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
 }
 .wf-zoom-btn {
   width: 24px;
