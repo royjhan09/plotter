@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ToolRun } from '../../shared/api'
 import { SplitHandle } from './SplitHandle'
+import { RoleBot } from '@private/renderer/RoleBot'
+import { RolesContext } from './roles'
 import { PaneSideContext } from './Canvas'
 import {
   applyOps,
@@ -55,10 +57,15 @@ export function useWorkflow(): WorkflowApi {
   return { ...w, open: (id, copyId, s) => w.open(id, copyId, s ?? side) }
 }
 
-/** The Workflow mapper's own face: a round leaf-green badge with a little flow (three steps, two lines). */
+/**
+ * The Workflow mapper's face: its role's bot (the role Plotter ships), the same everywhere it shows (the chat list,
+ * its replies, the diagram's header). Without roles in the build: a round leaf-green badge with a little flow.
+ */
 export function MapperAvatar({ size = 30, working = false, className = '' }: { size?: number; working?: boolean; className?: string }): React.JSX.Element {
+  const role = useContext(RolesContext).find((r) => r.builtin === 'workflow-mapper')
   // its own gradient id: a shared one breaks every copy whose first match is hidden (the chat, in full screen)
   const g = `mapper-g${useId().replace(/:/g, '')}`
+  if (role) return <RoleBot identity={role.identity} replies={role.replies} size={size} working={working} className={className} />
   return (
     <svg className={`mapper-avatar ${working ? 'working' : ''} ${className}`} viewBox="0 0 32 32" width={size} height={size} aria-hidden="true">
       <defs>
