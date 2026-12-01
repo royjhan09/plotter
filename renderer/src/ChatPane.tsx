@@ -20,7 +20,7 @@ import { RolesContext, useRole } from './roles'
 import { CLAUDE_CODE, FolderPicker, sendClaudeTurn, startClaudeChat } from '@private/renderer/ClaudeCode'
 import icon from '../../assets/sprout.svg'
 import { KitScope } from './kitScope'
-import { MapperAvatar, useWorkflow } from './Workflow'
+import { MapperAvatar, useWorkflow, useWorkflowAsker } from './Workflow'
 import { guestOfferIn } from '../../shared/workflow'
 
 const api = window.plotter
@@ -964,6 +964,11 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const sendRef = useRef(sendMessage)
   sendRef.current = sendMessage
   const ask = useCallback((text: string) => sendRef.current(text), [])
+  // a stage pressed in this chat's diagram asks the mapper here (not while it is still answering)
+  const askMapper = useCallback((text: string) => {
+    if (!pendingRef.current) void sendRef.current(text).catch(() => undefined)
+  }, [])
+  useWorkflowAsker(p.bubble ? undefined : chat?.guest?.workflowId, askMapper)
 
   const stop = (): void => {
     teamStop.current = true

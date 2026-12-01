@@ -343,22 +343,62 @@ function Stars({ q, why }: { q: number; why?: string }): React.JSX.Element {
   )
 }
 
-/** Where the workflow stands: Map, Measure, Improve, Plan, Compare; a stage just finished pops its tick. */
-function StageTrack({ stages, just }: { stages: WorkflowStage[]; just: Set<string> }): React.JSX.Element {
+/** What pressing a stage asks the mapper (sent in its chat, as if typed). */
+const STAGE_ASK: Record<WorkflowStage['key'], string> = {
+  map: "Let's map it: draw the steps as they are done now.",
+  measure: "Let's measure: estimate the time, cost, quality and repeats of each step.",
+  improve: "Let's improve: find apps, tools or other ways to make the slowest, costliest or weakest steps better.",
+  plan: "Let's plan: make a copy with the best ideas applied.",
+  compare: "Let's compare: how do the plans differ from the original in time, cost and quality?"
+}
+
+/**
+ * The chat each workflow is worked on in, while it is open: pressing a stage in the tracker asks the mapper there.
+ * (A chat signs in with useWorkflowAsker; with none on screen, the stages are not pressable.)
+ */
+const askers = new Map<string, (text: string) => void>()
+export function useWorkflowAsker(workflowId: string | undefined, ask: (text: string) => void): void {
+  useEffect(() => {
+    if (!workflowId) return
+    askers.set(workflowId, ask)
+    return () => {
+      if (askers.get(workflowId) === ask) askers.delete(workflowId)
+    }
+  }, [workflowId, ask])
+}
+
+/**
+ * Where the workflow stands: Map, Measure, Improve, Plan, Compare; a stage just finished pops its tick. A stage not
+ * done yet can be pressed to start it (the mapper is asked in its chat).
+ */
+function StageTrack({ stages, just, onPick }: { stages: WorkflowStage[]; just: Set<string>; onPick?: (s: WorkflowStage) => void }): React.JSX.Element {
   return (
     <ol className="wf-stages">
-      {stages.map((x) => (
-        <li key={x.key} className={`wf-stg ${x.state} ${just.has(x.key) ? 'just' : ''}`} title={`${x.label}: ${x.about}`}>
-          <span className="wf-stg-dot">
-            {x.state === 'done' && (
-              <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="m5 12.5 4.5 4.5L19 7.5" />
-              </svg>
+      {stages.map((x) => {
+        const inner = (
+          <>
+            <span className="wf-stg-dot">
+              {x.state === 'done' && (
+                <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="m5 12.5 4.5 4.5L19 7.5" />
+                </svg>
+              )}
+            </span>
+            {x.label}
+          </>
+        )
+        return (
+          <li key={x.key} className={`wf-stg ${x.state} ${just.has(x.key) ? 'just' : ''}`} title={`${x.label}: ${x.about}`}>
+            {onPick && x.state !== 'done' ? (
+              <button className="wf-stg-go" title={`Start ${x.label}: ${x.about.charAt(0).toLowerCase()}${x.about.slice(1)}`} onClick={() => onPick(x)}>
+                {inner}
+              </button>
+            ) : (
+              inner
             )}
-          </span>
-          {x.label}
-        </li>
-      ))}
+          </li>
+        )
+      })}
     </ol>
   )
 }
@@ -956,7 +996,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
           {t.steps} steps{t.measured ? ` · ${minutesLabel(t.minutes)} · ${costLabel(t.cost)}${t.quality ? ` · ★${t.quality}` : ''}` : ''}
         </span>
       </div>
-      <StageTrack stages={stages} just={just} />
+      <StageTrack stages={stages} just={just} {...(askers.has(target.id) ? { onPick: (st: WorkflowStage) => askers.get(target.id)?.(STAGE_ASK[st.key]) } : {})} />
       {view === 'compare' ? (
         <Compare wf={wf} onOpen={(id) => (setView('diagram'), onCopy(id))} onRemove={(id) => void apply([{ op: 'removeCopy', copyId: id }]).then(() => id === copy.id && onCopy(wf.copies.find((x) => x.id !== id)!.id))} />
       ) : (

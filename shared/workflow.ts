@@ -455,6 +455,9 @@ function playLocal(c: WorkflowCopy, edits: WorkflowEdit[]): WorkflowCopy {
 
 /** The copy without the step (the gap it leaves closed), and the places it could go: one per forward link. */
 export function stepSlots(c: WorkflowCopy, id: string): { without: WorkflowCopy; slots: StepSlot[] } {
+  // where it starts and where it ends stay first and last: they have no other place to go
+  const kind = c.nodes.find((n) => n.id === id)?.kind
+  if (kind === 'start' || kind === 'end') return { without: c, slots: [] }
   const { ins, outs } = forwardOf(c, id)
   const played = playLocal(c, detachEdits(c, id))
   const without = { ...played, nodes: played.nodes.filter((n) => n.id !== id), edges: played.edges.filter((e) => e.from !== id && e.to !== id) }

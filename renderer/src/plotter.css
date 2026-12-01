@@ -13263,6 +13263,28 @@ a.pop-item {
 .wf-stg.done {
   color: var(--ink);
 }
+/* a stage not done yet can be pressed to start it */
+.wf-stg-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px 2px 2px;
+  margin: -2px -6px -2px -2px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.wf-stg-go:hover {
+  background: color-mix(in srgb, var(--leaf) 10%, transparent);
+  color: var(--leaf-text);
+}
+.wf-stg-go:hover .wf-stg-dot {
+  border-color: var(--leaf);
+}
 .wf-stg.done .wf-stg-dot {
   border-color: var(--leaf);
   background: var(--leaf);
