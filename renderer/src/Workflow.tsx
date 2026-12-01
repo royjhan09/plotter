@@ -395,10 +395,10 @@ function IdeasRail({ nodes, nums, current, onPick }: { nodes: WorkflowNode[]; nu
   if (!steps.length) return null
   const count = steps.reduce((t, n) => t + n.ideas!.length, 0)
   return (
-    <aside className="wf-ideas-rail" aria-label="Ideas to improve">
+    <aside className="wf-ideas-rail" aria-label="Ideas">
       <div className="wf-ir-head">
         <Bulb size={15} />
-        Ideas to improve
+        Ideas
         <span className="wf-ir-count">{count}</span>
       </div>
       <ul className="wf-ir-list">
@@ -524,7 +524,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   const [follow, setFollow] = useState(true)
   const followRef = useRef(follow)
   followRef.current = follow
-  const [sel, setSel] = useState<{ node?: string; edge?: string } | null>(null)
+  const [sel, setSel] = useState<{ node?: string; edge?: string; tab?: 'ideas' } | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [menu, setMenu] = useState(false)
   const [copyName, setCopyName] = useState<string | null>(null)
@@ -860,6 +860,8 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     const el = viewRef.current
     if (!el) return
     const wheel = (e: WheelEvent): void => {
+      // over the step's card (or anything else floating over the diagram) the wheel scrolls that, not the diagram
+      if ((e.target as HTMLElement).closest('.wf-float')) return
       e.preventDefault()
       stopFollow()
       const c = cam.current
@@ -1285,9 +1287,9 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                   {n.ideas && n.ideas.length > 0 && (
                     <button
                       className="wf-ideas-badge"
-                      title={`Ideas to improve it: ${n.ideas.map((i) => i.name).join(', ')}`}
+                      title={`Ideas: ${n.ideas.map((i) => i.name).join(', ')}`}
                       onPointerDown={(e) => e.stopPropagation()}
-                      onClick={(e) => (e.stopPropagation(), setSel({ node: n.id }))}
+                      onClick={(e) => (e.stopPropagation(), setSel({ node: n.id, tab: 'ideas' }))}
                     >
                       <Bulb size={11} />
                       {n.ideas.length}
@@ -1323,7 +1325,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
               Fit all
             </button>
           </div>
-          {selNode && <Inspector key={selNode.id} node={selNode} onApply={(patch) => void apply([{ op: 'update', copyId: copy.id, nodeId: selNode.id, patch }])} onRemove={() => (void apply([{ op: 'remove', copyId: copy.id, nodeId: selNode.id }]), setSel(null))} onUnpin={() => void apply([{ op: 'move', copyId: copy.id, nodeId: selNode.id, pos: null }])} onClose={() => setSel(null)} />}
+          {selNode && <Inspector key={`${selNode.id}-${sel?.tab ?? ''}`} node={selNode} {...(sel?.tab ? { startTab: sel.tab } : {})} onApply={(patch) => void apply([{ op: 'update', copyId: copy.id, nodeId: selNode.id, patch }])} onRemove={() => (void apply([{ op: 'remove', copyId: copy.id, nodeId: selNode.id }]), setSel(null))} onUnpin={() => void apply([{ op: 'move', copyId: copy.id, nodeId: selNode.id, pos: null }])} onClose={() => setSel(null)} />}
           {selEdge && (
             <div className="wf-float wf-edgebar">
               <input
@@ -1350,7 +1352,9 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
 }
 
 /** One step in full: what it is, about how long, how much and how good, and the ideas for it. */
-function Inspector({ node, onApply, onRemove, onUnpin, onClose }: { node: WorkflowNode; onApply: (patch: Partial<WorkflowNode>) => void; onRemove: () => void; onUnpin?: () => void; onClose: () => void }): React.JSX.Element {
+function Inspector({ node, startTab = 'details', onApply, onRemove, onUnpin, onClose }: { node: WorkflowNode; startTab?: 'details' | 'ideas'; onApply: (patch: Partial<WorkflowNode>) => void; onRemove: () => void; onUnpin?: () => void; onClose: () => void }): React.JSX.Element {
+  // the step's details, and its ideas on a tab of their own
+  const [tab, setTab] = useState<'details' | 'ideas'>(startTab)
   const m = node.measures ?? {}
   const text = (k: 'label' | 'who' | 'tool' | 'note', v: string): void => {
     if ((node[k] ?? '') !== v.trim()) onApply({ [k]: v.trim() } as Partial<WorkflowNode>)
@@ -1377,6 +1381,18 @@ function Inspector({ node, onApply, onRemove, onUnpin, onClose }: { node: Workfl
           ×
         </button>
       </div>
+      <div className="wf-ins-tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'details'} className={tab === 'details' ? 'on' : ''} onClick={() => setTab('details')}>
+          Details
+        </button>
+        <button role="tab" aria-selected={tab === 'ideas'} className={tab === 'ideas' ? 'on' : ''} onClick={() => setTab('ideas')}>
+          <Bulb size={12} />
+          Ideas
+          {(node.ideas ?? []).length > 0 && <span className="wf-ins-count">{node.ideas!.length}</span>}
+        </button>
+      </div>
+      {tab === 'details' && (
+      <>
       <div className="wf-ins-grid">
         <label>
           Who
@@ -1426,15 +1442,21 @@ function Inspector({ node, onApply, onRemove, onUnpin, onClose }: { node: Workfl
         Note
         <textarea rows={2} defaultValue={node.note ?? ''} onBlur={(e) => text('note', e.target.value)} />
       </label>
+      <div className="wf-ins-foot">
+        {node.pos && onUnpin && (
+          <button className="link" title="It was dragged out of place: back to where the layout puts it" onClick={onUnpin}>
+            Put back in line
+          </button>
+        )}
+        <button className="link danger wf-ins-remove" onClick={onRemove}>
+          Remove step
+        </button>
+      </div>
+      </>
+      )}
+      {tab === 'ideas' && (
       <div className="wf-ideas">
-        <div className="wf-ideas-head">
-          Ideas to improve it
-          {!idea && (
-            <button className="link" onClick={() => setIdea({ name: '', kind: 'app', why: '', link: '' })}>
-              + Add
-            </button>
-          )}
-        </div>
+        {!(node.ideas ?? []).length && !idea && <p className="wf-ideas-none">No ideas yet.</p>}
         {(node.ideas ?? []).map((i) => (
           <div key={i.id} className="wf-idea">
             <span className="wf-idea-kind">{IDEA_KINDS[i.kind]}</span>
@@ -1476,17 +1498,13 @@ function Inspector({ node, onApply, onRemove, onUnpin, onClose }: { node: Workfl
             </div>
           </div>
         )}
-      </div>
-      <div className="wf-ins-foot">
-        {node.pos && onUnpin && (
-          <button className="link" title="It was dragged out of place: back to where the layout puts it" onClick={onUnpin}>
-            Put back in line
+        {!idea && (
+          <button className="link wf-ideas-add" onClick={() => setIdea({ name: '', kind: 'app', why: '', link: '' })}>
+            + Add an idea
           </button>
         )}
-        <button className="link danger wf-ins-remove" onClick={onRemove}>
-          Remove step
-        </button>
       </div>
+      )}
     </div>
   )
 }

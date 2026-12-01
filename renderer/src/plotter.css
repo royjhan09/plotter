@@ -1724,6 +1724,55 @@ body.resizing-side webview {
   background: none;
 }
 /* the step card's foot: put a dragged step back, or remove it */
+/* the step card's tabs: its details, and its ideas apart */
+.wf-ins-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 2px 0 10px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--cream);
+}
+.wf-ins-tabs button {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--type-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.wf-ins-tabs button.on {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.wf-ins-tabs svg {
+  color: #f08c00;
+}
+.wf-ins-count {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #ffd43b;
+  color: #5c3d00;
+  font-size: var(--type-2xs);
+  line-height: 16px;
+}
+.wf-ideas-none {
+  margin: 4px 0 8px;
+  color: var(--muted);
+  font-size: var(--type-sm);
+}
+.wf-ideas-add {
+  margin-top: 6px;
+}
 .wf-ins-foot {
   display: flex;
   justify-content: space-between;
