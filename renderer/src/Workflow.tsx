@@ -708,7 +708,9 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     e.preventDefault()
     if (!copy) return
     const start = toWorld(e.clientX, e.clientY)
-    const p = disp.current.get(n.id) ?? layout.get(n.id)!
+    // where it was when picked up: a copy (the shown position changes while it is dragged)
+    const at = disp.current.get(n.id) ?? layout.get(n.id)!
+    const p = { x: at.x, y: at.y }
     let dragging = false
     const move = (ev: PointerEvent): void => {
       const w = toWorld(ev.clientX, ev.clientY)
