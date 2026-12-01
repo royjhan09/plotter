@@ -387,8 +387,8 @@ function Bulb({ size = 13 }: { size?: number }): React.JSX.Element {
 }
 
 /**
- * Beside the diagram: the steps that have ideas to improve them, in the order they are done, each with its ideas.
- * A click moves the diagram to that step and opens it.
+ * Beside the diagram: the steps that have ideas to improve them, in the order they are done, each with its ideas'
+ * names (no more: the step's card has the rest). A click moves the diagram to that step and marks it.
  */
 function IdeasRail({ nodes, nums, current, onPick }: { nodes: WorkflowNode[]; nums: Map<string, number>; current?: string; onPick: (id: string) => void }): React.JSX.Element | null {
   const steps = nodes.filter((n) => (n.ideas ?? []).length > 0).sort((a, b) => (nums.get(a.id) ?? 0) - (nums.get(b.id) ?? 0))
@@ -409,11 +409,10 @@ function IdeasRail({ nodes, nums, current, onPick }: { nodes: WorkflowNode[]; nu
                 {nums.get(n.id) !== undefined && <b>{nums.get(n.id)}</b>}
                 {n.label}
               </span>
+              {/* just the ideas' names: their kind and what they would change are in the tooltip and on the step's card */}
               {n.ideas!.map((i) => (
-                <span key={i.id} className="wf-ir-idea">
-                  <span className="wf-ir-kind">{IDEA_KINDS[i.kind]}</span>
+                <span key={i.id} className="wf-ir-idea" title={[IDEA_KINDS[i.kind], ideaEffect(i)].filter(Boolean).join(' · ')}>
                   {i.name}
-                  {ideaEffect(i) && <em>{ideaEffect(i)}</em>}
                 </span>
               ))}
             </button>

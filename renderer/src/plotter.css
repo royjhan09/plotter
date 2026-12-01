@@ -13871,23 +13871,21 @@ a.pop-item {
   text-align: center;
 }
 .wf-ir-idea {
+  position: relative;
   display: block;
+  padding-left: 12px;
   font-size: var(--type-xs);
   color: color-mix(in srgb, var(--ink) 85%, transparent);
 }
-.wf-ir-kind {
-  display: block;
-  font-size: var(--type-2xs);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.wf-ir-idea em {
-  margin-left: 4px;
-  font-style: normal;
-  font-weight: 600;
-  color: var(--leaf-text);
+.wf-ir-idea::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0.55em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #fab005;
 }
 .wf-plus {
   position: absolute;
