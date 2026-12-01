@@ -1632,9 +1632,9 @@ body,
   grid-template-columns: 264px minmax(360px, 1fr) clamp(320px, var(--side-w, calc((100% - 264px) * var(--side-frac, 0.46))), calc(100% - 264px - 360px));
 }
 /* the panel's share of the room beside the rail (an exact size: a share left to the grid came out half and half);
-   a workflow diagram opens wide, two thirds, the chat one third; a document a little under half */
+   a workflow diagram and its chat share it half and half; a document a little under half */
 .shell.with-workflow {
-  --side-frac: 0.667;
+  --side-frac: 0.5;
 }
 /* the panel beside the chat in full screen: the chat steps aside (the rail and a docked chat list stay) */
 .shell.with-canvas.side-full {

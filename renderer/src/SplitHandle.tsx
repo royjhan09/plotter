@@ -1,12 +1,13 @@
 /**
  * The line between the chat and a panel beside it (a canvas, a workflow): drag it to share the screen differently,
  * double-click it to go back to the usual split. The width is kept for next time, for each kind of panel (a diagram
- * opens wide, two thirds of the screen; a document beside the chat, a little under half).
+ * and its chat half and half; a document beside the chat, a little under half).
  */
 
 export type SideKind = 'workflow' | 'canvas'
-/** Where a kind of panel's width is kept (the document panel keeps the older, shared key). */
-const keyOf = (kind: SideKind): string => (kind === 'workflow' ? 'plotter.sideWidth.workflow' : 'plotter.sideWidth')
+/** Where a kind of panel's width is kept (the document panel keeps the older, shared key; the diagram's starts afresh
+ *  from when it went back to half and half, so a width dragged before then does not hold it off). */
+const keyOf = (kind: SideKind): string => (kind === 'workflow' ? 'plotter.sideWidth.workflow2' : 'plotter.sideWidth')
 /** The narrowest the chat and the panel may get. */
 const MIN_CHAT = 360
 const MIN_SIDE = 320
