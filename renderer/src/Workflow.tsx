@@ -32,6 +32,10 @@ import {
   type WorkflowNodeKind,
   type WorkflowOp,
   kindName,
+  moveStepEdits,
+  previewMove,
+  stepSlots,
+  type StepSlot,
   type WorkflowSummary,
   type WorkflowStage,
   workflowStages
@@ -378,6 +382,9 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   const wfRef = useRef<Workflow | null>(null)
   wfRef.current = wf
   const copy = wf ? (copyOf(wf, target.copyId) ?? wf.copies[0]) : undefined
+  // while a step is dragged to a new place: the copy as it will be, so the others make room (null: as it is)
+  const [preview, setPreview] = useState<WorkflowCopy | null>(null)
+  const shown = preview ?? copy
   const copyRef = useRef(copy?.id)
   copyRef.current = copy?.id
   const [view, setView] = useState<'diagram' | 'compare'>('diagram')
@@ -419,11 +426,11 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   }, [view, wf === null])
   const timers = useRef<number[]>([])
 
-  const layout = useMemo(() => (copy ? layoutCopy(copy) : new Map<string, Placed>()), [copy])
+  const layout = useMemo(() => (shown ? layoutCopy(shown) : new Map<string, Placed>()), [shown])
   const layoutRef = useRef(layout)
   layoutRef.current = layout
-  const back = useMemo(() => (copy ? backEdges(copy) : new Set<string>()), [copy])
-  const nums = useMemo(() => (copy ? stepNumbers(layout, copy) : new Map<string, number>()), [layout, copy])
+  const back = useMemo(() => (shown ? backEdges(shown) : new Set<string>()), [shown])
+  const nums = useMemo(() => (shown ? stepNumbers(layout, shown) : new Map<string, number>()), [layout, shown])
   // the step under the pointer: its lines light up
   const [hover, setHover] = useState<string | null>(null)
   // stages finished since the panel opened pop their tick once
@@ -702,6 +709,11 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     return () => el.removeEventListener('wheel', wheel)
   }, [view, wf === null])
 
+  /**
+   * Dragging a step moves it to a new place in the order: the line nearest to it opens a gap and the steps below make
+   * room (a preview); dropped, it is linked in there and the steps around its old place close up, as one change.
+   * Without moving a few pixels it is a click: the step's card opens.
+   */
   const onNodeDown = (e: React.PointerEvent, n: WorkflowNode): void => {
     if ((e.target as HTMLElement).closest('.wf-plus, input')) return
     e.stopPropagation()
@@ -711,20 +723,56 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     // where it was when picked up: a copy (the shown position changes while it is dragged)
     const at = disp.current.get(n.id) ?? layout.get(n.id)!
     const p = { x: at.x, y: at.y }
+    // the places it can go (one per forward link once it is taken out), measured where the steps are shown now:
+    // a drop goes where the user sees the line (with a gap already open there, across that gap)
+    const { slots } = stepSlots(copy, n.id)
+    const seg = (sl: StepSlot): [number, number, number, number] | null => {
+      const a = layoutRef.current.get(sl.from)
+      const b = layoutRef.current.get(sl.to)
+      return a && b ? [a.x + NODE_W / 2, a.y + NODE_H, b.x + NODE_W / 2, b.y] : null
+    }
+    const distTo = (sl: StepSlot, x: number, y: number): number => {
+      const s4 = seg(sl)
+      if (!s4) return Infinity
+      const [x1, y1, x2, y2] = s4
+      const dx = x2 - x1
+      const dy = y2 - y1
+      const t = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy || 1)))
+      return Math.hypot(x - (x1 + t * dx), y - (y1 + t * dy))
+    }
     let dragging = false
+    let slot: StepSlot | null = null
     const move = (ev: PointerEvent): void => {
       const w = toWorld(ev.clientX, ev.clientY)
       if (!dragging && Math.hypot(w.x - start.x, w.y - start.y) * cam.current.k < 4) return
       dragging = true
-      dragPos.current.set(n.id, { x: p.x + w.x - start.x, y: p.y + w.y - start.y })
+      const pos = { x: p.x + w.x - start.x, y: p.y + w.y - start.y }
+      dragPos.current.set(n.id, pos)
+      // the nearest line to the step's middle (the current one is kept unless another is clearly nearer)
+      const cx = pos.x + NODE_W / 2
+      const cy = pos.y + NODE_H / 2
+      let best: StepSlot | null = null
+      let bestD = NODE_W * 1.1
+      for (const sl of slots) {
+        const d = distTo(sl, cx, cy) - (slot && sl.from === slot.from && sl.to === slot.to ? 24 : 0)
+        if (d < bestD) (best = sl), (bestD = d)
+      }
+      if (best?.from === slot?.from && best?.to === slot?.to) return
+      slot = best
+      setPreview(slot && !slot.home ? previewMove(copy, n.id, slot) : null)
     }
     const up = (): void => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
-      const to = dragPos.current.get(n.id)
-      if (dragging && to) {
-        void apply([{ op: 'move', copyId: copy.id, nodeId: n.id, pos: to }]).then(() => setTimeout(() => dragPos.current.delete(n.id), 50))
-      } else setSel({ node: n.id })
+      if (!dragging) return setSel({ node: n.id })
+      const edits = slot ? moveStepEdits(copy, n.id, slot) : null
+      const done = (): void => {
+        setPreview(null)
+        dragPos.current.delete(n.id)
+      }
+      // dropped nowhere new: it glides back to its place
+      if (!edits) return done()
+      void apply(edits).then(done)
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
@@ -915,7 +963,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
         <div className="wf-view" ref={viewRef} onPointerDown={onBackgroundDown}>
           <div className="wf-stage" style={{ transform: `translate(${c.x}px, ${c.y}px) scale(${c.k})` }}>
             <svg className="wf-lines" width="1" height="1" aria-hidden="true">
-              {copy.edges.map((ed) => {
+              {shown!.edges.map((ed) => {
                 const a = pos(ed.from)
                 const z = pos(ed.to)
                 if (!a || !z) return null
@@ -960,7 +1008,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                   <div className="wf-node-label">{g.node.label}</div>
                 </div>
               ))}
-            {copy.nodes.map((n) => {
+            {shown!.nodes.map((n) => {
               const p = pos(n.id)
               if (!p) return null
               const d = delay(f.nodes, n.id)

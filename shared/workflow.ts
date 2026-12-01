@@ -414,6 +414,78 @@ export function workflowStages(wf: Workflow, c: WorkflowCopy): WorkflowStage[] {
   return list.map((x) => ({ ...x, state: done[x.key] ? 'done' : x.key === now ? 'now' : 'next' }))
 }
 
+// ---------------------------------------------------------------- moving a step in the order
+
+/** Where a dragged step can go: between two steps a forward link joins. home: where it already is (nothing changes). */
+export interface StepSlot {
+  from: string
+  to: string
+  home?: boolean
+}
+
+/** A step's forward links in and out (back-and-forth links stay as they are when it moves). */
+function forwardOf(c: WorkflowCopy, id: string): { ins: WorkflowEdge[]; outs: WorkflowEdge[] } {
+  const back = backEdges(c)
+  const fwd = c.edges.filter((e) => !back.has(e.id))
+  return { ins: fwd.filter((e) => e.to === id), outs: fwd.filter((e) => e.from === id) }
+}
+
+/** Taking the step out: its forward links go, and the steps before it link to the ones after it (the gap closes). */
+function detachEdits(c: WorkflowCopy, id: string): WorkflowEdit[] {
+  const { ins, outs } = forwardOf(c, id)
+  const edits: WorkflowEdit[] = [...ins, ...outs].map((e) => ({ op: 'disconnect', copyId: c.id, edgeId: e.id }))
+  for (const i of ins)
+    for (const o of outs)
+      if (i.from !== o.to && !c.edges.some((e) => e.from === i.from && e.to === o.to))
+        edits.push({ op: 'connect', copyId: c.id, edge: { id: '', from: i.from, to: o.to, ...(i.label ? { label: i.label } : o.label ? { label: o.label } : {}) } })
+  return edits
+}
+
+/** Edits played on a copy here (new links get stand-in ids), to show a change before it is made. */
+function playLocal(c: WorkflowCopy, edits: WorkflowEdit[]): WorkflowCopy {
+  let out: WorkflowCopy = { ...c, nodes: c.nodes.map((n) => ({ ...n })), edges: [...c.edges] }
+  let k = 0
+  for (const e of edits) {
+    if (e.op === 'disconnect') out = { ...out, edges: out.edges.filter((x) => x.id !== e.edgeId) }
+    else if (e.op === 'connect') out.edges.push({ ...e.edge, id: e.edge.id || `~${++k}` })
+    else if (e.op === 'move') out.nodes = out.nodes.map((n) => (n.id === e.nodeId ? (({ pos: _p, ...rest }) => rest)(n) : n))
+  }
+  return out
+}
+
+/** The copy without the step (the gap it leaves closed), and the places it could go: one per forward link. */
+export function stepSlots(c: WorkflowCopy, id: string): { without: WorkflowCopy; slots: StepSlot[] } {
+  const { ins, outs } = forwardOf(c, id)
+  const played = playLocal(c, detachEdits(c, id))
+  const without = { ...played, nodes: played.nodes.filter((n) => n.id !== id), edges: played.edges.filter((e) => e.from !== id && e.to !== id) }
+  const back = backEdges(without)
+  const slots = without.edges.filter((e) => !back.has(e.id)).map((e) => ({ from: e.from, to: e.to, ...(ins.some((i) => i.from === e.from) && outs.some((o) => o.to === e.to) ? { home: true } : {}) }))
+  return { without, slots }
+}
+
+/** The edits that move a step into a slot, as one change (null: it is already there). A moved step is no longer pinned. */
+export function moveStepEdits(c: WorkflowCopy, id: string, slot: StepSlot): WorkflowEdit[] | null {
+  if (slot.home) return null
+  const detached = detachEdits(c, id)
+  const gapNow = playLocal(c, detached).edges.find((e) => e.from === slot.from && e.to === slot.to)
+  if (!gapNow) return null
+  const edits: WorkflowEdit[] = [...detached]
+  // the link it goes into: an existing one is taken out; one the detaching just made is simply not made
+  const madeNow = detached.findIndex((e) => e.op === 'connect' && e.edge.from === slot.from && e.edge.to === slot.to)
+  if (madeNow >= 0) edits.splice(madeNow, 1)
+  else edits.push({ op: 'disconnect', copyId: c.id, edgeId: gapNow.id })
+  edits.push({ op: 'connect', copyId: c.id, edge: { id: '', from: slot.from, to: id, ...(gapNow.label ? { label: gapNow.label } : {}) } })
+  edits.push({ op: 'connect', copyId: c.id, edge: { id: '', from: id, to: slot.to } })
+  if (c.nodes.find((n) => n.id === id)?.pos) edits.push({ op: 'move', copyId: c.id, nodeId: id, pos: null })
+  return edits
+}
+
+/** The copy as it will be once the step is in that slot (to show it while the step is dragged there). */
+export function previewMove(c: WorkflowCopy, id: string, slot: StepSlot): WorkflowCopy {
+  const edits = moveStepEdits(c, id, slot)
+  return edits ? playLocal(c, edits) : c
+}
+
 // ---------------------------------------------------------------- layout
 
 export const NODE_W = 196

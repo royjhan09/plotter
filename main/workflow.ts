@@ -145,8 +145,15 @@ function writeUndo(id: string, s: UndoState): void {
 }
 const snapshotOf = (wf: Workflow, by: 'role' | 'user', label: string): Snapshot => ({ version: wf.version, at: Date.now(), by, label, title: wf.title, goal: wf.goal, copies: JSON.parse(JSON.stringify(wf.copies)) as Workflow['copies'] })
 /** A change in a few words, for the Undo button's tooltip. */
-function changeLabel(ops: WorkflowOp[], by: 'role' | 'user'): string {
+function changeLabel(ops: WorkflowOp[], by: 'role' | 'user', wf?: Workflow): string {
   const n = (op: WorkflowOp['op']): number => ops.filter((o) => o.op === op).length
+  // a step moved in the order: linked in from one step and out to another in the same change
+  const links = ops.filter((o): o is Extract<WorkflowOp, { op: 'connect' }> => o.op === 'connect').map((o) => o.edge)
+  const moved = n('disconnect') ? links.find((a) => links.some((b) => b.from === a.to))?.to : undefined
+  if (moved && !n('add') && !n('remove')) {
+    const label = wf?.copies.flatMap((c) => c.nodes).find((x) => x.id === moved)?.label
+    return `${by === 'role' ? 'The mapper' : 'You'} moved ${label ? `"${label}"` : 'a step'} in the order`
+  }
   const parts = [
     n('add') && `added ${n('add')} step${n('add') > 1 ? 's' : ''}`,
     n('remove') && `removed ${n('remove')} step${n('remove') > 1 ? 's' : ''}`,
@@ -237,7 +244,7 @@ export function editWorkflow(id: string, edits: WorkflowEdit[], by: 'role' | 'us
   if (!ops.length) return { workflow: wf, ops }
   // a new change: it can be undone, and what was undone before can no longer be redone
   const u = readUndo(wf.id)
-  writeUndo(wf.id, { undo: [...u.undo, { ...was, label: changeLabel(ops, by) }], redo: [] })
+  writeUndo(wf.id, { undo: [...u.undo, { ...was, label: changeLabel(ops, by, wf) }], redo: [] })
   wf.log = [...wf.log, ...ops].slice(-LOG_CAP)
   wf.updatedAt = at
   write(wf)
