@@ -121,6 +121,70 @@ export function createWorkflow(input: { chatId?: string; projectId?: string; tit
 
 export function removeWorkflow(id: string): void {
   rmSync(fileOf(id), { force: true })
+  rmSync(undoFile(id), { force: true })
+}
+
+// ---------------------------------------------------------------- undo and redo
+// Before each change (a hand edit, or one batch of the mapper's), the workflow as it was is kept, so it can be put
+// back. Kept beside the workflow (workflows/undo/<id>.json), not in it: the workflow file stays small.
+
+const UNDO_CAP = 40
+type Snapshot = { version: number; at: number; by: 'role' | 'user'; label: string; title: string; goal: string; copies: Workflow['copies'] }
+type UndoState = { undo: Snapshot[]; redo: Snapshot[] }
+const undoFile = (id: string): string => join(dir(), 'undo', `${fileOf(id).slice(dir().length + 1)}`)
+function readUndo(id: string): UndoState {
+  try {
+    return JSON.parse(readFileSync(undoFile(id), 'utf8')) as UndoState
+  } catch {
+    return { undo: [], redo: [] }
+  }
+}
+function writeUndo(id: string, s: UndoState): void {
+  mkdirSync(join(dir(), 'undo'), { recursive: true })
+  writeAtomic(undoFile(id), JSON.stringify({ undo: s.undo.slice(-UNDO_CAP), redo: s.redo.slice(-UNDO_CAP) }))
+}
+const snapshotOf = (wf: Workflow, by: 'role' | 'user', label: string): Snapshot => ({ version: wf.version, at: Date.now(), by, label, title: wf.title, goal: wf.goal, copies: JSON.parse(JSON.stringify(wf.copies)) as Workflow['copies'] })
+/** A change in a few words, for the Undo button's tooltip. */
+function changeLabel(ops: WorkflowOp[], by: 'role' | 'user'): string {
+  const n = (op: WorkflowOp['op']): number => ops.filter((o) => o.op === op).length
+  const parts = [
+    n('add') && `added ${n('add')} step${n('add') > 1 ? 's' : ''}`,
+    n('remove') && `removed ${n('remove')} step${n('remove') > 1 ? 's' : ''}`,
+    n('update') && `changed ${n('update')} step${n('update') > 1 ? 's' : ''}`,
+    n('move') && `moved ${n('move') > 1 ? `${n('move')} steps` : 'a step'}`,
+    (n('connect') || n('disconnect') || n('edge')) && 'changed links',
+    (n('copy') || n('removeCopy') || n('copyMeta')) && 'changed copies',
+    n('goal') && 'set the goal'
+  ].filter(Boolean)
+  return `${by === 'role' ? 'The mapper' : 'You'} ${parts.join(', ') || 'changed the diagram'}`
+}
+/** What Undo and Redo would do now (for their buttons). */
+export function undoInfo(id: string): { undo?: string; redo?: string } {
+  const s = readUndo(id)
+  const u = s.undo[s.undo.length - 1]
+  const r = s.redo[s.redo.length - 1]
+  return { ...(u ? { undo: u.label } : {}), ...(r ? { redo: r.label } : {}) }
+}
+/** Puts the workflow back as it was before its last change (or, redo, forward again), as one numbered change. */
+export function undoWorkflow(id: string, redo = false): Workflow | null {
+  const wf = getWorkflow(id)
+  if (!wf) return null
+  const s = readUndo(id)
+  const from = redo ? s.redo : s.undo
+  const snap = from.pop()
+  if (!snap) return wf
+  ;(redo ? s.undo : s.redo).push(snapshotOf(wf, snap.by, snap.label))
+  wf.title = snap.title
+  wf.goal = snap.goal
+  wf.copies = snap.copies
+  const op = { op: 'restore', to: snap.version, ...(redo ? { redo: true } : {}), label: snap.label, n: wf.version + 1, at: Date.now(), by: 'user' } as WorkflowOp
+  wf.version = op.n
+  wf.log = [...wf.log, op].slice(-LOG_CAP)
+  wf.updatedAt = op.at
+  write(wf)
+  writeUndo(id, s)
+  workflowOps({ workflowId: wf.id, ops: [op] })
+  return wf
 }
 
 /** Opens a .plotter-workflow.json file as a new workflow (in a project, or none). */
@@ -153,8 +217,11 @@ export function editWorkflow(id: string, edits: WorkflowEdit[], by: 'role' | 'us
   if (!wf) throw new Error('That workflow is gone.')
   const ops: WorkflowOp[] = []
   const at = Date.now()
+  // how it was, kept for Undo once something actually changes
+  const was = snapshotOf(wf, by, '')
   for (const raw of Array.isArray(edits) ? edits : []) {
     if (!raw || typeof raw !== 'object') continue
+    if ((raw as { op?: string }).op === 'restore') continue
     const e = withIds(wf, raw)
     // ids given by the caller (the mapper names a batch's steps itself) move the counter past them
     for (const id of [e.op === 'add' ? e.node.id : '', e.op === 'connect' ? e.edge.id : '', e.op === 'copy' ? e.copyId : '']) {
@@ -168,6 +235,9 @@ export function editWorkflow(id: string, edits: WorkflowEdit[], by: 'role' | 'us
     ops.push(op)
   }
   if (!ops.length) return { workflow: wf, ops }
+  // a new change: it can be undone, and what was undone before can no longer be redone
+  const u = readUndo(wf.id)
+  writeUndo(wf.id, { undo: [...u.undo, { ...was, label: changeLabel(ops, by) }], redo: [] })
   wf.log = [...wf.log, ...ops].slice(-LOG_CAP)
   wf.updatedAt = at
   write(wf)

@@ -95,6 +95,8 @@ export type WorkflowEdit =
   | { op: 'copyMeta'; copyId: string; name?: string; about?: string; tried?: WorkflowMeasures }
   | { op: 'removeCopy'; copyId: string }
   | { op: 'goal'; title?: string; goal?: string }
+  /** Undo or redo: the whole workflow went back (or forward) to how it was at version `to` (only Plotter makes it). */
+  | { op: 'restore'; to: number; redo?: boolean; label?: string }
 
 /** A change as kept in the log: numbered, who made it, and what it replaced (to say what changed). */
 export type WorkflowOp = WorkflowEdit & { n: number; at: number; by: 'role' | 'user'; before?: Partial<WorkflowNode> & { edge?: WorkflowEdge; edges?: WorkflowEdge[] } }
@@ -153,6 +155,8 @@ export function copyOf(wf: Workflow, copyId?: string): WorkflowCopy | undefined 
 
 /** Applies one change to a workflow (in place). Returns what it replaced, or null when it does not apply. */
 export function applyEdit(wf: Workflow, e: WorkflowEdit): WorkflowOp['before'] | null {
+  // an undo is not an edit: Plotter puts the saved state back itself (main/workflow.ts)
+  if (e.op === 'restore') return null
   if (e.op === 'goal') {
     if (typeof e.title === 'string' && e.title.trim()) wf.title = e.title.trim().slice(0, 120)
     if (typeof e.goal === 'string') wf.goal = e.goal.trim().slice(0, 600)
@@ -320,6 +324,8 @@ export function describeOp(op: WorkflowOp, wf?: Workflow): string {
   const copyName = (id: string): string => (wf?.copies.find((c) => c.id === id)?.name ? `"${wf.copies.find((c) => c.id === id)!.name}"` : id)
   const where = wf && wf.copies.length > 1 && 'copyId' in op ? ` in ${copyName(op.copyId)}` : ''
   switch (op.op) {
+    case 'restore':
+      return `The user ${op.redo ? 'redid' : 'undid'} a change${op.label ? ` (${op.label})` : ''}: the diagram is as it was at v${op.to}`
     case 'goal':
       return `${who} set the goal${op.title ? ` (title "${op.title}")` : ''}${op.goal ? `: ${op.goal}` : ''}`
     case 'copy':
@@ -368,7 +374,8 @@ export function changeNote(wf: Workflow, seen: number, copyId?: string): string 
   if (seen >= wf.version) return ''
   const ops = wf.log.filter((o) => o.n > seen && o.op !== 'move')
   const lost = !wf.log.length || wf.log[0]!.n > seen + 1
-  if (lost || ops.length > NOTE_LIST_MAX) return compactWorkflow(wf, copyId)
+  // an undo or redo puts back a whole state: the mapper gets the diagram as it is now, not a list
+  if (lost || ops.length > NOTE_LIST_MAX || ops.some((o) => o.op === 'restore')) return compactWorkflow(wf, copyId)
   const lines = ops.map((o) => describeOp(o, wf)).filter(Boolean)
   if (!lines.length) return ''
   return `[Workflow "${wf.title}": changes since you last looked (v${seen}→v${wf.version})]\n${lines.map((l) => `- ${l}`).join('\n')}`

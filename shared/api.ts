@@ -1518,6 +1518,10 @@ export interface PlotterApi {
     /** Your changes (ids left empty are filled in); returns them numbered, as played in every window. */
     apply: (id: string, edits: WorkflowEdit[]) => Promise<WorkflowOp[]>
     remove: (id: string) => Promise<void>
+    /** Puts the workflow back as it was before its last change (redo: forward again). */
+    undo: (id: string, redo?: boolean) => Promise<Workflow | null>
+    /** What Undo and Redo would do now, in a few words (missing: nothing to do). */
+    undoInfo: (id: string) => Promise<{ undo?: string; redo?: string }>
     /** What the mapper is told with the next message: the changes since it last looked. */
     note: (id: string, seen: number, copyId?: string) => Promise<{ note: string; version: number }>
     /** Opens a .plotter-workflow.json file as a new workflow. */

@@ -20,7 +20,7 @@ import { runRouteTests } from './routeTests'
 import { usageLog } from './openai'
 import { draftCombinedRole, draftRole, forgetModel, roleInterview, suggestRoleKit, suggestRoleTools, generateProjectBrief, generateSuggestion, generateTitle, primaryModel, ReplyError } from './openai'
 import { buildSetup, reply } from './assistant'
-import { createWorkflow, editWorkflow, getWorkflow, importWorkflow, listWorkflows, removeWorkflow, workflowNote } from './workflow'
+import { createWorkflow, editWorkflow, getWorkflow, importWorkflow, listWorkflows, removeWorkflow, undoInfo, undoWorkflow, workflowNote } from './workflow'
 import type { WorkflowEdit } from '../shared/workflow'
 import { hire, runRecruit, worthRecruiting } from './recruit'
 import { onPythonStatus, pythonStatus, PY_SCHEME } from './python'
@@ -500,6 +500,8 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'workflow:create': (input: { chatId?: string; projectId?: string; title?: string; goal?: string }) => createWorkflow(input ?? {}),
   'workflow:apply': (id: string, edits: WorkflowEdit[]) => editWorkflow(String(id), Array.isArray(edits) ? edits : [], 'user').ops,
   'workflow:remove': (id: string) => removeWorkflow(String(id)),
+  'workflow:undo': (id: string, redo?: boolean) => undoWorkflow(String(id), !!redo),
+  'workflow:undoInfo': (id: string) => undoInfo(String(id)),
   'workflow:note': (id: string, seen: number, copyId?: string) => workflowNote(String(id), Number.isFinite(Number(seen)) ? Number(seen) : 0, copyId ? String(copyId) : undefined),
   'workflow:import': (text: string, projectId?: string) => importWorkflow(String(text ?? ''), projectId ? String(projectId) : undefined),
 

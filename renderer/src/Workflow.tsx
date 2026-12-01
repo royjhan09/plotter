@@ -114,9 +114,14 @@ type Box = { x1: number; y1: number; x2: number; y2: number }
 const boxOf = (pts: Placed[]): Box | null =>
   pts.length ? { x1: Math.min(...pts.map((p) => p.x)), y1: Math.min(...pts.map((p) => p.y)), x2: Math.max(...pts.map((p) => p.x + NODE_W)), y2: Math.max(...pts.map((p) => p.y + NODE_H)) } : null
 
-function fitCam(b: Box, vw: number, vh: number, pad = 70, max = 1.1): Cam {
-  const k = Math.max(0.28, Math.min(max, (vw - pad * 2) / Math.max(1, b.x2 - b.x1), (vh - pad * 2) / Math.max(1, b.y2 - b.y1)))
-  return { k, x: vw / 2 - ((b.x1 + b.x2) / 2) * k, y: vh / 2 - ((b.y1 + b.y2) / 2) * k }
+/** Steps are read at this size or larger unless the user zooms out (or asks for Fit all). */
+const READABLE = 0.8
+function fitCam(b: Box, vw: number, vh: number, pad = 70, max = 1.1, min = 0.28): Cam {
+  const fit = Math.min(max, (vw - pad * 2) / Math.max(1, b.x2 - b.x1), (vh - pad * 2) / Math.max(1, b.y2 - b.y1))
+  const k = Math.max(min, fit)
+  // too big to show whole at a readable size: its top, where it starts (the rest is a scroll away)
+  const y = fit < min && (b.y2 - b.y1) * k > vh - pad * 2 ? pad - b.y1 * k : vh / 2 - ((b.y1 + b.y2) / 2) * k
+  return { k, x: vw / 2 - ((b.x1 + b.x2) / 2) * k, y }
 }
 
 const fid = (): string => `u${Math.random().toString(36).slice(2, 7)}`
@@ -438,6 +443,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   }, [stages])
 
   const size = (): { w: number; h: number } => ({ w: viewRef.current?.clientWidth ?? 600, h: viewRef.current?.clientHeight ?? 500 })
+  /** Fit all (asked for): the whole workflow, however small. */
   const fitAll = useCallback((jump = false) => {
     const b = boxOf([...layoutRef.current.values()])
     if (!b) return
@@ -445,6 +451,14 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     const goal = fitCam(b, s.w, s.h, 60, 1)
     if (jump) cam.current = goal
     camGoal.current = goal
+  }, [])
+  /** Opening it: readable, from where it starts (all of it only when that fits at a readable size). */
+  const startView = useCallback(() => {
+    const b = boxOf([...layoutRef.current.values()])
+    if (!b) return
+    const s = size()
+    cam.current = fitCam(b, s.w, s.h, 60, 1, READABLE)
+    camGoal.current = null
   }, [])
 
   // load
@@ -456,19 +470,19 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
       if (!live) return
       if (!w) return setMissing(true)
       setWf(w)
-      requestAnimationFrame(() => fitAll(true))
+      requestAnimationFrame(() => startView())
     })
     return () => {
       live = false
     }
-  }, [target.id, fitAll])
+  }, [target.id, startView])
 
   // a new copy opened: show all of it
   useEffect(() => {
     disp.current.clear()
-    requestAnimationFrame(() => fitAll(true))
+    requestAnimationFrame(() => startView())
     setSel(null)
-  }, [copy?.id, fitAll])
+  }, [copy?.id, startView])
 
   // changes as they come: play them
   useEffect(() => {
@@ -479,6 +493,16 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
       if (!prev) return
       const ops = e.ops.filter((o) => o.n > prev.version)
       if (!ops.length) return
+      void refreshUndo()
+      // an undo or redo puts a whole saved state back: load it (the steps glide to where they were)
+      if (ops.some((o) => o.op === 'restore')) {
+        void api.workflow.get(target.id).then((w) => {
+          if (!w) return
+          wfRef.current = w
+          setWf(w)
+        })
+        return
+      }
       const next = applyOps(prev, ops)
       // the mapper made a copy: open it
       const made = [...ops].reverse().find((o): o is Extract<WorkflowOp, { op: 'copy' }> => o.op === 'copy' && o.by === 'role')
@@ -528,12 +552,12 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
           const pts = [...ids, ...from].map((id) => at.get(id)).filter((p): p is Placed => !!p)
           if (!pts.length && w === 1) pts.push(...links.flatMap((l) => [at.get(l.from), at.get(l.to)]).filter((p): p is Placed => !!p))
           const b = boxOf(pts)
-          if (b) later(base + (w - 1) * WAVE_MS, () => (camGoal.current = fitCam(b, s.w, s.h, 90, 1.05)))
+          if (b) later(base + (w - 1) * WAVE_MS, () => (camGoal.current = fitCam(b, s.w, s.h, 90, 1.05, READABLE)))
         }
         if (!added.size) {
           const changed = mine.filter((o) => o.op === 'update').map((o) => at.get((o as Extract<WorkflowOp, { op: 'update' }>).nodeId)).filter((p): p is Placed => !!p)
           const b = boxOf(changed)
-          if (b && changed.length < after.nodes.length) later(base, () => (camGoal.current = fitCam(b, s.w, s.h, 90, 1.05)))
+          if (b && changed.length < after.nodes.length) later(base, () => (camGoal.current = fitCam(b, s.w, s.h, 90, 1.05, READABLE)))
         }
       }
       // forget what has finished playing (so a re-render does not play it again)
@@ -597,6 +621,11 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     (edits: WorkflowEdit[]): Promise<WorkflowOp[]> => api.workflow.apply(target.id, edits).catch(() => []),
     [target.id]
   )
+  // Undo and Redo: yours and the mapper's changes alike, one change (one edit, one batch of the mapper's) at a time
+  const [undoable, setUndoable] = useState<{ undo?: string; redo?: string }>({})
+  const refreshUndo = useCallback(async (): Promise<void> => setUndoable(await api.workflow.undoInfo(target.id).catch(() => ({}))), [target.id])
+  useEffect(() => void refreshUndo(), [refreshUndo])
+  const undo = useCallback((redo = false) => void api.workflow.undo(target.id, redo).then(() => refreshUndo()), [target.id, refreshUndo])
 
   // keys: Delete removes what is selected; Escape lets go
   useEffect(() => {
@@ -604,6 +633,12 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
       const t = e.target as HTMLElement
       if (t.closest('input, textarea, select, [contenteditable]')) return
       if (!viewRef.current?.isConnected || !copy) return
+      const z = e.key.toLowerCase()
+      if ((e.ctrlKey || e.metaKey) && (z === 'z' || z === 'y')) {
+        e.preventDefault()
+        undo(z === 'y' || e.shiftKey)
+        return
+      }
       if (e.key === 'Escape') setSel(null)
       if ((e.key === 'Delete' || e.key === 'Backspace') && sel) {
         e.preventDefault()
@@ -614,7 +649,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     }
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
-  }, [sel, copy, apply])
+  }, [sel, copy, apply, undo])
 
   // ---- pointer: pan, zoom, drag a step, draw a link from a step's +
   const toWorld = (cx: number, cy: number): { x: number; y: number } => {
@@ -783,6 +818,18 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
         <span className="canvas-title" title={wf.goal || wf.title}>
           {wf.title}
         </span>
+        <button className="canvas-btn wf-undo" title={undoable.undo ? `Undo: ${undoable.undo} (Ctrl+Z)` : 'Nothing to undo'} aria-label="Undo" disabled={!undoable.undo} onClick={() => undo()}>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M9 14 4 9l5-5" />
+            <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+          </svg>
+        </button>
+        <button className="canvas-btn wf-undo" title={undoable.redo ? `Redo: ${undoable.redo} (Ctrl+Shift+Z)` : 'Nothing to redo'} aria-label="Redo" disabled={!undoable.redo} onClick={() => undo(true)}>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="m15 14 5-5-5-5" />
+            <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+          </svg>
+        </button>
         <button className={`canvas-btn ${view === 'compare' ? 'on' : ''}`} title="Compare the copies: time, cost, quality and steps" onClick={() => setView(view === 'compare' ? 'diagram' : 'compare')} disabled={wf.copies.length < 2 && view === 'diagram'}>
           Compare
         </button>
@@ -1009,7 +1056,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
               Fit all
             </button>
           </div>
-          {selNode && <Inspector key={selNode.id} node={selNode} onApply={(patch) => void apply([{ op: 'update', copyId: copy.id, nodeId: selNode.id, patch }])} onRemove={() => (void apply([{ op: 'remove', copyId: copy.id, nodeId: selNode.id }]), setSel(null))} onClose={() => setSel(null)} />}
+          {selNode && <Inspector key={selNode.id} node={selNode} onApply={(patch) => void apply([{ op: 'update', copyId: copy.id, nodeId: selNode.id, patch }])} onRemove={() => (void apply([{ op: 'remove', copyId: copy.id, nodeId: selNode.id }]), setSel(null))} onUnpin={() => void apply([{ op: 'move', copyId: copy.id, nodeId: selNode.id, pos: null }])} onClose={() => setSel(null)} />}
           {selEdge && (
             <div className="wf-float wf-edgebar">
               <input
@@ -1034,7 +1081,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
 }
 
 /** One step in full: what it is, about how long, how much and how good, and the ideas for it. */
-function Inspector({ node, onApply, onRemove, onClose }: { node: WorkflowNode; onApply: (patch: Partial<WorkflowNode>) => void; onRemove: () => void; onClose: () => void }): React.JSX.Element {
+function Inspector({ node, onApply, onRemove, onUnpin, onClose }: { node: WorkflowNode; onApply: (patch: Partial<WorkflowNode>) => void; onRemove: () => void; onUnpin?: () => void; onClose: () => void }): React.JSX.Element {
   const m = node.measures ?? {}
   const text = (k: 'label' | 'who' | 'tool' | 'note', v: string): void => {
     if ((node[k] ?? '') !== v.trim()) onApply({ [k]: v.trim() } as Partial<WorkflowNode>)
@@ -1153,9 +1200,16 @@ function Inspector({ node, onApply, onRemove, onClose }: { node: WorkflowNode; o
           </div>
         )}
       </div>
-      <button className="link danger wf-ins-remove" onClick={onRemove}>
-        Remove step
-      </button>
+      <div className="wf-ins-foot">
+        {node.pos && onUnpin && (
+          <button className="link" title="It was dragged out of place: back to where the layout puts it" onClick={onUnpin}>
+            Put back in line
+          </button>
+        )}
+        <button className="link danger wf-ins-remove" onClick={onRemove}>
+          Remove step
+        </button>
+      </div>
     </div>
   )
 }

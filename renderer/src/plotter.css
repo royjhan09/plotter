@@ -1711,6 +1711,32 @@ body.resizing-side webview {
 .canvas-btn:hover {
   background: var(--cream);
 }
+.canvas-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.canvas-btn:disabled:hover {
+  background: none;
+}
+/* the step card's foot: put a dragged step back, or remove it */
+.wf-ins-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+}
+.wf-ins-foot .wf-ins-remove {
+  margin-left: auto;
+}
+/* Undo and Redo: icons only, beside each other */
+.canvas-btn.wf-undo {
+  display: inline-grid;
+  place-items: center;
+  padding: 3px 6px;
+}
+.canvas-btn.wf-undo + .canvas-btn.wf-undo {
+  margin-left: -4px;
+}
 .canvas-btn.close {
   border: 0;
   font-size: 20px;
@@ -13903,9 +13929,6 @@ a.pop-item {
   justify-content: flex-end;
   gap: 10px;
   align-items: center;
-}
-.wf-ins-remove {
-  margin-top: 10px;
 }
 .link.danger {
   color: var(--bad);
