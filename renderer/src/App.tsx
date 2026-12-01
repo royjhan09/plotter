@@ -254,7 +254,8 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   useEffect(() => {
     if (!workflow) setSideFull(false)
   }, [workflow])
-  const sideWidth = useMemo(keptSideWidth, [])
+  // the kept width of the panel that is open (a diagram and a document each keep their own)
+  const sideWidth = useMemo(() => keptSideWidth(workflow ? 'workflow' : 'canvas'), [!!workflow])
   const workflowApi = useMemo(
     () => ({ open: (id: string, copyId?: string, side?: 'left' | 'right') => (setCanvas(null), setWorkflow((w) => (w?.id === id && !copyId ? w : { id, ...(copyId ? { copyId } : {}) })), keepOneRef.current(side)), close: () => setWorkflow(null), current: workflow }),
     [workflow]
@@ -666,7 +667,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     <RolesContext.Provider value={roles}>
     <CanvasContext.Provider value={canvasApi}>
     <WorkflowContext.Provider value={workflowApi}>
-    <div className={`shell ${(canvas || workflow) && !pageOpen ? 'with-canvas' : ''} ${pinned ? 'pinned' : ''} ${workflow && sideFull && !pageOpen ? 'side-full' : ''}`} style={sideWidth}>
+    <div className={`shell ${(canvas || workflow) && !pageOpen ? 'with-canvas' : ''} ${workflow && !pageOpen ? 'with-workflow' : ''} ${pinned ? 'pinned' : ''} ${workflow && sideFull && !pageOpen ? 'side-full' : ''}`} style={sideWidth}>
       {/* The rail: always there. Hovering an icon slides its panel out (Chats, Customize); a docked panel stays. */}
       <nav className="rail">
         <div className="rail-top">

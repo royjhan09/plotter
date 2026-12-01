@@ -1,9 +1,12 @@
 /**
  * The line between the chat and a panel beside it (a canvas, a workflow): drag it to share the screen differently,
- * double-click it to go back to the usual split. The width is kept for next time, for every panel beside the chat.
+ * double-click it to go back to the usual split. The width is kept for next time, for each kind of panel (a diagram
+ * opens wide, two thirds of the screen; a document beside the chat, a little under half).
  */
 
-const KEY = 'plotter.sideWidth'
+export type SideKind = 'workflow' | 'canvas'
+/** Where a kind of panel's width is kept (the document panel keeps the older, shared key). */
+const keyOf = (kind: SideKind): string => (kind === 'workflow' ? 'plotter.sideWidth.workflow' : 'plotter.sideWidth')
 /** The narrowest the chat and the panel may get. */
 const MIN_CHAT = 360
 const MIN_SIDE = 320
@@ -16,12 +19,12 @@ function setWidth(shell: HTMLElement, px: number | null): void {
 }
 
 /** The kept width, as the shell's style (read once; the handle changes it directly while dragging). */
-export function keptSideWidth(): React.CSSProperties {
-  const px = Number(localStorage.getItem(KEY))
+export function keptSideWidth(kind: SideKind): React.CSSProperties {
+  const px = Number(localStorage.getItem(keyOf(kind)))
   return px > 0 ? ({ ['--side-w' as string]: `${Math.round(px)}px` } as React.CSSProperties) : {}
 }
 
-export function SplitHandle(): React.JSX.Element {
+export function SplitHandle({ kind }: { kind: SideKind }): React.JSX.Element {
   const down = (e: React.PointerEvent<HTMLDivElement>): void => {
     const handle = e.currentTarget
     const shell = shellOf(handle)
@@ -44,7 +47,7 @@ export function SplitHandle(): React.JSX.Element {
       handle.removeEventListener('pointerup', up)
       handle.removeEventListener('pointercancel', up)
       document.body.classList.remove('resizing-side')
-      localStorage.setItem(KEY, String(Math.round(px)))
+      localStorage.setItem(keyOf(kind), String(Math.round(px)))
     }
     handle.addEventListener('pointermove', move)
     handle.addEventListener('pointerup', up)
@@ -53,7 +56,7 @@ export function SplitHandle(): React.JSX.Element {
   const reset = (e: React.MouseEvent<HTMLDivElement>): void => {
     const shell = shellOf(e.currentTarget)
     if (shell) setWidth(shell, null)
-    localStorage.removeItem(KEY)
+    localStorage.removeItem(keyOf(kind))
   }
   return <div className="split-handle" role="separator" aria-orientation="vertical" title="Drag to resize · double-click for the usual size" onPointerDown={down} onDoubleClick={reset} />
 }

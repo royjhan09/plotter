@@ -1629,7 +1629,12 @@ body,
 
 /* ---------- canvas: editable document/code beside the chat ---------- */
 .shell.with-canvas {
-  grid-template-columns: 264px minmax(360px, 1fr) minmax(320px, var(--side-w, 46%));
+  grid-template-columns: 264px minmax(360px, 1fr) clamp(320px, var(--side-w, calc((100% - 264px) * var(--side-frac, 0.46))), calc(100% - 264px - 360px));
+}
+/* the panel's share of the room beside the rail (an exact size: a share left to the grid came out half and half);
+   a workflow diagram opens wide, two thirds, the chat one third; a document a little under half */
+.shell.with-workflow {
+  --side-frac: 0.667;
 }
 /* the panel beside the chat in full screen: the chat steps aside (the rail and a docked chat list stay) */
 .shell.with-canvas.side-full {
@@ -2168,10 +2173,10 @@ body.resizing-side webview {
   grid-template-columns: 56px 264px 1fr;
 }
 .shell.with-canvas {
-  grid-template-columns: 56px minmax(360px, 1fr) minmax(320px, var(--side-w, 46%));
+  grid-template-columns: 56px minmax(360px, 1fr) clamp(320px, var(--side-w, calc((100% - 56px) * var(--side-frac, 0.46))), calc(100% - 56px - 360px));
 }
 .shell.with-canvas.pinned {
-  grid-template-columns: 56px 264px minmax(360px, 1fr) minmax(320px, var(--side-w, 46%));
+  grid-template-columns: 56px 264px minmax(360px, 1fr) clamp(320px, var(--side-w, calc((100% - 320px) * var(--side-frac, 0.46))), calc(100% - 320px - 360px));
 }
 
 .rail {
@@ -2324,7 +2329,7 @@ body.resizing-side webview {
 @media (max-width: 1150px) {
   .shell.with-canvas,
   .shell.with-canvas.pinned {
-    grid-template-columns: 56px minmax(300px, 1fr) minmax(320px, var(--side-w, 1fr));
+    grid-template-columns: 56px minmax(300px, 1fr) clamp(320px, var(--side-w, calc((100% - 56px) * var(--side-frac, 0.5))), calc(100% - 56px - 300px));
   }
   .shell.with-canvas.pinned .sidebar {
     position: absolute;
@@ -13482,6 +13487,11 @@ a.pop-item {
   outline: 2.5px solid var(--leaf);
   outline-offset: 2px;
 }
+/* the step picked in the ideas list */
+.wf-node.picked {
+  outline: 2.5px solid #fab005;
+  outline-offset: 3px;
+}
 .wf-node.pinned::after {
   content: '';
   position: absolute;
@@ -13760,22 +13770,124 @@ a.pop-item {
   color: #a85d00;
   font-weight: 700;
 }
-.wf-ideas-dot {
+/* a step's ideas: a lightbulb and the count, at its corner (a click opens the step) */
+.wf-ideas-badge {
   position: absolute;
-  right: -7px;
-  top: -7px;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 4px;
-  box-sizing: border-box;
-  border-radius: 9px;
+  right: -8px;
+  top: -9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 20px;
+  padding: 0 6px 0 4px;
+  border: 0;
+  border-radius: 10px;
   background: #ffd43b;
   color: #5c3d00;
   font-size: var(--type-2xs);
   font-weight: 700;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+}
+.wf-ideas-badge:hover {
+  background: #fcc419;
+}
+/* beside the diagram: the steps with ideas, each a button that moves the diagram there */
+.wf-ideas-rail {
+  flex: none;
+  width: 232px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--sand);
+  background: var(--surface);
+}
+.wf-ir-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px 8px;
+  color: #a86b00;
+  font-size: var(--type-sm);
+  font-weight: 700;
+}
+.wf-ir-count {
+  margin-left: auto;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #ffd43b;
+  color: #5c3d00;
+  font-size: var(--type-2xs);
+  line-height: 18px;
+}
+.wf-ir-list {
+  flex: 1;
+  margin: 0;
+  padding: 0 8px 10px;
+  list-style: none;
+  overflow-y: auto;
+}
+.wf-ir-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--sand);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.wf-ir-item:hover {
+  border-color: #fab005;
+  background: color-mix(in srgb, #ffd43b 10%, var(--surface));
+}
+.wf-ir-item.on {
+  border-color: #fab005;
+  box-shadow: 0 0 0 1px #fab005;
+  background: color-mix(in srgb, #ffd43b 10%, var(--surface));
+}
+.wf-ir-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--type-sm);
+  font-weight: 600;
+}
+.wf-ir-step b {
+  flex: none;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--muted);
+  color: #fff;
+  font-size: var(--type-2xs);
   line-height: 18px;
   text-align: center;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+.wf-ir-idea {
+  display: block;
+  font-size: var(--type-xs);
+  color: color-mix(in srgb, var(--ink) 85%, transparent);
+}
+.wf-ir-kind {
+  display: block;
+  font-size: var(--type-2xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.wf-ir-idea em {
+  margin-left: 4px;
+  font-style: normal;
+  font-weight: 600;
+  color: var(--leaf-text);
 }
 .wf-plus {
   position: absolute;

@@ -369,6 +369,61 @@ function OriginTag({ m, f }: { m: WorkflowMeasures; f: MeasureField }): React.JS
   return <span className={`wf-o-tag ${from}`}>{from === 'yours' ? 'yours' : 'estimate'}</span>
 }
 
+/** What an idea would change, in a few words (→ 40m → $15 → ★4). */
+function ideaEffect(i: WorkflowIdea): string {
+  const e = i.effect
+  if (!e) return ''
+  return [e.minutes !== undefined ? `→ ${minutesLabel(e.minutes)}` : '', e.cost !== undefined ? `→ ${costLabel(e.cost)}` : '', e.quality ? `→ ★${e.quality}` : ''].filter(Boolean).join(' ')
+}
+
+/** A small lightbulb: ideas to improve a step. */
+function Bulb({ size = 13 }: { size?: number }): React.JSX.Element {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9 18h6M10 21h4" />
+      <path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3Z" fill="currentColor" fillOpacity=".25" />
+    </svg>
+  )
+}
+
+/**
+ * Beside the diagram: the steps that have ideas to improve them, in the order they are done, each with its ideas.
+ * A click moves the diagram to that step and opens it.
+ */
+function IdeasRail({ nodes, nums, current, onPick }: { nodes: WorkflowNode[]; nums: Map<string, number>; current?: string; onPick: (id: string) => void }): React.JSX.Element | null {
+  const steps = nodes.filter((n) => (n.ideas ?? []).length > 0).sort((a, b) => (nums.get(a.id) ?? 0) - (nums.get(b.id) ?? 0))
+  if (!steps.length) return null
+  const count = steps.reduce((t, n) => t + n.ideas!.length, 0)
+  return (
+    <aside className="wf-ideas-rail" aria-label="Ideas to improve">
+      <div className="wf-ir-head">
+        <Bulb size={15} />
+        Ideas to improve
+        <span className="wf-ir-count">{count}</span>
+      </div>
+      <ul className="wf-ir-list">
+        {steps.map((n) => (
+          <li key={n.id}>
+            <button className={`wf-ir-item ${current === n.id ? 'on' : ''}`} onClick={() => onPick(n.id)} title="Show this step">
+              <span className="wf-ir-step">
+                {nums.get(n.id) !== undefined && <b>{nums.get(n.id)}</b>}
+                {n.label}
+              </span>
+              {n.ideas!.map((i) => (
+                <span key={i.id} className="wf-ir-idea">
+                  <span className="wf-ir-kind">{IDEA_KINDS[i.kind]}</span>
+                  {i.name}
+                  {ideaEffect(i) && <em>{ideaEffect(i)}</em>}
+                </span>
+              ))}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </aside>
+  )
+}
+
 /** Quality as five small stars. */
 function Stars({ q, why, yours = false }: { q: number; why?: string; yours?: boolean }): React.JSX.Element {
   // on a step: one gold star and the number, a chip like time and cost (five stars do not fit beside them)
@@ -461,6 +516,8 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   const copy = wf ? (copyOf(wf, target.copyId) ?? wf.copies[0]) : undefined
   // while a step is dragged to a new place: the copy as it will be, so the others make room (null: as it is)
   const [preview, setPreview] = useState<WorkflowCopy | null>(null)
+  // the step picked in the ideas list (outlined until something else is picked or the diagram is clicked)
+  const [picked, setPicked] = useState<string | null>(null)
   const shown = preview ?? copy
   const copyRef = useRef(copy?.id)
   copyRef.current = copy?.id
@@ -754,6 +811,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     e.preventDefault()
     window.getSelection()?.removeAllRanges()
     setSel(null)
+    setPicked(null)
     const start = { x: e.clientX, y: e.clientY, cx: cam.current.x, cy: cam.current.y }
     let panned = false
     const move = (ev: PointerEvent): void => {
@@ -770,6 +828,21 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
+  }
+  /** From the ideas list: the view eases to the step (at a readable size), it pulses once and stays outlined (its card
+   * stays closed, so nothing covers it; a click on the step opens it). */
+  const goTo = (id: string): void => {
+    const p = layoutRef.current.get(id)
+    if (!p) return
+    stopFollow()
+    const s = size()
+    const k = Math.max(cam.current.k, 0.8)
+    camGoal.current = { k, x: s.w / 2 - (p.x + NODE_W / 2) * k, y: s.h / 2 - (p.y + NODE_H / 2) * k }
+    setSel(null)
+    setPicked(id)
+    fresh.current.pulse.set(id, 450)
+    window.setTimeout(() => (fresh.current.pulse.delete(id), setFrame((x) => x + 1)), 1300)
+    setFrame((x) => x + 1)
   }
   /** The zoom bar (and + and −): zooms about the middle of the view. */
   const zoomTo = (k: number): void => {
@@ -964,7 +1037,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
 
   return (
     <aside className="canvas-panel wf-panel" onClick={() => setMenu(false)}>
-      <SplitHandle />
+      <SplitHandle kind="workflow" />
       <header className="canvas-head wf-head">
         <MapperAvatar size={22} />
         <span className="canvas-title" title={wf.goal || wf.title}>
@@ -1149,7 +1222,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                 <div
                   key={n.id}
                   data-node={n.id}
-                  className={`wf-node kind-${n.kind} ${d !== undefined ? 'enter' : ''} ${pulse !== undefined && d === undefined ? 'pulse' : ''} ${sel?.node === n.id ? 'sel' : ''} ${n.pos ? 'pinned' : ''}`}
+                  className={`wf-node kind-${n.kind} ${d !== undefined ? 'enter' : ''} ${pulse !== undefined && d === undefined ? 'pulse' : ''} ${sel?.node === n.id ? 'sel' : ''} ${picked === n.id ? 'picked' : ''} ${n.pos ? 'pinned' : ''}`}
                   style={{ transform: `translate(${p.x}px, ${p.y}px)`, ...(d !== undefined ? { ['--d' as string]: `${d}ms` } : pulse !== undefined ? { ['--d' as string]: `${pulse}ms` } : {}) }}
                   onPointerDown={(e) => onNodeDown(e, n)}
                   onPointerEnter={() => setHover(n.id)}
@@ -1210,9 +1283,15 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                     </span>
                   )}
                   {n.ideas && n.ideas.length > 0 && (
-                    <span className="wf-ideas-dot" title={n.ideas.map((i) => i.name).join(', ')}>
+                    <button
+                      className="wf-ideas-badge"
+                      title={`Ideas to improve it: ${n.ideas.map((i) => i.name).join(', ')}`}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => (e.stopPropagation(), setSel({ node: n.id }))}
+                    >
+                      <Bulb size={11} />
                       {n.ideas.length}
-                    </span>
+                    </button>
                   )}
                   <button className="wf-plus" title="Add the next step (or drag to another step to link them)" onPointerDown={(e) => onPlusDown(e, n)}>
                     +
@@ -1263,6 +1342,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
             </div>
           )}
         </div>
+          <IdeasRail nodes={shown!.nodes} nums={nums} {...((picked ?? sel?.node) ? { current: (picked ?? sel?.node)! } : {})} onPick={goTo} />
         </div>
       )}
     </aside>
@@ -1360,7 +1440,7 @@ function Inspector({ node, onApply, onRemove, onUnpin, onClose }: { node: Workfl
             <span className="wf-idea-kind">{IDEA_KINDS[i.kind]}</span>
             <b>{i.link ? <a href={i.link} target="_blank" rel="noreferrer">{i.name}</a> : i.name}</b>
             <span className="wf-idea-why">{i.why}</span>
-            {i.effect && <span className="wf-idea-effect">{[i.effect.minutes !== undefined ? `→ ${minutesLabel(i.effect.minutes)}` : '', i.effect.cost !== undefined ? `→ ${costLabel(i.effect.cost)}` : '', i.effect.quality ? `→ ★${i.effect.quality}` : ''].filter(Boolean).join(' ')}</span>}
+            {i.effect && <span className="wf-idea-effect">{ideaEffect(i)}</span>}
             <button className="wf-idea-x" title="Remove this idea" onClick={() => onApply({ ideas: (node.ideas ?? []).filter((x) => x.id !== i.id) })}>
               ×
             </button>

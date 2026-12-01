@@ -69,7 +69,7 @@ export function CanvasPanel({ doc, onChange, onClose }: { doc: CanvasDoc; onChan
   }
   return (
     <aside className="canvas-panel">
-      <SplitHandle />
+      <SplitHandle kind="canvas" />
       <header className="canvas-head">
         <span className="canvas-title" title={doc.title}>
           {doc.title}
