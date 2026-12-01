@@ -541,8 +541,9 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     const b = boxOf([...layoutRef.current.values()])
     if (!b) return
     const s = size()
-    // full size: the steps' names and numbers read without zooming
-    cam.current = fitCam(b, s.w, s.h, 60, 1, 1)
+    // a little under full size, so the widest row fits with room around it (never so small it stops reading well)
+    const k = Math.max(0.6, Math.min(0.85, (s.w - 80) / Math.max(1, b.x2 - b.x1)))
+    cam.current = fitCam(b, s.w, s.h, 40, k, k)
     camGoal.current = null
   }, [])
 
