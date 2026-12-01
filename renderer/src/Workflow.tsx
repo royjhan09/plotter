@@ -241,7 +241,7 @@ export function workflowSvg(wf: Workflow, c: WorkflowCopy): string {
       }
       if (hasBadge)
         parts.push(
-          `<text x="46" y="${y}" font-size="10.5" fill="#495057">${xml(badge)}${q ? `<tspan dx="${badge ? 6 : 0}" fill="${q <= 2 ? '#d9302c' : '#f59f00'}">${'★'.repeat(q)}</tspan><tspan fill="#c9c9cf">${'★'.repeat(5 - q)}</tspan>` : ''}</text>`
+          `<text x="46" y="${y}" font-size="10.5" fill="#495057">${xml(badge)}${q ? `<tspan dx="${badge ? 6 : 0}" fill="${q <= 2 ? '#d9302c' : '#f59f00'}">★</tspan><tspan>${m?.quality}</tspan>` : ''}</text>`
         )
       const ring = goal ? `<rect x="-4" y="-4" width="${NODE_W + 8}" height="${NODE_H + 8}" rx="${NODE_H / 2 + 4}" fill="none" stroke="#f59f00" stroke-opacity=".22" stroke-width="4"/>` : ''
       return `<g transform="translate(${p.x},${p.y})">${ring}<rect width="${NODE_W}" height="${NODE_H}" rx="${round ? NODE_H / 2 : 14}" fill="${fill}" stroke="${stroke}" stroke-width="${goal ? 2 : 1.6}" ${n.kind === 'wait' ? 'stroke-dasharray="6 4"' : ''}/>${mark}${glyph}${parts.join('')}</g>`
@@ -368,13 +368,11 @@ function OriginTag({ m, f }: { m: WorkflowMeasures; f: MeasureField }): React.JS
 
 /** Quality as five small stars. */
 function Stars({ q, why, yours = false }: { q: number; why?: string; yours?: boolean }): React.JSX.Element {
+  // on a step: one gold star and the number, a chip like time and cost (five stars do not fit beside them)
   return (
-    <span className={`wf-stars q${Math.round(q)} ${yours ? 'o-yours' : ''}`} title={`Quality: ${q} of 5${why ? ` (${why})` : ''}`}>
-      {[1, 2, 3, 4, 5].map((i) => (
-        <i key={i} className={i <= Math.round(q) ? 'on' : ''}>
-          ★
-        </i>
-      ))}
+    <span className={`wf-q q${Math.round(q)} ${yours ? 'o-yours' : ''}`} title={`Quality: ${q} of 5${why ? ` (${why})` : ''}`}>
+      <i>★</i>
+      {q}
     </span>
   )
 }

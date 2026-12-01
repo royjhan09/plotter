@@ -528,7 +528,7 @@ export function previewMove(c: WorkflowCopy, id: string, slot: StepSlot): Workfl
 
 // ---------------------------------------------------------------- layout
 
-export const NODE_W = 196
+export const NODE_W = 224
 export const NODE_H = 92
 /** Between steps side by side (branches), and between one step and the next (top to bottom). */
 const GAP_X = 34

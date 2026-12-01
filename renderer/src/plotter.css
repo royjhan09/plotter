@@ -13425,7 +13425,7 @@ a.pop-item {
   position: absolute;
   left: 0;
   top: 0;
-  width: 196px;
+  width: 224px;
   height: 92px;
   box-sizing: border-box;
   display: flex;
@@ -13680,7 +13680,7 @@ a.pop-item {
   white-space: nowrap;
 }
 /* time and cost: small chips, easy to read at a glance */
-.wf-badges > span:not(.wf-stars):not(.wf-reps) {
+.wf-badges > span:not(.wf-reps) {
   padding: 1px 6px;
   border-radius: 6px;
   background: color-mix(in srgb, var(--ink) 6%, transparent);
@@ -13688,20 +13688,14 @@ a.pop-item {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.wf-stars {
-  display: inline-flex;
-  letter-spacing: -0.5px;
-  font-size: var(--type-sm);
-}
-.wf-stars i {
+/* quality on a step: a gold star and its number (red when poor) */
+.wf-q i {
+  margin-right: 2px;
   font-style: normal;
-  color: var(--sand-strong);
-}
-.wf-stars i.on {
   color: var(--wf-gold);
 }
-.wf-stars.q1 i.on,
-.wf-stars.q2 i.on {
+.wf-q.q1 i,
+.wf-q.q2 i {
   color: var(--bad);
 }
 /* without motion: no idle glow, no running beads, no burst */
@@ -13725,11 +13719,6 @@ a.pop-item {
 .wf-badges > span.o-web {
   background: color-mix(in srgb, #1c7ed6 11%, transparent);
   color: #1864ab;
-}
-.wf-stars.o-yours {
-  padding: 0 2px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
 }
 .wf-o-web {
   margin-left: 2px;
