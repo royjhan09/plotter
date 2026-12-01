@@ -381,6 +381,39 @@ function ideaEffect(i: WorkflowIdea): string {
   return [e.minutes !== undefined ? `→ ${minutesLabel(e.minutes)}` : '', e.cost !== undefined ? `→ ${costLabel(e.cost)}` : '', e.quality ? `→ ★${e.quality}` : ''].filter(Boolean).join(' ')
 }
 
+/**
+ * What an idea would gain or cost, as small chips: time and cost over one whole run (its knock-on steps and repeats
+ * counted; green when it saves, amber when it adds) and the quality of its step, before and after.
+ */
+function IdeaGains({ copy, nodeId, idea }: { copy: WorkflowCopy; nodeId: string; idea: WorkflowIdea }): React.JSX.Element | null {
+  const net = ideaNet(copy, nodeId, idea)
+  const before = copy.nodes.find((n) => n.id === nodeId)?.measures?.quality
+  const after = idea.effect?.quality
+  const chips: React.JSX.Element[] = []
+  const round = (n: number): number => Math.round(n * 100) / 100
+  if (round(net.minutes))
+    chips.push(
+      <span key="t" className={`wf-gain ${net.minutes < 0 ? 'save' : 'add'}`} title={`${net.minutes < 0 ? 'Saves' : 'Adds'} ${minutesLabel(Math.abs(net.minutes))} of work per run`}>
+        ⏱ {net.minutes < 0 ? '−' : '+'}
+        {minutesLabel(Math.abs(net.minutes))}
+      </span>
+    )
+  if (round(net.cost))
+    chips.push(
+      <span key="c" className={`wf-gain ${net.cost < 0 ? 'save' : 'add'}`} title={`${net.cost < 0 ? 'Saves' : 'Adds'} ${costLabel(Math.abs(net.cost))} per run`}>
+        {net.cost < 0 ? '−' : '+'}
+        {costLabel(Math.abs(net.cost))}
+      </span>
+    )
+  if (after && after !== before)
+    chips.push(
+      <span key="q" className={`wf-gain ${after > (before ?? 0) ? 'save' : 'add'}`} title={`Quality (how good the result is, 1 to 5): ${before ?? '–'} → ${after}`}>
+        ★ {before ?? '–'}→{after}
+      </span>
+    )
+  return chips.length ? <span className="wf-gains">{chips}</span> : null
+}
+
 /** A small lightbulb: ideas to improve a step. */
 function Bulb({ size = 13 }: { size?: number }): React.JSX.Element {
   return (
@@ -395,8 +428,8 @@ function Bulb({ size = 13 }: { size?: number }): React.JSX.Element {
  * Beside the diagram: the steps that have ideas to improve them, in the order they are done, each with its ideas'
  * names (no more: the step's card has the rest). A click moves the diagram to that step and marks it.
  */
-function IdeasRail({ nodes, nums, current, currentIdea, onPick, onPickIdea }: { nodes: WorkflowNode[]; nums: Map<string, number>; current?: string; currentIdea?: string; onPick: (id: string) => void; onPickIdea: (id: string, ideaId: string) => void }): React.JSX.Element | null {
-  const steps = nodes.filter((n) => (n.ideas ?? []).length > 0).sort((a, b) => (nums.get(a.id) ?? 0) - (nums.get(b.id) ?? 0))
+function IdeasRail({ copy, nums, current, currentIdea, onPick, onPickIdea }: { copy: WorkflowCopy; nums: Map<string, number>; current?: string; currentIdea?: string; onPick: (id: string) => void; onPickIdea: (id: string, ideaId: string) => void }): React.JSX.Element | null {
+  const steps = copy.nodes.filter((n) => (n.ideas ?? []).length > 0).sort((a, b) => (nums.get(a.id) ?? 0) - (nums.get(b.id) ?? 0))
   if (!steps.length) return null
   const count = steps.reduce((t, n) => t + n.ideas!.length, 0)
   return (
@@ -413,10 +446,11 @@ function IdeasRail({ nodes, nums, current, currentIdea, onPick, onPickIdea }: { 
               {nums.get(n.id) !== undefined && <b>{nums.get(n.id)}</b>}
               {n.label}
             </button>
-            {/* just the ideas' names (their kind and what they would change are in the tooltip); one opens in the step's card */}
+            {/* each idea's name and what it would gain (time, cost, quality); its kind is in the tooltip; one opens in the step's card */}
             {n.ideas!.map((i) => (
-              <button key={i.id} className={`wf-ir-idea ${currentIdea === i.id ? 'on' : ''}`} title={[IDEA_KINDS[i.kind], ideaEffect(i)].filter(Boolean).join(' · ')} onClick={() => onPickIdea(n.id, i.id)}>
+              <button key={i.id} className={`wf-ir-idea ${currentIdea === i.id ? 'on' : ''}`} title={IDEA_KINDS[i.kind]} onClick={() => onPickIdea(n.id, i.id)}>
                 {i.name}
+                <IdeaGains copy={copy} nodeId={n.id} idea={i} />
               </button>
             ))}
           </li>
@@ -432,15 +466,13 @@ function IdeasRail({ nodes, nums, current, currentIdea, onPick, onPickIdea }: { 
  * in this plan changes the same steps.
  */
 function IdeaTry({ node, idea, copy, isPlan, onTry }: { node: WorkflowNode; idea: WorkflowIdea; copy: WorkflowCopy; isPlan: boolean; onTry?: ((idea: WorkflowIdea) => void) | undefined }): React.JSX.Element {
-  const net = ideaNet(copy, node.id, idea)
   const label = (id: string): string => copy.nodes.find((n) => n.id === id)?.label ?? id
-  const words = [net.minutes ? `${net.minutes < 0 ? 'saves' : 'adds'} ${minutesLabel(Math.abs(net.minutes))}` : '', net.cost ? `${net.cost < 0 ? 'saves' : 'adds'} ${costLabel(Math.abs(net.cost))}` : ''].filter(Boolean)
   const steps = ideaAffects(copy, node.id, idea).map((a) => a.step)
   const inPlan = copy.applied?.some((a) => a.idea === idea.id)
   const clash = (copy.applied ?? []).filter((a) => a.idea !== idea.id && a.steps.some((st) => steps.includes(st)))
   return (
     <div className="wf-idea-try">
-      {words.length > 0 && <span className={`wf-idea-net ${net.minutes > 0 || net.cost > 0 ? 'adds' : ''}`}>Over a run: {words.join(', ')}</span>}
+      <IdeaGains copy={copy} nodeId={node.id} idea={idea} />
       {(idea.affects ?? []).length > 0 && (
         <ul className="wf-idea-affects">
           {idea.affects!.map((a) => (
@@ -477,7 +509,7 @@ function shortName(text: string, max: number): string {
 function Stars({ q, why, yours = false }: { q: number; why?: string; yours?: boolean }): React.JSX.Element {
   // on a step: one gold star and the number, a chip like time and cost (five stars do not fit beside them)
   return (
-    <span className={`wf-q q${Math.round(q)} ${yours ? 'o-yours' : ''}`} title={`Quality: ${q} of 5${why ? ` (${why})` : ''}`}>
+    <span className={`wf-q q${Math.round(q)} ${yours ? 'o-yours' : ''}`} title={`Quality (how good the result is): ${q} of 5${why ? ` (${why})` : ''}`}>
       <i>★</i>
       {q}
     </span>
@@ -1412,7 +1444,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
             </div>
           )}
         </div>
-          <IdeasRail nodes={shown!.nodes} nums={nums} {...((picked ?? sel?.node) ? { current: (picked ?? sel?.node)! } : {})} {...(sel?.idea ? { currentIdea: sel.idea } : {})} onPick={goTo} onPickIdea={(id, ideaId) => goTo(id, ideaId)} />
+          <IdeasRail copy={shown!} nums={nums} {...((picked ?? sel?.node) ? { current: (picked ?? sel?.node)! } : {})} {...(sel?.idea ? { currentIdea: sel.idea } : {})} onPick={goTo} onPickIdea={(id, ideaId) => goTo(id, ideaId)} />
         </div>
       )}
     </aside>
@@ -1535,7 +1567,6 @@ function Inspector({ node, copy, isPlan = false, startTab = 'details', focusIdea
             <span className="wf-idea-kind">{IDEA_KINDS[i.kind]}</span>
             <b>{i.link ? <a href={i.link} target="_blank" rel="noreferrer">{i.name}</a> : i.name}</b>
             <span className="wf-idea-why">{i.why}</span>
-            {i.effect && <span className="wf-idea-effect">{ideaEffect(i)}</span>}
             {copy && <IdeaTry node={node} idea={i} copy={copy} isPlan={isPlan} onTry={onTry} />}
             <button className="wf-idea-x" title="Remove this idea" onClick={() => onApply({ ideas: (node.ideas ?? []).filter((x) => x.id !== i.id) })}>
               ×

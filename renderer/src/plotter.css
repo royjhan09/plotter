@@ -14209,6 +14209,33 @@ a.pop-item {
   color: var(--muted);
   margin-bottom: 6px;
 }
+/* what an idea gains or costs: time and cost over a run, quality before → after (green saves or improves, amber adds) */
+.wf-gains {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+.wf-gain {
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: var(--type-2xs);
+  font-weight: 700;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wf-gain.save {
+  background: color-mix(in srgb, var(--leaf) 13%, transparent);
+  color: var(--leaf-text);
+}
+.wf-gain.add {
+  background: color-mix(in srgb, #f08c00 15%, transparent);
+  color: #a85d00;
+}
+.wf-ir-idea.on .wf-gain {
+  background: rgba(255, 255, 255, 0.9);
+}
 /* an idea's whole effect, the steps it changes, and trying it */
 .wf-idea-try {
   display: flex;
