@@ -13487,10 +13487,21 @@ a.pop-item {
   outline: 2.5px solid var(--leaf);
   outline-offset: 2px;
 }
-/* the step picked in the ideas list */
+/* the step picked in the ideas list: a blue ring (a colour no step uses), the rest faded back */
 .wf-node.picked {
-  outline: 2.5px solid #fab005;
+  outline: 3px solid #1c7ed6;
   outline-offset: 3px;
+  box-shadow: 0 0 0 9px color-mix(in srgb, #1c7ed6 16%, transparent), 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+.wf-view.spot .wf-node:not(.picked),
+.wf-view.spot .wf-edge {
+  opacity: 0.32;
+}
+.wf-view .wf-node {
+  transition: translate 0.15s, box-shadow 0.15s, opacity 0.25s;
+}
+.wf-view .wf-edge {
+  transition: opacity 0.25s;
 }
 .wf-node.pinned::after {
   content: '';
@@ -13848,9 +13859,9 @@ a.pop-item {
   background: color-mix(in srgb, #ffd43b 10%, var(--surface));
 }
 .wf-ir-item.on {
-  border-color: #fab005;
-  box-shadow: 0 0 0 1px #fab005;
-  background: color-mix(in srgb, #ffd43b 10%, var(--surface));
+  border-color: #1c7ed6;
+  box-shadow: 0 0 0 1px #1c7ed6;
+  background: color-mix(in srgb, #1c7ed6 7%, var(--surface));
 }
 .wf-ir-step {
   display: flex;

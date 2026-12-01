@@ -781,7 +781,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
         undo(z === 'y' || e.shiftKey)
         return
       }
-      if (e.key === 'Escape') setSel(null)
+      if (e.key === 'Escape') (setSel(null), setPicked(null))
       if ((e.key === 'Delete' || e.key === 'Backspace') && sel) {
         e.preventDefault()
         if (sel.node) void apply([{ op: 'remove', copyId: copy.id, nodeId: sel.node }])
@@ -828,8 +828,8 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
   }
-  /** From the ideas list: the view eases to the step (at a readable size), it pulses once and stays outlined (its card
-   * stays closed, so nothing covers it; a click on the step opens it). */
+  /** From the ideas list: the view eases to the step (at a readable size), it pulses once and stays in a spotlight, a blue
+   * ring with the rest faded (its card stays closed, so nothing covers it; a click on the step opens it). */
   const goTo = (id: string): void => {
     const p = layoutRef.current.get(id)
     if (!p) return
@@ -891,6 +891,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     if ((e.target as HTMLElement).closest('.wf-plus, input')) return
     e.stopPropagation()
     e.preventDefault()
+    setPicked(null)
     if (!copy) return
     const start = toWorld(e.clientX, e.clientY)
     // where it was when picked up: a copy (the shown position changes while it is dragged)
@@ -1160,7 +1161,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
               </button>
             </div>
           </div>
-        <div className="wf-view" ref={viewRef} onPointerDown={onBackgroundDown}>
+        <div className={`wf-view ${picked ? 'spot' : ''}`} ref={viewRef} onPointerDown={onBackgroundDown}>
           <div className="wf-stage" style={{ transform: `translate(${c.x}px, ${c.y}px) scale(${c.k})` }}>
             <svg className="wf-lines" width="1" height="1" aria-hidden="true">
               {shown!.edges.map((ed) => {
