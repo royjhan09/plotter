@@ -14209,6 +14209,71 @@ a.pop-item {
   color: var(--muted);
   margin-bottom: 6px;
 }
+/* an idea's whole effect, the steps it changes, and trying it */
+.wf-idea-try {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 6px;
+}
+.wf-idea-net {
+  font-size: var(--type-xs);
+  font-weight: 700;
+  color: var(--leaf-text);
+}
+.wf-idea-net.adds {
+  color: #a85d00;
+}
+.wf-idea-affects {
+  margin: 0;
+  padding-left: 16px;
+  font-size: var(--type-xs);
+  color: color-mix(in srgb, var(--ink) 80%, transparent);
+}
+.wf-idea-warn {
+  font-size: var(--type-xs);
+  color: var(--bad);
+}
+.wf-idea-in {
+  font-size: var(--type-xs);
+  font-weight: 700;
+  color: var(--leaf-text);
+}
+.wf-idea-go {
+  margin-top: 2px;
+}
+/* while an idea is open, the steps it would change stand out with what would happen to them */
+.wf-view.spot .wf-node.affected {
+  opacity: 1;
+}
+.wf-node.affected:not(.picked) {
+  outline: 2px dashed #1c7ed6;
+  outline-offset: 3px;
+}
+.wf-node.affected.gone {
+  outline-color: var(--bad);
+}
+.wf-node.affected.gone .wf-node-label {
+  text-decoration: line-through;
+  text-decoration-color: var(--bad);
+}
+.wf-affect-tag {
+  position: absolute;
+  left: 10px;
+  top: -10px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #1c7ed6;
+  color: #fff;
+  font-size: var(--type-2xs);
+  font-weight: 700;
+  white-space: nowrap;
+  z-index: 2;
+}
+.wf-node.affected.gone .wf-affect-tag {
+  background: var(--bad);
+}
 .wf-idea.on {
   outline: 2px solid #1c7ed6;
   outline-offset: 1px;

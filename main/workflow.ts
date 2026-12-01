@@ -23,6 +23,8 @@ import {
   totals,
   type Workflow,
   type WorkflowEdit,
+  type IdeaAffect,
+  type AffectChange,
   type WorkflowIdea,
   type WorkflowIdeaKind,
   type WorkflowMeasures,
@@ -152,6 +154,9 @@ const snapshotOf = (wf: Workflow, by: 'role' | 'user', label: string): Snapshot 
 /** A change in a few words, for the Undo button's tooltip. */
 function changeLabel(ops: WorkflowOp[], by: 'role' | 'user', wf?: Workflow): string {
   const n = (op: WorkflowOp['op']): number => ops.filter((o) => o.op === op).length
+  // an idea tried (put into a plan copy, with its knock-on changes)
+  const tried = [...ops].reverse().find((o): o is Extract<WorkflowOp, { op: 'copyMeta' }> => o.op === 'copyMeta' && !!o.applied?.length)
+  if (tried) return `${by === 'role' ? 'The mapper' : 'You'} tried "${tried.applied![tried.applied!.length - 1]!.name}"${n('copy') ? ' in a new plan' : ' in this plan'}`
   // a step moved in the order: linked in from one step and out to another in the same change
   const links = ops.filter((o): o is Extract<WorkflowOp, { op: 'connect' }> => o.op === 'connect').map((o) => o.edge)
   const moved = n('disconnect') ? links.find((a) => links.some((b) => b.from === a.to))?.to : undefined
@@ -523,7 +528,7 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
     },
     {
       name: 'add_ideas',
-      description: 'Attach ideas for doing a step faster, cheaper or better to that step: an app or AI tool (with its link), software, something to buy, another way of working, merging steps, or a different path.',
+      description: 'Attach ideas for doing a step faster, cheaper or better to that step: an app or AI tool (with its link), software, something to buy, another way of working, merging steps, or a different path. When an idea also changes other steps (makes a later one unnecessary, folds one into this step, or makes one quicker or cheaper), list them in affects.',
       parameters: {
         type: 'object',
         properties: {
@@ -540,7 +545,23 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
                 link: { type: 'string' },
                 minutes: { type: 'number', description: 'About how long the step would take with it.' },
                 cost: { type: 'number', description: 'About what the step would cost with it.' },
-                quality: { type: 'number', description: 'The quality it would give (1–5).' }
+                quality: { type: 'number', description: 'The quality it would give (1–5).' },
+                affects: {
+                  type: 'array',
+                  description: 'Other steps it changes.',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      step: { type: 'string', description: 'The step id.' },
+                      change: { type: 'string', enum: ['remove', 'merge', 'numbers'], description: 'remove: no longer needed; merge: folded into this step; numbers: new time, cost or quality.' },
+                      note: { type: 'string', description: 'A few words: why.' },
+                      minutes: { type: 'number' },
+                      cost: { type: 'number' },
+                      quality: { type: 'number' }
+                    },
+                    required: ['step', 'change']
+                  }
+                }
               },
               required: ['step', 'kind', 'name', 'why']
             }
@@ -559,7 +580,16 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
             const n = c.nodes.find((x) => x.id === str(i['step']))
             if (!n) continue
             const effect = { ...(num(i['minutes']) !== undefined ? { minutes: num(i['minutes']) } : {}), ...(num(i['cost']) !== undefined ? { cost: num(i['cost']) } : {}), ...(num(i['quality']) !== undefined ? { quality: num(i['quality']) } : {}) }
-            const idea: WorkflowIdea = { id: '', kind: (Object.keys(IDEA_KINDS).includes(String(i['kind'])) ? i['kind'] : 'process') as WorkflowIdeaKind, name: str(i['name'], 80), why: str(i['why'], 300), ...(/^https?:\/\//.test(str(i['link'])) ? { link: str(i['link'], 300) } : {}), ...(Object.keys(effect).length ? { effect } : {}) }
+            // the other steps it changes (only steps of this copy, never its own)
+            const affects: IdeaAffect[] = (Array.isArray(i['affects']) ? (i['affects'] as Record<string, unknown>[]) : [])
+              .filter((a) => c.nodes.some((x) => x.id === str(a['step'])) && str(a['step']) !== n.id)
+              .slice(0, 8)
+              .map((a) => {
+                const ae = { ...(num(a['minutes']) !== undefined ? { minutes: num(a['minutes']) } : {}), ...(num(a['cost']) !== undefined ? { cost: num(a['cost']) } : {}), ...(num(a['quality']) !== undefined ? { quality: num(a['quality']) } : {}) }
+                const change = (['remove', 'merge', 'numbers'].includes(str(a['change'])) ? str(a['change']) : 'numbers') as AffectChange
+                return { step: str(a['step']), change, ...(str(a['note']) ? { note: str(a['note'], 120) } : {}), ...(Object.keys(ae).length ? { effect: ae } : {}) }
+              })
+            const idea: WorkflowIdea = { id: '', kind: (Object.keys(IDEA_KINDS).includes(String(i['kind'])) ? i['kind'] : 'process') as WorkflowIdeaKind, name: str(i['name'], 80), why: str(i['why'], 300), ...(/^https?:\/\//.test(str(i['link'])) ? { link: str(i['link'], 300) } : {}), ...(Object.keys(effect).length ? { effect } : {}), ...(affects.length ? { affects } : {}) }
             byStep.set(n.id, [...(byStep.get(n.id) ?? n.ideas ?? []), idea])
           }
           const r = editWorkflow(workflowId, [...byStep.entries()].map(([nodeId, ideas]) => ({ op: 'update', copyId, nodeId, patch: { ideas } })), 'role')

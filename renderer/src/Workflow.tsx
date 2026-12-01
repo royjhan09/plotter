@@ -33,6 +33,9 @@ import {
   type WorkflowOp,
   kindName,
   moveStepEdits,
+  applyIdeaEdits,
+  ideaAffects,
+  ideaNet,
   fromOf,
   measureOrigins,
   type MeasureField,
@@ -421,6 +424,53 @@ function IdeasRail({ nodes, nums, current, currentIdea, onPick, onPickIdea }: { 
       </ul>
     </aside>
   )
+}
+
+/**
+ * Under an idea on a step's card: what it would do over a whole run (its own step and the ones it changes), which other
+ * steps it changes, and Try it (a plan copy with it in) or Add to this plan; a warning first if another idea already
+ * in this plan changes the same steps.
+ */
+function IdeaTry({ node, idea, copy, isPlan, onTry }: { node: WorkflowNode; idea: WorkflowIdea; copy: WorkflowCopy; isPlan: boolean; onTry?: ((idea: WorkflowIdea) => void) | undefined }): React.JSX.Element {
+  const net = ideaNet(copy, node.id, idea)
+  const label = (id: string): string => copy.nodes.find((n) => n.id === id)?.label ?? id
+  const words = [net.minutes ? `${net.minutes < 0 ? 'saves' : 'adds'} ${minutesLabel(Math.abs(net.minutes))}` : '', net.cost ? `${net.cost < 0 ? 'saves' : 'adds'} ${costLabel(Math.abs(net.cost))}` : ''].filter(Boolean)
+  const steps = ideaAffects(copy, node.id, idea).map((a) => a.step)
+  const inPlan = copy.applied?.some((a) => a.idea === idea.id)
+  const clash = (copy.applied ?? []).filter((a) => a.idea !== idea.id && a.steps.some((st) => steps.includes(st)))
+  return (
+    <div className="wf-idea-try">
+      {words.length > 0 && <span className={`wf-idea-net ${net.minutes > 0 || net.cost > 0 ? 'adds' : ''}`}>Over a run: {words.join(', ')}</span>}
+      {(idea.affects ?? []).length > 0 && (
+        <ul className="wf-idea-affects">
+          {idea.affects!.map((a) => (
+            <li key={a.step} title={a.note}>
+              {a.change === 'remove' ? `No more “${label(a.step)}”` : a.change === 'merge' ? `“${label(a.step)}” folded in` : `“${label(a.step)}”: ${ideaEffect({ id: '', kind: 'process', name: '', why: '', ...(a.effect ? { effect: a.effect } : {}) }) || 'changes'}`}
+            </li>
+          ))}
+        </ul>
+      )}
+      {inPlan ? (
+        <span className="wf-idea-in">✓ In this plan</span>
+      ) : (
+        onTry && (
+          <>
+            {clash.length > 0 && <span className="wf-idea-warn">Changes the same steps as “{clash.map((c) => c.name).join('”, “')}” in this plan.</span>}
+            <button className="btn small wf-idea-go" onClick={() => onTry(idea)}>
+              {isPlan ? (clash.length ? 'Add anyway' : 'Add to this plan') : 'Try it'}
+            </button>
+          </>
+        )
+      )}
+    </div>
+  )
+}
+
+/** A name cut to fit, at a word (with … when cut). */
+function shortName(text: string, max: number): string {
+  if (text.length <= max) return text
+  const cut = text.slice(0, max - 1)
+  return `${cut.slice(0, cut.lastIndexOf(' ') > max / 2 ? cut.lastIndexOf(' ') : cut.length)}…`
 }
 
 /** Quality as five small stars. */
@@ -1034,6 +1084,20 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     return d && l ? { ...l, x: d.x, y: d.y } : l
   }
   const selNode = sel?.node ? copy.nodes.find((n) => n.id === sel.node) : undefined
+  // the idea open in the step's card: the steps it would change light up, each with what would happen to it
+  const openIdea = selNode && sel?.idea ? selNode.ideas?.find((i) => i.id === sel.idea) : undefined
+  const affected = new Map((openIdea && selNode ? ideaAffects(copy, selNode.id, openIdea) : []).map((a) => [a.step, a]))
+  const isPlan = wf.copies[0]?.id !== copy.id
+  /** Try it (on the first copy: a new plan copy with the idea in) or Add to this plan (on a plan copy), as one change. */
+  const tryIdea = (nodeId: string, idea: WorkflowIdea): void => {
+    const target = isPlan ? copy.id : `c${Date.now().toString(36)}`
+    const edits: WorkflowEdit[] = [...(isPlan ? [] : [{ op: 'copy' as const, copyId: target, from: copy.id, name: shortName(`Try: ${idea.name}`, 40), about: idea.why.slice(0, 300) }]), ...applyIdeaEdits(copy, nodeId, idea, target)]
+    void apply(edits).then(() => {
+      setSel(null)
+      setPicked(null)
+      if (!isPlan) onCopy(target)
+    })
+  }
   const selEdge = sel?.edge ? copy.edges.find((x) => x.id === sel.edge) : undefined
   const delay = (m: Map<string, number>, id: string): number | undefined => {
     const d = m.get(id)
@@ -1227,13 +1291,14 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                 <div
                   key={n.id}
                   data-node={n.id}
-                  className={`wf-node kind-${n.kind} ${d !== undefined ? 'enter' : ''} ${pulse !== undefined && d === undefined ? 'pulse' : ''} ${sel?.node === n.id ? 'sel' : ''} ${picked === n.id ? 'picked' : ''} ${n.pos ? 'pinned' : ''}`}
+                  className={`wf-node kind-${n.kind} ${d !== undefined ? 'enter' : ''} ${pulse !== undefined && d === undefined ? 'pulse' : ''} ${sel?.node === n.id ? 'sel' : ''} ${picked === n.id ? 'picked' : ''} ${affected.has(n.id) ? `affected ${affected.get(n.id)!.gone ? 'gone' : ''}` : ''} ${n.pos ? 'pinned' : ''}`}
                   style={{ transform: `translate(${p.x}px, ${p.y}px)`, ...(d !== undefined ? { ['--d' as string]: `${d}ms` } : pulse !== undefined ? { ['--d' as string]: `${pulse}ms` } : {}) }}
                   onPointerDown={(e) => onNodeDown(e, n)}
                   onPointerEnter={() => setHover(n.id)}
                   onPointerLeave={() => setHover((h) => (h === n.id ? null : h))}
                   onDoubleClick={() => setRenaming(n.id)}
                 >
+                  {affected.has(n.id) && <span className="wf-affect-tag">{affected.get(n.id)!.tag}</span>}
                   <StepMark n={n} num={nums.get(n.id)} />
                   <div className="wf-node-body">
                     {over && <div className="wf-node-over">{over}</div>}
@@ -1328,7 +1393,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
               Fit all
             </button>
           </div>
-          {selNode && <Inspector key={`${selNode.id}-${sel?.tab ?? ''}-${sel?.idea ?? ''}`} node={selNode} {...(sel?.tab ? { startTab: sel.tab } : {})} {...(sel?.idea ? { focusIdea: sel.idea } : {})} onApply={(patch) => void apply([{ op: 'update', copyId: copy.id, nodeId: selNode.id, patch }])} onRemove={() => (void apply([{ op: 'remove', copyId: copy.id, nodeId: selNode.id }]), setSel(null))} onUnpin={() => void apply([{ op: 'move', copyId: copy.id, nodeId: selNode.id, pos: null }])} onClose={() => setSel(null)} />}
+          {selNode && <Inspector key={`${selNode.id}-${sel?.tab ?? ''}`} node={selNode} copy={copy} isPlan={isPlan} onTry={(idea) => tryIdea(selNode.id, idea)} onFocusIdea={(ideaId) => setSel({ node: selNode.id, tab: 'ideas', idea: ideaId })} {...(sel?.tab ? { startTab: sel.tab } : {})} {...(sel?.idea ? { focusIdea: sel.idea } : {})} onApply={(patch) => void apply([{ op: 'update', copyId: copy.id, nodeId: selNode.id, patch }])} onRemove={() => (void apply([{ op: 'remove', copyId: copy.id, nodeId: selNode.id }]), setSel(null))} onUnpin={() => void apply([{ op: 'move', copyId: copy.id, nodeId: selNode.id, pos: null }])} onClose={() => setSel(null)} />}
           {selEdge && (
             <div className="wf-float wf-edgebar">
               <input
@@ -1355,9 +1420,14 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
 }
 
 /** One step in full: what it is, about how long, how much and how good, and the ideas for it. */
-function Inspector({ node, startTab = 'details', focusIdea, onApply, onRemove, onUnpin, onClose }: { node: WorkflowNode; startTab?: 'details' | 'ideas'; focusIdea?: string; onApply: (patch: Partial<WorkflowNode>) => void; onRemove: () => void; onUnpin?: () => void; onClose: () => void }): React.JSX.Element {
+function Inspector({ node, copy, isPlan = false, startTab = 'details', focusIdea, onApply, onRemove, onUnpin, onClose, onTry, onFocusIdea }: { node: WorkflowNode; copy?: WorkflowCopy; isPlan?: boolean; startTab?: 'details' | 'ideas'; focusIdea?: string; onApply: (patch: Partial<WorkflowNode>) => void; onRemove: () => void; onUnpin?: () => void; onClose: () => void; onTry?: (idea: WorkflowIdea) => void; onFocusIdea?: (ideaId: string) => void }): React.JSX.Element {
   // the step's details, and its ideas on a tab of their own
   const [tab, setTab] = useState<'details' | 'ideas'>(startTab)
+  // the idea picked (in the list, or here) is brought into view once, when it changes (the card can be scrolled freely)
+  const cardRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (focusIdea) cardRef.current?.querySelector(`[data-idea="${focusIdea}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [focusIdea])
   const m = node.measures ?? {}
   const text = (k: 'label' | 'who' | 'tool' | 'note', v: string): void => {
     if ((node[k] ?? '') !== v.trim()) onApply({ [k]: v.trim() } as Partial<WorkflowNode>)
@@ -1370,7 +1440,7 @@ function Inspector({ node, startTab = 'details', focusIdea, onApply, onRemove, o
   const numIn = (v: string): number | undefined => (v.trim() === '' ? undefined : Number(v))
   const [idea, setIdea] = useState<{ name: string; kind: WorkflowIdeaKind; why: string; link: string } | null>(null)
   return (
-    <div className="wf-float wf-inspector" onPointerDown={(e) => e.stopPropagation()}>
+    <div className="wf-float wf-inspector" ref={cardRef} onPointerDown={(e) => e.stopPropagation()}>
       <div className="wf-ins-head">
         <input className="wf-ins-name" defaultValue={node.label} onBlur={(e) => e.target.value.trim() && text('label', e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
         <select value={node.kind} onChange={(e) => onApply({ kind: e.target.value as WorkflowNodeKind })}>
@@ -1461,11 +1531,12 @@ function Inspector({ node, startTab = 'details', focusIdea, onApply, onRemove, o
       <div className="wf-ideas">
         {!(node.ideas ?? []).length && !idea && <p className="wf-ideas-none">No ideas yet.</p>}
         {(node.ideas ?? []).map((i) => (
-          <div key={i.id} className={`wf-idea ${focusIdea === i.id ? 'on' : ''}`} ref={focusIdea === i.id ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}>
+          <div key={i.id} data-idea={i.id} className={`wf-idea ${focusIdea === i.id ? 'on' : ''}`} onClick={(e) => !(e.target as HTMLElement).closest('a, button') && focusIdea !== i.id && onFocusIdea?.(i.id)}>
             <span className="wf-idea-kind">{IDEA_KINDS[i.kind]}</span>
             <b>{i.link ? <a href={i.link} target="_blank" rel="noreferrer">{i.name}</a> : i.name}</b>
             <span className="wf-idea-why">{i.why}</span>
             {i.effect && <span className="wf-idea-effect">{ideaEffect(i)}</span>}
+            {copy && <IdeaTry node={node} idea={i} copy={copy} isPlan={isPlan} onTry={onTry} />}
             <button className="wf-idea-x" title="Remove this idea" onClick={() => onApply({ ideas: (node.ideas ?? []).filter((x) => x.id !== i.id) })}>
               ×
             </button>

@@ -80,6 +80,17 @@ export interface WorkflowIdea {
   why: string
   link?: string
   effect?: { minutes?: number; cost?: number; quality?: number }
+  /** What it changes in other steps (a later one made unnecessary, merged into this one, or quicker or cheaper). */
+  affects?: IdeaAffect[]
+}
+
+/** remove: the step is no longer needed; merge: it is folded into the idea's step; numbers: it gets new numbers. */
+export type AffectChange = 'remove' | 'merge' | 'numbers'
+export interface IdeaAffect {
+  step: string
+  change: AffectChange
+  note?: string
+  effect?: { minutes?: number; cost?: number; quality?: number }
 }
 
 export interface WorkflowNode {
@@ -115,6 +126,8 @@ export interface WorkflowCopy {
   edges: WorkflowEdge[]
   /** Real numbers, once the plan was tried. */
   tried?: WorkflowMeasures
+  /** The ideas put into this copy (Try it), and the steps each changed (to warn when two change the same step). */
+  applied?: { idea: string; name: string; steps: string[] }[]
 }
 
 /** A change, as made (before it is numbered). */
@@ -127,7 +140,7 @@ export type WorkflowEdit =
   | { op: 'edge'; copyId: string; edgeId: string; patch: { label?: string; loop?: boolean } }
   | { op: 'move'; copyId: string; nodeId: string; pos: { x: number; y: number } | null }
   | { op: 'copy'; copyId: string; from?: string; name: string; about?: string }
-  | { op: 'copyMeta'; copyId: string; name?: string; about?: string; tried?: WorkflowMeasures }
+  | { op: 'copyMeta'; copyId: string; name?: string; about?: string; tried?: WorkflowMeasures; applied?: WorkflowCopy['applied'] }
   | { op: 'removeCopy'; copyId: string }
   | { op: 'goal'; title?: string; goal?: string }
   /** Undo or redo: the whole workflow went back (or forward) to how it was at version `to` (only Plotter makes it). */
@@ -210,6 +223,7 @@ export function applyEdit(wf: Workflow, e: WorkflowEdit): WorkflowOp['before'] |
       if (e.name?.trim()) c.name = e.name.trim().slice(0, 60)
       if (typeof e.about === 'string') c.about = e.about.slice(0, 400)
       if (e.tried) c.tried = { ...c.tried, ...e.tried }
+      if (Array.isArray(e.applied)) c.applied = e.applied.slice(0, 40)
       return {}
     case 'removeCopy':
       if (wf.copies.length < 2) return null
@@ -368,7 +382,7 @@ export function describeOp(op: WorkflowOp, wf?: Workflow): string {
     case 'copy':
       return `${who} made the copy "${op.name}" (${op.copyId})${op.from ? ` from ${copyName(op.from)}` : ''}`
     case 'copyMeta':
-      return `${who} changed the copy ${copyName(op.copyId)}${op.name ? `: named "${op.name}"` : ''}${op.tried ? `: tried numbers ${measureText(op.tried)}` : ''}`
+      return `${who} changed the copy ${copyName(op.copyId)}${op.name ? `: named "${op.name}"` : ''}${op.tried ? `: tried numbers ${measureText(op.tried)}` : ''}${op.applied?.length ? `: ideas put in: ${op.applied.map((a) => a.name).join(', ')}` : ''}`
     case 'removeCopy':
       return `${who} removed the copy ${op.copyId}`
     case 'add':
@@ -488,6 +502,90 @@ function playLocal(c: WorkflowCopy, edits: WorkflowEdit[]): WorkflowCopy {
     else if (e.op === 'move') out.nodes = out.nodes.map((n) => (n.id === e.nodeId ? (({ pos: _p, ...rest }) => rest)(n) : n))
   }
   return out
+}
+
+// ---------------------------------------------------------------- an idea's knock-on effects, and trying it
+
+const sign = (n: number, label: (v: number) => string): string => (n < 0 ? `−${label(-n)}` : `+${label(n)}`)
+/** A step's numbers as an idea or its effect would change them: a short tag (−10m · −$2 · ★4). */
+function deltaTag(m: WorkflowMeasures | undefined, e: { minutes?: number; cost?: number; quality?: number } | undefined): string {
+  if (!e) return ''
+  const out: string[] = []
+  if (e.minutes !== undefined && e.minutes !== (m?.minutes ?? e.minutes)) out.push(sign(e.minutes - (m?.minutes ?? 0), minutesLabel))
+  if (e.cost !== undefined && e.cost !== (m?.cost ?? e.cost)) out.push(sign(e.cost - (m?.cost ?? 0), costLabel))
+  if (e.quality && e.quality !== m?.quality) out.push(`★${e.quality}`)
+  return out.join(' · ')
+}
+
+/** The steps an idea changes (its own first, then those it affects), each with a short tag; gone: removed or merged. */
+export function ideaAffects(c: WorkflowCopy, nodeId: string, idea: WorkflowIdea): { step: string; tag: string; gone: boolean }[] {
+  const at = (id: string): WorkflowNode | undefined => c.nodes.find((n) => n.id === id)
+  const own = at(nodeId)
+  const out = [{ step: nodeId, tag: deltaTag(own?.measures, idea.effect) || 'changed', gone: false }]
+  for (const a of idea.affects ?? []) {
+    if (!at(a.step) || a.step === nodeId) continue
+    out.push({ step: a.step, tag: a.change === 'remove' ? 'removed' : a.change === 'merge' ? 'merged in' : deltaTag(at(a.step)?.measures, a.effect) || 'changed', gone: a.change !== 'numbers' })
+  }
+  return out
+}
+
+/** What an idea saves (negative) or adds over one whole run, repeats counted: its own step and the steps it affects. */
+export function ideaNet(c: WorkflowCopy, nodeId: string, idea: WorkflowIdea): { minutes: number; cost: number } {
+  const at = (id: string): WorkflowNode | undefined => c.nodes.find((n) => n.id === id)
+  const times = (n?: WorkflowNode): number => Math.max(1, n?.measures?.repeats ?? 1)
+  const delta = (n: WorkflowNode | undefined, e?: { minutes?: number; cost?: number }): { minutes: number; cost: number } => ({
+    minutes: e?.minutes !== undefined ? (e.minutes - (n?.measures?.minutes ?? 0)) * times(n) : 0,
+    cost: e?.cost !== undefined ? (e.cost - (n?.measures?.cost ?? 0)) * times(n) : 0
+  })
+  const total = delta(at(nodeId), idea.effect)
+  for (const a of idea.affects ?? []) {
+    const n = at(a.step)
+    if (!n || a.step === nodeId) continue
+    const d = a.change === 'numbers' ? delta(n, a.effect) : { minutes: -(n.measures?.minutes ?? 0) * times(n), cost: -(n.measures?.cost ?? 0) * times(n) }
+    total.minutes += d.minutes
+    total.cost += d.cost
+  }
+  return total
+}
+
+/**
+ * The edits that put an idea into a copy (copyId: that copy, a clone of c or c itself): its step takes the idea's
+ * numbers and loses the idea (it is done now); steps it makes unnecessary or merges are taken out and the flow closes
+ * up around them; steps it changes take their new numbers. The copy remembers the idea and the steps it changed.
+ */
+export function applyIdeaEdits(c: WorkflowCopy, nodeId: string, idea: WorkflowIdea, copyId: string): WorkflowEdit[] {
+  const edits: WorkflowEdit[] = []
+  let work: WorkflowCopy = { ...c, id: copyId }
+  const push = (e: WorkflowEdit[]): void => {
+    edits.push(...e)
+    work = playLocal(work, e)
+  }
+  const numbers = (n: WorkflowNode, e?: { minutes?: number; cost?: number; quality?: number }): WorkflowMeasures => {
+    const m: WorkflowMeasures = { ...n.measures, from: { ...(n.measures?.from ?? {}) } }
+    for (const f of ['minutes', 'cost', 'quality'] as const) {
+      const v = e?.[f]
+      if (v === undefined) continue
+      m[f] = v
+      m.from![f] = 'estimate'
+    }
+    return m
+  }
+  const own = c.nodes.find((n) => n.id === nodeId)
+  if (!own) return []
+  edits.push({ op: 'update', copyId, nodeId, patch: { measures: numbers(own, idea.effect), ideas: (own.ideas ?? []).filter((i) => i.id !== idea.id) } })
+  for (const a of idea.affects ?? []) {
+    const n = work.nodes.find((x) => x.id === a.step)
+    if (!n || a.step === nodeId) continue
+    if (a.change === 'numbers') edits.push({ op: 'update', copyId, nodeId: n.id, patch: { measures: numbers(n, a.effect) } })
+    else {
+      push(detachEdits(work, n.id).map((e) => ({ ...e, copyId })))
+      edits.push({ op: 'remove', copyId, nodeId: n.id })
+      work = { ...work, nodes: work.nodes.filter((x) => x.id !== n.id), edges: work.edges.filter((x) => x.from !== n.id && x.to !== n.id) }
+    }
+  }
+  const steps = ideaAffects(c, nodeId, idea).map((x) => x.step)
+  edits.push({ op: 'copyMeta', copyId, applied: [...(c.applied ?? []), { idea: idea.id, name: idea.name, steps }] })
+  return edits
 }
 
 /** The copy without the step (the gap it leaves closed), and the places it could go: one per forward link. */
