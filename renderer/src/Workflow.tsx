@@ -121,6 +121,9 @@ type Box = { x1: number; y1: number; x2: number; y2: number }
 const boxOf = (pts: Placed[]): Box | null =>
   pts.length ? { x1: Math.min(...pts.map((p) => p.x)), y1: Math.min(...pts.map((p) => p.y)), x2: Math.max(...pts.map((p) => p.x + NODE_W)), y2: Math.max(...pts.map((p) => p.y + NODE_H)) } : null
 
+/** How far the zoom bar (and a pinch) can go. */
+const ZOOM_MIN = 0.3
+const ZOOM_MAX = 2
 /** Steps are read at this size or larger unless the user zooms out (or asks for Fit all). */
 const READABLE = 0.8
 function fitCam(b: Box, vw: number, vh: number, pad = 70, max = 1.1, min = 0.28): Cam {
@@ -756,7 +759,8 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
       if (!panned && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 3) return
       if (!panned) stopFollow()
       panned = true
-      cam.current = { ...cam.current, x: start.cx + ev.clientX - start.x, y: start.cy + ev.clientY - start.y }
+      // up and down only: the diagram never slides sideways under the hand
+      cam.current = { ...cam.current, y: start.cy + ev.clientY - start.y }
       setFrame((x) => x + 1)
     }
     const up = (): void => {
@@ -766,18 +770,39 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
   }
+  /** The zoom bar (and + and −): zooms about the middle of the view. */
+  const zoomTo = (k: number): void => {
+    const el = viewRef.current
+    if (!el) return
+    stopFollow()
+    const c = cam.current
+    const next = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, k))
+    const cx = el.clientWidth / 2
+    const cy = el.clientHeight / 2
+    camGoal.current = null
+    cam.current = { k: next, x: cx - ((cx - c.x) / c.k) * next, y: cy - ((cy - c.y) / c.k) * next }
+    setFrame((x) => x + 1)
+  }
   useEffect(() => {
     const el = viewRef.current
     if (!el) return
     const wheel = (e: WheelEvent): void => {
       e.preventDefault()
       stopFollow()
-      const r = el.getBoundingClientRect()
       const c = cam.current
-      const k = Math.max(0.2, Math.min(2.2, c.k * Math.exp(-e.deltaY * 0.0015)))
-      const px = e.clientX - r.left
-      const py = e.clientY - r.top
-      cam.current = { k, x: px - ((px - c.x) / c.k) * k, y: py - ((py - c.y) / c.k) * k }
+      camGoal.current = null
+      if (e.ctrlKey) {
+        // a trackpad pinch (or Ctrl + wheel) zooms where the pointer is
+        const r = el.getBoundingClientRect()
+        const k = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, c.k * Math.exp(-e.deltaY * 0.01)))
+        const px = e.clientX - r.left
+        const py = e.clientY - r.top
+        cam.current = { k, x: px - ((px - c.x) / c.k) * k, y: py - ((py - c.y) / c.k) * k }
+      } else {
+        // the wheel scrolls the diagram up and down (lines or pages turned into pixels)
+        const dy = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaMode === 2 ? e.deltaY * el.clientHeight : e.deltaY
+        cam.current = { ...c, y: c.y - dy }
+      }
       setFrame((x) => x + 1)
     }
     el.addEventListener('wheel', wheel, { passive: false })
@@ -1177,6 +1202,28 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
               </button>
             </div>
           )}
+          <div className="wf-float wf-zoom" onPointerDown={(e) => e.stopPropagation()}>
+            <button className="wf-zoom-btn" title="Zoom in" aria-label="Zoom in" onClick={() => zoomTo(c.k * 1.2)}>
+              +
+            </button>
+            <input
+              className="wf-zoom-bar"
+              type="range"
+              aria-label="Zoom"
+              title="Zoom"
+              min={Math.round(ZOOM_MIN * 100)}
+              max={Math.round(ZOOM_MAX * 100)}
+              step={5}
+              value={Math.round(c.k * 100)}
+              onChange={(e) => zoomTo(Number(e.target.value) / 100)}
+            />
+            <button className="wf-zoom-btn" title="Zoom out" aria-label="Zoom out" onClick={() => zoomTo(c.k / 1.2)}>
+              −
+            </button>
+            <button className="wf-zoom-pct" title="Back to full size" onClick={() => zoomTo(1)}>
+              {Math.round(c.k * 100)}%
+            </button>
+          </div>
           <div className="wf-float wf-viewbtns">
             <button
               className={`canvas-btn ${follow ? 'on' : ''}`}
