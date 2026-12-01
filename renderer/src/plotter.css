@@ -13855,7 +13855,7 @@ a.pop-item {
 /* beside the diagram: the steps with ideas, each a button that moves the diagram there */
 .wf-ideas-rail {
   flex: none;
-  width: 232px;
+  width: 208px;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -13890,22 +13890,13 @@ a.pop-item {
 .wf-ir-item {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  width: 100%;
+  gap: 2px;
   margin-bottom: 6px;
-  padding: 8px 10px;
+  padding: 6px;
   border: 1px solid var(--sand);
   border-radius: 10px;
   background: var(--surface);
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
   transition: border-color 0.15s, background 0.15s;
-}
-.wf-ir-item:hover {
-  border-color: #fab005;
-  background: color-mix(in srgb, #ffd43b 10%, var(--surface));
 }
 .wf-ir-item.on {
   border-color: #1c7ed6;
@@ -13916,8 +13907,19 @@ a.pop-item {
   display: flex;
   align-items: center;
   gap: 6px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
   font-size: var(--type-sm);
   font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.wf-ir-step:hover {
+  background: var(--cream);
 }
 .wf-ir-step b {
   flex: none;
@@ -13933,19 +13935,37 @@ a.pop-item {
 .wf-ir-idea {
   position: relative;
   display: block;
-  padding-left: 12px;
-  font-size: var(--type-xs);
+  width: 100%;
+  padding: 2px 4px 2px 16px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
   color: color-mix(in srgb, var(--ink) 85%, transparent);
+  font: inherit;
+  font-size: var(--type-xs);
+  text-align: left;
+  cursor: pointer;
 }
 .wf-ir-idea::before {
   content: '';
   position: absolute;
-  left: 2px;
-  top: 0.55em;
+  left: 6px;
+  top: 0.75em;
   width: 5px;
   height: 5px;
   border-radius: 50%;
   background: #fab005;
+}
+.wf-ir-idea:hover {
+  background: color-mix(in srgb, #ffd43b 14%, transparent);
+}
+.wf-ir-idea.on {
+  background: #1c7ed6;
+  color: #fff;
+  font-weight: 600;
+}
+.wf-ir-idea.on::before {
+  background: #fff;
 }
 .wf-plus {
   position: absolute;
@@ -14093,7 +14113,7 @@ a.pop-item {
   user-select: text;
   right: 12px;
   bottom: 12px;
-  width: 300px;
+  width: 272px;
   max-height: calc(100% - 60px);
   overflow-y: auto;
   overflow-x: hidden;
@@ -14188,6 +14208,10 @@ a.pop-item {
   font-weight: 600;
   color: var(--muted);
   margin-bottom: 6px;
+}
+.wf-idea.on {
+  outline: 2px solid #1c7ed6;
+  outline-offset: 1px;
 }
 .wf-idea {
   position: relative;

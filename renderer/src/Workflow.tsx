@@ -121,6 +121,8 @@ type Box = { x1: number; y1: number; x2: number; y2: number }
 const boxOf = (pts: Placed[]): Box | null =>
   pts.length ? { x1: Math.min(...pts.map((p) => p.x)), y1: Math.min(...pts.map((p) => p.y)), x2: Math.max(...pts.map((p) => p.x + NODE_W)), y2: Math.max(...pts.map((p) => p.y + NODE_H)) } : null
 
+/** The step card's width (plotter.css .wf-inspector): a step shown beside it is kept clear of it. */
+const CARD_W = 272
 /** How far the zoom bar (and a pinch) can go. */
 const ZOOM_MIN = 0.3
 const ZOOM_MAX = 2
@@ -390,7 +392,7 @@ function Bulb({ size = 13 }: { size?: number }): React.JSX.Element {
  * Beside the diagram: the steps that have ideas to improve them, in the order they are done, each with its ideas'
  * names (no more: the step's card has the rest). A click moves the diagram to that step and marks it.
  */
-function IdeasRail({ nodes, nums, current, onPick }: { nodes: WorkflowNode[]; nums: Map<string, number>; current?: string; onPick: (id: string) => void }): React.JSX.Element | null {
+function IdeasRail({ nodes, nums, current, currentIdea, onPick, onPickIdea }: { nodes: WorkflowNode[]; nums: Map<string, number>; current?: string; currentIdea?: string; onPick: (id: string) => void; onPickIdea: (id: string, ideaId: string) => void }): React.JSX.Element | null {
   const steps = nodes.filter((n) => (n.ideas ?? []).length > 0).sort((a, b) => (nums.get(a.id) ?? 0) - (nums.get(b.id) ?? 0))
   if (!steps.length) return null
   const count = steps.reduce((t, n) => t + n.ideas!.length, 0)
@@ -403,19 +405,17 @@ function IdeasRail({ nodes, nums, current, onPick }: { nodes: WorkflowNode[]; nu
       </div>
       <ul className="wf-ir-list">
         {steps.map((n) => (
-          <li key={n.id}>
-            <button className={`wf-ir-item ${current === n.id ? 'on' : ''}`} onClick={() => onPick(n.id)} title="Show this step">
-              <span className="wf-ir-step">
-                {nums.get(n.id) !== undefined && <b>{nums.get(n.id)}</b>}
-                {n.label}
-              </span>
-              {/* just the ideas' names: their kind and what they would change are in the tooltip and on the step's card */}
-              {n.ideas!.map((i) => (
-                <span key={i.id} className="wf-ir-idea" title={[IDEA_KINDS[i.kind], ideaEffect(i)].filter(Boolean).join(' · ')}>
-                  {i.name}
-                </span>
-              ))}
+          <li key={n.id} className={`wf-ir-item ${current === n.id ? 'on' : ''}`}>
+            <button className="wf-ir-step" onClick={() => onPick(n.id)} title="Show this step">
+              {nums.get(n.id) !== undefined && <b>{nums.get(n.id)}</b>}
+              {n.label}
             </button>
+            {/* just the ideas' names (their kind and what they would change are in the tooltip); one opens in the step's card */}
+            {n.ideas!.map((i) => (
+              <button key={i.id} className={`wf-ir-idea ${currentIdea === i.id ? 'on' : ''}`} title={[IDEA_KINDS[i.kind], ideaEffect(i)].filter(Boolean).join(' · ')} onClick={() => onPickIdea(n.id, i.id)}>
+                {i.name}
+              </button>
+            ))}
           </li>
         ))}
       </ul>
@@ -524,7 +524,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   const [follow, setFollow] = useState(true)
   const followRef = useRef(follow)
   followRef.current = follow
-  const [sel, setSel] = useState<{ node?: string; edge?: string; tab?: 'ideas' } | null>(null)
+  const [sel, setSel] = useState<{ node?: string; edge?: string; tab?: 'ideas'; idea?: string } | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [menu, setMenu] = useState(false)
   const [copyName, setCopyName] = useState<string | null>(null)
@@ -830,14 +830,17 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   }
   /** From the ideas list: the view eases to the step (at a readable size), it pulses once and stays in a spotlight, a blue
    * ring with the rest faded (its card stays closed, so nothing covers it; a click on the step opens it). */
-  const goTo = (id: string): void => {
+  const goTo = (id: string, ideaId?: string): void => {
     const p = layoutRef.current.get(id)
     if (!p) return
     stopFollow()
     const s = size()
-    const k = Math.max(cam.current.k, 0.8)
-    camGoal.current = { k, x: s.w / 2 - (p.x + NODE_W / 2) * k, y: s.h / 2 - (p.y + NODE_H / 2) * k }
-    setSel(null)
+    // with its card open (an idea picked), the step sits in the room left of the card, not under it: zoomed just
+    // enough to fit there (the card is CARD_W wide, 12px from the edge)
+    const room = ideaId ? s.w - CARD_W - 24 : s.w
+    const k = Math.max(0.55, Math.min(Math.max(cam.current.k, 0.8), (room - 16) / NODE_W))
+    camGoal.current = { k, x: room / 2 - (p.x + NODE_W / 2) * k, y: s.h / 2 - (p.y + NODE_H / 2) * k }
+    setSel(ideaId ? { node: id, tab: 'ideas', idea: ideaId } : null)
     setPicked(id)
     fresh.current.pulse.set(id, 450)
     window.setTimeout(() => (fresh.current.pulse.delete(id), setFrame((x) => x + 1)), 1300)
@@ -1325,7 +1328,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
               Fit all
             </button>
           </div>
-          {selNode && <Inspector key={`${selNode.id}-${sel?.tab ?? ''}`} node={selNode} {...(sel?.tab ? { startTab: sel.tab } : {})} onApply={(patch) => void apply([{ op: 'update', copyId: copy.id, nodeId: selNode.id, patch }])} onRemove={() => (void apply([{ op: 'remove', copyId: copy.id, nodeId: selNode.id }]), setSel(null))} onUnpin={() => void apply([{ op: 'move', copyId: copy.id, nodeId: selNode.id, pos: null }])} onClose={() => setSel(null)} />}
+          {selNode && <Inspector key={`${selNode.id}-${sel?.tab ?? ''}-${sel?.idea ?? ''}`} node={selNode} {...(sel?.tab ? { startTab: sel.tab } : {})} {...(sel?.idea ? { focusIdea: sel.idea } : {})} onApply={(patch) => void apply([{ op: 'update', copyId: copy.id, nodeId: selNode.id, patch }])} onRemove={() => (void apply([{ op: 'remove', copyId: copy.id, nodeId: selNode.id }]), setSel(null))} onUnpin={() => void apply([{ op: 'move', copyId: copy.id, nodeId: selNode.id, pos: null }])} onClose={() => setSel(null)} />}
           {selEdge && (
             <div className="wf-float wf-edgebar">
               <input
@@ -1344,7 +1347,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
             </div>
           )}
         </div>
-          <IdeasRail nodes={shown!.nodes} nums={nums} {...((picked ?? sel?.node) ? { current: (picked ?? sel?.node)! } : {})} onPick={goTo} />
+          <IdeasRail nodes={shown!.nodes} nums={nums} {...((picked ?? sel?.node) ? { current: (picked ?? sel?.node)! } : {})} {...(sel?.idea ? { currentIdea: sel.idea } : {})} onPick={goTo} onPickIdea={(id, ideaId) => goTo(id, ideaId)} />
         </div>
       )}
     </aside>
@@ -1352,7 +1355,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
 }
 
 /** One step in full: what it is, about how long, how much and how good, and the ideas for it. */
-function Inspector({ node, startTab = 'details', onApply, onRemove, onUnpin, onClose }: { node: WorkflowNode; startTab?: 'details' | 'ideas'; onApply: (patch: Partial<WorkflowNode>) => void; onRemove: () => void; onUnpin?: () => void; onClose: () => void }): React.JSX.Element {
+function Inspector({ node, startTab = 'details', focusIdea, onApply, onRemove, onUnpin, onClose }: { node: WorkflowNode; startTab?: 'details' | 'ideas'; focusIdea?: string; onApply: (patch: Partial<WorkflowNode>) => void; onRemove: () => void; onUnpin?: () => void; onClose: () => void }): React.JSX.Element {
   // the step's details, and its ideas on a tab of their own
   const [tab, setTab] = useState<'details' | 'ideas'>(startTab)
   const m = node.measures ?? {}
@@ -1458,7 +1461,7 @@ function Inspector({ node, startTab = 'details', onApply, onRemove, onUnpin, onC
       <div className="wf-ideas">
         {!(node.ideas ?? []).length && !idea && <p className="wf-ideas-none">No ideas yet.</p>}
         {(node.ideas ?? []).map((i) => (
-          <div key={i.id} className="wf-idea">
+          <div key={i.id} className={`wf-idea ${focusIdea === i.id ? 'on' : ''}`} ref={focusIdea === i.id ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}>
             <span className="wf-idea-kind">{IDEA_KINDS[i.kind]}</span>
             <b>{i.link ? <a href={i.link} target="_blank" rel="noreferrer">{i.name}</a> : i.name}</b>
             <span className="wf-idea-why">{i.why}</span>
