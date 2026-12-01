@@ -13706,6 +13706,49 @@ a.pop-item {
     display: none;
   }
 }
+/* where a step's numbers came from: estimates as they are, the user's own in ink, the web's with a small globe */
+.wf-badges .o-yours {
+  color: var(--ink);
+  font-weight: 600;
+}
+.wf-stars.o-yours {
+  padding: 0 2px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.wf-o-web {
+  margin-left: 2px;
+  vertical-align: -1px;
+  color: #1c7ed6;
+}
+.wf-ins-lab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.wf-o-tag {
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: var(--type-2xs);
+  font-weight: 600;
+  line-height: 16px;
+  text-decoration: none;
+}
+.wf-o-tag.estimate {
+  background: var(--sand);
+  color: var(--muted);
+}
+.wf-o-tag.web {
+  background: color-mix(in srgb, #1c7ed6 12%, transparent);
+  color: #1864ab;
+}
+.wf-o-tag.web:hover {
+  text-decoration: underline;
+}
+.wf-o-tag.yours {
+  background: var(--ink);
+  color: var(--paper);
+}
 .wf-reps {
   padding: 0 5px;
   border-radius: 6px;

@@ -11,7 +11,12 @@ import {
   changeNote,
   compactCopy,
   copyOf,
+  FIELD_NAME,
+  fromOf,
   IDEA_KINDS,
+  markYours,
+  MEASURE_FIELDS,
+  type MeasureField,
   LOG_CAP,
   NODE_KINDS,
   parseWorkflowFile,
@@ -229,7 +234,13 @@ export function editWorkflow(id: string, edits: WorkflowEdit[], by: 'role' | 'us
   for (const raw of Array.isArray(edits) ? edits : []) {
     if (!raw || typeof raw !== 'object') continue
     if ((raw as { op?: string }).op === 'restore') continue
-    const e = withIds(wf, raw)
+    let e = withIds(wf, raw)
+    // numbers the user changed by hand are theirs from now on (the mapper keeps them)
+    if (by === 'user' && e.op === 'update' && e.patch.measures) {
+      const u = e
+      const node = copyOf(wf, u.copyId)?.nodes.find((x) => x.id === u.nodeId)
+      e = { ...u, patch: { ...u.patch, measures: markYours(node?.measures, u.patch.measures!) } }
+    }
     // ids given by the caller (the mapper names a batch's steps itself) move the counter past them
     for (const id of [e.op === 'add' ? e.node.id : '', e.op === 'connect' ? e.edge.id : '', e.op === 'copy' ? e.copyId : '']) {
       const k = /^[seci](\d+)$/.exec(id)
@@ -438,12 +449,28 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
     },
     {
       name: 'measure',
-      description: 'Set about how long each step takes (minutes, one time), what it costs (in US dollars unless the user uses another currency), its quality (1 poor to 5 excellent, and why), and how many times it repeats (a back-and-forth). Leave out what you do not know.',
+      description: "Set about how long each step takes (minutes, one time), what it costs (in US dollars unless the user uses another currency), its quality (1 poor to 5 excellent, and why), and how many times it repeats (a back-and-forth). Leave out what you do not know. A cost you looked up on the web: give cost_source (the page's title and link). Numbers the user told you: from_user true. Numbers marked (yours) in the diagram are the user's: they are kept, whatever you send.",
       parameters: {
         type: 'object',
         properties: {
           ...copyArg,
-          steps: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, minutes: { type: 'number' }, cost: { type: 'number' }, quality: { type: 'number' }, quality_why: { type: 'string' }, repeats: { type: 'number' } }, required: ['id'] } }
+          steps: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                id: { type: 'string' },
+                minutes: { type: 'number' },
+                cost: { type: 'number' },
+                quality: { type: 'number' },
+                quality_why: { type: 'string' },
+                repeats: { type: 'number' },
+                cost_source: { type: 'object', properties: { title: { type: 'string' }, url: { type: 'string' } }, required: ['url'], description: 'Where the cost was found on the web.' },
+                from_user: { type: 'boolean', description: 'These numbers are what the user told you.' }
+              },
+              required: ['id']
+            }
+          }
         },
         required: ['steps']
       },
@@ -454,21 +481,41 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
           const copyId = copyFor(wf, args)
           const c = copyOf(wf, copyId)!
           const edits: WorkflowEdit[] = []
+          const kept: string[] = []
           for (const s of Array.isArray(args['steps']) ? (args['steps'] as Record<string, unknown>[]) : []) {
             const n = c.nodes.find((x) => x.id === str(s['id']))
             if (!n) continue
             const q = num(s['quality'])
-            const m: WorkflowMeasures = { ...n.measures }
-            if (num(s['minutes']) !== undefined) m.minutes = Math.max(0, num(s['minutes'])!)
-            if (num(s['cost']) !== undefined) m.cost = Math.max(0, num(s['cost'])!)
-            if (q !== undefined) m.quality = Math.min(5, Math.max(1, Math.round(q)))
-            if (str(s['quality_why'])) m.qualityWhy = str(s['quality_why'], 200)
-            if (num(s['repeats']) !== undefined) m.repeats = Math.max(1, Math.round(num(s['repeats'])!))
+            const told = s['from_user'] === true
+            const src = s['cost_source'] && typeof s['cost_source'] === 'object' ? (s['cost_source'] as Record<string, unknown>) : null
+            const url = src && /^https?:\/\//i.test(str(src['url'], 500)) ? str(src['url'], 500) : ''
+            const m: WorkflowMeasures = { ...n.measures, from: { ...(n.measures?.from ?? {}) }, sources: [...(n.measures?.sources ?? [])] }
+            const given: Partial<Record<MeasureField, number>> = {
+              ...(num(s['minutes']) !== undefined ? { minutes: Math.max(0, num(s['minutes'])!) } : {}),
+              ...(num(s['cost']) !== undefined ? { cost: Math.max(0, num(s['cost'])!) } : {}),
+              ...(q !== undefined ? { quality: Math.min(5, Math.max(1, Math.round(q))) } : {}),
+              ...(num(s['repeats']) !== undefined ? { repeats: Math.max(1, Math.round(num(s['repeats'])!)) } : {})
+            }
+            for (const f of MEASURE_FIELDS) {
+              const v = given[f]
+              if (v === undefined) continue
+              // the user's own numbers stay, unless they are what the user just told the mapper
+              if (fromOf(n.measures, f) === 'yours' && !told) {
+                if (v !== n.measures?.[f]) kept.push(`${n.id} ${FIELD_NAME[f]}`)
+                continue
+              }
+              m[f] = v
+              m.from![f] = told ? 'yours' : f === 'cost' && url ? 'web' : 'estimate'
+              m.sources = m.sources!.filter((x) => x.field !== f)
+              if (m.from![f] === 'web') m.sources.push({ field: f, title: str(src!['title'], 120) || url, url })
+            }
+            if (str(s['quality_why']) && (fromOf(n.measures, 'quality') !== 'yours' || told)) m.qualityWhy = str(s['quality_why'], 200)
+            if (!m.sources!.length) delete m.sources
             edits.push({ op: 'update', copyId, nodeId: n.id, patch: { measures: m } })
           }
           const r = editWorkflow(workflowId, edits, 'role')
           const t = totals(copyOf(r.workflow, copyId)!)
-          return done(`Measured ${r.ops.length} step${r.ops.length === 1 ? '' : 's'}`, r.ops, { totals: t })
+          return done(`Measured ${r.ops.length} step${r.ops.length === 1 ? '' : 's'}`, r.ops, { totals: t, ...(kept.length ? { kept_user_numbers: kept } : {}) })
         } catch (e) {
           return fail(e)
         }

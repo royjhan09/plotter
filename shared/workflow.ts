@@ -24,6 +24,41 @@ export interface WorkflowMeasures {
   quality?: number
   qualityWhy?: string
   repeats?: number
+  /** Where each number came from (a number without one is an estimate). */
+  from?: Partial<Record<MeasureField, MeasureFrom>>
+  /** Where the numbers from the web were found. */
+  sources?: MeasureSource[]
+}
+
+export type MeasureField = 'minutes' | 'cost' | 'quality' | 'repeats'
+export const MEASURE_FIELDS: MeasureField[] = ['minutes', 'cost', 'quality', 'repeats']
+/** estimate: the mapper's own; web: looked up (with a source); yours: the user typed it or told the mapper. */
+export type MeasureFrom = 'estimate' | 'web' | 'yours'
+export interface MeasureSource {
+  field: MeasureField
+  title: string
+  url: string
+}
+export const FIELD_NAME: Record<MeasureField, string> = { minutes: 'time', cost: 'cost', quality: 'quality', repeats: 'repeats' }
+/** Where a step's number came from. */
+export const fromOf = (m: WorkflowMeasures | undefined, f: MeasureField): MeasureFrom => m?.from?.[f] ?? 'estimate'
+/** How many of a copy's numbers are estimates, from the web, or the user's own. */
+export function measureOrigins(c: WorkflowCopy): Record<MeasureFrom, number> {
+  const out: Record<MeasureFrom, number> = { estimate: 0, web: 0, yours: 0 }
+  for (const n of c.nodes) for (const f of MEASURE_FIELDS) if (n.measures?.[f] !== undefined) out[fromOf(n.measures, f)]++
+  return out
+}
+/**
+ * The user changed some numbers by hand: those are theirs now (and no longer from a web page). Fields not changed
+ * keep where they came from.
+ */
+export function markYours(before: WorkflowMeasures | undefined, next: WorkflowMeasures): WorkflowMeasures {
+  const changed = MEASURE_FIELDS.filter((f) => next[f] !== undefined && next[f] !== before?.[f])
+  if (!changed.length) return next
+  const from = { ...(before?.from ?? {}), ...(next.from ?? {}) }
+  for (const f of changed) from[f] = 'yours'
+  const sources = (next.sources ?? before?.sources ?? []).filter((s) => !changed.includes(s.field))
+  return { ...next, from, ...(sources.length ? { sources } : { sources: undefined }) }
 }
 
 export type WorkflowIdeaKind = 'app' | 'tool' | 'buy' | 'process' | 'merge' | 'new-path'
@@ -288,11 +323,13 @@ export const costLabel = (c: number): string => `$${c >= 100 ? Math.round(c).toL
 
 function measureText(m?: WorkflowMeasures): string {
   if (!m) return ''
+  // the mapper sees which numbers are the user's (it keeps them) and which came from the web
+  const mark = (f: MeasureField): string => (fromOf(m, f) === 'estimate' ? '' : `(${fromOf(m, f)})`)
   const out: string[] = []
-  if (m.minutes !== undefined) out.push(minutesLabel(m.minutes))
-  if (m.cost !== undefined) out.push(costLabel(m.cost))
-  if (m.quality !== undefined) out.push(`q${m.quality}`)
-  if (m.repeats && m.repeats > 1) out.push(`×${m.repeats}`)
+  if (m.minutes !== undefined) out.push(minutesLabel(m.minutes) + mark('minutes'))
+  if (m.cost !== undefined) out.push(costLabel(m.cost) + mark('cost'))
+  if (m.quality !== undefined) out.push(`q${m.quality}${mark('quality')}`)
+  if (m.repeats && m.repeats > 1) out.push(`×${m.repeats}${mark('repeats')}`)
   return out.join(' ')
 }
 
@@ -602,12 +639,23 @@ export function stepsInOrder(c: WorkflowCopy): WorkflowNode[] {
   return [...c.nodes].sort((a, b) => (at.get(a.id)!.rank - at.get(b.id)!.rank) || (at.get(a.id)!.x - at.get(b.id)!.x))
 }
 
+/** Where a step's numbers came from, in words (for the downloads). */
+function originsText(m: WorkflowMeasures): string {
+  return MEASURE_FIELDS.filter((f) => m[f] !== undefined)
+    .map((f) => {
+      const from = fromOf(m, f)
+      const src = from === 'web' ? m.sources?.find((s) => s.field === f) : undefined
+      return `${FIELD_NAME[f]}: ${from}${src ? ` (${src.url})` : ''}`
+    })
+    .join('; ')
+}
+
 export function toCsv(wf: Workflow, c: WorkflowCopy): string {
-  const head = ['Step', 'Name', 'Kind', 'Who', 'Tool', 'Minutes', 'Cost', 'Quality (1-5)', 'Quality why', 'Repeats', 'Total minutes', 'Total cost', 'Ideas', 'Note']
+  const head = ['Step', 'Name', 'Kind', 'Who', 'Tool', 'Minutes', 'Cost', 'Quality (1-5)', 'Quality why', 'Repeats', 'Total minutes', 'Total cost', 'Numbers from', 'Ideas', 'Note']
   const rows = stepsInOrder(c).map((n) => {
     const m = n.measures ?? {}
     const times = Math.max(1, m.repeats ?? 1)
-    return [n.id, n.label, kindName(n.kind), n.who, n.tool, m.minutes, m.cost, m.quality, m.qualityWhy, m.repeats, m.minutes !== undefined ? m.minutes * times : undefined, m.cost !== undefined ? m.cost * times : undefined, (n.ideas ?? []).map((i) => `${i.name}: ${i.why}`).join('; '), n.note].map(csvCell).join(',')
+    return [n.id, n.label, kindName(n.kind), n.who, n.tool, m.minutes, m.cost, m.quality, m.qualityWhy, m.repeats, m.minutes !== undefined ? m.minutes * times : undefined, m.cost !== undefined ? m.cost * times : undefined, originsText(m), (n.ideas ?? []).map((i) => `${i.name}: ${i.why}`).join('; '), n.note].map(csvCell).join(',')
   })
   return `${[head.join(','), ...rows].join('\r\n')}\r\n`
 }
@@ -619,12 +667,16 @@ export function toMarkdown(wf: Workflow, c: WorkflowCopy): string {
     return `| ${n.id} | ${n.label.replace(/\|/g, '/')} | ${kindName(n.kind)} | ${n.who ?? ''} | ${n.tool ?? ''} | ${m.minutes !== undefined ? minutesLabel(m.minutes) : ''} | ${m.cost !== undefined ? costLabel(m.cost) : ''} | ${m.quality ?? ''} | ${m.repeats ?? ''} |`
   })
   const ideas = c.nodes.flatMap((n) => (n.ideas ?? []).map((i) => `- **${n.label}**: ${i.name} (${IDEA_KINDS[i.kind]}): ${i.why}${i.link ? ` (${i.link})` : ''}`))
+  const o = measureOrigins(c)
+  const sources = c.nodes.flatMap((n) => (n.measures?.sources ?? []).map((s) => `- **${n.label}** (${FIELD_NAME[s.field]}): [${s.title}](${s.url})`))
   return [
     `# ${wf.title}`,
     wf.goal ? `\n${wf.goal}` : '',
     `\n## ${c.name}${c.about ? `\n\n${c.about}` : ''}`,
     `\n| Step | Name | Kind | Who | Tool | Time | Cost | Quality | Repeats |\n|---|---|---|---|---|---|---|---|---|\n${rows.join('\n')}`,
     `\n**Total:** ${t.steps} steps · ${minutesLabel(t.minutes)} · ${costLabel(t.cost)}${t.quality ? ` · quality ${t.quality} (weakest ${t.weakest})` : ''}`,
+    o.estimate + o.web + o.yours ? `\nNumbers: ${o.yours} yours, ${o.web} from the web, ${o.estimate} estimates.` : '',
+    sources.length ? `\n## Sources\n\n${sources.join('\n')}` : '',
     ideas.length ? `\n## Ideas\n\n${ideas.join('\n')}` : '',
     c.edges.length ? `\n## Links\n\n${c.edges.map((e) => `- ${e.from} → ${e.to}${e.loop ? ' (back-and-forth)' : ''}${e.label ? `: ${e.label}` : ''}`).join('\n')}` : ''
   ]

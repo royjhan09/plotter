@@ -65,9 +65,17 @@ function normalizeMath(text: string): string {
     .map((part, i) =>
       i % 2 === 1
         ? part
-        : part.replace(/\\\[([\s\S]+?)\\\]/g, (_m, m: string) => `\n$$\n${m.trim()}\n$$\n`).replace(/\\\(([\s\S]+?)\\\)/g, (_m, m: string) => `$${m.trim()}$`)
+        : money(part.replace(/\\\[([\s\S]+?)\\\]/g, (_m, m: string) => `\n$$\n${m.trim()}\n$$\n`).replace(/\\\(([\s\S]+?)\\\)/g, (_m, m: string) => `$${m.trim()}$`))
     )
     .join('')
+}
+
+/**
+ * Money is not math: a $ followed by a number ($30, $12.08) stays a dollar sign unless what follows it up to the next $
+ * looks like a formula (=, ^, _, \, braces). Without this, "from $30 to $12.08" became one garbled formula.
+ */
+function money(text: string): string {
+  return text.replace(/\$(?=\d)([^$\n]*)/g, (whole, rest: string) => (/[=^_\\{}]/.test(rest) ? whole : `&#36;${rest}`))
 }
 
 const CALLOUT_TITLES: Record<string, string> = { note: 'Note', tip: 'Tip', important: 'Important', warning: 'Warning', caution: 'Caution' }

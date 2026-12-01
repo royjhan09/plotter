@@ -33,6 +33,9 @@ import {
   type WorkflowOp,
   kindName,
   moveStepEdits,
+  fromOf,
+  measureOrigins,
+  type MeasureField,
   previewMove,
   stepSlots,
   type StepSlot,
@@ -330,10 +333,43 @@ function StepMark({ n, num }: { n: WorkflowNode; num?: number }): React.JSX.Elem
   )
 }
 
-/** Quality as five small stars. */
-function Stars({ q, why }: { q: number; why?: string }): React.JSX.Element {
+/** Where a step's number came from, in words (its tooltip). */
+function originWords(m: WorkflowMeasures, f: MeasureField): string {
+  const from = fromOf(m, f)
+  if (from === 'yours') return 'yours'
+  if (from === 'web') return `from the web (${m.sources?.find((x) => x.field === f)?.title ?? 'a web page'})`
+  return 'an estimate'
+}
+
+/** A small globe after a number found on the web. */
+function OriginMark({ m, f }: { m: WorkflowMeasures; f: MeasureField }): React.JSX.Element | null {
+  if (fromOf(m, f) !== 'web') return null
   return (
-    <span className={`wf-stars q${Math.round(q)}`} title={`Quality: ${q} of 5${why ? ` (${why})` : ''}`}>
+    <svg className="wf-o-web" viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18M12 3c2.6 2.5 3.8 5.5 3.8 9s-1.2 6.5-3.8 9M12 3C9.4 5.5 8.2 8.5 8.2 12s1.2 6.5 3.8 9" />
+    </svg>
+  )
+}
+
+/** On the step card, beside a number: where it came from (a web source is a link to the page). */
+function OriginTag({ m, f }: { m: WorkflowMeasures; f: MeasureField }): React.JSX.Element | null {
+  if (m[f] === undefined) return null
+  const from = fromOf(m, f)
+  const src = from === 'web' ? m.sources?.find((x) => x.field === f) : undefined
+  if (src)
+    return (
+      <a className="wf-o-tag web" href={src.url} target="_blank" rel="noreferrer" title={`From ${src.title}`}>
+        web ↗
+      </a>
+    )
+  return <span className={`wf-o-tag ${from}`}>{from === 'yours' ? 'yours' : 'estimate'}</span>
+}
+
+/** Quality as five small stars. */
+function Stars({ q, why, yours = false }: { q: number; why?: string; yours?: boolean }): React.JSX.Element {
+  return (
+    <span className={`wf-stars q${Math.round(q)} ${yours ? 'o-yours' : ''}`} title={`Quality: ${q} of 5${why ? ` (${why})` : ''}`}>
       {[1, 2, 3, 4, 5].map((i) => (
         <i key={i} className={i <= Math.round(q) ? 'on' : ''}>
           ★
@@ -886,6 +922,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
 
   const c = cam.current
   const t = totals(copy)
+  const origins = measureOrigins(copy)
   const now = performance.now()
   const f = fresh.current
   const pos = (id: string): Placed | undefined => {
@@ -992,7 +1029,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
             + Copy
           </button>
         </div>
-        <span className="wf-totals" title={t.measured ? `The whole path: time, cost and average quality (★ out of 5); ${t.measured} of ${t.steps} steps measured` : 'Not measured yet'}>
+        <span className="wf-totals" title={t.measured ? `The whole path: time, cost and average quality (★ out of 5); ${t.measured} of ${t.steps} steps measured. Numbers: ${origins.yours} yours, ${origins.web} from the web, ${origins.estimate} estimates` : 'Not measured yet'}>
           {t.steps} steps{t.measured ? ` · ${minutesLabel(t.minutes)} · ${costLabel(t.cost)}${t.quality ? ` · ★${t.quality}` : ''}` : ''}
         </span>
       </div>
@@ -1093,11 +1130,21 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                     )}
                     {m && (m.minutes !== undefined || m.cost !== undefined || m.quality || (m.repeats ?? 1) > 1) && (
                       <div className="wf-badges">
-                        {m.minutes !== undefined && <span title={goal ? 'Time for the whole path' : 'Time, hands-on, each time it is done'}>⏱ {minutesLabel(m.minutes)}</span>}
-                        {m.cost !== undefined && <span title={goal ? 'Cost of the whole path' : 'Cost each time it is done'}>{costLabel(m.cost)}</span>}
-                        {m.quality ? <Stars q={m.quality} why={goal ? 'average of the steps' : m.qualityWhy} /> : null}
+                        {m.minutes !== undefined && (
+                          <span className={goal ? '' : `o-${fromOf(m, 'minutes')}`} title={goal ? 'Time for the whole path' : `Time, hands-on, each time it is done: ${originWords(m, 'minutes')}`}>
+                            ⏱ {minutesLabel(m.minutes)}
+                            {!goal && <OriginMark m={m} f="minutes" />}
+                          </span>
+                        )}
+                        {m.cost !== undefined && (
+                          <span className={goal ? '' : `o-${fromOf(m, 'cost')}`} title={goal ? 'Cost of the whole path' : `Cost each time it is done: ${originWords(m, 'cost')}`}>
+                            {costLabel(m.cost)}
+                            {!goal && <OriginMark m={m} f="cost" />}
+                          </span>
+                        )}
+                        {m.quality ? <Stars q={m.quality} why={goal ? 'average of the steps' : [m.qualityWhy, originWords(m, 'quality')].filter(Boolean).join('; ')} yours={!goal && fromOf(m, 'quality') === 'yours'} /> : null}
                         {(m.repeats ?? 1) > 1 && (
-                          <span className="wf-reps" title={`Done ${m.repeats} times in one run (back-and-forth)`}>
+                          <span className={`wf-reps ${goal ? '' : `o-${fromOf(m, 'repeats')}`}`} title={`Done ${m.repeats} times in one run (back-and-forth): ${originWords(m, 'repeats')}`}>
                             ×{m.repeats}
                           </span>
                         )}
@@ -1208,15 +1255,21 @@ function Inspector({ node, onApply, onRemove, onUnpin, onClose }: { node: Workfl
           <input defaultValue={node.tool ?? ''} placeholder="e.g. pencil, Aseprite" onBlur={(e) => text('tool', e.target.value)} />
         </label>
         <label>
-          Minutes
+          <span className="wf-ins-lab">
+            Minutes <OriginTag m={m} f="minutes" />
+          </span>
           <input type="number" min={0} defaultValue={m.minutes ?? ''} onBlur={(e) => numIn(e.target.value) !== m.minutes && measure({ minutes: numIn(e.target.value) })} />
         </label>
         <label>
-          Cost ($)
+          <span className="wf-ins-lab">
+            Cost ($) <OriginTag m={m} f="cost" />
+          </span>
           <input type="number" min={0} step="any" defaultValue={m.cost ?? ''} onBlur={(e) => numIn(e.target.value) !== m.cost && measure({ cost: numIn(e.target.value) })} />
         </label>
         <label>
-          Quality
+          <span className="wf-ins-lab">
+            Quality <OriginTag m={m} f="quality" />
+          </span>
           <select value={m.quality ?? ''} onChange={(e) => measure({ quality: numIn(e.target.value) })}>
             <option value="">–</option>
             {[1, 2, 3, 4, 5].map((q) => (
@@ -1227,7 +1280,9 @@ function Inspector({ node, onApply, onRemove, onUnpin, onClose }: { node: Workfl
           </select>
         </label>
         <label>
-          Repeats
+          <span className="wf-ins-lab">
+            Repeats <OriginTag m={m} f="repeats" />
+          </span>
           <input type="number" min={1} defaultValue={m.repeats ?? ''} placeholder="1" onBlur={(e) => numIn(e.target.value) !== m.repeats && measure({ repeats: numIn(e.target.value) })} />
         </label>
       </div>
