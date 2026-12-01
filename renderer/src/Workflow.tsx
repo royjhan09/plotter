@@ -535,7 +535,7 @@ function Stars({ q, why, yours = false }: { q: number; why?: string; yours?: boo
 const STAGE_ASK: Record<WorkflowStage['key'], string> = {
   map: "Let's map it: draw the steps as they are done now.",
   measure: "Let's measure: estimate the time, cost, quality and repeats of each step.",
-  improve: "Let's improve: find apps, tools or other ways to make the slowest, costliest or weakest steps better.",
+  improve: "Let's improve it. Where does most of the time and money go, and what could make the whole thing better?",
   plan: "Let's plan: make a copy with the best ideas applied.",
   compare: "Let's compare: how do the plans differ from the original in time, cost and quality?"
 }
