@@ -414,6 +414,15 @@ function IdeaGains({ copy, nodeId, idea }: { copy: WorkflowCopy; nodeId: string;
   return chips.length ? <span className="wf-gains">{chips}</span> : null
 }
 
+/** A small speech bubble: asked in the chat. */
+function ChatGlyph(): React.JSX.Element {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12Z" />
+    </svg>
+  )
+}
+
 /** A small lightbulb: ideas to improve a step. */
 function Bulb({ size = 13 }: { size?: number }): React.JSX.Element {
   return (
@@ -428,7 +437,7 @@ function Bulb({ size = 13 }: { size?: number }): React.JSX.Element {
  * Beside the diagram: the steps that have ideas to improve them, in the order they are done, each with its ideas'
  * names (no more: the step's card has the rest). A click moves the diagram to that step and marks it.
  */
-function IdeasRail({ copy, nums, current, currentIdea, onPick, onPickIdea }: { copy: WorkflowCopy; nums: Map<string, number>; current?: string; currentIdea?: string; onPick: (id: string) => void; onPickIdea: (id: string, ideaId: string) => void }): React.JSX.Element | null {
+function IdeasRail({ copy, nums, current, currentIdea, onPick, onPickIdea, onAsk }: { copy: WorkflowCopy; nums: Map<string, number>; current?: string; currentIdea?: string; onPick: (id: string) => void; onPickIdea: (id: string, ideaId: string) => void; onAsk?: (() => void) | undefined }): React.JSX.Element | null {
   const steps = copy.nodes.filter((n) => (n.ideas ?? []).length > 0).sort((a, b) => (nums.get(a.id) ?? 0) - (nums.get(b.id) ?? 0))
   if (!steps.length) return null
   const count = steps.reduce((t, n) => t + n.ideas!.length, 0)
@@ -456,6 +465,12 @@ function IdeasRail({ copy, nums, current, currentIdea, onPick, onPickIdea }: { c
           </li>
         ))}
       </ul>
+      {onAsk && (
+        <button className="wf-ask-ideas wf-ir-ask" title="Start a message to the mapper asking for more ideas" onClick={onAsk}>
+          <ChatGlyph />
+          Ask for more ideas
+        </button>
+      )}
     </aside>
   )
 }
@@ -529,15 +544,18 @@ const STAGE_ASK: Record<WorkflowStage['key'], string> = {
  * The chat each workflow is worked on in, while it is open: pressing a stage in the tracker asks the mapper there.
  * (A chat signs in with useWorkflowAsker; with none on screen, the stages are not pressable.)
  */
-const askers = new Map<string, (text: string) => void>()
-export function useWorkflowAsker(workflowId: string | undefined, ask: (text: string) => void): void {
+type Asker = { ask: (text: string) => void; fill: (text: string) => void }
+const askers = new Map<string, Asker>()
+/** A chat with the mapper in it: `ask` sends to the mapper, `fill` puts the start of a message in its box for you to finish. */
+export function useWorkflowAsker(workflowId: string | undefined, ask: (text: string) => void, fill: (text: string) => void): void {
   useEffect(() => {
     if (!workflowId) return
-    askers.set(workflowId, ask)
+    const a: Asker = { ask, fill }
+    askers.set(workflowId, a)
     return () => {
-      if (askers.get(workflowId) === ask) askers.delete(workflowId)
+      if (askers.get(workflowId) === a) askers.delete(workflowId)
     }
-  }, [workflowId, ask])
+  }, [workflowId, ask, fill])
 }
 
 /**
@@ -1121,6 +1139,12 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   const affected = new Map((openIdea && selNode ? ideaAffects(copy, selNode.id, openIdea) : []).map((a) => [a.step, a]))
   const isPlan = wf.copies[0]?.id !== copy.id
   /** Try it (on the first copy: a new plan copy with the idea in) or Add to this plan (on a plan copy), as one change. */
+  // ask the mapper for ideas in the chat: the start of a message goes in its box for you to finish (out of full screen, so the box shows)
+  const canAsk = askers.has(target.id)
+  const askIdeas = (text: string): void => {
+    if (full) onFull?.(false)
+    askers.get(target.id)?.fill(text)
+  }
   const tryIdea = (nodeId: string, idea: WorkflowIdea): void => {
     const target = isPlan ? copy.id : `c${Date.now().toString(36)}`
     const edits: WorkflowEdit[] = [...(isPlan ? [] : [{ op: 'copy' as const, copyId: target, from: copy.id, name: shortName(`Try: ${idea.name}`, 40), about: idea.why.slice(0, 300) }]), ...applyIdeaEdits(copy, nodeId, idea, target)]
@@ -1232,7 +1256,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
           {t.steps} steps{t.measured ? ` · ${minutesLabel(t.minutes)} · ${costLabel(t.cost)}${t.quality ? ` · ★${t.quality}` : ''}` : ''}
         </span>
       </div>
-      <StageTrack stages={stages} just={just} {...(askers.has(target.id) ? { onPick: (st: WorkflowStage) => askers.get(target.id)?.(STAGE_ASK[st.key]) } : {})} />
+      <StageTrack stages={stages} just={just} {...(askers.has(target.id) ? { onPick: (st: WorkflowStage) => askers.get(target.id)?.ask(STAGE_ASK[st.key]) } : {})} />
       {view === 'compare' ? (
         <Compare wf={wf} onOpen={(id) => (setView('diagram'), onCopy(id))} onRemove={(id) => void apply([{ op: 'removeCopy', copyId: id }]).then(() => id === copy.id && onCopy(wf.copies.find((x) => x.id !== id)!.id))} />
       ) : (
@@ -1425,7 +1449,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
               Fit all
             </button>
           </div>
-          {selNode && <Inspector key={`${selNode.id}-${sel?.tab ?? ''}`} node={selNode} copy={copy} isPlan={isPlan} onTry={(idea) => tryIdea(selNode.id, idea)} onFocusIdea={(ideaId) => setSel({ node: selNode.id, tab: 'ideas', idea: ideaId })} {...(sel?.tab ? { startTab: sel.tab } : {})} {...(sel?.idea ? { focusIdea: sel.idea } : {})} onApply={(patch) => void apply([{ op: 'update', copyId: copy.id, nodeId: selNode.id, patch }])} onRemove={() => (void apply([{ op: 'remove', copyId: copy.id, nodeId: selNode.id }]), setSel(null))} onUnpin={() => void apply([{ op: 'move', copyId: copy.id, nodeId: selNode.id, pos: null }])} onClose={() => setSel(null)} />}
+          {selNode && <Inspector key={`${selNode.id}-${sel?.tab ?? ''}`} node={selNode} copy={copy} isPlan={isPlan} onAskIdeas={canAsk ? () => askIdeas(`Ideas for "${selNode.label}": `) : undefined} onTry={(idea) => tryIdea(selNode.id, idea)} onFocusIdea={(ideaId) => setSel({ node: selNode.id, tab: 'ideas', idea: ideaId })} {...(sel?.tab ? { startTab: sel.tab } : {})} {...(sel?.idea ? { focusIdea: sel.idea } : {})} onApply={(patch) => void apply([{ op: 'update', copyId: copy.id, nodeId: selNode.id, patch }])} onRemove={() => (void apply([{ op: 'remove', copyId: copy.id, nodeId: selNode.id }]), setSel(null))} onUnpin={() => void apply([{ op: 'move', copyId: copy.id, nodeId: selNode.id, pos: null }])} onClose={() => setSel(null)} />}
           {selEdge && (
             <div className="wf-float wf-edgebar">
               <input
@@ -1444,7 +1468,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
             </div>
           )}
         </div>
-          <IdeasRail copy={shown!} nums={nums} {...((picked ?? sel?.node) ? { current: (picked ?? sel?.node)! } : {})} {...(sel?.idea ? { currentIdea: sel.idea } : {})} onPick={goTo} onPickIdea={(id, ideaId) => goTo(id, ideaId)} />
+          <IdeasRail copy={shown!} nums={nums} onAsk={canAsk ? () => askIdeas('More ideas for this workflow: ') : undefined} {...((picked ?? sel?.node) ? { current: (picked ?? sel?.node)! } : {})} {...(sel?.idea ? { currentIdea: sel.idea } : {})} onPick={goTo} onPickIdea={(id, ideaId) => goTo(id, ideaId)} />
         </div>
       )}
     </aside>
@@ -1452,7 +1476,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
 }
 
 /** One step in full: what it is, about how long, how much and how good, and the ideas for it. */
-function Inspector({ node, copy, isPlan = false, startTab = 'details', focusIdea, onApply, onRemove, onUnpin, onClose, onTry, onFocusIdea }: { node: WorkflowNode; copy?: WorkflowCopy; isPlan?: boolean; startTab?: 'details' | 'ideas'; focusIdea?: string; onApply: (patch: Partial<WorkflowNode>) => void; onRemove: () => void; onUnpin?: () => void; onClose: () => void; onTry?: (idea: WorkflowIdea) => void; onFocusIdea?: (ideaId: string) => void }): React.JSX.Element {
+function Inspector({ node, copy, isPlan = false, startTab = 'details', focusIdea, onApply, onRemove, onUnpin, onClose, onTry, onFocusIdea, onAskIdeas }: { node: WorkflowNode; copy?: WorkflowCopy; isPlan?: boolean; startTab?: 'details' | 'ideas'; focusIdea?: string; onApply: (patch: Partial<WorkflowNode>) => void; onRemove: () => void; onUnpin?: () => void; onClose: () => void; onTry?: (idea: WorkflowIdea) => void; onFocusIdea?: (ideaId: string) => void; onAskIdeas?: (() => void) | undefined }): React.JSX.Element {
   // the step's details, and its ideas on a tab of their own
   const [tab, setTab] = useState<'details' | 'ideas'>(startTab)
   // the idea picked (in the list, or here) is brought into view once, when it changes (the card can be scrolled freely)
@@ -1603,7 +1627,18 @@ function Inspector({ node, copy, isPlan = false, startTab = 'details', focusIdea
             </div>
           </div>
         )}
-        {!idea && (
+        {!idea && onAskIdeas && (
+          <div className="wf-ideas-asks">
+            <button className="wf-ask-ideas" title="Start a message to the mapper about this step: say what you are after and send" onClick={onAskIdeas}>
+              <ChatGlyph />
+              Ask for ideas
+            </button>
+            <button className="link muted wf-ideas-add" onClick={() => setIdea({ name: '', kind: 'app', why: '', link: '' })}>
+              or add one yourself
+            </button>
+          </div>
+        )}
+        {!idea && !onAskIdeas && (
           <button className="link wf-ideas-add" onClick={() => setIdea({ name: '', kind: 'app', why: '', link: '' })}>
             + Add an idea
           </button>

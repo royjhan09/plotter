@@ -968,7 +968,21 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const askMapper = useCallback((text: string) => {
     if (!pendingRef.current) void sendRef.current(text).catch(() => undefined)
   }, [])
-  useWorkflowAsker(p.bubble ? undefined : chat?.guest?.workflowId, askMapper)
+  // asking the mapper for ideas from the diagram: the start of a message in the box, the cursor after it, for you to finish
+  // (a start you have not added to yet is replaced by the next one; anything you wrote is kept above it)
+  const lastFill = useRef('')
+  const fillMapper = useCallback((text: string) => {
+    const before = lastFill.current.trim()
+    lastFill.current = text
+    setDraft((prev) => (!prev.trim() || prev.trim() === before ? text : prev.includes(text) ? prev : `${prev.trimEnd()}\n${text}`))
+    setTimeout(() => {
+      const el = paneRef.current?.querySelector<HTMLTextAreaElement>('.composer textarea')
+      if (!el) return
+      el.focus()
+      el.setSelectionRange(el.value.length, el.value.length)
+    }, 60)
+  }, [])
+  useWorkflowAsker(p.bubble ? undefined : chat?.guest?.workflowId, askMapper, fillMapper)
 
   const stop = (): void => {
     teamStop.current = true

@@ -1773,6 +1773,40 @@ body.resizing-side webview {
 .wf-ideas-add {
   margin-top: 6px;
 }
+/* asking the mapper for ideas, through the chat: the main way, adding your own the smaller one */
+.wf-ideas-asks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 8px;
+}
+.wf-ideas-asks .wf-ideas-add {
+  margin-top: 0;
+  font-size: var(--type-xs);
+}
+.wf-ask-ideas {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 1px solid color-mix(in srgb, #f2b705 55%, var(--line-strong));
+  border-radius: 999px;
+  background: color-mix(in srgb, #ffd43b 18%, var(--surface));
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--role-label);
+  font-weight: 600;
+  cursor: pointer;
+}
+.wf-ask-ideas:hover {
+  background: color-mix(in srgb, #ffd43b 32%, var(--surface));
+}
+.wf-ir-ask {
+  flex: none;
+  margin: 6px 10px 10px;
+  justify-content: center;
+}
 .wf-ins-foot {
   display: flex;
   justify-content: space-between;
