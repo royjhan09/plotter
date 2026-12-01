@@ -13250,36 +13250,163 @@ a.pop-item {
   padding: 8px 12px 8px 16px;
   border-bottom: 1px solid var(--sand);
 }
-.wf-copies {
-  display: flex;
-  gap: 4px;
-  flex: 1;
+/* which version is on show: one picker (Original or Plan N, its name, a caret); its menu lists every version */
+.wf-plans {
   min-width: 0;
-  overflow-x: auto;
+  flex: 0 1 auto;
 }
-.wf-copy {
-  flex: 0 0 auto;
-  border: 1px solid transparent;
-  background: none;
-  border-radius: 999px;
-  padding: 3px 11px;
-  font-size: var(--type-sm);
-  color: var(--muted);
+.wf-bar-gap {
+  flex: 1;
 }
-.wf-copy:hover {
-  background: var(--cream);
-}
-.wf-copy.on {
-  border-color: var(--sand-strong);
+.wf-plan-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 4px 8px 4px 5px;
+  border: 1px solid var(--sand-strong);
+  border-radius: 10px;
   background: var(--surface);
   color: var(--ink);
+  font: inherit;
+  font-size: var(--type-sm);
+  cursor: pointer;
+}
+.wf-plan-btn:hover,
+.wf-plan-btn.open {
+  border-color: var(--muted);
+  background: var(--cream);
+}
+.wf-plan-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 600;
 }
-.wf-copy.add {
+.wf-plan-more {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--type-xs);
+}
+.wf-plan-caret {
+  flex: none;
+  color: var(--muted);
+}
+.wf-plan-tag {
+  flex: none;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--sand);
+  color: var(--muted);
+  font-size: var(--type-2xs);
+  font-weight: 700;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.wf-plan-tag.plan {
+  background: var(--leaf-tint);
   color: var(--leaf-text);
 }
+.wf-plan-menu {
+  top: calc(100% + 6px);
+  bottom: auto;
+  left: 0;
+  width: 340px;
+  max-height: 60vh;
+  overflow-y: auto;
+  z-index: 30;
+}
+.wf-plan-row {
+  display: flex;
+  align-items: flex-start;
+  border-radius: 10px;
+}
+.wf-plan-row:hover {
+  background: var(--cream);
+}
+.wf-plan-row.on {
+  background: color-mix(in srgb, var(--leaf) 9%, var(--surface));
+  box-shadow: inset 3px 0 0 var(--leaf);
+}
+.wf-plan-pick {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 4px 8px 10px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.wf-plan-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--type-sm);
+}
+.wf-plan-top b {
+  font-weight: 600;
+}
+.wf-plan-about {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: var(--type-xs);
+}
+.wf-plan-nums {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  color: var(--muted);
+  font-size: var(--type-xs);
+  font-variant-numeric: tabular-nums;
+}
+.wf-plan-rename {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin: 6px 6px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  opacity: 0;
+  cursor: pointer;
+}
+.wf-plan-row:hover .wf-plan-rename,
+.wf-plan-rename:focus-visible {
+  opacity: 1;
+}
+.wf-plan-rename:hover {
+  background: var(--sand);
+  color: var(--ink);
+}
+.wf-plan-foot {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--sand);
+}
+.wf-plan-foot .pop-item {
+  padding: 7px 10px;
+  font-size: var(--type-sm);
+}
+.wf-plan-new {
+  color: var(--leaf-text);
+  font-weight: 600;
+}
 .wf-copy-name {
-  width: 130px;
+  width: 220px;
   border: 1px solid var(--leaf);
   border-radius: 999px;
   padding: 3px 10px;

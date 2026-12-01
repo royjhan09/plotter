@@ -438,6 +438,67 @@ function Bulb({ size = 13 }: { size?: number }): React.JSX.Element {
  * names (no more: the step's card has the rest). A click moves the diagram to that step and marks it. It folds
  * away to a thin strip (the lightbulb and the count) to give the diagram room, and stays folded until opened again.
  */
+/** Which version a copy is: the first is the Original (what the user does now), the rest Plan 1, Plan 2… in order. */
+function PlanTag({ wf, id }: { wf: Workflow; id: string }): React.JSX.Element {
+  const i = wf.copies.findIndex((x) => x.id === id)
+  return <span className={`wf-plan-tag ${i > 0 ? 'plan' : ''}`}>{i > 0 ? `Plan ${i}` : 'Original'}</span>
+}
+
+/**
+ * The versions of a workflow, opened from the picker above the diagram: the Original, then each plan, each with its
+ * whole name, what it is about, its totals over one run and (a plan) what it changes against the Original, so two
+ * plans with like names still read apart. Then: a new plan from the one on show, and Compare.
+ */
+function PlanMenu({ wf, current, onPick, onRename, onNew, onCompare, fromName }: { wf: Workflow; current: string; onPick: (id: string) => void; onRename: (c: WorkflowCopy) => void; onNew: () => void; onCompare: () => void; fromName: string }): React.JSX.Element {
+  const base = totals(wf.copies[0]!)
+  const delta = (d: number, label: (n: number) => string, unit: string): React.JSX.Element | null =>
+    Math.abs(d) < (unit === 'm' ? 0.5 : 0.005) ? null : <span className={`wf-gain ${d < 0 ? 'save' : 'add'}`}>{`${d < 0 ? '−' : '+'}${label(Math.abs(d))}`}</span>
+  return (
+    <div className="pop wf-plan-menu" role="menu" onClick={(e) => e.stopPropagation()}>
+      <div className="pop-title">Your workflow and its plans</div>
+      {wf.copies.map((x, i) => {
+        const t = totals(x)
+        return (
+          <div key={x.id} className={`wf-plan-row ${x.id === current ? 'on' : ''}`}>
+            <button className="wf-plan-pick" role="menuitemradio" aria-checked={x.id === current} onClick={() => onPick(x.id)}>
+              <span className="wf-plan-top">
+                <PlanTag wf={wf} id={x.id} />
+                <b>{x.name}</b>
+              </span>
+              {(x.about || i === 0) && <span className="wf-plan-about">{x.about ?? 'How it is done now'}</span>}
+              <span className="wf-plan-nums">
+                {t.steps} steps{t.measured ? ` · ${minutesLabel(t.minutes)} · ${costLabel(t.cost)}${t.quality ? ` · ★${t.quality}` : ''}` : ''}
+                {i > 0 && t.measured > 0 && (
+                  <>
+                    {delta(t.minutes - base.minutes, minutesLabel, 'm')}
+                    {delta(t.cost - base.cost, costLabel, '$')}
+                  </>
+                )}
+              </span>
+            </button>
+            <button className="wf-plan-rename" title="Rename" aria-label={`Rename ${x.name}`} onClick={() => onRename(x)}>
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 20h4L19 9l-4-4L4 16v4Z" />
+                <path d="m13.5 6.5 4 4" />
+              </svg>
+            </button>
+          </div>
+        )
+      })}
+      <div className="wf-plan-foot">
+        <button className="pop-item wf-plan-new" onClick={onNew}>
+          + New plan from “{fromName}”
+        </button>
+        {wf.copies.length > 1 && (
+          <button className="pop-item" onClick={onCompare}>
+            Compare them all
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
 const RAIL_FOLDED = 'plotter.ideasRail.folded'
 function FoldGlyph({ open }: { open: boolean }): React.JSX.Element {
   return (
@@ -655,7 +716,8 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   const [sel, setSel] = useState<{ node?: string; edge?: string; tab?: 'ideas'; idea?: string } | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [menu, setMenu] = useState(false)
-  const [copyName, setCopyName] = useState<string | null>(null)
+  const [copyName, setCopyName] = useState<{ id: string; name: string } | null>(null)
+  const [plans, setPlans] = useState(false)
   const viewRef = useRef<HTMLDivElement>(null)
 
   // motion state (refs: changed every frame without re-rendering React until a frame is drawn)
@@ -1189,7 +1251,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   }
 
   return (
-    <aside className="canvas-panel wf-panel" onClick={() => setMenu(false)}>
+    <aside className="canvas-panel wf-panel" onClick={() => (setMenu(false), setPlans(false))} onKeyDown={(e) => e.key === 'Escape' && plans && (e.stopPropagation(), setPlans(false))}>
       <SplitHandle kind="workflow" />
       <header className="canvas-head wf-head">
         <MapperAvatar size={22} />
@@ -1217,6 +1279,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
             title="Download"
             onClick={(e) => {
               e.stopPropagation()
+              setPlans(false)
               setMenu(!menu)
             }}
           >
@@ -1252,34 +1315,59 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
         </button>
       </header>
       <div className="wf-bar">
-        <div className="wf-copies" role="tablist">
-          {wf.copies.map((x) =>
-            copyName !== null && x.id === copy.id ? (
-              <input
-                key={x.id}
-                className="wf-copy-name"
-                autoFocus
-                value={copyName}
-                onChange={(e) => setCopyName(e.target.value)}
-                onBlur={() => {
-                  if (copyName.trim() && copyName.trim() !== x.name) void apply([{ op: 'copyMeta', copyId: x.id, name: copyName.trim() }])
-                  setCopyName(null)
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-                  if (e.key === 'Escape') setCopyName(null)
-                }}
+        {/* which version is on show: one picker naming it (Original, or Plan N with its name); its list has every version with its totals */}
+        {copyName !== null ? (
+          <input
+            className="wf-copy-name"
+            autoFocus
+            aria-label="Name of this version"
+            value={copyName.name}
+            onChange={(e) => setCopyName({ ...copyName, name: e.target.value })}
+            onBlur={() => {
+              const was = wf.copies.find((x) => x.id === copyName.id)
+              if (was && copyName.name.trim() && copyName.name.trim() !== was.name) void apply([{ op: 'copyMeta', copyId: was.id, name: copyName.name.trim() }])
+              setCopyName(null)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+              if (e.key === 'Escape') setCopyName(null)
+            }}
+          />
+        ) : (
+          <div className="pop-anchor wf-plans">
+            <button
+              className={`wf-plan-btn ${plans ? 'open' : ''}`}
+              aria-haspopup="menu"
+              aria-expanded={plans}
+              title="Your workflow and its plans: pick which one to see (double-click to rename)"
+              onClick={(e) => {
+                e.stopPropagation()
+                setMenu(false)
+                setPlans(!plans)
+              }}
+              onDoubleClick={() => (setPlans(false), setCopyName({ id: copy.id, name: copy.name }))}
+            >
+              <PlanTag wf={wf} id={copy.id} />
+              <span className="wf-plan-name">{copy.name}</span>
+              {!isPlan && wf.copies.length > 1 && <span className="wf-plan-more">{wf.copies.length - 1 === 1 ? '1 plan' : `${wf.copies.length - 1} plans`}</span>}
+              <svg className="wf-plan-caret" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+            {plans && (
+              <PlanMenu
+                wf={wf}
+                current={copy.id}
+                onPick={(id) => (setPlans(false), setView('diagram'), onCopy(id))}
+                onRename={(x) => (setPlans(false), onCopy(x.id), setCopyName({ id: x.id, name: x.name }))}
+                onNew={() => (setPlans(false), void apply([{ op: 'copy', copyId: '', from: copy.id, name: `Plan ${wf.copies.length}` }]).then((ops) => ops[0]?.op === 'copy' && onCopy(ops[0].copyId)))}
+                onCompare={() => (setPlans(false), setView('compare'))}
+                fromName={copy.name}
               />
-            ) : (
-              <button key={x.id} role="tab" aria-selected={x.id === copy.id} className={`wf-copy ${x.id === copy.id ? 'on' : ''}`} onClick={() => (setView('diagram'), onCopy(x.id))} onDoubleClick={() => x.id === copy.id && setCopyName(x.name)} title={x.about ?? 'Double-click to rename'}>
-                {x.name}
-              </button>
-            )
-          )}
-          <button className="wf-copy add" title="Make a copy of this one to change into a plan" onClick={() => void apply([{ op: 'copy', copyId: '', from: copy.id, name: `Plan ${String.fromCharCode(64 + wf.copies.length)}` }]).then((ops) => ops[0]?.op === 'copy' && onCopy(ops[0].copyId))}>
-            + Copy
-          </button>
-        </div>
+            )}
+          </div>
+        )}
+        <span className="wf-bar-gap" />
         <span className="wf-totals" title={t.measured ? `The whole path: time, cost and average quality (★ out of 5); ${t.measured} of ${t.steps} steps measured. Numbers: ${origins.yours} yours, ${origins.web} from the web, ${origins.estimate} estimates` : 'Not measured yet'}>
           {t.steps} steps{t.measured ? ` · ${minutesLabel(t.minutes)} · ${costLabel(t.cost)}${t.quality ? ` · ★${t.quality}` : ''}` : ''}
         </span>

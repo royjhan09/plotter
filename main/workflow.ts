@@ -220,7 +220,12 @@ const nextId = (wf: Workflow, p: 's' | 'e' | 'c' | 'i'): string => `${p}${++wf.s
 function withIds(wf: Workflow, e: WorkflowEdit): WorkflowEdit {
   if (e.op === 'add' && !e.node.id) return { ...e, node: { ...e.node, id: nextId(wf, 's') } }
   if (e.op === 'connect' && !e.edge.id) return { ...e, edge: { ...e.edge, id: nextId(wf, 'e') } }
-  if (e.op === 'copy' && !e.copyId) return { ...e, copyId: nextId(wf, 'c') }
+  if (e.op === 'copy') {
+    const taken = new Set(wf.copies.map((c) => c.name.toLowerCase()))
+    let name = e.name
+    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${e.name} ${n}`
+    return { ...e, name, copyId: e.copyId || nextId(wf, 'c') }
+  }
   if (e.op === 'update' && e.patch.ideas) return { ...e, patch: { ...e.patch, ideas: e.patch.ideas.map((i) => (i.id ? i : { ...i, id: nextId(wf, 'i') })) } }
   return e
 }
