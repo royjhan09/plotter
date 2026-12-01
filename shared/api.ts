@@ -65,8 +65,11 @@ export interface ChatMessage {
   context?: string
   /** A reply offered to call in a guest role (shown as a button under it). */
   offer?: { guest: 'workflow'; why: string }
-  /** A line in the chat, not a message: a guest joined or left. */
-  event?: { guest: 'workflow'; kind: 'joined' | 'left' }
+  /**
+   * A line in the chat, not a message: a guest joined or left; a mapper session was started from this chat
+   * (session, with its chat id and title), or this session was started from a chat (started, with that chat's).
+   */
+  event?: { guest: 'workflow'; kind: 'joined' | 'left' | 'started' | 'session'; chatId?: string; title?: string }
   at: number
 }
 
@@ -120,6 +123,8 @@ export interface Chat {
   guest?: ChatGuest
   /** The chat's workflows (kept after the mapper is dismissed). */
   workflows?: string[]
+  /** The chat this one was started from (a Workflow mapper session nests under it in the list). */
+  parentId?: string
 }
 
 /** What a team chat is for, and which roles are in it. */
@@ -129,6 +134,8 @@ export interface ChatGuest {
   /** The workflow version the guest last knew (it is told only what changed since). */
   seen: number
   joinedAt: number
+  /** The session is the guest's own (started for it): it always answers, and is not dismissed. */
+  own?: boolean
 }
 
 export interface TeamSetup {
@@ -1090,6 +1097,10 @@ export interface ChatSummary {
   teamMembers?: string[]
   /** A team chat's company (unset: the first company). */
   teamCompanyId?: string
+  /** The chat it was started from (it nests under it in the list). */
+  parentId?: string
+  /** A Workflow mapper session (shown in the mapper's colour). */
+  mapper?: boolean
 }
 
 export interface Account {
@@ -1164,7 +1175,7 @@ export interface SendRequest {
   /** Sent from the chat beside a page: which page the user is on (that page's tools come with the reply). */
   page?: PageKind
   /** The chat's guest role answers this message (its own set-up and tools), on this workflow and copy. */
-  guest?: { id: 'workflow'; workflowId: string; copyId?: string }
+  guest?: { id: 'workflow'; workflowId: string; copyId?: string; own?: boolean }
 }
 
 /** The pages the chat beside a page can be opened on. */

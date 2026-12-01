@@ -36,11 +36,34 @@ function withHandOff(m: ChatMessage): string {
 
 /** A message as a ChatGPT reply reads it: a guest joining or leaving as a note, the mapper's replies marked as its
  * own (when ChatGPT answers), and, for the mapper, the diagram changes that went with each message. */
+/**
+ * A chat's latest messages, for a mapper session started from it: newest kept, each line and the whole capped. It is
+ * sent once (on the session's first turn) and then stays the same, so it is cached with the history.
+ */
+function parentExcerpt(c: Chat): string {
+  const lines: string[] = []
+  let room = 4000
+  for (const m of [...c.messages].reverse()) {
+    if (m.event || !m.text.trim()) continue
+    const line = `${m.role === 'user' ? 'User' : (m.speaker ?? 'ChatGPT')}: ${m.text.replace(/\s+/g, ' ').trim().slice(0, 600)}`
+    if (line.length > room || lines.length >= 12) break
+    lines.unshift(line)
+    room -= line.length
+  }
+  return `[The chat "${c.title}": its latest messages]\n${lines.join('\n')}`
+}
+
 function messageText(m: ChatMessage, guestOn: boolean): string {
   const t = m.event
     ? m.event.kind === 'joined'
       ? '[Plotter] The user called Workflow mapper into this chat.'
-      : '[Plotter] The user dismissed Workflow mapper; ChatGPT answers from here.'
+      : m.event.kind === 'left'
+        ? '[Plotter] The user dismissed Workflow mapper; ChatGPT answers from here.'
+        : m.event.kind === 'started'
+          ? m.event.title
+            ? `[Plotter] The user started this Workflow mapper session from their chat "${m.event.title}"; its latest messages follow.`
+            : '[Plotter] The user started this Workflow mapper session.'
+          : `[Plotter] The user started a Workflow mapper session from this chat ("${m.event.title ?? 'Workflow'}"); it works there, not here.`
     : m.role === 'assistant' && m.speaker === 'workflow' && !guestOn
       ? `[Workflow mapper] ${m.text}`
       : withHandOff(m)
@@ -157,6 +180,10 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const paneSide = p.bubble ? undefined : p.side
   const workflowRef = useRef(workflow.current)
   workflowRef.current = workflow.current
+  const closeWorkflow = useRef(workflow.close)
+  closeWorkflow.current = workflow.close
+  const openWorkflowRef = useRef(workflow.open)
+  openWorkflowRef.current = workflow.open
   const chatRef = useRef<Chat | null>(null)
   chatRef.current = chat
   const pendingRef = useRef(pending)
@@ -283,6 +310,15 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       chatRef.current = c
       setChat(c)
       setLimitHit(false)
+      // what was guessed for the chat before is not for this one
+      setSuggestion('')
+      // a diagram open beside belongs to its own chat: another chat here puts it away (a mapper session brings its own)
+      const open = workflowRef.current
+      if (p.bubble) return
+      if (c.guest?.own) {
+        // a mapper session is about its diagram: it opens with it
+        if (open?.id !== c.guest.workflowId) openWorkflowRef.current(c.guest.workflowId, undefined, p.side)
+      } else if (open && !(c.workflows ?? []).includes(open.id)) closeWorkflow.current()
     })
     return () => {
       live = false
@@ -591,7 +627,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     const current = chatRef.current
     let base: Chat = current ?? { id: newId(), title: incoming ? `From ${incoming.chat}`.slice(0, 60) : titleFrom(text, files), model: p.model.slug, messages: [], createdAt: now, updatedAt: now, ...(newProject ? { projectId: newProject } : {}), ...(newRole && !isClaude ? { roleId: newRole } : {}), ...(newTeam && !isClaude ? { team: newTeam, title: newTeam.purpose.slice(0, 60) } : {}) }
     // the guest answers unless the message is for ChatGPT; it is told only what changed in its diagram since it last looked
-    const guest = !isClaude && !base.team && !/^@chatgpt\b/i.test(text) ? base.guest : undefined
+    const guest = !isClaude && !base.team && (base.guest?.own || !/^@chatgpt\b/i.test(text)) ? base.guest : undefined
     const guestCopy = guest && workflowRef.current?.id === guest.workflowId ? workflowRef.current.copyId : undefined
     if (guest) {
       const n = await api.workflow.note(guest.workflowId, guest.seen, guestCopy).catch(() => null)
@@ -648,7 +684,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         ...(picked ? { modes: picked } : {}),
         canvas: canvas.current,
         ...(p.page ? { page: p.page } : {}),
-        ...(guest ? { guest: { id: 'workflow' as const, workflowId: guest.workflowId, ...(guestCopy ? { copyId: guestCopy } : {}) } } : {}),
+        ...(guest ? { guest: { id: 'workflow' as const, workflowId: guest.workflowId, ...(guestCopy ? { copyId: guestCopy } : {}), ...(guest.own ? { own: true } : {}) } } : {}),
         // only a message the user typed or spoke may send something to the chat beside (no ping-pong)
         ...(p.beside && typed ? { beside: p.beside, ...(toSide ? { toSide: true } : {}) } : {})
       })
@@ -666,39 +702,63 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   }
 
   /**
-   * Calls the Workflow mapper into this chat (a guest, not a group): it gets the chat's workflow (a new one, or the
-   * one it had), the diagram opens beside the chat, and it answers first (or answers the message it was called with).
+   * Starts a Workflow mapper session of its own and opens it here. Started from a chat the user has said something in,
+   * it nests under that chat in the list and its first turn carries that chat's latest messages (capped, no extra
+   * model call); from an empty chat it stands alone. first: the message it was started with (@Workflow …).
    */
   const callIn = async (first?: string): Promise<void> => {
     if (pendingRef.current || !p.model || isClaude) return
-    const now = Date.now()
-    let base: Chat = chatRef.current ?? { id: newId(), title: first ? titleFrom(first, []) : 'Workflow', model: p.model.slug, messages: [], createdAt: now, updatedAt: now, ...(newProject ? { projectId: newProject } : {}), ...(newRole ? { roleId: newRole } : {}) }
-    if (base.team) return toast('The Workflow mapper joins one-on-one chats, not team chats.')
-    if (base.guest) {
-      workflow.open(base.guest.workflowId, undefined, paneSide)
+    const from = chatRef.current
+    if (from?.team) return toast('A mapper session starts from a one-on-one chat, not a team chat.')
+    // already the mapper's (its own session, or an older chat it was called into): just carry on there
+    if (from?.guest) {
+      workflow.open(from.guest.workflowId, undefined, paneSide)
       if (first) void sendRef.current(first).catch(() => undefined)
       return
     }
+    const said = from?.messages.filter((m) => m.role === 'user' && !m.event && m.text.trim()) ?? []
+    const parent = from && said.length ? from : undefined
+    const now = Date.now()
     try {
-      // saved first, so the new workflow belongs to the chat's project
-      if (!chatRef.current) {
-        await api.chats.save(base)
-        chatRef.current = base
-        setChat(base)
-        onChatId(base.id)
+      const id = newId()
+      let session: Chat = {
+        id,
+        title: (parent ? `Workflow · ${parent.title}` : first ? titleFrom(first, []) : 'Workflow').slice(0, 60),
+        titled: true,
+        model: p.model.slug,
+        messages: [],
+        createdAt: now,
+        updatedAt: now,
+        ...(parent?.projectId ? { projectId: parent.projectId } : !parent && newProject ? { projectId: newProject } : {}),
+        ...(parent ? { parentId: parent.id } : {})
       }
-      const had = base.workflows?.[base.workflows.length - 1]
-      const wfId = had && (await api.workflow.get(had)) ? had : (await api.workflow.create({ chatId: base.id, ...(first ? { title: titleFrom(first, []) } : {}) })).id
-      const joined: ChatMessage = { id: newId(), role: 'user', text: '', at: now, event: { guest: 'workflow', kind: 'joined' } }
-      base = { ...base, guest: { id: 'workflow', workflowId: wfId, seen: -1, joinedAt: now }, workflows: [...new Set([...(base.workflows ?? []), wfId])], messages: [...base.messages.map(({ offer: _o, ...m }) => m), joined], updatedAt: now }
-      chatRef.current = base
-      setChat(base)
-      await api.chats.save(base)
+      // saved first, so its workflow belongs to the same project
+      await api.chats.save(session)
+      const wf = await api.workflow.create({ chatId: id, ...(first ? { title: titleFrom(first, []) } : parent ? { title: parent.title } : {}) })
+      const started: ChatMessage = {
+        id: newId(),
+        role: 'user',
+        text: '',
+        at: now,
+        event: { guest: 'workflow', kind: 'started', ...(parent ? { chatId: parent.id, title: parent.title } : {}) },
+        ...(parent ? { context: parentExcerpt(parent) } : {})
+      }
+      session = { ...session, guest: { id: 'workflow', workflowId: wf.id, seen: -1, joinedAt: now, own: true }, workflows: [wf.id], messages: [started] }
+      await api.chats.save(session)
+      // the chat it came from says so, with a way to it (its offer, if any, is used up)
+      if (parent) {
+        const back: ChatMessage = { id: newId(), role: 'user', text: '', at: now, event: { guest: 'workflow', kind: 'session', chatId: id, title: session.title } }
+        await api.chats.save({ ...parent, messages: [...parent.messages.map(({ offer: _o, ...m }) => m), back], updatedAt: now })
+      }
+      chatRef.current = session
+      setChat(session)
+      setDraft('')
+      onChatId(id)
       refreshList()
-      workflow.open(wfId, undefined, paneSide)
+      workflow.open(wf.id, undefined, paneSide)
       await (first ? sendRef.current(first) : sendRef.current(undefined, undefined, true))
     } catch (e) {
-      toast(`Could not call in the Workflow mapper: ${cleanError(e)}`)
+      toast(`Could not start the Workflow mapper: ${cleanError(e)}`)
     }
   }
 
@@ -1182,7 +1242,30 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                 <div key={m.id} className="chat-event">
                   {guestFace(18)}
                   <span>
-                    <b>Workflow mapper</b> {m.event.kind === 'joined' ? 'joined the chat' : 'left the chat'}
+                    <b>Workflow mapper</b>{' '}
+                    {m.event.kind === 'joined' ? (
+                      'joined the chat'
+                    ) : m.event.kind === 'left' ? (
+                      'left the chat'
+                    ) : m.event.kind === 'started' ? (
+                      m.event.chatId ? (
+                        <>
+                          session from{' '}
+                          <button className="link" onClick={() => onChatId(m.event!.chatId!)}>
+                            {m.event.title ?? 'a chat'}
+                          </button>
+                        </>
+                      ) : (
+                        'session'
+                      )
+                    ) : (
+                      <>
+                        session started:{' '}
+                        <button className="link" onClick={() => onChatId(m.event!.chatId!)}>
+                          {m.event.title ?? 'Workflow'}
+                        </button>
+                      </>
+                    )}
                   </span>
                 </div>
               ) : (
@@ -1215,7 +1298,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                     <b>Workflow mapper</b> {last.offer.why}
                   </span>
                   <button className="btn small primary" onClick={() => void callIn()}>
-                    Call it in
+                    Start mapping
                   </button>
                   <button className="link muted" onClick={() => dropOffer(last.id)}>
                     Not now
@@ -1274,7 +1357,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             </button>
           </div>
         )}
-        {chat?.guest && (
+        {chat?.guest && !chat.guest.own && (
           <div className="guest-bar" title="Answers in this chat until dismissed. Start a message with @ChatGPT to ask ChatGPT.">
             {guestFace(22, !!pending)}
             <span className="guest-bar-text">
@@ -1339,7 +1422,9 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                     ? 'Message the group (@ to tag someone)'
                     : 'Message the team'
                   : chat?.guest
-                    ? 'Message the Workflow mapper (@ChatGPT to ask ChatGPT)'
+                    ? chat.guest.own
+                      ? 'Message the Workflow mapper'
+                      : 'Message the Workflow mapper (@ChatGPT to ask ChatGPT)'
                     : `Ask ${role ? role.name : 'Plotter'} anything`
                 : p.modelError
                   ? 'Plotter could not load its model'

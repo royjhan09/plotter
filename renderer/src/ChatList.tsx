@@ -6,6 +6,7 @@ import { tint } from './tint'
 import { ProjectIcon } from './Projects'
 import { ClaudeBuddy } from './ClaudeBuddy'
 import icon from '../../assets/sprout.svg'
+import { MapperAvatar } from './Workflow'
 
 /** Small line icons for the chat rows and their ⋯ menu. */
 function Icon({ name }: { name: 'pin' | 'unpin' | 'more' | 'rename' | 'pdf' | 'archive' | 'unarchive' | 'trash' | 'chevron' | 'split' }): React.JSX.Element {
@@ -158,6 +159,11 @@ export function ChatList({ chats, activeIds, focusId, query, visible, onOpen, on
   const recent = chats.filter((c) => !c.pinned && !c.archived && match(c) && (q || !inAProject(c)))
   const archived = chats.filter((c) => c.archived && match(c))
   const menuChat = menu ? chats.find((c) => c.id === menu.id) : undefined
+  // a Workflow mapper session nests under the chat it was started from, wherever that chat is listed (not while searching)
+  const listed = new Set(chats.filter((c) => !c.archived).map((c) => c.id))
+  const nested = (c: ChatSummary): boolean => !q && !c.archived && !!c.parentId && listed.has(c.parentId)
+  const rows = (list: ChatSummary[]): React.JSX.Element[] =>
+    list.filter((c) => !nested(c)).flatMap((c) => [row(c), ...chats.filter((k) => nested(k) && k.parentId === c.id).map((k) => row(k, true))])
 
   useEffect(() => {
     if (!visible) {
@@ -204,10 +210,10 @@ export function ChatList({ chats, activeIds, focusId, query, visible, onOpen, on
     setMenu({ id, left: Math.min(r.left - 8, window.innerWidth - 220), top })
   }
 
-  const row = (c: ChatSummary): React.JSX.Element => (
+  const row = (c: ChatSummary, child = false): React.JSX.Element => (
     <div
       key={c.id}
-      className={`chat-item ${c.kind === 'claude' ? 'claude' : 'chatgpt'} ${activeIds.includes(c.id) ? (activeIds.length > 1 && focusId && c.id !== focusId ? 'beside' : 'active') : ''} ${menu?.id === c.id ? 'menu-open' : ''} ${renaming === c.id ? 'renaming' : ''}`}
+      className={`chat-item ${c.kind === 'claude' ? 'claude' : 'chatgpt'} ${activeIds.includes(c.id) ? (activeIds.length > 1 && focusId && c.id !== focusId ? 'beside' : 'active') : ''} ${menu?.id === c.id ? 'menu-open' : ''} ${renaming === c.id ? 'renaming' : ''} ${c.mapper ? 'mapper' : ''} ${child ? 'nested' : ''}`}
       onClick={() => renaming !== c.id && Date.now() - lastDrag.current > 400 && onOpen(c.id)}
       draggable={renaming !== c.id}
       onDragStart={(e) => {
@@ -223,7 +229,7 @@ export function ChatList({ chats, activeIds, focusId, query, visible, onOpen, on
       }}
       title={c.kind === 'claude' ? 'Claude Code chat. Drag to the right side to open it beside another chat' : 'Drag to the right side to open it beside another chat'}
     >
-      <span className="chat-kind">{c.kind === 'claude' && !roleOf(c.roleId) ? <ClaudeBuddy size={18} /> : c.teamMembers?.length ? <TeamIcon ids={c.teamMembers} /> : roleOf(c.roleId) ? <RoleBot identity={roleOf(c.roleId)!.identity} replies={roleOf(c.roleId)!.replies} size={14} /> : <img src={icon} alt="" />}</span>
+      <span className="chat-kind">{c.mapper ? <MapperAvatar size={16} /> : c.kind === 'claude' && !roleOf(c.roleId) ? <ClaudeBuddy size={18} /> : c.teamMembers?.length ? <TeamIcon ids={c.teamMembers} /> : roleOf(c.roleId) ? <RoleBot identity={roleOf(c.roleId)!.identity} replies={roleOf(c.roleId)!.replies} size={14} /> : <img src={icon} alt="" />}</span>
       {renaming === c.id ? (
         <RenameInput
           initial={c.title}
@@ -321,7 +327,7 @@ export function ChatList({ chats, activeIds, focusId, query, visible, onOpen, on
                 <span className="chat-title">{p.name}</span>
                 <span className="project-count">{own.length}</span>
               </div>
-              {open && <div className="project-chats-list">{own.length ? own.map(row) : <p className="empty-list">No chats yet.</p>}</div>}
+              {open && <div className="project-chats-list">{own.length ? rows(own) : <p className="empty-list">No chats yet.</p>}</div>}
             </div>
           )
         })}
@@ -329,13 +335,13 @@ export function ChatList({ chats, activeIds, focusId, query, visible, onOpen, on
       {pinned.length > 0 && (
         <>
           <div className="chat-list-label">Pinned</div>
-          <nav className="chat-list">{pinned.map(row)}</nav>
+          <nav className="chat-list">{rows(pinned)}</nav>
         </>
       )}
       <div className="chat-list-label">{q ? `Matching “${query.trim()}”` : 'Recent'}</div>
       <nav className="chat-list">
         {recent.length === 0 && <p className="empty-list">{q ? 'No chats match.' : pinned.length ? 'Everything else is pinned.' : 'No chats yet. Plant the first one.'}</p>}
-        {recent.map(row)}
+        {rows(recent)}
       </nav>
       {archived.length > 0 && (
         <>
@@ -343,7 +349,7 @@ export function ChatList({ chats, activeIds, focusId, query, visible, onOpen, on
             <Icon name="chevron" />
             Archived · {archived.length}
           </button>
-          {(showArchived || q) && <nav className="chat-list archived">{archived.map(row)}</nav>}
+          {(showArchived || q) && <nav className="chat-list archived">{archived.map((c) => row(c))}</nav>}
         </>
       )}
 
