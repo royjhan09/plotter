@@ -435,18 +435,46 @@ function Bulb({ size = 13 }: { size?: number }): React.JSX.Element {
 
 /**
  * Beside the diagram: the steps that have ideas to improve them, in the order they are done, each with its ideas'
- * names (no more: the step's card has the rest). A click moves the diagram to that step and marks it.
+ * names (no more: the step's card has the rest). A click moves the diagram to that step and marks it. It folds
+ * away to a thin strip (the lightbulb and the count) to give the diagram room, and stays folded until opened again.
  */
+const RAIL_FOLDED = 'plotter.ideasRail.folded'
+function FoldGlyph({ open }: { open: boolean }): React.JSX.Element {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={open ? 'm15 6-6 6 6 6' : 'm9 6 6 6-6 6'} />
+    </svg>
+  )
+}
 function IdeasRail({ copy, nums, current, currentIdea, onPick, onPickIdea, onAsk }: { copy: WorkflowCopy; nums: Map<string, number>; current?: string; currentIdea?: string; onPick: (id: string) => void; onPickIdea: (id: string, ideaId: string) => void; onAsk?: (() => void) | undefined }): React.JSX.Element | null {
   const steps = copy.nodes.filter((n) => (n.ideas ?? []).length > 0).sort((a, b) => (nums.get(a.id) ?? 0) - (nums.get(b.id) ?? 0))
+  const [folded, setFolded] = useState(() => localStorage.getItem(RAIL_FOLDED) === '1')
+  const fold = (f: boolean): void => {
+    setFolded(f)
+    localStorage.setItem(RAIL_FOLDED, f ? '1' : '0')
+  }
   if (!steps.length) return null
   const count = steps.reduce((t, n) => t + n.ideas!.length, 0)
+  if (folded)
+    return (
+      <aside className="wf-ideas-rail folded" aria-label="Ideas">
+        <button className="wf-ir-open" title="Show ideas" aria-expanded={false} onClick={() => fold(false)}>
+          <FoldGlyph open />
+          <Bulb size={15} />
+          <span className="wf-ir-count">{count}</span>
+          <span className="wf-ir-vert">Ideas</span>
+        </button>
+      </aside>
+    )
   return (
     <aside className="wf-ideas-rail" aria-label="Ideas">
       <div className="wf-ir-head">
         <Bulb size={15} />
         Ideas
         <span className="wf-ir-count">{count}</span>
+        <button className="wf-ir-fold" title="Hide ideas" aria-expanded onClick={() => fold(true)}>
+          <FoldGlyph open={false} />
+        </button>
       </div>
       <ul className="wf-ir-list">
         {steps.map((n) => (

@@ -13895,6 +13895,60 @@ a.pop-item {
   min-height: 0;
   border-left: 1px solid var(--sand);
   background: var(--surface);
+  animation: wf-ir-in 0.18s ease-out;
+}
+/* folded away: a thin strip with the lightbulb and the count; a click anywhere on it opens the list again */
+.wf-ideas-rail.folded {
+  width: 36px;
+  animation: none;
+}
+@keyframes wf-ir-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+.wf-ir-open {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  color: #a86b00;
+  font: inherit;
+  cursor: pointer;
+}
+.wf-ir-open:hover {
+  background: color-mix(in srgb, #ffd43b 12%, var(--surface));
+}
+.wf-ir-open .wf-ir-count {
+  margin-left: 0;
+}
+.wf-ir-vert {
+  writing-mode: vertical-rl;
+  font-size: var(--type-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.wf-ir-fold {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-right: -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.wf-ir-fold:hover {
+  background: var(--sand);
+  color: var(--ink);
 }
 .wf-ir-head {
   display: flex;
