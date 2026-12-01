@@ -13426,7 +13426,7 @@ a.pop-item {
   left: 0;
   top: 0;
   width: 196px;
-  height: 84px;
+  height: 92px;
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -13671,17 +13671,27 @@ a.pop-item {
   color: var(--ink);
 }
 .wf-badges {
-  margin-top: 4px;
+  margin-top: 5px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: var(--type-2xs);
-  color: var(--muted);
+  gap: 5px;
+  font-size: var(--type-xs);
+  color: var(--ink);
   white-space: nowrap;
+}
+/* time and cost: small chips, easy to read at a glance */
+.wf-badges > span:not(.wf-stars):not(.wf-reps) {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: color-mix(in srgb, var(--ink) 82%, transparent);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 .wf-stars {
   display: inline-flex;
   letter-spacing: -0.5px;
+  font-size: var(--type-sm);
 }
 .wf-stars i {
   font-style: normal;
@@ -13707,9 +13717,14 @@ a.pop-item {
   }
 }
 /* where a step's numbers came from: estimates as they are, the user's own in ink, the web's with a small globe */
-.wf-badges .o-yours {
+.wf-badges > span.o-yours {
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 700;
+}
+.wf-badges > span.o-web {
+  background: color-mix(in srgb, #1c7ed6 11%, transparent);
+  color: #1864ab;
 }
 .wf-stars.o-yours {
   padding: 0 2px;
