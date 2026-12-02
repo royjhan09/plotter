@@ -182,16 +182,13 @@ export function MascotScene({ size, children }: { size: number; children: React.
   )
 }
 
-/** Where the agent may be: the page on screen, else the whole window (a chat, with anything beside it). */
+/** Where the agent may be: the page on screen (the whole window until the page is laid out). */
 function area(): { left: number; right: number } {
   const page = document.querySelector('.shell > .market-page, .shell > .settings-page')?.getBoundingClientRect()
   return page && page.width > 0 ? { left: page.left, right: page.right } : { left: 0, right: window.innerWidth }
 }
-// at first: the bottom right, raised over the message box when there is no page (a chat is on screen)
-const corner = (): Spot => ({
-  x: area().right - W - 40,
-  y: window.innerHeight - H - BELOW - 12 - (document.querySelector('.shell > .market-page, .shell > .settings-page') ? 0 : 130)
-})
+// at first: the page's bottom right
+const corner = (): Spot => ({ x: area().right - W - 40, y: window.innerHeight - H - BELOW - 12 })
 const clamp = (s: Spot): Spot => {
   const a = area()
   return {

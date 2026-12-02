@@ -355,7 +355,8 @@ export function PrototypePanel({ id, full, onFull, toast }: { id: string; full: 
               </button>
             </div>
           )}
-          {mode === 'edit' && (
+          {mode === 'edit' && selected && <Inspector el={selected} screen={screen} p={p} onChange={(patch, label) => change(label, [{ op: 'update', screen: screen.id, id: selected.id, ...patch }])} onDelete={() => (change('Delete', [{ op: 'remove', screen: screen.id, ids: [selected.id] }]), setSel(null))} onDone={() => setSel(null)} />}
+          {mode === 'edit' && !selected && (
             <div className="proto-add">
               {(Object.keys(KIND_NAME) as ElementKind[]).map((k) => (
                 <button key={k} className="kind-chip" onClick={() => addElement(k)}>
@@ -414,14 +415,17 @@ export function PrototypePanel({ id, full, onFull, toast }: { id: string; full: 
           </div>
         </div>
 
-        {mode === 'edit' && selected && <Inspector el={selected} screen={screen} p={p} onChange={(patch, label) => change(label, [{ op: 'update', screen: screen.id, id: selected.id, ...patch }])} onDelete={() => (change('Delete', [{ op: 'remove', screen: screen.id, ids: [selected.id] }]), setSel(null))} />}
       </div>
     </div>
   )
 }
 
 /** The picked element's settings: what it is, says, links to and how it moves. */
-function Inspector({ el, screen, p, onChange, onDelete }: { el: ProtoElement; screen: ProtoScreen; p: Prototype; onChange: (patch: Record<string, unknown>, label: string) => void; onDelete: () => void }): React.JSX.Element {
+/**
+ * The picked element's settings, in the bar over the screen (in place of the + row) so nothing covers the screen
+ * itself; Done or a click on empty space brings the + row back.
+ */
+function Inspector({ el, screen, p, onChange, onDelete, onDone }: { el: ProtoElement; screen: ProtoScreen; p: Prototype; onChange: (patch: Record<string, unknown>, label: string) => void; onDelete: () => void; onDone: () => void }): React.JSX.Element {
   const pick = (): void => {
     const input = document.createElement('input')
     input.type = 'file'
@@ -437,10 +441,7 @@ function Inspector({ el, screen, p, onChange, onDelete }: { el: ProtoElement; sc
   }
   return (
     <div className="proto-insp" onPointerDown={(e) => e.stopPropagation()}>
-      <label>
-        Label
-        <input value={el.label} onChange={(e) => onChange({ label: e.target.value }, 'Retype')} />
-      </label>
+      <input className="proto-insp-label" value={el.label} placeholder="Label" aria-label="Label" onChange={(e) => onChange({ label: e.target.value }, 'Retype')} />
       <label>
         Kind
         <select value={el.kind} onChange={(e) => onChange({ kind: e.target.value }, 'Kind')}>
@@ -506,7 +507,7 @@ function Inspector({ el, screen, p, onChange, onDelete }: { el: ProtoElement; sc
             Full %
             <input type="number" min={0} max={100} value={el.fill ?? 100} onChange={(e) => onChange({ fill: Number(e.target.value) }, 'Bar')} />
           </label>
-          <label className="proto-check">
+          <label>
             <input type="checkbox" checked={!!el.drain} onChange={(e) => onChange({ drain: e.target.checked }, 'Bar')} />
             Drains
           </label>
@@ -523,6 +524,9 @@ function Inspector({ el, screen, p, onChange, onDelete }: { el: ProtoElement; sc
         )}
         <button className="link danger-text" onClick={onDelete}>
           Delete
+        </button>
+        <button className="btn small" onClick={onDone}>
+          Done
         </button>
       </div>
     </div>

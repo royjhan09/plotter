@@ -17000,8 +17000,7 @@ button.todos-group-head {
   gap: 10px;
   padding: 12px;
 }
-.proto-look label,
-.proto-insp label {
+.proto-look label {
   display: grid;
   gap: 4px;
   font-size: var(--role-label);
@@ -17009,9 +17008,7 @@ button.todos-group-head {
   color: var(--muted);
 }
 .proto-look select,
-.proto-look input:not([type='color']),
-.proto-insp select,
-.proto-insp input:not([type='checkbox']) {
+.proto-look input:not([type='color']) {
   box-sizing: border-box;
   width: 100%;
   padding: 5px 8px;
@@ -17256,38 +17253,50 @@ button.todos-group-head {
 .player.facing-left .pt-shape img {
   transform: scaleX(-1);
 }
+/* the picked element's settings: a bar over the screen in place of the + row, never a card on top of the screen */
 .proto-insp {
-  position: absolute;
-  right: 12px;
-  top: 56px;
-  width: 220px;
-  max-height: calc(100% - 72px);
-  overflow-y: auto;
-  display: grid;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--sand);
-  border-radius: 16px;
-  background: var(--surface);
-  box-shadow: var(--shadow-pop);
-  z-index: 5;
-}
-.proto-insp-row {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-}
-.proto-check {
-  display: flex !important;
-  align-items: center;
-  gap: 6px !important;
-}
-.proto-insp-acts {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 6px 12px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--sand);
+  background: color-mix(in srgb, var(--orange) 5%, var(--surface));
+}
+.proto-insp label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  font-size: var(--role-label);
+  font-weight: var(--role-label-weight);
+  color: var(--muted);
+}
+.proto-insp select,
+.proto-insp input:not([type='checkbox']) {
+  box-sizing: border-box;
+  padding: 3px 6px;
+  border: 1px solid var(--sand);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-xs);
+}
+.proto-insp .proto-insp-label {
+  width: 9em;
+}
+.proto-insp input[type='number'] {
+  width: 5em;
+}
+.proto-insp-row {
+  display: contents;
+}
+.proto-insp-acts {
+  display: flex;
+  align-items: center;
   gap: 8px;
-  margin-top: 2px;
+  margin-left: auto;
 }
 /* motion while playing: transform and opacity only */
 .pm-pulse { animation: pm-pulse 1.2s ease-in-out infinite; }

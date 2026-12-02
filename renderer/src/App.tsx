@@ -1123,7 +1123,9 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
         />
       )}
 
-      {/* Plotter's agent, on every screen: the sprout-bot, and a speech bubble with its latest reply when it is open */}
+      {/* Plotter's agent, on every page (not on chats, where it got in the way): the sprout-bot, and a speech bubble with
+          its latest reply when it is open */}
+      {pageOn && (
       <PageAgent open={pageChatOpen} onToggle={() => setPageChatOpen((o) => !o)}>
           <div className="page-bubble" role="dialog" aria-label="Plotter's agent">
             <div className="page-bubble-head">
@@ -1137,7 +1139,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
             <ChatPane
               {...paneProps}
               bubble
-              {...(pageOn ? { page: pageOn } : {})}
+              page={pageOn}
               chatId={pageChatId}
               onChatId={setPageChatId}
               side="right"
@@ -1151,6 +1153,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
             />
           </div>
       </PageAgent>
+      )}
 
       <div
         className={`panes ${split ? 'split' : ''}`}
