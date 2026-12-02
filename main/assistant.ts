@@ -852,6 +852,13 @@ async function guestSetup(req: SendRequest, chat: Chat | undefined, web: boolean
     parts.push({ name: 'capabilities', text: CAPABILITIES_PROMPT(lazy) })
     tools.push({ ...openCapability(lazy), pack: 'capabilities' })
   }
+  // Python for exact sums over many runs (a stable part, cached); what the user told Plotter before, with the parts that change
+  parts.push({ name: 'python', text: PYTHON_INSTRUCTIONS })
+  tools.push({ ...pythonTool(() => chatFiles(req)), pack: 'python' })
+  if (readFeatures().memory) {
+    parts.push({ name: 'memory', text: MEMORY_INSTRUCTIONS(recentMemories()) })
+    tools.push(...memoryTools().map((t) => ({ ...t, pack: 'memory' })))
+  }
   const project = chat ? projectContext(chat) : null
   if (project) parts.push({ name: 'project', text: `${project.text}
 Use it as background, quietly.` })
