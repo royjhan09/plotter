@@ -1324,18 +1324,26 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             <span>{projectOf.name}</span>
           </button>
         )}
+        {/* the chat's tools are always in its top bar, so they can be found: each starts its feature, or says what it needs */}
         {/* Create project: the whole chat summed up into a brief for Claude Code (once there is a reply to build from) */}
-        {!isClaude && !team && CLAUDE_CODE && lastReply >= 0 && (
-          <button className="theme-btn topbar-icon project-top" title="Create project: sum up this chat into a brief and start building it with Claude Code" onClick={() => void createProject()} disabled={!!pending || briefBusy}>
+        {!isClaude && !team && CLAUDE_CODE && (
+          <button
+            className="theme-btn topbar-icon project-top"
+            title={lastReply >= 0 ? 'Create project: sum up this chat into a brief and start building it with Claude Code' : 'Create project with Claude Code: talk it through here first, then this sums the chat up into a brief'}
+            onClick={() => void createProject()}
+            disabled={!!pending || briefBusy || lastReply < 0}
+          >
             <ClaudeBuddy size={20} working={briefBusy} />
           </button>
         )}
-        {!isClaude && !!chat?.workflows?.length && (
+        {!isClaude && (!!chat?.workflows?.length || !team) && (
           <button
-            className={`theme-btn topbar-icon ${workflow.current && chat.workflows.includes(workflow.current.id) ? 'on' : ''}`}
-            title="Open this chat’s workflow diagram"
+            className={`theme-btn topbar-icon ${workflow.current && chat?.workflows?.includes(workflow.current.id) ? 'on' : ''}`}
+            title={chat?.workflows?.length ? (workflow.current && chat.workflows.includes(workflow.current.id) ? 'Hide the workflow diagram' : 'Show this chat’s workflow diagram') : 'Workflow mapper: map how something gets made, beside the chat, then make it faster, cheaper, better'}
+            disabled={!chat?.workflows?.length && !!pending}
             onClick={() => {
-              const id = chat.workflows![chat.workflows!.length - 1]!
+              if (!chat?.workflows?.length) return void callIn(draft.trim() || undefined).then(() => setDraft(''))
+              const id = chat.workflows[chat.workflows.length - 1]!
               if (workflow.current?.id === id) workflow.close()
               else workflow.open(id, undefined, paneSide)
             }}
@@ -1343,13 +1351,17 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             <MapperAvatar size={20} />
           </button>
         )}
-        {!isClaude && !!chat?.board && (
-          <button className={`theme-btn topbar-icon board-toggle ${boardShown ? 'on' : ''} ${chat.board.on ? 'live' : ''}`} title={boardShown ? 'Hide the brainstorm board' : 'Show the brainstorm board'} onClick={() => setBoardHidden(boardShown)}>
+        {!isClaude && (!!chat?.board || !team) && (
+          <button
+            className={`theme-btn topbar-icon board-toggle ${boardShown ? 'on' : ''} ${chat?.board?.on ? 'live' : ''}`}
+            title={chat?.board ? (boardShown ? 'Hide the brainstorm board' : 'Show the brainstorm board') : 'Brainstorm: brain-dump freely; every idea lands as a note on a board beside the chat'}
+            onClick={() => (chat?.board ? setBoardHidden(boardShown) : void startBrainstorm())}
+          >
             <BoardIcon />
-            {chat.board.notes.length > 0 && <span className="decided-badge board-badge">{chat.board.notes.length}</span>}
+            {!!chat?.board?.notes.length && <span className="decided-badge board-badge">{chat.board.notes.length}</span>}
           </button>
         )}
-        {!isClaude && (messages.length > 0 || !!chat?.decisions?.length) && (
+        {!isClaude && (
           <button
             className={`theme-btn topbar-icon decided-toggle ${decidedShown ? 'on' : ''} ${freshDecided.length && !decidedShown ? 'news' : ''}`}
             title={decidedShown ? 'Hide what was decided' : 'Show what was decided in this chat'}
@@ -1363,8 +1375,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             {!!chat?.decisions?.length && <span className="decided-badge">{chat.decisions.length}</span>}
           </button>
         )}
-        {PDF_EXPORT && messages.length > 0 && (
-          <button className="theme-btn topbar-icon" title="Convert this chat to a PDF" onClick={() => chat && p.savePdf(undefined, chat)} disabled={!!pending || ccBusy || p.pdfBusy}>
+        {PDF_EXPORT && (
+          <button className="theme-btn topbar-icon" title={messages.length ? 'Convert this chat to a PDF' : 'Convert this chat to a PDF (once there is something in it)'} onClick={() => chat && p.savePdf(undefined, chat)} disabled={!!pending || ccBusy || p.pdfBusy || !messages.length}>
             <PdfBadge />
           </button>
         )}
