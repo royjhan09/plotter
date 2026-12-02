@@ -779,6 +779,26 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   // Point: clicking steps (or dragging a box around them) picks them for the next message to the mapper
   const [pointing, setPointing] = useState(false)
   const [box, setBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
+  // a click answers, as in a game: sparks and a ring burst from where a step was clicked, a ring on empty space
+  const [bursts, setBursts] = useState<{ id: number; x: number; y: number; on: boolean }[]>([])
+  const burstN = useRef(0)
+  const onViewDownCapture = (e: React.PointerEvent): void => {
+    const el = e.target as HTMLElement
+    if (e.button !== 0 || el.closest('.wf-float, input, textarea') || !viewRef.current) return
+    const r = viewRef.current.getBoundingClientRect()
+    const x0 = e.clientX
+    const y0 = e.clientY
+    const on = !!el.closest('.wf-node')
+    const up = (ev: PointerEvent): void => {
+      window.removeEventListener('pointerup', up, true)
+      // a drag (pan, move, box) is not a click
+      if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 5) return
+      const id = ++burstN.current
+      setBursts((b) => [...b.slice(-5), { id, x: x0 - r.left, y: y0 - r.top, on }])
+      window.setTimeout(() => setBursts((b) => b.filter((x) => x.id !== id)), 700)
+    }
+    window.addEventListener('pointerup', up, true)
+  }
   const pointedNow = usePointed(target.id)
 
   // motion state (refs: changed every frame without re-rendering React until a frame is drawn)
@@ -1603,7 +1623,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
               </button>
             </div>
           </div>
-        <div className={`wf-view ${picked ? 'spot' : ''} ${pointing ? 'pointing' : ''}`} ref={viewRef} onPointerDown={onBackgroundDown}>
+        <div className={`wf-view ${picked ? 'spot' : ''} ${pointing ? 'pointing' : ''}`} ref={viewRef} onPointerDown={onBackgroundDown} onPointerDownCapture={onViewDownCapture}>
           <div className="wf-stage" style={{ transform: `translate(${c.x}px, ${c.y}px) scale(${c.k})` }}>
             <svg className="wf-lines" width="1" height="1" aria-hidden="true">
               {shown!.edges.map((ed) => {
@@ -1763,6 +1783,11 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
             </div>
           )}
           {box && <div className="wf-marquee" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} />}
+          {bursts.map((b) => (
+            <span key={b.id} className={`wf-burst ${b.on ? 'on' : ''}`} style={{ left: b.x, top: b.y }} aria-hidden="true">
+              {b.on && Array.from({ length: 8 }, (_, i) => <i key={i} style={{ ['--a' as string]: `${i * 45 + (b.id % 2) * 22}deg` }} />)}
+            </span>
+          ))}
           {pointing && (
             <div className="wf-float wf-pointbar" role="status">
               <PointGlyph size={14} />

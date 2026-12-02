@@ -13659,7 +13659,7 @@ a.pop-item {
   cursor: pointer;
   user-select: none;
   transform-origin: 50% 0;
-  transition: translate 0.15s, box-shadow 0.15s;
+  transition: translate 0.15s, box-shadow 0.15s, scale 0.24s cubic-bezier(0.3, 1.8, 0.5, 1);
 }
 /* a step lifts a little under the pointer, and its lines light up */
 .wf-node:hover {
@@ -13834,6 +13834,95 @@ a.pop-item {
   }
 }
 /* the goal arriving: a small burst of gold and green, once */
+/* a click answers, as in a game: what is pressed squashes and springs back; sparks and a ring burst from the click */
+.wf-node:active:not(.leave) {
+  scale: 0.95;
+  transition-duration: 0.15s, 0.15s, 0.08s;
+}
+/* no weight: a button's own transition, where it has one, wins */
+:where(.wf-panel) :where(button, .btn) {
+  transition: scale 0.22s cubic-bezier(0.3, 1.8, 0.5, 1), background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.wf-panel :is(button, .btn):active:not(:disabled) {
+  scale: 0.92;
+  transition-duration: 0.06s;
+}
+.wf-burst {
+  position: absolute;
+  z-index: 40;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.wf-burst::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  top: -6px;
+  width: 12px;
+  height: 12px;
+  border: 2.5px solid color-mix(in srgb, var(--leaf) 55%, transparent);
+  border-radius: 50%;
+  animation: wf-burst-ring 0.5s ease-out forwards;
+}
+.wf-burst.on::before {
+  border-color: var(--wf-gold);
+  border-width: 3px;
+  animation-name: wf-burst-ring-big;
+}
+@keyframes wf-burst-ring-big {
+  from {
+    opacity: 1;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 0;
+    transform: scale(6);
+  }
+}
+.wf-burst i {
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--wf-gold);
+  animation: wf-burst-spark 0.6s cubic-bezier(0.2, 0.7, 0.4, 1) forwards;
+}
+.wf-burst i:nth-child(even) {
+  background: var(--leaf-light);
+  border-radius: 50%;
+}
+@keyframes wf-burst-ring {
+  from {
+    opacity: 1;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 0;
+    transform: scale(4);
+  }
+}
+@keyframes wf-burst-spark {
+  from {
+    opacity: 1;
+    transform: rotate(var(--a)) translateY(-6px) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: rotate(var(--a)) translateY(-46px) scale(0.3);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wf-burst {
+    display: none;
+  }
+  .wf-node:active:not(.leave),
+  .wf-panel :is(button, .btn):active:not(:disabled) {
+    scale: none;
+  }
+}
 .wf-sparks {
   position: absolute;
   left: 24px;
