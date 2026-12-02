@@ -10,7 +10,8 @@ import { BROWSER_GUIDE, browserToolSpecs } from '@private/main/browserControl'
 import { approveCall, browserRisk, builtinApprovals } from '@private/main/approvals'
 import { skillSetup } from './skillsChat'
 import { getSkill } from '@private/main/skills'
-import { addWishes, bumpRole, getRole, workflowMapper } from '@private/main/roles'
+import { addWishes, bumpRole, getRole, listRoles, workflowMapper } from '@private/main/roles'
+import { listTodos, saveTodo, TODO_MODEL_CAP, todoLine } from './todos'
 import { companyIdOf, getCompany, roleTeam } from '@private/main/company'
 import { labCapture, noteIdea } from '@private/main/lab'
 import { memberLine } from './team'
@@ -102,6 +103,107 @@ function memoryTools(): LocalTool[] {
 
 const PROJECT_INSTRUCTIONS = (context: string): string => `${context}
 Use the shared memory as background, quietly. Save a note with save_project_note only for something the other chats in the project will need: a decision, a requirement, an agreed name or number, where the work stands, a problem found. One short sentence each, in the user's language. Do not save chit-chat, things already in the memory, or details only this chat needs. When a note is outdated, replace it (forget_project_note, then save the new one). The memory is small on purpose.`
+
+/** Today as YYYY-MM-DD, local (to-do days are local). */
+const localDay = (d = new Date()): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+/** The project's to-dos as the model reads them when it opens the list: the open ones, soonest first (capped). */
+function todoGuide(projectId: string): string {
+  const roles = listRoles()
+  const who = (id: string): string => (id === 'you' ? 'the user' : (roles.find((r) => r.id === id)?.name ?? 'a role'))
+  const open = listTodos({ projectId })
+    .filter((t) => !t.doneAt)
+    .sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999'))
+  const shown = open.slice(0, TODO_MODEL_CAP)
+  return [
+    `Today is ${localDay()}. The project's open to-dos (id | title | due | for whom), soonest first${open.length > shown.length ? ` (${shown.length} of ${open.length})` : ''}:`,
+    shown.map((t) => `- ${todoLine(t, who)}`).join('\n') || '(none yet)',
+    roles.length ? `A to-do can be for the user ("you") or one of these roles: ${roles.map((r) => r.name).join(', ')}.` : 'A to-do can be for the user ("you").',
+    'Add to-dos with todo_add (several in one call: steps of a plan, tasks agreed in the chat), each short and doable, with a day (YYYY-MM-DD) when one was said or is clear. Change, re-date, re-assign or tick off with todo_change by id. Add only what the user asked for or agreed to; then say in a line what you added.'
+  ].join('\n')
+}
+
+function todoTools(projectId: string, chatId: string, chatTitle: string): LocalTool[] {
+  const roleId = (name: unknown): string | undefined => {
+    const n = String(name ?? '').trim().toLowerCase()
+    if (!n) return undefined
+    if (['you', 'me', 'user', 'the user'].includes(n)) return 'you'
+    return listRoles().find((r) => r.name.toLowerCase() === n)?.id
+  }
+  const day = (v: unknown): string | undefined => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined)
+  return [
+    {
+      name: 'todo_add',
+      description: "Add to-dos to this project's to-do list.",
+      parameters: {
+        type: 'object',
+        properties: {
+          items: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { title: { type: 'string' }, due: { type: 'string', description: 'YYYY-MM-DD' }, time: { type: 'string', description: 'HH:MM' }, for: { type: 'string', description: '"you" or a role\'s name' }, notes: { type: 'string' } },
+              required: ['title']
+            }
+          }
+        },
+        required: ['items']
+      },
+      label: () => 'Adding to the to-do list…',
+      run: async (args) => {
+        const items = Array.isArray(args['items']) ? (args['items'] as Record<string, unknown>[]).slice(0, 30) : []
+        const added: string[] = []
+        for (const it of items) {
+          const title = String(it['title'] ?? '').trim()
+          if (!title) continue
+          const who = roleId(it['for'])
+          const t = saveTodo({ title, projectId, chatId, ...(day(it['due']) ? { due: day(it['due'])! } : {}), ...(typeof it['time'] === 'string' ? { time: it['time'] } : {}), ...(who ? { assignee: who } : {}), ...(it['notes'] ? { notes: String(it['notes']) } : {}) }, 'ChatGPT')
+          added.push(`${t.id} ${t.title}`)
+        }
+        return { output: JSON.stringify({ added }), run: { kind: 'todo', title: added.length === 1 ? 'Added a to-do' : `Added ${added.length} to-dos`, output: added.map((a) => a.replace(/^\S+ /, '')).join(' · ') } }
+      }
+    },
+    {
+      name: 'todo_change',
+      description: "Change to-dos on this project's list by id: tick off (done true), re-open (done false), rename, re-date (due, empty to clear), re-assign (for).",
+      parameters: {
+        type: 'object',
+        properties: {
+          changes: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { id: { type: 'string' }, done: { type: 'boolean' }, title: { type: 'string' }, due: { type: 'string' }, time: { type: 'string' }, for: { type: 'string' }, notes: { type: 'string' } },
+              required: ['id']
+            }
+          }
+        },
+        required: ['changes']
+      },
+      label: () => 'Updating the to-do list…',
+      run: async (args) => {
+        const changes = Array.isArray(args['changes']) ? (args['changes'] as Record<string, unknown>[]).slice(0, 40) : []
+        const mine = new Set(listTodos({ projectId }).map((t) => t.id))
+        const done: string[] = []
+        for (const c of changes) {
+          const id = String(c['id'] ?? '')
+          if (!mine.has(id)) continue
+          const t = saveTodo({
+            id,
+            ...(typeof c['done'] === 'boolean' ? { doneAt: c['done'] ? Date.now() : 0 } : {}),
+            ...(typeof c['title'] === 'string' && c['title'].trim() ? { title: c['title'] } : {}),
+            ...(typeof c['due'] === 'string' ? { due: day(c['due']) ?? '' } : {}),
+            ...(typeof c['time'] === 'string' ? { time: c['time'] } : {}),
+            ...(c['for'] !== undefined ? { assignee: roleId(c['for']) ?? '' } : {}),
+            ...(typeof c['notes'] === 'string' ? { notes: c['notes'] } : {})
+          })
+          done.push(`${t.doneAt ? '✓ ' : ''}${t.title}`)
+        }
+        return { output: JSON.stringify({ changed: done.length }), run: { kind: 'todo', title: done.length === 1 ? 'Updated a to-do' : `Updated ${done.length} to-dos`, output: done.join(' · ') } }
+      }
+    }
+  ]
+}
 
 function projectTools(projectId: string, chatTitle: string): LocalTool[] {
   return [
@@ -633,6 +735,16 @@ ${method}` : WORKFLOW_GUIDE)
   if (project && can('project', true)) {
     add('project', PROJECT_INSTRUCTIONS(project.text))
     use('project', projectTools(project.project.id, title))
+  }
+  // the project's to-dos: one line until a reply needs them (adding steps, re-dating, ticking off)
+  if (project && can('project', true)) {
+    // the line stays the same between calls (it sits in the cached part): what is on the list comes when it is opened
+    lazy.push({
+      name: 'todo_list',
+      brief: `this project's to-do list: open it when the user wants to-dos added (a plan's steps, tasks agreed), dated, given to someone or ticked off, or asks what is left to do`,
+      guide: todoGuide(project.project.id),
+      tools: todoTools(project.project.id, req.chatId, title)
+    })
   }
   const kit = can('kit', true) ? kitFor(project?.project.kitId, project?.project.id) : null
   // the brand (colours, type, logo) comes with the kit when it is opened, so it costs nothing until then

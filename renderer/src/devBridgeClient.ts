@@ -42,6 +42,7 @@ const listeners = {
   company: new Set<() => void>(),
   pageActed: new Set<(e: { action: string; args: unknown[] }) => void>(),
   lab: new Set<() => void>(),
+  todos: new Set<() => void>(),
   browserOpen: new Set<(url: string) => void>(),
   browserAgent: new Set<(a: { who: string; what: string }) => void>(),
   skills: new Set<() => void>(),
@@ -61,6 +62,7 @@ export function installDevBridge(): void {
   events.addEventListener('company:changed', () => listeners.company.forEach((l) => l()))
   events.addEventListener('page:acted', (e) => listeners.pageActed.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('lab:changed', () => listeners.lab.forEach((l) => l()))
+  events.addEventListener('todos:changed', () => listeners.todos.forEach((l) => l()))
   events.addEventListener('browser:open', (e) => listeners.browserOpen.forEach((l) => l(JSON.parse((e as MessageEvent).data).url)))
   events.addEventListener('browser:agent', (e) => listeners.browserAgent.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('skills:changed', () => listeners.skills.forEach((l) => l()))
@@ -157,6 +159,15 @@ export function installDevBridge(): void {
       onAgent: (l) => {
         listeners.browserAgent.add(l)
         return () => listeners.browserAgent.delete(l)
+      }
+    },
+    todos: {
+      list: (filter) => call('todos:list', filter),
+      save: (todo) => call('todos:save', todo),
+      remove: (id) => call('todos:remove', id),
+      onChanged: (listener) => {
+        listeners.todos.add(listener)
+        return () => listeners.todos.delete(listener)
       }
     },
     lab: {

@@ -469,7 +469,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setSideId(side, null)
   }
   /** A new chat with a role, on the focused side. */
-  const newRoleChat = (roleId: string, projectId?: string): void => {
+  const newRoleChat = (roleId: string, projectId?: string, seed?: string): void => {
     setProjectOpen(null)
     setSettingsOpen(false)
     setMarketOpen(false)
@@ -479,7 +479,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setLabOpen(false)
     // a Claude Code role works in a Claude Code chat (in a project folder); the others in a ChatGPT chat
     const engine = roles.find((r) => r.id === roleId)?.engine === 'claude' && CLAUDE_CODE ? 'claude' : 'chatgpt'
-    setSideNew(side, engine, undefined, undefined, projectId, roleId)
+    setSideNew(side, engine, seed, undefined, projectId, roleId)
     setSideId(side, null)
   }
   /** A new chat of a kind inside a project, on the focused side. */
@@ -971,6 +971,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
             setRolesOpen(true)
           }}
           onOpenWorkflow={openWorkflow}
+          onStartTodo={(roleId, text, projectId) => newRoleChat(roleId, projectId, text)}
           onNewProject={() =>
             void api.projects.create('New project').then((p) => {
               refreshProjects()
@@ -1021,6 +1022,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
           onNewChat={(kind) => newChatInProject(kind, openProject.id)}
           onRemoveChat={(id) => updateChat(id, { projectId: null })}
           onRoleChat={(roleId) => newRoleChat(roleId, openProject.id)}
+          onStartTodo={(roleId, text) => newRoleChat(roleId, openProject.id, text)}
           onOpenKit={(scopedId) => (setKitsStart({ kitId: scopedId }), setKitsOpen(true))}
           onOpenWorkflow={openWorkflow}
           onDeleted={() => {

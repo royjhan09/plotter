@@ -15415,3 +15415,414 @@ a.pop-item {
   flex: 0 0 auto;
   color: var(--leaf-text);
 }
+
+/* ---------- to-dos: a schedule for a project or a company (Todos.tsx) ---------- */
+.todos {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.todos-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.todos-count {
+  color: var(--muted);
+  font-size: var(--type-sm);
+}
+.todos-overdue {
+  color: var(--bad);
+  font-weight: 600;
+}
+.todos-views {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--sand);
+  border-radius: 9px;
+  background: var(--cream);
+}
+.todos-views button {
+  padding: 3px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--type-sm);
+  cursor: pointer;
+}
+.todos-views button.on {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.todos-add {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--sand);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.todos-add:focus-within {
+  border-color: var(--sand-strong);
+}
+.todos-add-plus {
+  color: var(--muted);
+  font-size: var(--type-md);
+}
+.todos-add-title {
+  flex: 1;
+  min-width: 120px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--role-body);
+  outline: none;
+}
+.todos-date,
+.todos-time {
+  padding: 4px 6px;
+  border: 1px solid var(--sand);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-xs);
+}
+.todos-select {
+  max-width: 150px;
+  font-size: var(--type-xs);
+}
+.todos-empty {
+  padding: 14px;
+  border: 1px dashed var(--sand-strong);
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: var(--type-sm);
+  text-align: center;
+}
+.todos-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.todos-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.todos-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: var(--type-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.todos-group-head span {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--sand);
+  color: var(--muted);
+  font-size: var(--type-2xs);
+  line-height: 16px;
+}
+.todos-group.overdue > .todos-group-head {
+  color: var(--bad);
+}
+.todos-group.today > .todos-group-head {
+  color: var(--leaf-text);
+}
+button.todos-group-head {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.todo {
+  border-radius: 10px;
+}
+.todo:hover,
+.todo.open {
+  background: var(--cream);
+}
+.todo-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 3px 6px;
+}
+.todo-tick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 2px solid var(--sand-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  color: transparent;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s, scale 0.22s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+.todo-tick:hover {
+  border-color: var(--leaf);
+  color: color-mix(in srgb, var(--leaf) 45%, transparent);
+}
+.todo-tick:active {
+  scale: 0.85;
+}
+.todo-tick.on {
+  border-color: var(--leaf);
+  background: var(--leaf);
+  color: #fff;
+}
+.todo-tick.on svg {
+  animation: todo-pop 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.7);
+}
+@keyframes todo-pop {
+  from {
+    transform: scale(0);
+  }
+}
+.todo-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--role-body);
+  text-align: left;
+  cursor: pointer;
+}
+.todo.done .todo-title {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.todo-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.todo-due,
+.todo-project {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--sand);
+  color: var(--muted);
+  font-size: var(--type-xs);
+  white-space: nowrap;
+}
+.todo-due.late {
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+  color: var(--bad);
+  font-weight: 600;
+}
+.todo-project {
+  background: color-mix(in srgb, var(--leaf) 10%, transparent);
+  color: var(--leaf-text);
+}
+.todo-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: var(--type-xs);
+  white-space: nowrap;
+}
+.todo-you {
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--sand-strong);
+  font-size: var(--type-2xs);
+  font-weight: 600;
+}
+.todo-start {
+  flex: none;
+}
+.todo-x {
+  flex: none;
+  opacity: 0;
+}
+.todo:hover .todo-x,
+.todo-x:focus-visible {
+  opacity: 1;
+}
+.todo-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 10px 10px 40px;
+}
+.todo-edit-title,
+.todo-edit textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 9px;
+  border: 1px solid var(--sand);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-sm);
+}
+.todo-edit-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.todo-by {
+  color: var(--muted);
+  font-size: var(--type-xs);
+}
+/* the week: seven day columns; a to-do is dragged to another day */
+.week {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.week-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.week-range {
+  min-width: 130px;
+  text-align: center;
+  font-size: var(--type-sm);
+  font-weight: 600;
+}
+.week-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.week-day {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 150px;
+  padding: 6px;
+  border: 1px solid var(--sand);
+  border-radius: 10px;
+  background: var(--surface);
+  transition: background-color 0.12s, border-color 0.12s;
+}
+.week-day.past {
+  background: var(--cream);
+}
+.week-day.today {
+  border-color: var(--leaf);
+  box-shadow: inset 0 3px 0 var(--leaf);
+}
+.week-day.over {
+  border-color: var(--leaf);
+  background: color-mix(in srgb, var(--leaf) 10%, var(--surface));
+}
+.week-day-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: var(--type-xs);
+}
+.week-day-head b {
+  color: var(--ink);
+  font-size: var(--type-md);
+}
+.week-day.today .week-day-head b {
+  color: var(--leaf-text);
+}
+.todo-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 5px 6px;
+  border: 1px solid var(--sand);
+  border-radius: 8px;
+  background: var(--surface);
+  cursor: grab;
+}
+.todo-card:active {
+  cursor: grabbing;
+}
+.todo-card.landed {
+  animation: todo-land 0.45s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@keyframes todo-land {
+  from {
+    transform: scale(0.85);
+  }
+}
+.todo-card .todo-tick {
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+}
+.todo-card .todo-tick svg {
+  width: 10px;
+  height: 10px;
+}
+.todo-card-title {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-xs);
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.todo-card.done .todo-card-title {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.todo-card .todo-who {
+  display: none;
+}
+.week-undated {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border: 1px dashed var(--sand-strong);
+  border-radius: 10px;
+}
+.week-undated-label {
+  color: var(--muted);
+  font-size: var(--type-xs);
+}
+.week-undated .todo-card {
+  max-width: 220px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .todo-tick.on svg,
+  .todo-card.landed {
+    animation: none;
+  }
+}
+.todo.done .todo-title {
+  transition: color 0.3s;
+}

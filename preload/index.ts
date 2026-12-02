@@ -100,6 +100,16 @@ const api: PlotterApi = {
       return () => ipcRenderer.removeListener('browser:agent', handler)
     }
   },
+  todos: {
+    list: (filter) => ipcRenderer.invoke('todos:list', filter),
+    save: (todo) => ipcRenderer.invoke('todos:save', todo),
+    remove: (id) => ipcRenderer.invoke('todos:remove', id),
+    onChanged: (listener) => {
+      const handler = (): void => listener()
+      ipcRenderer.on('todos:changed', handler)
+      return () => ipcRenderer.removeListener('todos:changed', handler)
+    }
+  },
   lab: {
     get: () => ipcRenderer.invoke('lab:get'),
     add: (idea) => ipcRenderer.invoke('lab:add', idea),

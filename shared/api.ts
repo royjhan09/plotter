@@ -23,7 +23,7 @@ export interface Attachment {
 /** Something Plotter did with one of its own tools while answering (shown in the reply as a card). */
 export interface ToolRun {
   id: string
-  kind: 'python' | 'memory' | 'connector' | 'market' | 'side' | 'image' | 'kit' | 'skill' | 'page' | 'workflow'
+  kind: 'python' | 'memory' | 'connector' | 'market' | 'side' | 'image' | 'kit' | 'skill' | 'page' | 'workflow' | 'todo'
   /** One line, e.g. "Ran Python", "Saved to memory", "Searched Gmail". */
   title: string
   /** Python: the code; connector: the request. */
@@ -315,6 +315,35 @@ export interface Project {
   recruit?: RecruitSuggestion
   createdAt: number
   updatedAt: number
+}
+
+/** One thing to do, for a project or a whole company, with when and who. */
+export interface Todo {
+  id: string
+  title: string
+  notes?: string
+  /** The day it is due (YYYY-MM-DD, local) and, optionally, the time (HH:MM). */
+  due?: string
+  time?: string
+  /** Who does it: "you" or a role's id. */
+  assignee?: string
+  /** The project it belongs to; without one, a company-wide to-do (companyId). */
+  projectId?: string
+  companyId?: string
+  /** When it was ticked off. */
+  doneAt?: number
+  /** Who added it (You, ChatGPT, a role's name) and the chat it came from. */
+  by?: string
+  chatId?: string
+  createdAt: number
+  updatedAt: number
+}
+
+/** Which to-dos: a project's, or a company's (its own and those of the projects given). */
+export interface TodoFilter {
+  projectId?: string
+  companyId?: string
+  projectIds?: string[]
 }
 
 /** The team the Recruiter suggests for a project. */
@@ -1400,6 +1429,14 @@ export interface PlotterApi {
     route: (chatId: string, history: HistoryItem[]) => Promise<TeamRoute>
     /** Tag mode, after a round: members who did not take part but may be needed. */
     also: (chatId: string, history: HistoryItem[], spoke: string[]) => Promise<TeamAlso[]>
+  }
+  /** To-dos: a schedule for a project or a company. */
+  todos: {
+    list: (filter: TodoFilter) => Promise<Todo[]>
+    /** Adds one (no id) or changes one; an empty string clears a field, doneAt 0 un-ticks it. */
+    save: (todo: Partial<Todo> & { title?: string }) => Promise<Todo>
+    remove: (id: string) => Promise<void>
+    onChanged: (listener: () => void) => () => void
   }
   lab: {
     get: () => Promise<LabState>

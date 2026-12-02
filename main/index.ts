@@ -21,6 +21,7 @@ import { runRouteTests } from './routeTests'
 import { usageLog } from './openai'
 import { draftCombinedRole, draftRole, forgetModel, roleInterview, suggestRoleKit, suggestRoleTools, generateProjectBrief, generateSuggestion, generateTitle, primaryModel, ReplyError } from './openai'
 import { buildSetup, reply } from './assistant'
+import { forgetProjectTodos, listTodos, removeTodo, saveTodo } from './todos'
 import { createWorkflow, editWorkflow, getWorkflow, importWorkflow, listWorkflows, removeWorkflow, undoInfo, undoWorkflow, workflowNote } from './workflow'
 import type { WorkflowEdit } from '../shared/workflow'
 import { hire, runRecruit, worthRecruiting } from './recruit'
@@ -39,7 +40,7 @@ import { getSkill, listSkills, readSkillFile, removeSkill, saveSkill, setSkillEn
 import { addFromCatalog, addPopular, catalog, listPlugins, popular, popularIcons, editPlugin, removePlugin, serverDetails, serverSkill, savePlugin, setPluginIcon, uploadPlugin } from '@private/main/plugins'
 import { answerApproval, builtinApprovals, setBuiltinApproval } from '@private/main/approvals'
 import { claudeCodeAvailable, makeProjectFolder, recentFolders, suggestProjectFolder, sendMember, sendToClaude, forgetGroup, settleStale, stopAllClaude, stopClaude } from '@private/main/claudeCode'
-import { USAGE_URL, type LabTest, type BesideChat, type Chat, type KitComponent, type KitPatch, type BrandPatch, type PluginDetailsPatch, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type PerfBudget, type PerfPattern, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest } from '../shared/api'
+import { USAGE_URL, type LabTest, type BesideChat, type Chat, type KitComponent, type KitPatch, type BrandPatch, type PluginDetailsPatch, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest } from '../shared/api'
 
 app.setName('Plotter')
 // Interactive previews live on their own scheme/origin (see uiFrames.ts). Must be registered before ready.
@@ -158,12 +159,16 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   },
   'projects:recruit': async (id: string) => (await runRecruit(String(id))) ?? undefined,
   'projects:hire': (id: string, pick: number) => hire(String(id), Number(pick)),
+  'todos:list': (f: TodoFilter) => listTodos({ ...(f?.projectId ? { projectId: String(f.projectId) } : {}), ...(f?.companyId ? { companyId: String(f.companyId) } : {}), ...(Array.isArray(f?.projectIds) ? { projectIds: f.projectIds.map(String) } : {}) }),
+  'todos:save': (t: Partial<Todo> & { title?: string }) => saveTodo(t ?? {}),
+  'todos:remove': (id: string) => removeTodo(String(id)),
   'projects:remove': (id: string) => {
     // its chats stay, outside any project
     for (const c of listChats()) if (c.projectId === id) updateChatMeta(c.id, { projectId: null })
     const list = removeProject(String(id))
-    // and its copy of each design kit
+    // and its copy of each design kit, and its to-dos
     forgetProjectInKits(String(id))
+    forgetProjectTodos(String(id))
     projectsChanged()
     return list
   },

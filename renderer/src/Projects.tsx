@@ -1,4 +1,5 @@
 import { useContext, useEffect, useState } from 'react'
+import { TodoList } from './Todos'
 import { PROJECT_MEMORY_LIMIT, ROLE_TOOL_INFO, type ChatKind, type ChatSummary, type KitSummary, type BrandSummary, type Project, type RecruitPick, type RoleDeployment, type RoleEntity, type RoleKit, type RoleTool } from '../../shared/api'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { ROLES } from '@private/renderer/Roles'
@@ -43,6 +44,7 @@ export function ProjectPage({
   onRoleChat,
   onOpenKit,
   onOpenWorkflow,
+  onStartTodo,
   toast
 }: {
   project: Project
@@ -58,6 +60,8 @@ export function ProjectPage({
   onOpenKit?: (scopedId: string) => void
   /** Opens a workflow beside its chat. */
   onOpenWorkflow?: (w: WorkflowSummary) => void
+  /** Start on a role's to-do: a chat with that role in this project, the task typed in. */
+  onStartTodo?: (roleId: string, text: string) => void
   toast: (m: string) => void
 }): React.JSX.Element {
   const [name, setName] = useState(project.name)
@@ -151,6 +155,13 @@ export function ProjectPage({
               ))}
             </div>
           )}
+        </section>
+
+        <section className="project-section">
+          <div className="project-section-head">
+            <h3>To-do</h3>
+          </div>
+          <TodoList filter={{ projectId: project.id }} projectId={project.id} {...(onStartTodo ? { onStart: (roleId: string, text: string) => onStartTodo(roleId, text) } : {})} />
         </section>
 
         {onOpenWorkflow && (
