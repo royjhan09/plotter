@@ -20,7 +20,7 @@ import { RolesContext, useRole } from './roles'
 import { CLAUDE_CODE, FolderPicker, sendClaudeTurn, startClaudeChat } from '@private/renderer/ClaudeCode'
 import icon from '../../assets/sprout.svg'
 import { KitScope } from './kitScope'
-import { MapperAvatar, useWorkflow, useWorkflowAsker } from './Workflow'
+import { MapperAvatar, PointedChip, setPointed, useWorkflow, useWorkflowAsker, usePointed } from './Workflow'
 import { guestOfferIn } from '../../shared/workflow'
 
 const api = window.plotter
@@ -629,8 +629,14 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     // the guest answers unless the message is for ChatGPT; it is told only what changed in its diagram since it last looked
     const guest = !isClaude && !base.team && (base.guest?.own || !/^@chatgpt\b/i.test(text)) ? base.guest : undefined
     const guestCopy = guest && workflowRef.current?.id === guest.workflowId ? workflowRef.current.copyId : undefined
+    // the steps the user is pointing at in the diagram go with this message (their details in its hidden note)
+    const point = typed && user && guest && pointed?.workflowId === guest.workflowId ? pointed : null
+    if (point && user) {
+      user.pointed = { copy: point.copyName, steps: point.steps.map((x) => (x.num !== undefined ? `${x.num}. ${x.label}` : x.label)) }
+      setPointed(point.workflowId, null)
+    }
     if (guest) {
-      const n = await api.workflow.note(guest.workflowId, guest.seen, guestCopy).catch(() => null)
+      const n = await api.workflow.note(guest.workflowId, guest.seen, guestCopy, point ? { copyId: point.copyId, ids: point.steps.map((x) => x.id) } : undefined).catch(() => null)
       if (n) {
         if (n.note && user) user.context = n.note
         else if (n.note) base = { ...base, messages: base.messages.map((m, i) => (i === base.messages.length - 1 ? { ...m, context: n.note } : m)) }
@@ -973,8 +979,9 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const lastFill = useRef('')
   const fillMapper = useCallback((text: string) => {
     const before = lastFill.current.trim()
-    lastFill.current = text
-    setDraft((prev) => (!prev.trim() || prev.trim() === before ? text : prev.includes(text) ? prev : `${prev.trimEnd()}\n${text}`))
+    if (text) lastFill.current = text
+    if (text)
+      setDraft((prev) => (!prev.trim() || prev.trim() === before ? text : prev.includes(text) ? prev : `${prev.trimEnd()}\n${text}`))
     setTimeout(() => {
       const el = paneRef.current?.querySelector<HTMLTextAreaElement>('.composer textarea')
       if (!el) return
@@ -983,6 +990,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     }, 60)
   }, [])
   useWorkflowAsker(p.bubble ? undefined : chat?.guest?.workflowId, askMapper, fillMapper)
+  const pointed = usePointed(p.bubble ? undefined : chat?.guest?.workflowId)
 
   const stop = (): void => {
     teamStop.current = true
@@ -1486,6 +1494,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                   </div>
                 )}
               </>
+            ) : pointed ? (
+              <PointedChip steps={pointed.steps.map((x) => (x.num !== undefined ? `${x.num}. ${x.label}` : x.label))} copy={pointed.copyName} onRemove={() => setPointed(pointed.workflowId, null)} />
             ) : undefined
           }
           canSendEmpty={!!handOff}

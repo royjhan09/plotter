@@ -502,7 +502,13 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'workflow:remove': (id: string) => removeWorkflow(String(id)),
   'workflow:undo': (id: string, redo?: boolean) => undoWorkflow(String(id), !!redo),
   'workflow:undoInfo': (id: string) => undoInfo(String(id)),
-  'workflow:note': (id: string, seen: number, copyId?: string) => workflowNote(String(id), Number.isFinite(Number(seen)) ? Number(seen) : 0, copyId ? String(copyId) : undefined),
+  'workflow:note': (id: string, seen: number, copyId?: string, point?: { copyId?: unknown; ids?: unknown }) =>
+    workflowNote(
+      String(id),
+      Number.isFinite(Number(seen)) ? Number(seen) : 0,
+      copyId ? String(copyId) : undefined,
+      point && Array.isArray(point.ids) ? { copyId: String(point.copyId ?? ''), ids: point.ids.map(String).slice(0, 30) } : undefined
+    ),
   'workflow:import': (text: string, projectId?: string) => importWorkflow(String(text ?? ''), projectId ? String(projectId) : undefined),
 
   'reply:send': (req: SendRequest) => {

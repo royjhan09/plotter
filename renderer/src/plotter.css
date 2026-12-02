@@ -14301,6 +14301,117 @@ a.pop-item {
 .wf-viewbtns .canvas-btn {
   background: var(--surface);
 }
+/* Point: pick steps for the mapper by clicking them or dragging a box; picked ones get a violet ring (no step uses it) */
+.wf-point-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.wf-viewbtns .wf-point-btn.on {
+  border-color: #7048e8;
+  background: color-mix(in srgb, #7048e8 12%, var(--surface));
+  color: #5f3dc4;
+}
+.wf-view.pointing {
+  cursor: crosshair;
+}
+.wf-view.pointing .wf-node {
+  cursor: pointer;
+}
+.wf-view.pointing .wf-plus,
+.wf-view.pointing .wf-ideas-badge,
+.wf-view.pointing .wf-edge-hit {
+  pointer-events: none;
+}
+.wf-view.pointing .wf-plus {
+  display: none;
+}
+.wf-node.pointed {
+  outline: 3px solid #7048e8;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 8px color-mix(in srgb, #7048e8 14%, transparent);
+}
+.wf-marquee {
+  position: absolute;
+  z-index: 4;
+  border: 1.5px dashed #7048e8;
+  border-radius: 4px;
+  background: color-mix(in srgb, #7048e8 8%, transparent);
+  pointer-events: none;
+}
+.wf-pointbar {
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid color-mix(in srgb, #7048e8 35%, var(--sand));
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  color: #5f3dc4;
+  font-size: var(--type-sm);
+  white-space: nowrap;
+  animation: wf-ir-in 0.18s ease-out;
+}
+.wf-pointbar span {
+  color: var(--ink);
+}
+/* the steps pointed at: in the chat's box (with an x) and on the message that took them */
+.pointed-chip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  margin: 0 0 6px;
+  padding: 5px 6px 5px 10px;
+  border: 1px solid color-mix(in srgb, #7048e8 35%, var(--sand));
+  border-radius: 10px;
+  background: color-mix(in srgb, #7048e8 7%, var(--surface));
+  color: #5f3dc4;
+  font-size: var(--type-xs);
+}
+.pointed-chip.sent {
+  align-self: flex-end;
+  width: fit-content;
+  margin-left: auto;
+  margin-bottom: 4px;
+  padding-right: 10px;
+}
+.pointed-chip-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.pointed-chip-text b {
+  color: #5f3dc4;
+  font-weight: 700;
+}
+.pointed-chip-copy {
+  flex: none;
+  color: var(--muted);
+}
+.pointed-chip-x {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.pointed-chip-x:hover {
+  background: var(--sand);
+  color: var(--ink);
+}
 .wf-edgebar {
   left: 50%;
   bottom: 14px;

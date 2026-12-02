@@ -1,4 +1,4 @@
-import { MapperAvatar } from './Workflow'
+import { MapperAvatar, PointedChip } from './Workflow'
 import { useRef, useState } from 'react'
 import type { ChatKind, ChatMessage, HandOff, RoleEntity } from '../../shared/api'
 import { Markdown } from './Markdown'
@@ -88,6 +88,7 @@ export function Message({
           </div>
         )}
         {m.from && <HandOffCard from={m.from} />}
+        {m.pointed && <PointedChip steps={m.pointed.steps} copy={m.pointed.copy} />}
         {m.text && <div className="bubble">{m.text}</div>}
       </div>
     )

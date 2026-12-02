@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ToolRun } from '../../shared/api'
 import { SplitHandle } from './SplitHandle'
 import { RoleBot } from '@private/renderer/RoleBot'
@@ -634,6 +634,61 @@ const STAGE_ASK: Record<WorkflowStage['key'], string> = {
  * (A chat signs in with useWorkflowAsker; with none on screen, the stages are not pressable.)
  */
 type Asker = { ask: (text: string) => void; fill: (text: string) => void }
+
+/** Steps the user is pointing at in a workflow's diagram (Point), for the next message to its mapper. */
+export interface PointedSteps {
+  workflowId: string
+  copyId: string
+  copyName: string
+  steps: { id: string; label: string; num?: number }[]
+}
+const pointedBy = new Map<string, PointedSteps>()
+const pointSubs = new Set<() => void>()
+export function setPointed(workflowId: string, p: PointedSteps | null): void {
+  if (p && p.steps.length) pointedBy.set(workflowId, p)
+  else pointedBy.delete(workflowId)
+  pointSubs.forEach((f) => f())
+}
+/** The steps pointed at in this workflow's diagram (the diagram and its chat both read them). */
+export function usePointed(workflowId: string | undefined): PointedSteps | null {
+  return useSyncExternalStore(
+    (cb) => {
+      pointSubs.add(cb)
+      return () => {
+        pointSubs.delete(cb)
+      }
+    },
+    () => (workflowId ? (pointedBy.get(workflowId) ?? null) : null)
+  )
+}
+
+/** Point: an arrow over a dashed box (pick things on the diagram for the AI). */
+export function PointGlyph({ size = 15 }: { size?: number }): React.JSX.Element {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M4 15v4a1 1 0 0 0 1 1h4" strokeDasharray="0" />
+      <path d="m12 12 8.5 3.2-3.6 1.4 2.6 2.6-1.4 1.4-2.6-2.6-1.4 3.6Z" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+/** In the chat's box (and on the sent message): the steps pointed at, with an x to let them go. */
+export function PointedChip({ steps, copy, onRemove }: { steps: string[]; copy: string; onRemove?: () => void }): React.JSX.Element {
+  return (
+    <div className={`pointed-chip ${onRemove ? '' : 'sent'}`} title={`${steps.join('\n')}\n(in ${copy})`}>
+      <PointGlyph size={14} />
+      <span className="pointed-chip-text">
+        <b>{steps.length === 1 ? 'Step' : `${steps.length} steps`}</b> {steps.join(', ')}
+      </span>
+      <span className="pointed-chip-copy">in {copy}</span>
+      {onRemove && (
+        <button className="pointed-chip-x" title="Stop pointing at them" aria-label="Stop pointing at these steps" onClick={onRemove}>
+          ×
+        </button>
+      )}
+    </div>
+  )
+}
 const askers = new Map<string, Asker>()
 /** A chat with the mapper in it: `ask` sends to the mapper, `fill` puts the start of a message in its box for you to finish. */
 export function useWorkflowAsker(workflowId: string | undefined, ask: (text: string) => void, fill: (text: string) => void): void {
@@ -719,6 +774,10 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   const [copyName, setCopyName] = useState<{ id: string; name: string } | null>(null)
   const [plans, setPlans] = useState(false)
   const viewRef = useRef<HTMLDivElement>(null)
+  // Point: clicking steps (or dragging a box around them) picks them for the next message to the mapper
+  const [pointing, setPointing] = useState(false)
+  const [box, setBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
+  const pointedNow = usePointed(target.id)
 
   // motion state (refs: changed every frame without re-rendering React until a frame is drawn)
   const fresh = useRef<Fresh>({ nodes: new Map(), edges: new Map(), pulse: new Map(), ghosts: [] })
@@ -754,6 +813,27 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   layoutRef.current = layout
   const back = useMemo(() => (shown ? backEdges(shown) : new Set<string>()), [shown])
   const nums = useMemo(() => (shown ? stepNumbers(layout, shown) : new Map<string, number>()), [layout, shown])
+  const pointedIds = useMemo(() => new Set(pointedNow && pointedNow.copyId === copy?.id ? pointedNow.steps.map((x) => x.id) : []), [pointedNow, copy?.id])
+  /** Points at these steps (in the order the work is done), or at nothing. */
+  const pointAt = (ids: Iterable<string>): void => {
+    if (!copy) return
+    const want = new Set(ids)
+    const steps = copy.nodes
+      .filter((n) => want.has(n.id))
+      .sort((a, b) => (nums.get(a.id) ?? 999) - (nums.get(b.id) ?? 999))
+      .map((n) => ({ id: n.id, label: n.label, ...(nums.get(n.id) !== undefined ? { num: nums.get(n.id)! } : {}) }))
+    setPointed(target.id, steps.length ? { workflowId: target.id, copyId: copy.id, copyName: copy.name, steps } : null)
+  }
+  useEffect(() => {
+    if (!pointing) return
+    const key = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape' || (e.target as HTMLElement).closest?.('input, textarea, [contenteditable]')) return
+      e.stopPropagation()
+      setPointing(false)
+    }
+    window.addEventListener('keydown', key, true)
+    return () => window.removeEventListener('keydown', key, true)
+  }, [pointing])
   // the step under the pointer: its lines light up
   const [hover, setHover] = useState<string | null>(null)
   // stages finished since the panel opened pop their tick once
@@ -995,7 +1075,9 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     setFollow(false)
   }
   const onBackgroundDown = (e: React.PointerEvent): void => {
-    if ((e.target as HTMLElement).closest('.wf-node, .wf-edge-hit, .wf-inspector, .wf-float')) return
+    if ((e.target as HTMLElement).closest('.wf-node, .wf-inspector, .wf-float')) return
+    if (pointing) return pointBox(e)
+    if ((e.target as HTMLElement).closest('.wf-edge-hit')) return
     // a drag pans the diagram: it never starts a text selection (on the page or the buttons over it)
     e.preventDefault()
     window.getSelection()?.removeAllRanges()
@@ -1014,6 +1096,44 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     const up = (): void => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+  /**
+   * Point: a drag on the diagram draws a box and points at every step it touches (with Shift, adds to them), live as it
+   * grows; a click on empty space points at nothing.
+   */
+  const pointBox = (e: React.PointerEvent): void => {
+    e.preventDefault()
+    window.getSelection()?.removeAllRanges()
+    const r = viewRef.current!.getBoundingClientRect()
+    const start = { x: e.clientX - r.left, y: e.clientY - r.top }
+    const keep = e.shiftKey ? new Set(pointedIds) : new Set<string>()
+    let moved = false
+    const inBox = (ax: number, ay: number, bx: number, by: number): string[] => {
+      const p = toWorld(Math.min(ax, bx) + r.left, Math.min(ay, by) + r.top)
+      const q = toWorld(Math.max(ax, bx) + r.left, Math.max(ay, by) + r.top)
+      const out: string[] = []
+      for (const [id, at] of layoutRef.current) {
+        const d = disp.current.get(id) ?? at
+        if (d.x < q.x && d.x + NODE_W > p.x && d.y < q.y && d.y + NODE_H > p.y) out.push(id)
+      }
+      return out
+    }
+    const move = (ev: PointerEvent): void => {
+      const x = ev.clientX - r.left
+      const y = ev.clientY - r.top
+      if (!moved && Math.hypot(x - start.x, y - start.y) < 4) return
+      moved = true
+      setBox({ x: Math.min(x, start.x), y: Math.min(y, start.y), w: Math.abs(x - start.x), h: Math.abs(y - start.y) })
+      pointAt([...keep, ...inBox(start.x, start.y, x, y)])
+    }
+    const up = (): void => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      setBox(null)
+      if (!moved && !keep.size) pointAt([])
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
@@ -1086,6 +1206,12 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     if ((e.target as HTMLElement).closest('.wf-plus, input')) return
     e.stopPropagation()
     e.preventDefault()
+    if (pointing) {
+      const next = new Set(pointedIds)
+      if (next.has(n.id)) next.delete(n.id)
+      else next.add(n.id)
+      return pointAt(next)
+    }
     setPicked(null)
     if (!copy) return
     const start = toWorld(e.clientX, e.clientY)
@@ -1402,7 +1528,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
               </button>
             </div>
           </div>
-        <div className={`wf-view ${picked ? 'spot' : ''}`} ref={viewRef} onPointerDown={onBackgroundDown}>
+        <div className={`wf-view ${picked ? 'spot' : ''} ${pointing ? 'pointing' : ''}`} ref={viewRef} onPointerDown={onBackgroundDown}>
           <div className="wf-stage" style={{ transform: `translate(${c.x}px, ${c.y}px) scale(${c.k})` }}>
             <svg className="wf-lines" width="1" height="1" aria-hidden="true">
               {shown!.edges.map((ed) => {
@@ -1463,12 +1589,12 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                 <div
                   key={n.id}
                   data-node={n.id}
-                  className={`wf-node kind-${n.kind} ${d !== undefined ? 'enter' : ''} ${pulse !== undefined && d === undefined ? 'pulse' : ''} ${sel?.node === n.id ? 'sel' : ''} ${picked === n.id ? 'picked' : ''} ${affected.has(n.id) ? `affected ${affected.get(n.id)!.gone ? 'gone' : ''}` : ''} ${n.pos ? 'pinned' : ''}`}
+                  className={`wf-node kind-${n.kind} ${d !== undefined ? 'enter' : ''} ${pulse !== undefined && d === undefined ? 'pulse' : ''} ${sel?.node === n.id ? 'sel' : ''} ${picked === n.id ? 'picked' : ''} ${affected.has(n.id) ? `affected ${affected.get(n.id)!.gone ? 'gone' : ''}` : ''} ${n.pos ? 'pinned' : ''} ${pointedIds.has(n.id) ? 'pointed' : ''}`}
                   style={{ transform: `translate(${p.x}px, ${p.y}px)`, ...(d !== undefined ? { ['--d' as string]: `${d}ms` } : pulse !== undefined ? { ['--d' as string]: `${pulse}ms` } : {}) }}
                   onPointerDown={(e) => onNodeDown(e, n)}
                   onPointerEnter={() => setHover(n.id)}
                   onPointerLeave={() => setHover((h) => (h === n.id ? null : h))}
-                  onDoubleClick={() => setRenaming(n.id)}
+                  onDoubleClick={() => !pointing && setRenaming(n.id)}
                 >
                   {affected.has(n.id) && <span className="wf-affect-tag">{affected.get(n.id)!.tag}</span>}
                   <StepMark n={n} num={nums.get(n.id)} />
@@ -1550,7 +1676,44 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
               </button>
             </div>
           )}
+          {box && <div className="wf-marquee" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} />}
+          {pointing && (
+            <div className="wf-float wf-pointbar" role="status">
+              <PointGlyph size={14} />
+              <span>{pointedIds.size ? `${pointedIds.size} step${pointedIds.size > 1 ? 's' : ''} picked` : 'Click steps, or drag a box around them'}</span>
+              {pointedIds.size > 0 && (
+                <button className="link muted" onClick={() => pointAt([])}>
+                  Clear
+                </button>
+              )}
+              <button
+                className="btn small primary"
+                onClick={() => {
+                  setPointing(false)
+                  if (full) onFull?.(false)
+                  askers.get(target.id)?.fill('')
+                }}
+              >
+                Done
+              </button>
+            </div>
+          )}
           <div className="wf-float wf-viewbtns">
+            {canAsk && (
+              <button
+                className={`canvas-btn wf-point-btn ${pointing ? 'on' : ''}`}
+                title={pointing ? 'Stop pointing (Esc)' : 'Point at steps to ask the mapper about them: click steps, or drag a box around them'}
+                aria-pressed={pointing}
+                onClick={() => {
+                  setSel(null)
+                  setPicked(null)
+                  setPointing(!pointing)
+                }}
+              >
+                <PointGlyph size={14} />
+                Point
+              </button>
+            )}
             <button
               className={`canvas-btn ${follow ? 'on' : ''}`}
               title={follow ? 'The view follows what changes (move or zoom it yourself to stop)' : 'Follow what changes'}

@@ -347,9 +347,14 @@ function measureText(m?: WorkflowMeasures): string {
   return out.join(' ')
 }
 
+/** One step in a line, as the mapper reads it: id, name, kind, who, tool, measures, how many ideas. */
+export function stepLine(n: WorkflowNode): string {
+  return [`${n.id} ${n.label}`, n.kind !== 'step' ? n.kind : '', n.who ? `who: ${n.who}` : '', n.tool ? `tool: ${n.tool}` : '', measureText(n.measures), n.ideas?.length ? `${n.ideas.length} idea${n.ideas.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' | ')
+}
+
 /** One copy in a few lines: a line per step (id, name, kind, who, tool, measures), then the links. */
 export function compactCopy(c: WorkflowCopy): string {
-  const steps = c.nodes.map((n) => [`${n.id} ${n.label}`, n.kind !== 'step' ? n.kind : '', n.who ? `who: ${n.who}` : '', n.tool ? `tool: ${n.tool}` : '', measureText(n.measures), n.ideas?.length ? `${n.ideas.length} idea${n.ideas.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' | '))
+  const steps = c.nodes.map(stepLine)
   const links = c.edges.map((e) => `${e.from}→${e.to}${e.loop ? ' (back)' : ''}${e.label ? ` "${e.label}"` : ''}`)
   return `Copy "${c.name}" (${c.id})${c.about ? `: ${c.about}` : ''}\n${steps.join('\n') || '(no steps yet)'}${links.length ? `\nLinks: ${links.join(', ')}` : ''}`
 }
@@ -410,6 +415,23 @@ export function describeOp(op: WorkflowOp, wf?: Workflow): string {
       return `${who} changed ${op.nodeId}${p.label === undefined ? ` ${name(op.before)}` : ''}: ${parts.join('; ')}${where}`
     }
   }
+}
+
+/** At most this many pointed-at steps go with one message (the rest are left out). */
+export const POINT_MAX = 30
+
+/**
+ * The steps the user pointed at in the diagram when sending (Point, or a box dragged around them): a line each, so
+ * "this", "these" or "here" in their message is clear without the mapper reading anything else.
+ */
+export function pointNote(wf: Workflow, copyId: string, ids: string[]): string {
+  const c = copyOf(wf, copyId) ?? wf.copies[0]
+  if (!c) return ''
+  // in the order given (the diagram's), each once
+  const steps = [...new Set(ids)].slice(0, POINT_MAX).flatMap((id) => c.nodes.filter((n) => n.id === id))
+  if (!steps.length) return ''
+  const one = steps.length === 1
+  return `[The user is pointing at ${one ? 'this step' : `these ${steps.length} steps`} in copy "${c.name}" (${c.id}): "this", "these" or "here" in their message mean${one ? 's it' : ' them'}]\n${steps.map(stepLine).join('\n')}`
 }
 
 /** Over this many changes, the mapper gets the diagram again in short instead of the list. */

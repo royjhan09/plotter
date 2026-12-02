@@ -63,6 +63,8 @@ export interface ChatMessage {
   speakerTo?: string
   /** Sent with this message but not shown: what changed in the chat's workflow since its mapper last looked. */
   context?: string
+  /** Steps the user pointed at in the chat's workflow diagram when sending (shown as a chip; their details go in context). */
+  pointed?: { copy: string; steps: string[] }
   /** A reply offered to call in a guest role (shown as a button under it). */
   offer?: { guest: 'workflow'; why: string }
   /**
@@ -1523,7 +1525,7 @@ export interface PlotterApi {
     /** What Undo and Redo would do now, in a few words (missing: nothing to do). */
     undoInfo: (id: string) => Promise<{ undo?: string; redo?: string }>
     /** What the mapper is told with the next message: the changes since it last looked. */
-    note: (id: string, seen: number, copyId?: string) => Promise<{ note: string; version: number }>
+    note: (id: string, seen: number, copyId?: string, point?: { copyId: string; ids: string[] }) => Promise<{ note: string; version: number }>
     /** Opens a .plotter-workflow.json file as a new workflow. */
     importFile: (text: string, projectId?: string) => Promise<Workflow>
     onOps: (listener: (e: { workflowId: string; ops: WorkflowOp[] }) => void) => () => void

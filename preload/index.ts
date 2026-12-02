@@ -201,7 +201,7 @@ const api: PlotterApi = {
     remove: (id) => ipcRenderer.invoke('workflow:remove', id),
     undo: (id, redo) => ipcRenderer.invoke('workflow:undo', id, redo),
     undoInfo: (id) => ipcRenderer.invoke('workflow:undoInfo', id),
-    note: (id, seen, copyId) => ipcRenderer.invoke('workflow:note', id, seen, copyId),
+    note: (id, seen, copyId, point) => ipcRenderer.invoke('workflow:note', id, seen, copyId, point),
     importFile: (text, projectId) => ipcRenderer.invoke('workflow:import', text, projectId),
     onOps: (listener) => {
       const handler = (_e: IpcRendererEvent, ev: Parameters<typeof listener>[0]): void => listener(ev)

@@ -256,7 +256,7 @@ export function installDevBridge(): void {
       remove: (id) => call('workflow:remove', id),
       undo: (id, redo) => call('workflow:undo', id, redo),
       undoInfo: (id) => call('workflow:undoInfo', id),
-      note: (id, seen, copyId) => call('workflow:note', id, seen, copyId),
+      note: (id, seen, copyId, point) => call('workflow:note', id, seen, copyId, point),
       importFile: (text, projectId) => call('workflow:import', text, projectId),
       onOps: (listener) => {
         listeners.workflow.add(listener)

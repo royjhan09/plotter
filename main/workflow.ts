@@ -9,6 +9,7 @@ import type { LocalTool } from './openai'
 import {
   applyEdit,
   changeNote,
+  pointNote,
   compactCopy,
   copyOf,
   FIELD_NAME,
@@ -273,11 +274,15 @@ export function editWorkflow(id: string, edits: WorkflowEdit[], by: 'role' | 'us
   return { workflow: wf, ops }
 }
 
-/** What the mapper should be told with the next message (changes since it last looked), and the version it then knows. */
-export function workflowNote(id: string, seen: number, copyId?: string): { note: string; version: number } {
+/**
+ * What the mapper should be told with the next message (changes since it last looked, then the steps the user is
+ * pointing at, if any), and the version it then knows.
+ */
+export function workflowNote(id: string, seen: number, copyId?: string, point?: { copyId: string; ids: string[] }): { note: string; version: number } {
   const wf = getWorkflow(id)
   if (!wf) return { note: '', version: seen }
-  return { note: changeNote(wf, Number.isFinite(seen) ? seen : 0, copyId), version: wf.version }
+  const note = [changeNote(wf, Number.isFinite(seen) ? seen : 0, copyId), point?.ids.length ? pointNote(wf, point.copyId, point.ids) : ''].filter(Boolean).join('\n\n')
+  return { note, version: wf.version }
 }
 
 // ---------------------------------------------------------------- the Workflow mapper
