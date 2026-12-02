@@ -39,6 +39,7 @@ import { createPrototype, getPrototype, paintScreen, prototypesOf, prototypeVers
 import type { Device, Prototype } from '../shared/prototype'
 import type { Flow } from '../shared/flow'
 import { flowsOf, getFlow, saveFlow } from './flow'
+import { buildItems, joinProject } from './build'
 import { exportSpriteFile, listSprites, newSpritePath, openSprite, revealFile, saveSpriteBytes, watchSprite } from '@private/main/pixelFiles'
 import { estimateLab, settleLab, startLab, stopLab } from './labRun'
 import { checkMarketTool, closeAllMarket, listMarket, removeMarketTool, saveMarketTool, setMarketApproval, setMarketConnected, signInTool, signOutTool } from '@private/main/market'
@@ -249,11 +250,17 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'prototype:list': (chatId: string) => prototypesOf(String(chatId ?? '')),
   'prototype:get': (id: string) => getPrototype(String(id ?? '')),
   'prototype:save': (p: Prototype) => savePrototype({ ...p, updatedAt: Date.now() }),
-  'prototype:create': (input: { chatId?: string; title?: string; device?: Device }) => createPrototype(input ?? {}),
+  'prototype:create': (input: { chatId?: string; title?: string; device?: Device }) => {
+    const p = createPrototype(input ?? {})
+    // started blank in a chat: that chat is making something too, so it joins a project
+    if (p.chatId) joinProject(p.chatId, p.title)
+    return p
+  },
   'prototype:versions': (id: string) => prototypeVersions(String(id ?? '')),
   'prototype:saveVersion': (id: string, name?: string) => saveProtoVersion(String(id ?? ''), typeof name === 'string' ? name : undefined),
   'prototype:restore': (id: string, n: number) => restoreProtoVersion(String(id ?? ''), Number(n)),
   'prototype:renameVersion': (id: string, n: number, name: string) => renameProtoVersion(String(id ?? ''), Number(n), String(name ?? '')),
+  'build:list': (filter: { projectId?: string }) => buildItems(typeof filter?.projectId === 'string' ? { projectId: filter.projectId } : {}),
   'flow:list': (chatId: string) => flowsOf(String(chatId ?? '')),
   'flow:get': (id: string) => getFlow(String(id ?? '')),
   'flow:save': (f: Flow) => saveFlow({ ...f, updatedAt: Date.now() }),

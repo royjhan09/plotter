@@ -25,6 +25,17 @@ export interface Attachment {
 }
 
 /** Something Plotter did with one of its own tools while answering (shown in the reply as a card). */
+/** A flow or a prototype a chat made, as a project lists it. */
+export interface BuildItem {
+  kind: 'flow' | 'prototype'
+  id: string
+  title: string
+  chatId?: string
+  projectId?: string
+  screens: number
+  updatedAt: number
+}
+
 export interface ToolRun {
   id: string
   kind: 'python' | 'memory' | 'connector' | 'market' | 'side' | 'image' | 'kit' | 'skill' | 'page' | 'workflow' | 'todo' | 'prototype' | 'flow'
@@ -1543,6 +1554,10 @@ export interface PlotterApi {
     renameVersion: (id: string, n: number, name: string) => Promise<ProtoVersions>
     /** A chat drafted or changed one, or a painting finished. */
     onChanged: (listener: (e: { id: string }) => void) => () => void
+  }
+  /** What chats have made to try (flows and prototypes), in a project or everywhere. */
+  build: {
+    list: (filter: { projectId?: string }) => Promise<BuildItem[]>
   }
   /** A chat's project flow: its screens and the ways between them (see shared/flow.ts), drawn from the brainstorm. */
   flow: {

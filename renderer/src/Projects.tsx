@@ -11,6 +11,7 @@ import { GAME_STACK, GameStack } from '@private/renderer/GameStack'
 import icon from '../../assets/sprout.svg'
 import { WorkflowList } from './Workflow'
 import type { WorkflowSummary } from '../../shared/workflow'
+import type { BuildItem } from '../../shared/api'
 
 const api = window.plotter
 
@@ -45,6 +46,7 @@ export function ProjectPage({
   onRoleChat,
   onOpenKit,
   onOpenWorkflow,
+  onOpenBuild,
   onStartTodo,
   toast
 }: {
@@ -61,6 +63,8 @@ export function ProjectPage({
   onOpenKit?: (scopedId: string) => void
   /** Opens a workflow beside its chat. */
   onOpenWorkflow?: (w: WorkflowSummary) => void
+  /** Opens a flow or a prototype in its chat, with the Build panel at it. */
+  onOpenBuild?: (item: BuildItem) => void
   /** Start on a role's to-do: a chat with that role in this project, the task typed in. */
   onStartTodo?: (roleId: string, text: string) => void
   toast: (m: string) => void
@@ -166,6 +170,12 @@ export function ProjectPage({
             </div>
           )}
         </section>
+
+        {onOpenBuild && (
+          <section className="project-section">
+            <BuildList projectId={project.id} chats={chats} onOpen={onOpenBuild} />
+          </section>
+        )}
 
         <section className="project-section">
           <div className="project-section-head">
@@ -600,5 +610,57 @@ function Recruiter({ project }: { project: Project }): React.JSX.Element | null 
       )}
       {error && <p className="error">{error}</p>}
     </div>
+  )
+}
+
+/**
+ * What the project's chats have made to try: each flow and prototype as a row (its kind's tile, its name, how many
+ * screens and which chat), newest first; a click opens it in its chat, with the Build panel at it.
+ */
+function BuildList({ projectId, chats, onOpen }: { projectId: string; chats: ChatSummary[]; onOpen: (item: BuildItem) => void }): React.JSX.Element {
+  const [items, setItems] = useState<BuildItem[] | null>(null)
+  useEffect(() => {
+    const load = (): void => void api.build.list({ projectId }).then(setItems, () => setItems([]))
+    load()
+    const offFlow = api.flow.onChanged(load)
+    const offProto = api.prototype.onChanged(load)
+    return () => (offFlow(), offProto())
+  }, [projectId])
+  return (
+    <>
+      <div className="project-section-head">
+        <h3>
+          Flows and prototypes {!!items?.length && <span className="co-count">{items.length}</span>}
+        </h3>
+      </div>
+      {items && !items.length ? (
+        <p className="project-empty">Nothing made yet</p>
+      ) : (
+        <div className="project-chats">
+          {(items ?? []).map((i) => {
+            const chat = chats.find((c) => c.id === i.chatId)
+            return (
+              <div key={i.id} className="project-chat" onClick={() => i.chatId && onOpen(i)} title={chat ? `Opens in “${chat.title}”` : undefined}>
+                <span className={`build-row-icon k-${i.kind}`} aria-hidden="true">
+                  {i.kind === 'flow' ? (
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3.5" width="8" height="6" rx="1.5" /><rect x="13" y="14.5" width="8" height="6" rx="1.5" /><path d="M7 9.5v3.5a2 2 0 0 0 2 2h4" /></svg>
+                  ) : (
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5" /><path d="M10.5 9.5v5l4-2.5z" /></svg>
+                  )}
+                </span>
+                <span className="project-chat-title">
+                  {i.title}
+                  <small className="build-row-meta">
+                    {i.kind === 'flow' ? 'Flow' : 'Prototype'} · {i.screens} screen{i.screens === 1 ? '' : 's'}
+                    {chat ? ` · ${chat.title}` : ''}
+                  </small>
+                </span>
+                <span className="project-chat-when">{when(i.updatedAt)}</span>
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </>
   )
 }

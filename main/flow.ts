@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { getChat, writeAtomic } from './store'
 import { flowChanged } from './appEvents'
+import { joinProject } from './build'
 import type { LocalTool } from './openai'
 import { boardNote } from '../shared/board'
 import { applyFlowOps, compactFlow, newFlow, type Flow, type FlowOp } from '../shared/flow'
@@ -31,15 +32,17 @@ export function saveFlow(f: Flow): Flow {
   return f
 }
 
-/** A chat's flows, newest first (the Build panel shows the newest). */
-export function flowsOf(chatId: string): Flow[] {
+/** Every flow on disk. */
+export function allFlows(): Flow[] {
   if (!existsSync(dir())) return []
   return readdirSync(dir())
     .filter((n) => n.endsWith('.json'))
     .map((n) => getFlow(n.slice(0, -5)))
-    .filter((f): f is Flow => !!f && f.chatId === chatId)
-    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .filter((f): f is Flow => !!f)
 }
+
+/** A chat's flows, newest first (the Build panel shows the newest). */
+export const flowsOf = (chatId: string): Flow[] => allFlows().filter((f) => f.chatId === chatId).sort((a, b) => b.updatedAt - a.updatedAt)
 
 export function createFlow(chatId: string, title?: string): Flow {
   const chat = getChat(chatId)
@@ -92,7 +95,9 @@ export function flowTools(chatId: string): LocalTool[] {
           const ops = (Array.isArray(args['ops']) ? args['ops'] : []) as FlowOp[]
           const f = flowsOf(chatId)[0] ?? createFlow(chatId)
           const next = applyFlowOps(f, ops)
-          saveFlow(next)
+          // a chat that maps a flow is making something: it joins a project (named after it) when it is in none
+          const projectId = joinProject(chatId, next.title)
+          saveFlow(projectId ? { ...next, projectId } : next)
           flowChanged(next.id, chatId)
           return { output: JSON.stringify({ saved: true, flow: next.id, screens: next.screens.length, links: next.links.length }), run: { kind: 'flow', title: `Flow: ${next.title}`, output: `${next.screens.length} screen${next.screens.length === 1 ? '' : 's'}`, code: next.id } }
         } catch (e) {

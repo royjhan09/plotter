@@ -11,6 +11,7 @@ import { CustomizePanel, Settings, type Tab as SettingsTab } from './Settings'
 import { PDF_EXPORT, PdfPreview } from '@private/renderer/PdfPreview'
 import { ChatList, CompanySwitcher } from './ChatList'
 import { ProjectPage } from './Projects'
+import { openBuild } from './buildOpen'
 import { ClaudeBuddy } from './ClaudeBuddy'
 import { CLAUDE_CODE } from '@private/renderer/ClaudeCode'
 import { ChatPane, announceRename, cleanError } from './ChatPane'
@@ -1088,6 +1089,11 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
           onStartTodo={(roleId, text) => newRoleChat(roleId, openProject.id, text)}
           onOpenKit={(scopedId) => (setKitsStart({ kitId: scopedId }), setKitsOpen(true))}
           onOpenWorkflow={openWorkflow}
+          onOpenBuild={(i) => {
+            if (!i.chatId) return
+            openBuild(i.chatId, i.kind)
+            openChat(i.chatId)
+          }}
           onDeleted={() => {
             setProjectOpen(null)
             refreshProjects()

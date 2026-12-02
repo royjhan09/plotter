@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { getChat, writeAtomic } from './store'
 import { prototypeChanged } from './appEvents'
+import { joinProject } from './build'
 import type { LocalTool } from './openai'
 import { generateWithKey } from '@private/main/images'
 import { flowsOf } from './flow'
@@ -115,15 +116,17 @@ export function renameVersion(id: string, n: number, name: string): ProtoVersion
   return writeVersions(id, { ...v, list: v.list.map((x) => (x.n === n ? { ...x, name: clean } : x)) })
 }
 
-/** A chat's prototypes, newest first. */
-export function prototypesOf(chatId: string): Prototype[] {
+/** Every prototype on disk. */
+export function allPrototypes(): Prototype[] {
   if (!existsSync(dir())) return []
   return readdirSync(dir())
     .filter((n) => n.endsWith('.json'))
     .map((n) => getPrototype(n.slice(0, -5)))
-    .filter((p): p is Prototype => !!p && p.chatId === chatId)
-    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .filter((p): p is Prototype => !!p)
 }
+
+/** A chat's prototypes, newest first. */
+export const prototypesOf = (chatId: string): Prototype[] => allPrototypes().filter((p) => p.chatId === chatId).sort((a, b) => b.updatedAt - a.updatedAt)
 
 /**
  * Paints one screen's mockup with the user's image model: the screen in words (its style, colours and what is where)
@@ -236,7 +239,9 @@ export function prototypeTools(chatId: string): LocalTool[] {
           let next = applyProtoOps(p, ops)
           if (!next.screens.length) throw new Error('The prototype needs at least one screen.')
           if (!next.screens.some((s) => s.id === next.start)) next = { ...next, start: next.screens[0]!.id }
-          savePrototype(next)
+          // a chat that makes a prototype is making something: it joins a project (named after it) when it is in none
+          const projectId = joinProject(chatId, next.title)
+          savePrototype(projectId ? { ...next, projectId } : next)
           prototypeChanged(next.id)
           return { output: JSON.stringify({ saved: true, prototype: next.id, screens: next.screens.length }), run: { kind: 'prototype', title: `Prototype: ${next.title}`, output: `${next.screens.length} screen${next.screens.length === 1 ? '' : 's'}`, code: next.id } }
         } catch (e) {

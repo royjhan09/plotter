@@ -128,6 +128,9 @@ const api: PlotterApi = {
       return () => ipcRenderer.removeListener('prototype:changed', handler)
     }
   },
+  build: {
+    list: (filter) => ipcRenderer.invoke('build:list', filter)
+  },
   flow: {
     list: (chatId) => ipcRenderer.invoke('flow:list', chatId),
     get: (id) => ipcRenderer.invoke('flow:get', id),

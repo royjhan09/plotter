@@ -195,6 +195,9 @@ export function installDevBridge(): void {
         return () => listeners.prototype.delete(l)
       }
     },
+    build: {
+      list: (filter) => call('build:list', filter)
+    },
     flow: {
       list: (chatId) => call('flow:list', chatId),
       get: (id) => call('flow:get', id),

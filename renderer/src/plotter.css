@@ -17037,6 +17037,29 @@ button.todos-group-head {
   min-height: 0;
 }
 
+/* a project's flows and prototypes: rows like its chats, each kind on a tile of its own colour */
+.build-row-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  color: #fff;
+}
+.build-row-icon.k-flow {
+  background: #1c7ed6;
+}
+.build-row-icon.k-prototype {
+  background: var(--orange);
+}
+.build-row-meta {
+  display: block;
+  font-size: var(--role-desc);
+  font-weight: 400;
+  color: var(--muted);
+}
+
 /* ── Flow: the project's screens and the ways between them ── */
 .flow {
   display: flex;

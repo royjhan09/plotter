@@ -26,6 +26,7 @@ import { applyDecided, decidedIn, type Decision } from '../../shared/decisions'
 import { DecidedIcon, DecidedPanel } from './Decided'
 import { applyBoard, boardIn, type Board } from '../../shared/board'
 import { BUILD_ASK, BuildIcon, BuildPanel, type BuildStep } from './Build'
+import { takeBuild } from './buildOpen'
 import { BoardIcon, BoardPanel } from './Board'
 import { setPaneSlot } from './paneSlot'
 // the prototype panel loads the first time one opens (not with the app)
@@ -586,8 +587,10 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const buildChat = chat?.id
   useEffect(() => {
     setBuildFull(false)
-    setBuildStep(null)
-    setBoardOpen(!!chatRef.current?.board)
+    // opened from a project's page at one of its flows or prototypes: Build opens at that step
+    const asked = takeBuild(buildChat)
+    setBuildStep(asked)
+    setBoardOpen(!asked && !!chatRef.current?.board)
     if (!buildChat || isClaude) {
       setProtoIds([])
       setFlowIds([])
@@ -617,13 +620,22 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     // a card in the chat (Prototype: …, Flow: …) opens its step
     const openProto = (): void => (setBoardOpen(false), setBuildStep('prototype'))
     const openFlow = (): void => (setBoardOpen(false), setBuildStep('flow'))
+    // a project's page asked for a step of this chat's Build panel (the chat was already on screen)
+    const openAsked = (): void => {
+      const step = takeBuild(buildChat)
+      if (!step) return
+      setBoardOpen(false)
+      setBuildStep(step)
+    }
     window.addEventListener('plotter-open-prototype', openProto)
     window.addEventListener('plotter-open-flow', openFlow)
+    window.addEventListener('plotter-open-build', openAsked)
     return () => {
       offProto()
       offFlow()
       window.removeEventListener('plotter-open-prototype', openProto)
       window.removeEventListener('plotter-open-flow', openFlow)
+      window.removeEventListener('plotter-open-build', openAsked)
     }
   }, [buildChat])
   const buildShown = !isClaude && !p.bubble && buildStep !== null
@@ -648,9 +660,9 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     if (cur?.guest || cur?.coder) setWho('main')
     void sendRef.current(text).catch(() => undefined)
   }
+  /** Build's Start blank: an empty prototype in this chat (a new chat when there is none yet). */
   const blankPrototype = async (): Promise<void> => {
-    const cur = chatRef.current
-    if (!cur) return
+    const cur = chatRef.current ?? (await freshChat('Prototype'))
     const made = await api.prototype.create({ chatId: cur.id }).catch((e: unknown) => (toast(cleanError(e)), null))
     if (made) {
       setProtoIds([made.id])
@@ -673,13 +685,18 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     setBoardOpen(true)
     const cur = chatRef.current
     if (cur) return setBoard({ notes: cur.board?.notes ?? [], on: true })
+    await freshChat('Brainstorm', { board: { on: true, notes: [] } })
+  }
+  /** A new chat, saved and shown, for something started before anything was said (a brainstorm, a blank prototype). */
+  const freshChat = async (title: string, more: Partial<Chat> = {}): Promise<Chat> => {
     const now = Date.now()
-    const fresh: Chat = { id: newId(), title: 'Brainstorm', model: p.model?.slug ?? '', messages: [], createdAt: now, updatedAt: now, board: { on: true, notes: [] }, ...(newProject ? { projectId: newProject } : {}) }
+    const fresh: Chat = { id: newId(), title, model: p.model?.slug ?? '', messages: [], createdAt: now, updatedAt: now, ...more, ...(newProject ? { projectId: newProject } : {}) }
     chatRef.current = fresh
     setChat(fresh)
     await api.chats.save(fresh)
     onChatId(fresh.id)
     refreshList()
+    return fresh
   }
   const decidedShown = !isClaude && !p.bubble && (decidedPref === 'open' || (decidedPref === 'auto' && (chat?.decisions?.length ?? 0) > 0 && !workflow.current && !buildShown && !boardShown))
   /** The user changed what was decided (it is saved with the chat, and the model reads it with the next message). */
