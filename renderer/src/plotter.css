@@ -4822,8 +4822,7 @@ body.resizing-side webview {
   align-items: center;
   gap: 6px;
 }
-.project-empty,
-.project-lead {
+.project-empty {
   font-size: var(--type-sm);
   color: var(--muted);
   margin: 4px 0 10px;

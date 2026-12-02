@@ -142,7 +142,7 @@ export function ProjectPage({
             </div>
           </div>
           {inProject.length === 0 ? (
-            <p className="project-empty">No chats yet. Start one here, or move a chat in from the chat list (its ⋯ menu, or drag it onto the project).</p>
+            <p className="project-empty" title="Start one here, or drag a chat from the chat list onto the project">No chats yet</p>
           ) : (
             <div className="project-chats">
               {inProject.map((c) => (
@@ -178,8 +178,7 @@ export function ProjectPage({
             <div className="project-section-head">
               <h3>Workflows</h3>
             </div>
-            <p className="project-lead">How things in this project get made: the Workflow mapper’s diagrams from its chats, with their copies and numbers.</p>
-            <WorkflowList filter={{ projectId: project.id }} projectId={project.id} onOpen={onOpenWorkflow} empty="No workflows yet. In a chat here, pick Workflow mapper in the + menu (or type @Workflow)." />
+            <WorkflowList filter={{ projectId: project.id }} projectId={project.id} onOpen={onOpenWorkflow} empty="No workflows yet" />
           </section>
         )}
 
@@ -187,15 +186,12 @@ export function ProjectPage({
 
         <section className="project-section">
           <div className="project-section-head">
-            <h3>Shared memory</h3>
+            <h3 title="Every chat in the project sees these notes: the chats save the decisions and facts the others need, and you can add, edit or remove any of them">Shared memory</h3>
             <span className={`project-meter ${full ? 'full' : ''}`} title="Kept small so it stays cheap to send with every message">
               {project.notes.length}/{PROJECT_MEMORY_LIMIT.notes} notes · {used.toLocaleString()}/{PROJECT_MEMORY_LIMIT.chars.toLocaleString()} characters
             </span>
           </div>
-          <p className="project-lead">
-            Every chat in the project sees these notes. The chats save the decisions and facts the others need; add, edit or remove any of them here.
-          </p>
-          {project.notes.length === 0 && <p className="project-empty">Nothing yet. Notes appear as the chats decide things.</p>}
+          {project.notes.length === 0 && <p className="project-empty">No notes yet</p>}
           <ul className="project-notes">
             {project.notes.map((n) => (
               <li key={n.id} className="project-note">
@@ -260,7 +256,6 @@ export function ProjectPage({
                 ))}
               </select>
             </div>
-            <p className="project-lead">The rules and components this project’s chats build with. The project keeps its own copy: changes to the kit reach it only when you take them, and what it changes stays here until you offer it to the kit.</p>
             {onOpenKit && <ProjectKit project={project} onOpenKit={onOpenKit} />}
           </section>
         )}
@@ -279,7 +274,6 @@ export function ProjectPage({
                 <option value="none">None: the app picks its own look</option>
               </select>
             </div>
-            <p className="project-lead">The colours, type and logo this project’s apps use.</p>
           </section>
         )}
 
@@ -379,7 +373,9 @@ function ProjectRoles({ project, onChat }: { project: Project; onChat?: (roleId:
         )}
       </div>
       {deployed.length === 0 ? (
-        <p className="project-empty">{roles.length ? 'Add a role to work here: it keeps its job, and this project picks its tools and adds its own notes.' : 'Make roles on the Roles page, then add them here.'}</p>
+        <p className="project-empty" title={roles.length ? 'A role added here keeps its job; this project picks its tools and adds its own notes' : 'Make roles on the Roles page first'}>
+          No roles here yet
+        </p>
       ) : (
         <div className="project-roles">
           {deployed.map(({ d, role }) => {

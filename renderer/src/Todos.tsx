@@ -177,7 +177,7 @@ export function TodoList({
         onAdd={(t) => save({ ...t, ...(t.projectId ? {} : projectId ? { projectId } : companyId ? { companyId } : {}) })}
       />
       {error && <div className="settings-error">{error}</div>}
-      {todos && list.length === 0 && <div className="todos-empty">Nothing to do yet. Add one above, or ask a chat in {projectId ? 'this project' : 'one of its projects'} to add the next steps.</div>}
+      {todos && list.length === 0 && <div className="todos-empty">Nothing to do yet</div>}
       {view === 'list' ? (
         <div className="todos-groups">
           {GROUPS.map(({ key: g, label }) => {

@@ -2254,7 +2254,7 @@ export function WorkflowList({ filter, projectId, onOpen, empty }: { filter: { p
   }
   return (
     <div className="wf-list">
-      {list && !list.length && <p className="muted">{empty ?? 'No workflows yet. Call in the Workflow mapper from a chat’s + menu.'}</p>}
+      {list && !list.length && <p className="muted">{empty ?? 'No workflows yet'}</p>}
       {(list ?? []).map((w) => {
         const main = w.copies[0]?.totals
         return (
