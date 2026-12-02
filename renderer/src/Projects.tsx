@@ -7,6 +7,7 @@ import { RolesContext } from './roles'
 import { ClaudeBuddy } from './ClaudeBuddy'
 import { CLAUDE_CODE } from '@private/renderer/ClaudeCode'
 import { ProjectKit } from '@private/renderer/ProjectKit'
+import { GAME_STACK, GameStack } from '@private/renderer/GameStack'
 import icon from '../../assets/sprout.svg'
 import { WorkflowList } from './Workflow'
 import type { WorkflowSummary } from '../../shared/workflow'
@@ -304,6 +305,15 @@ export function ProjectPage({
             })}
           </div>
         </section>
+
+        {GAME_STACK && kinds?.kinds.includes('game') && (
+          <section className="project-section">
+            <div className="project-section-head">
+              <h3>Game stack</h3>
+            </div>
+            <GameStack project={project} />
+          </section>
+        )}
 
         <section className="project-section danger-zone">
           {confirmDelete ? (

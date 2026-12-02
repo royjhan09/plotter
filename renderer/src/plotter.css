@@ -16612,3 +16612,250 @@ button.todos-group-head {
 .pxe-sizes .kind-chip {
   padding: 4px 9px;
 }
+
+/* ── A game's stack on its project page (private add-on) ── */
+.stack-presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+.stack-preset {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--sand);
+  border-radius: 16px;
+  background: var(--surface);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    transform 0.15s;
+}
+.stack-preset:hover {
+  border-color: var(--sand-strong);
+  transform: translateY(-2px);
+}
+.stack-preset-name {
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+  color: var(--ink);
+}
+.stack-preset-does {
+  font-size: var(--role-desc);
+  color: var(--muted);
+}
+.stack-preset-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.stack-preset-parts span {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--cream);
+  color: var(--muted);
+  font-size: var(--type-xs);
+  white-space: nowrap;
+}
+.stack-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.stack-count {
+  font-size: var(--type-sm);
+  color: var(--muted);
+}
+.stack-folder {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #f59f00 16%, var(--surface));
+  color: var(--ink);
+  font-size: var(--type-xs);
+}
+.stack-top .link {
+  margin-left: auto;
+}
+.stack-group {
+  margin-top: 14px;
+}
+.stack-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  font-size: var(--role-label);
+  font-weight: var(--role-label-weight);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.stack-group-head .link {
+  text-transform: none;
+  letter-spacing: 0;
+}
+.stack-add-wrap {
+  position: relative;
+}
+.stack-add {
+  top: calc(100% + 6px);
+  bottom: auto;
+  right: 0;
+  width: 280px;
+  z-index: 20;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.stack-add-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.stack-add-item:hover {
+  background: var(--cream);
+}
+.stack-add-item > span:last-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.stack-add-item b {
+  font-size: var(--type-body);
+  font-weight: 600;
+  color: var(--ink);
+}
+.stack-add-item small {
+  font-size: var(--type-xs);
+  color: var(--muted);
+}
+.stack-row {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--sand);
+}
+.stack-row:last-child {
+  border-bottom: 0;
+}
+.stack-row-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.stack-tile {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: linear-gradient(145deg, var(--g1, #9bb0c9), var(--g2, #4d6280));
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: var(--type-xs);
+  font-weight: 700;
+}
+.stack-row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.stack-row-name {
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+  color: var(--ink);
+}
+.stack-row-does {
+  font-size: var(--type-sm);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stack-pill {
+  flex: none;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: var(--type-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.stack-pill.ok {
+  background: color-mix(in srgb, var(--leaf) 16%, var(--surface));
+  color: var(--leaf-text);
+}
+.stack-pill.warn {
+  background: color-mix(in srgb, #f59f00 18%, var(--surface));
+  color: #a35f00;
+}
+.stack-row-act {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.stack-row-act a.btn {
+  text-decoration: none;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.stack-add-more {
+  margin-top: 12px;
+}
+.stack-add-more .stack-add {
+  left: 0;
+  right: auto;
+  max-height: 340px;
+  overflow-y: auto;
+}
+.stack-add-label {
+  padding: 8px 8px 2px;
+  font-size: var(--role-label);
+  font-weight: var(--role-label-weight);
+  color: var(--muted);
+}
+.stack-x {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.stack-row:hover .stack-x {
+  opacity: 1;
+}
+.stack-x:hover {
+  color: var(--bad);
+  background: var(--cream);
+}
+.stack-licence,
+.stack-needs {
+  margin: 4px 0 0 42px;
+  font-size: var(--type-xs);
+}
+.stack-licence {
+  color: #a35f00;
+}
+.stack-needs {
+  color: var(--muted);
+}
+.stack-row .key-guide {
+  margin: 8px 0 4px 42px;
+}

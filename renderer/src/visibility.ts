@@ -114,6 +114,13 @@ export const VISIBILITY: VisibilityGroup[] = [
         tradeoff: `${MOVED} The public stand-in has no pixel editor, and Claude Code chats get no pixel tools.`
       },
       {
+        name: 'Game stacks',
+        now: 'private',
+        advice: 'keep-private',
+        why: 'A game project’s tools (engine, art, sound, versions) picked from presets on its page, how each stands on this PC, the services’ keys (encrypted on this PC), and what its Claude Code chats get from them: their tools and a short note on using them.',
+        tradeoff: `${MOVED} The public stand-in has no game stack on project pages.`
+      },
+      {
         name: 'The browser pane',
         now: 'private',
         advice: 'keep-private',

@@ -174,6 +174,12 @@ export function installDevBridge(): void {
         return () => listeners.todos.delete(listener)
       }
     },
+    stack: {
+      state: (projectId, preset) => call('stack:state', projectId, preset),
+      set: (projectId, stack) => call('stack:set', projectId, stack),
+      saveKey: (partId, key) => call('stack:saveKey', partId, key),
+      setup: (projectId, partId) => call('stack:setup', projectId, partId)
+    },
     pixel: {
       list: () => call('pixel:list'),
       open: (path) => call('pixel:open', path),

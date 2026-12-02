@@ -112,6 +112,12 @@ const api: PlotterApi = {
       return () => ipcRenderer.removeListener('todos:changed', handler)
     }
   },
+  stack: {
+    state: (projectId, preset) => ipcRenderer.invoke('stack:state', projectId, preset),
+    set: (projectId, stack) => ipcRenderer.invoke('stack:set', projectId, stack),
+    saveKey: (partId, key) => ipcRenderer.invoke('stack:saveKey', partId, key),
+    setup: (projectId, partId) => ipcRenderer.invoke('stack:setup', projectId, partId)
+  },
   pixel: {
     list: () => ipcRenderer.invoke('pixel:list'),
     open: (path) => ipcRenderer.invoke('pixel:open', path),

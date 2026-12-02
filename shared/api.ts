@@ -325,8 +325,27 @@ export interface Project {
   recruit?: RecruitSuggestion
   /** What it is (chosen by the user; unset: guessed from its files and name), so its rules fit it. */
   kinds?: ProjectKind[]
+  /** A game's tools (its game stack), picked on its page: Claude Code gets their tools and how to use them. */
+  stack?: GameStack
   createdAt: number
   updatedAt: number
+}
+
+/** A game's stack: the preset it started from and the parts it uses (ids from the stack catalogue). */
+export interface GameStack {
+  preset: string
+  parts: string[]
+}
+
+/** How a stack part stands on this PC. */
+export interface StackPartState {
+  id: string
+  /** ready: usable; missing: not installed; key: needs an API key; setup: installed, one step left (e.g. start version control) */
+  state: 'ready' | 'missing' | 'key' | 'setup'
+  /** what was found (a version, a path) or what is left */
+  detail?: string
+  /** the saved key's last characters */
+  keyHint?: string
 }
 
 /** One thing to do, for a project or a whole company, with when and who. */
@@ -1495,6 +1514,16 @@ export interface PlotterApi {
     save: (todo: Partial<Todo> & { title?: string }) => Promise<Todo>
     remove: (id: string) => Promise<void>
     onChanged: (listener: () => void) => () => void
+  }
+  /** A game's stack (private add-on): which tools it uses, how each stands on this PC, and their keys. */
+  stack: {
+    /** The project's folder (its Claude Code chats'), and each part of its stack (or of a preset, to preview it) as it stands. */
+    state: (projectId: string, preset?: string) => Promise<{ folder: string | null; parts: StackPartState[] }>
+    set: (projectId: string, stack: GameStack | null) => Promise<Project>
+    /** Saves (or with null removes) a service's API key, kept encrypted on this PC. */
+    saveKey: (partId: string, key: string | null) => Promise<void>
+    /** The one step left for a part (e.g. starts version control in the project folder). */
+    setup: (projectId: string, partId: string) => Promise<void>
   }
   /** The pixel editor: .aseprite sprites, read and written by the window's own engine. */
   pixel: {
