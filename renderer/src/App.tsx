@@ -280,6 +280,8 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   const setWorkflowCopy = useCallback((copyId: string) => setWorkflow((w) => (w ? { ...w, copyId } : w)), [])
 
   const refreshList = useCallback(() => void api.chats.list().then(setChats), [])
+  // a chat moved into a project by the main process (a Claude Code chat placed in one on its first run)
+  useEffect(() => api.projects.onChanged(refreshList), [refreshList])
   // the pane the diagram is drawn in (a panel opening keeps one chat: the left pane)
   const diagramSlot = usePaneSlot(split ? (focus === 'right' ? 'right' : 'left') : 'left')
   const openProject = projectOpen ? projects.find((p) => p.id === projectOpen) : undefined
