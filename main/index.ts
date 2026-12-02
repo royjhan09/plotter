@@ -35,6 +35,8 @@ import { showInExplorer } from './frontExplorer'
 import { pdfHandlers } from '@private/main/pdf'
 import { addIdea, readLab, removeIdea, setLabCapture, updateIdea } from '@private/main/lab'
 import { saveStackKey, setupStackPart, stackState } from '@private/main/gameStack'
+import { createPrototype, getPrototype, paintScreen, prototypesOf, savePrototype } from './prototype'
+import type { Device, Prototype } from '../shared/prototype'
 import { exportSpriteFile, listSprites, newSpritePath, openSprite, revealFile, saveSpriteBytes, watchSprite } from '@private/main/pixelFiles'
 import { estimateLab, settleLab, startLab, stopLab } from './labRun'
 import { checkMarketTool, closeAllMarket, listMarket, removeMarketTool, saveMarketTool, setMarketApproval, setMarketConnected, signInTool, signOutTool } from '@private/main/market'
@@ -241,6 +243,12 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'company:labelLine': (roleId: string, label: string) => labelLine(String(roleId), String(label ?? '')),
   'company:link': (link: Omit<RoleLink, 'id'>) => linkRoles(link ?? ({} as Omit<RoleLink, 'id'>)),
   'company:unlink': (id: string) => unlinkRoles(String(id)),
+  // prototypes beside a chat: screens that look like they work (painted on request with the user's image key)
+  'prototype:list': (chatId: string) => prototypesOf(String(chatId ?? '')),
+  'prototype:get': (id: string) => getPrototype(String(id ?? '')),
+  'prototype:save': (p: Prototype) => savePrototype({ ...p, updatedAt: Date.now() }),
+  'prototype:create': (input: { chatId?: string; title?: string; device?: Device }) => createPrototype(input ?? {}),
+  'prototype:paint': (id: string, screen: string, outline?: string) => paintScreen(String(id ?? ''), String(screen ?? ''), typeof outline === 'string' ? outline : undefined),
   // a game's stack: its tools, how each stands on this PC, their keys
   'stack:state': (projectId: string, preset?: string) => stackState(String(projectId ?? ''), preset ? String(preset) : undefined),
   'stack:set': (projectId: string, stack: GameStack | null) => {

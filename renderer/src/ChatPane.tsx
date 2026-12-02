@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ROLE_TOOL_INFO, type Attachment, type Chat, type ChatKind, type ChatMessage, type BesideChat, type ClaudeChatConfig, type HandOff, type MessageModes, type Model, type Project, type ReplyEvent, type RoleEntity, type TeamAlso, type TeamSetup, type HistoryItem, type PageKind } from '../../shared/api'
 import { memberKey, mentionsIn } from '../../shared/mentions'
 import { Composer, EffortMenu } from './Composer'
@@ -27,6 +27,8 @@ import { DecidedIcon, DecidedPanel } from './Decided'
 import { applyBoard, boardIn, type Board } from '../../shared/board'
 import { BoardIcon, BoardPanel } from './Board'
 import { setPaneSlot } from './paneSlot'
+// the prototype panel loads the first time one opens (not with the app)
+const PrototypePanel = lazy(() => import('./Prototype').then((m) => ({ default: m.PrototypePanel })))
 
 const api = window.plotter
 const newId = (): string => crypto.randomUUID().replace(/-/g, '')
@@ -577,6 +579,55 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   // coming below, with a ↓ button to go back down); back at the bottom, or on sending, it follows again
   // it opens by itself once there is something, but not over a chat squeezed beside a diagram (its count shows instead)
   const boardShown = !isClaude && !p.bubble && !!chat?.board && !boardHidden
+  // the chat's prototypes (the newest opens), shown beside it when opened or when Plotter drafts or changes one
+  const [protoIds, setProtoIds] = useState<string[]>([])
+  const [protoOpen, setProtoOpen] = useState<string | null>(null)
+  const [protoFull, setProtoFull] = useState(false)
+  const protoChat = chat?.id
+  useEffect(() => {
+    setProtoOpen(null)
+    setProtoFull(false)
+    if (!protoChat || isClaude) return setProtoIds([])
+    void api.prototype.list(protoChat).then((l) => setProtoIds(l.map((x) => x.id)), () => setProtoIds([]))
+  }, [protoChat, isClaude])
+  useEffect(
+    () =>
+      api.prototype.onChanged((e) => {
+        if (!protoChat) return
+        void api.prototype.list(protoChat).then((l) => {
+          if (!l.some((x) => x.id === e.id)) return
+          setProtoIds(l.map((x) => x.id))
+          setProtoOpen(e.id)
+        })
+      }),
+    [protoChat]
+  )
+  useEffect(() => {
+    const open = (e: Event): void => {
+      const id = String((e as CustomEvent).detail ?? '')
+      if (protoIds.includes(id)) setProtoOpen(id)
+    }
+    window.addEventListener('plotter-open-prototype', open)
+    return () => window.removeEventListener('plotter-open-prototype', open)
+  }, [protoIds])
+  const protoShown = !isClaude && !p.bubble && !!protoOpen
+  /** The top bar's Prototype: opens or hides the chat's prototype; with none yet, Plotter drafts one from the chat (an empty one in a new chat). */
+  const toggleProto = async (): Promise<void> => {
+    if (protoShown) return setProtoOpen(null)
+    if (protoIds[0]) return setProtoOpen(protoIds[0])
+    const cur = chatRef.current
+    if (!cur) return
+    if (cur.messages.some((m) => m.role === 'assistant' && m.text) && !pendingRef.current) {
+      if (cur.guest || cur.coder) setWho('main')
+      await sendRef.current('Draft a prototype of what we discussed.').catch(() => undefined)
+      return
+    }
+    const made = await api.prototype.create({ chatId: cur.id }).catch((e: unknown) => (toast(cleanError(e)), null))
+    if (made) {
+      setProtoIds([made.id])
+      setProtoOpen(made.id)
+    }
+  }
   useEffect(() => setBoardHidden(false), [chat?.id])
   /** The board changed by hand (or switched on and off): saved with the chat; the model reads it with the next message. */
   const setBoard = (next: Board): void => {
@@ -1460,6 +1511,16 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             <MapperAvatar size={20} />
           </button>
         )}
+        {!isClaude && !team && (
+          <button
+            className={`theme-btn topbar-icon ${protoShown ? 'on' : ''}`}
+            title={protoIds.length ? (protoShown ? 'Hide the prototype' : 'Show the prototype') : chat ? 'Prototype: screens that look like they work, drafted from this chat' : 'Prototype: talk it through first, then this drafts screens that look like they work'}
+            disabled={!chat || !!pending}
+            onClick={() => void toggleProto()}
+          >
+            <ProtoIcon />
+          </button>
+        )}
         {!isClaude && (!!chat?.board || !team) && (
           <button
             className={`theme-btn topbar-icon board-toggle ${boardShown ? 'on' : ''} ${chat?.board?.on ? 'live' : ''}`}
@@ -1503,7 +1564,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       </header>
       )}
 
-      <div className={`pane-row ${decidedShown ? 'with-decided' : ''} ${boardShown ? 'with-board' : ''}`}>
+      <div className={`pane-row ${decidedShown ? 'with-decided' : ''} ${boardShown ? 'with-board' : ''} ${protoShown ? 'with-proto' : ''} ${protoShown && protoFull ? 'proto-full' : ''}`}>
       <div className="pane-col">
       <div className="scroller" ref={scroller}>
         {p.bubble ? (
@@ -1913,6 +1974,11 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       </div>
       {/* the chat's workflow diagram is drawn here (by the app), under this chat's top bar */}
       {!p.bubble && <div className="pane-slot" ref={(el) => setPaneSlot(p.side, el)} />}
+      {protoShown && protoOpen && (
+        <Suspense fallback={<div className="proto" />}>
+          <PrototypePanel key={protoOpen} id={protoOpen} full={protoFull} onFull={setProtoFull} toast={toast} />
+        </Suspense>
+      )}
       {boardShown && chat?.board && <BoardPanel board={chat.board} fresh={freshNotes} onChange={setBoard} onJump={jumpTo} onClose={() => setBoardHidden(true)} />}
       {decidedShown && (
         <DecidedPanel
@@ -1940,5 +2006,15 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     </main>
     </KitScope.Provider>
     </PaneSideContext.Provider>
+  )
+}
+
+/** A screen with a play mark: the prototype. */
+function ProtoIcon(): React.JSX.Element {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="6" y="2.5" width="12" height="19" rx="2.5" />
+      <path d="M10.5 9.5v5l4-2.5z" />
+    </svg>
   )
 }

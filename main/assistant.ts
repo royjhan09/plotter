@@ -3,6 +3,7 @@ import { addMemory, getChat, listMemories, readFeatures, removeMemory } from './
 import { addNote, chatDigest, projectContext, removeNote, roleInProject } from './projects'
 import { deliverToSide, projectsChanged } from './appEvents'
 import { generateWithKey, imageKeyStatus, IMAGES } from '@private/main/images'
+import { prototypeGuide, prototypeTools } from './prototype'
 import { brandFor, kitBrief, kitFor } from '@private/main/kits'
 import { KIT_GUIDE, KIT_TAGS_GUIDE, kitToolSpecs, runKitTool } from '@private/main/kitOps'
 import { getPerfKit, perfBrief, perfToolSpecs } from '@private/main/perfKit'
@@ -563,7 +564,7 @@ export function labIdeaIn(text: string): { title: string; claim: string; conside
 }
 
 /** Tools that change the user's things: in a Lab test they answer as if done and change nothing. */
-const WRITES = new Set(['browser_open', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back', 'save_memory', 'forget_memory', 'save_project_note', 'forget_project_note', 'kit_add_rule', 'kit_save_component', 'kit_record_use', 'send_to_side_chat', 'generate_image', 'draw_picture', 'draw_steps', 'change_steps', 'remove_steps', 'link_steps', 'measure', 'add_ideas', 'make_copy', 'set_goal'])
+const WRITES = new Set(['prototype_edit', 'browser_open', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back', 'save_memory', 'forget_memory', 'save_project_note', 'forget_project_note', 'kit_add_rule', 'kit_save_component', 'kit_record_use', 'send_to_side_chat', 'generate_image', 'draw_picture', 'draw_steps', 'change_steps', 'remove_steps', 'link_steps', 'measure', 'add_ideas', 'make_copy', 'set_goal'])
 function dryRun(t: LocalTool): LocalTool {
   if (WRITES.has(t.name)) return { ...t, run: async () => ({ output: JSON.stringify({ ok: true, note: 'Lab test: nothing was saved or sent.' }) }) }
   if (t.name === 'open_capability')
@@ -763,6 +764,14 @@ ${method}` : WORKFLOW_GUIDE)
   }
   // Claude Code is in this chat too (it builds; Plotter talks it through): one line, with this turn only
   if (req.coder) add('coder', `Claude Code is in this chat too (the user switches who answers; its replies are marked [Claude Code]; never put such a label in your own reply). It builds in the project folder ${req.coder.folder}: it writes and runs the code, and its replies say what it did. You think things through with the user and never say you changed files. When they want something built, help them settle what, then say they can switch to Claude Code or press Build this under your reply.`)
+  // prototypes: drafted and changed beside the chat (one constant line until a reply needs it, so the instructions stay cached)
+  if (req.chatId)
+    lazy.push({
+      name: 'prototype',
+      brief: 'a prototype beside this chat: screens that look like they work (buttons that click through, a player that moves with the arrow keys, counters that tick), no real logic. Open it to make one when the user asks for a prototype, a clickable mockup or to see roughly how something would look and work, and to read or change the one already there',
+      guide: prototypeGuide(req.chatId),
+      tools: prototypeTools(req.chatId)
+    })
   // the Workflow mapper is in this chat too (the user switches who answers): its diagram, read when a reply needs it
   const diagram = req.diagram && !req.guest ? getWorkflow(req.diagram.workflowId) : null
   if (diagram) {

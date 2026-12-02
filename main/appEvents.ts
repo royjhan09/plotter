@@ -34,6 +34,9 @@ export const pageActed = (action: string, args: unknown[]): void => emitter('pag
 /** A to-do was added, changed or removed (on a page, or by a chat). */
 export const todosChanged = (): void => emitter('todos:changed', {})
 
+/** A prototype was drafted or changed by a chat, or painted (the panel showing it reloads). */
+export const prototypeChanged = (id: string): void => emitter('prototype:changed', { id })
+
 /** The Lab's ideas, a test's progress or its result changed. */
 export const labChanged = (): void => emitter('lab:changed', {})
 

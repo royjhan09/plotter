@@ -1,0 +1,234 @@
+/**
+ * A prototype: screens that look like they work (a game scene with a player that moves, menus, buttons that click
+ * through, counters that tick) with no real logic behind them. One object feeds the panel, the play mode, the AI
+ * that drafts and edits it, and the mockup painter. Positions and sizes are % of the screen, so a screen keeps its
+ * layout at any size.
+ */
+
+export type Device = 'phone' | 'tablet' | 'desktop' | 'wide'
+
+/** Width ÷ height of each device's screen. */
+export const DEVICE_RATIO: Record<Device, number> = { phone: 9 / 19.5, tablet: 3 / 4, desktop: 16 / 10, wide: 16 / 9 }
+export const DEVICES: { id: Device; name: string }[] = [
+  { id: 'phone', name: 'Phone' },
+  { id: 'tablet', name: 'Tablet' },
+  { id: 'desktop', name: 'Desktop' },
+  { id: 'wide', name: 'Wide (game)' }
+]
+
+export type ElementKind = 'box' | 'text' | 'button' | 'image' | 'player' | 'counter' | 'bar'
+/** Which palette colour an element takes. */
+export type Role = 'hero' | 'card' | 'cta' | 'text' | 'muted' | 'danger'
+/** How an element moves while playing: a loop, an entrance, or (patrol) back and forth across the screen. */
+export type Motion = 'none' | 'pulse' | 'float' | 'spin' | 'blink' | 'shake' | 'slide-in' | 'fade-in' | 'patrol'
+
+export interface ProtoElement {
+  id: string
+  kind: ElementKind
+  label: string
+  /** % of the screen */
+  x: number
+  y: number
+  w: number
+  h: number
+  role?: Role
+  /** a click (while playing) goes to this screen */
+  link?: string
+  motion?: Motion
+  /** a picture (data URL): a sprite, a logo, a painted piece */
+  image?: string
+  /** counter: where it starts, what it adds and how often (ms): a score that climbs, a timer that runs down */
+  count?: { from: number; step: number; every: number }
+  /** bar: how full (0–100), and whether it drains while playing */
+  fill?: number
+  drain?: boolean
+}
+
+export interface ProtoScreen {
+  id: string
+  name: string
+  kind: 'app' | 'game'
+  /** a colour (#rrggbb) or a palette role */
+  background?: string
+  elements: ProtoElement[]
+  /** the painted mockup of this screen (a data URL), shown behind the outline when on */
+  mock?: { image: string; at: number }
+  showMock?: boolean
+}
+
+export interface Prototype {
+  id: string
+  title: string
+  chatId?: string
+  projectId?: string
+  device: Device
+  /** bg, surface, accent, text, muted */
+  palette: [string, string, string, string, string]
+  /** the look in words (for mockups): "cosy pixel art, soft greens", "flat, rounded, friendly" */
+  style: string
+  start: string
+  screens: ProtoScreen[]
+  createdAt: number
+  updatedAt: number
+}
+
+export const DEFAULT_PALETTE: Prototype['palette'] = ['#f4f4f5', '#ffffff', '#e8590c', '#111113', '#8a8a94']
+
+let seq = 0
+export const protoId = (p: string): string => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`
+
+const clampPct = (n: unknown, d: number): number => {
+  const v = Number(n)
+  return Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v * 10) / 10)) : d
+}
+const KINDS: ElementKind[] = ['box', 'text', 'button', 'image', 'player', 'counter', 'bar']
+const ROLES: Role[] = ['hero', 'card', 'cta', 'text', 'muted', 'danger']
+const MOTIONS: Motion[] = ['none', 'pulse', 'float', 'spin', 'blink', 'shake', 'slide-in', 'fade-in', 'patrol']
+const isColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)
+
+export function newPrototype(title: string, opts: { chatId?: string; projectId?: string; device?: Device } = {}): Prototype {
+  const first: ProtoScreen = { id: protoId('s'), name: 'Start', kind: 'app', elements: [] }
+  const now = Date.now()
+  return { id: protoId('p'), title: title.trim().slice(0, 80) || 'Prototype', ...(opts.chatId ? { chatId: opts.chatId } : {}), ...(opts.projectId ? { projectId: opts.projectId } : {}), device: opts.device ?? 'phone', palette: [...DEFAULT_PALETTE], style: '', start: first.id, screens: [first], createdAt: now, updatedAt: now }
+}
+
+/** An element from loose input (the AI's, or a form's), every field checked. */
+export function cleanElement(a: Record<string, unknown>, old?: ProtoElement): ProtoElement {
+  const kind = KINDS.includes(a['kind'] as ElementKind) ? (a['kind'] as ElementKind) : (old?.kind ?? 'box')
+  const el: ProtoElement = {
+    id: old?.id ?? (typeof a['id'] === 'string' && a['id'] ? String(a['id']).slice(0, 40) : protoId('e')),
+    kind,
+    label: a['label'] !== undefined ? String(a['label']).slice(0, 200) : (old?.label ?? ''),
+    x: clampPct(a['x'], old?.x ?? 10),
+    y: clampPct(a['y'], old?.y ?? 10),
+    w: clampPct(a['w'], old?.w ?? (kind === 'player' ? 8 : 30)),
+    h: clampPct(a['h'], old?.h ?? (kind === 'player' ? 8 : kind === 'text' || kind === 'counter' ? 6 : 10))
+  }
+  const role = a['role'] !== undefined ? a['role'] : old?.role
+  if (ROLES.includes(role as Role)) el.role = role as Role
+  const link = a['link'] !== undefined ? a['link'] : old?.link
+  if (typeof link === 'string' && link) el.link = link
+  const motion = a['motion'] !== undefined ? a['motion'] : old?.motion
+  if (MOTIONS.includes(motion as Motion) && motion !== 'none') el.motion = motion as Motion
+  const image = a['image'] !== undefined ? a['image'] : old?.image
+  if (typeof image === 'string' && /^data:image\//.test(image) && image.length < 2_000_000) el.image = image
+  const c = (a['count'] ?? old?.count) as Record<string, unknown> | undefined
+  if (kind === 'counter') el.count = { from: Number(c?.['from'] ?? 0) || 0, step: Number(c?.['step'] ?? 1) || 0, every: Math.max(100, Number(c?.['every'] ?? 1000) || 1000) }
+  if (kind === 'bar') {
+    el.fill = clampPct(a['fill'], old?.fill ?? 100)
+    const drain = a['drain'] !== undefined ? !!a['drain'] : old?.drain
+    if (drain) el.drain = true
+  }
+  return el
+}
+
+export type ProtoOp =
+  | { op: 'settings'; title?: string; device?: Device; palette?: string[]; style?: string; start?: string }
+  | { op: 'add_screen'; id?: string; name: string; kind?: 'app' | 'game'; background?: string; elements?: Record<string, unknown>[]; after?: string }
+  | { op: 'update_screen'; screen: string; name?: string; kind?: 'app' | 'game'; background?: string; showMock?: boolean }
+  | { op: 'remove_screen'; screen: string }
+  | { op: 'add'; screen: string; elements: Record<string, unknown>[] }
+  | { op: 'update'; screen: string; id: string; [k: string]: unknown }
+  | { op: 'remove'; screen: string; ids: string[] }
+
+/** Finds a screen by id or name. */
+export function screenOf(p: Prototype, ref: unknown): ProtoScreen {
+  const k = String(ref ?? '')
+  const s = p.screens.find((x) => x.id === k) ?? p.screens.find((x) => x.name.toLowerCase() === k.toLowerCase())
+  if (!s) throw new Error(`No screen "${k}". Screens: ${p.screens.map((x) => `${x.name} (${x.id})`).join(', ')}.`)
+  return s
+}
+
+/** Applies edits to a copy and returns it (the original is left as it was, for undo). Links to a removed screen go. */
+export function applyProtoOps(p: Prototype, ops: ProtoOp[]): Prototype {
+  const next: Prototype = { ...p, palette: [...p.palette] as Prototype['palette'], screens: p.screens.map((s) => ({ ...s, elements: s.elements.map((e) => ({ ...e })) })) }
+  const linkOf = (s: string): string => {
+    const t = next.screens.find((x) => x.id === s) ?? next.screens.find((x) => x.name.toLowerCase() === s.toLowerCase())
+    return t?.id ?? s
+  }
+  // the start screen is settled last, so a draft may name a screen it adds later
+  let start: string | undefined
+  for (const o of ops) {
+    if (o.op === 'settings') {
+      if (typeof o.title === 'string' && o.title.trim()) next.title = o.title.trim().slice(0, 80)
+      if (o.device && DEVICE_RATIO[o.device]) next.device = o.device
+      if (Array.isArray(o.palette)) o.palette.slice(0, 5).forEach((c, i) => isColor(c) && (next.palette[i] = c))
+      if (typeof o.style === 'string') next.style = o.style.slice(0, 400)
+      if (o.start) start = o.start
+    } else if (o.op === 'add_screen') {
+      const s: ProtoScreen = { id: o.id && !next.screens.some((x) => x.id === o.id) ? String(o.id).slice(0, 40) : protoId('s'), name: String(o.name || `Screen ${next.screens.length + 1}`).slice(0, 60), kind: o.kind === 'game' ? 'game' : 'app', elements: [], ...(isColor(o.background) ? { background: o.background } : {}) }
+      s.elements = (o.elements ?? []).map((e) => cleanElement(e))
+      const at = o.after ? next.screens.indexOf(screenOf(next, o.after)) + 1 : next.screens.length
+      next.screens.splice(at, 0, s)
+    } else if (o.op === 'update_screen') {
+      const s = screenOf(next, o.screen)
+      if (typeof o.name === 'string' && o.name.trim()) s.name = o.name.trim().slice(0, 60)
+      if (o.kind === 'app' || o.kind === 'game') s.kind = o.kind
+      if (o.background === '') delete s.background
+      else if (isColor(o.background)) s.background = o.background
+      if (typeof o.showMock === 'boolean') s.showMock = o.showMock
+    } else if (o.op === 'remove_screen') {
+      if (next.screens.length <= 1) throw new Error('A prototype keeps at least one screen.')
+      const s = screenOf(next, o.screen)
+      next.screens = next.screens.filter((x) => x.id !== s.id)
+      for (const x of next.screens) for (const e of x.elements) if (e.link === s.id) delete e.link
+      if (next.start === s.id) next.start = next.screens[0]!.id
+    } else if (o.op === 'add') {
+      const s = screenOf(next, o.screen)
+      s.elements.push(...(o.elements ?? []).map((e) => cleanElement(e)))
+    } else if (o.op === 'update') {
+      const s = screenOf(next, o.screen)
+      const i = s.elements.findIndex((e) => e.id === o.id || e.label.toLowerCase() === String(o.id).toLowerCase())
+      if (i < 0) throw new Error(`No element "${o.id}" on ${s.name}.`)
+      const { op: _op, screen: _s, id: _id, ...patch } = o
+      s.elements[i] = cleanElement(patch, s.elements[i])
+    } else if (o.op === 'remove') {
+      const s = screenOf(next, o.screen)
+      s.elements = s.elements.filter((e) => !o.ids.includes(e.id))
+    }
+  }
+  if (start) next.start = screenOf(next, start).id
+  // links name screens the AI may have written by name: point them at ids
+  for (const s of next.screens) for (const e of s.elements) if (e.link) e.link = linkOf(e.link)
+  next.updatedAt = Date.now()
+  return next
+}
+
+/** The prototype in a few lines per screen, for the AI to read before it changes it (no pictures). */
+export function compactPrototype(p: Prototype): string {
+  const name = (id?: string): string => (id ? (p.screens.find((s) => s.id === id)?.name ?? id) : '')
+  return [
+    `"${p.title}" · ${p.device} · palette ${p.palette.join(' ')}${p.style ? ` · style: ${p.style}` : ''} · starts on ${name(p.start)}`,
+    ...p.screens.map((s) =>
+      [
+        `Screen ${s.name} (${s.id}, ${s.kind}${s.background ? `, bg ${s.background}` : ''}${s.mock ? ', painted' : ''}):`,
+        ...s.elements.map(
+          (e) =>
+            `  - ${e.id} ${e.kind} "${e.label}" at ${e.x},${e.y} size ${e.w}×${e.h}${e.role ? ` ${e.role}` : ''}${e.link ? ` → ${name(e.link)}` : ''}${e.motion ? ` moves:${e.motion}` : ''}${e.image ? ' [picture]' : ''}${e.count ? ` counts ${e.count.from}+${e.count.step}/${e.count.every}ms` : ''}${e.fill !== undefined ? ` ${e.fill}%${e.drain ? ' draining' : ''}` : ''}`
+        )
+      ].join('\n')
+    )
+  ].join('\n')
+}
+
+/** A screen described in words, for the image model: what is where, in the prototype's style and colours. */
+export function mockPrompt(p: Prototype, s: ProtoScreen): string {
+  const where = (e: ProtoElement): string => {
+    const cx = e.x + e.w / 2
+    const cy = e.y + e.h / 2
+    return `${cy < 33 ? 'top' : cy > 66 ? 'bottom' : 'middle'} ${cx < 33 ? 'left' : cx > 66 ? 'right' : 'centre'}`
+  }
+  const what: Record<ElementKind, string> = { box: 'panel', text: 'heading', button: 'button', image: 'picture', player: 'the player character', counter: 'a number display', bar: 'a meter bar' }
+  return [
+    `A finished-looking ${s.kind === 'game' ? 'video game screen' : 'app screen'} mockup for "${p.title}", screen "${s.name}", ${p.device === 'phone' ? 'portrait phone' : p.device === 'tablet' ? 'portrait tablet' : 'landscape'} layout.`,
+    p.style ? `Style: ${p.style}.` : '',
+    `Colours: background ${p.palette[0]}, surfaces ${p.palette[1]}, accent ${p.palette[2]}, text ${p.palette[3]}.`,
+    `Layout (follow the attached outline exactly where it gives one): ${s.elements.map((e) => `${what[e.kind]} "${e.label}" at the ${where(e)}`).join('; ') || 'an empty screen'}.`,
+    'No device frame, no hands, no watermark. Keep lettering to the few labels named; leave other text out.'
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
+/** The image size that fits a device. */
+export const mockSize = (d: Device): string => (d === 'phone' || d === 'tablet' ? '1024x1536' : '1536x1024')

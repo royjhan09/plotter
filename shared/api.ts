@@ -1,5 +1,6 @@
 import type { Decision } from './decisions'
 import type { Board } from './board'
+import type { Device, Prototype } from './prototype'
 /** What the window and the main process say to each other. */
 
 import type { Workflow, WorkflowEdit, WorkflowOp, WorkflowSummary } from './workflow'
@@ -25,7 +26,7 @@ export interface Attachment {
 /** Something Plotter did with one of its own tools while answering (shown in the reply as a card). */
 export interface ToolRun {
   id: string
-  kind: 'python' | 'memory' | 'connector' | 'market' | 'side' | 'image' | 'kit' | 'skill' | 'page' | 'workflow' | 'todo'
+  kind: 'python' | 'memory' | 'connector' | 'market' | 'side' | 'image' | 'kit' | 'skill' | 'page' | 'workflow' | 'todo' | 'prototype'
   /** One line, e.g. "Ran Python", "Saved to memory", "Searched Gmail". */
   title: string
   /** Python: the code; connector: the request. */
@@ -1522,6 +1523,18 @@ export interface PlotterApi {
     save: (todo: Partial<Todo> & { title?: string }) => Promise<Todo>
     remove: (id: string) => Promise<void>
     onChanged: (listener: () => void) => () => void
+  }
+  /** Prototypes: screens that look like they work, beside a chat (see shared/prototype.ts). */
+  prototype: {
+    /** A chat's prototypes, newest first. */
+    list: (chatId: string) => Promise<Prototype[]>
+    get: (id: string) => Promise<Prototype | null>
+    save: (p: Prototype) => Promise<Prototype>
+    create: (input: { chatId?: string; title?: string; device?: Device }) => Promise<Prototype>
+    /** Paints a screen's mockup with the user's image key; outline: a picture of the screen's layout to follow. */
+    paint: (id: string, screen: string, outline?: string) => Promise<Prototype>
+    /** A chat drafted or changed one, or a painting finished. */
+    onChanged: (listener: (e: { id: string }) => void) => () => void
   }
   /** A game's stack (private add-on): which tools it uses, how each stands on this PC, and their keys. */
   stack: {

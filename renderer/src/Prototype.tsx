@@ -1,0 +1,595 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { applyProtoOps, DEVICE_RATIO, DEVICES, type Device, type ElementKind, type Motion, type ProtoElement, type ProtoOp, type ProtoScreen, type Prototype, type Role } from '../../shared/prototype'
+
+/**
+ * A prototype beside the chat: screens that look like they work. Edit: drag, resize and retype elements, add screens,
+ * link buttons to screens; Plotter drafts and changes it from the chat. Play: buttons click through, the player
+ * moves with the arrow keys, counters tick, bars drain, things move. Paint: the screen as a finished-looking mockup,
+ * with the user's image key, behind the outline.
+ */
+
+const api = window.plotter
+const clean = (e: unknown): string => (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+
+const DEFAULT_ROLE: Record<ElementKind, Role> = { box: 'card', text: 'text', button: 'cta', image: 'card', player: 'cta', counter: 'text', bar: 'cta' }
+const KIND_NAME: Record<ElementKind, string> = { box: 'Box', text: 'Text', button: 'Button', image: 'Picture', player: 'Player', counter: 'Counter', bar: 'Bar' }
+const MOTION_NAME: Record<Motion, string> = { none: 'Still', pulse: 'Pulse', float: 'Float', spin: 'Spin', blink: 'Blink', shake: 'Shake', 'slide-in': 'Slide in', 'fade-in': 'Fade in', patrol: 'Patrol' }
+/** Each motion's class while playing (named in full, so a sweep for unused styles finds them). */
+const MOTION_CLASS: Record<Motion, string> = { none: '', pulse: 'pm-pulse', float: 'pm-float', spin: 'pm-spin', blink: 'pm-blink', shake: 'pm-shake', 'slide-in': 'pm-slide-in', 'fade-in': 'pm-fade-in', patrol: 'pm-patrol' }
+const ROLE_NAME: Record<Role, string> = { hero: 'Hero', card: 'Card', cta: 'Main action', text: 'Text', muted: 'Muted', danger: 'Danger' }
+
+/** An element's colours from the palette (bg, surface, accent, text, muted). */
+function look(e: ProtoElement, pal: Prototype['palette']): React.CSSProperties {
+  const [, surface, accent, text, muted] = pal
+  const role = e.role ?? DEFAULT_ROLE[e.kind]
+  if (e.kind === 'bar') return { background: `color-mix(in srgb, ${muted} 35%, transparent)` }
+  if (role === 'cta') return { background: accent, color: '#fff' }
+  if (role === 'hero') return { background: `color-mix(in srgb, ${accent} 16%, ${surface})`, color: text, fontWeight: 700 }
+  if (role === 'card') return { background: surface, color: text, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${muted} 45%, transparent)` }
+  if (role === 'danger') return { background: '#d9302c', color: '#fff' }
+  if (role === 'muted') return { color: muted }
+  return { color: text }
+}
+
+const fontFor = (e: ProtoElement): string => `${Math.max(1.4, Math.min(e.h * (e.kind === 'text' ? 0.55 : 0.38), e.kind === 'text' ? 9 : 4.6))}cqh`
+
+/** One element as drawn, in edit and play alike. value: a counter's number now; fill: a bar's level now. */
+function Shape({ e, pal, value, playing }: { e: ProtoElement; pal: Prototype['palette']; value?: number; playing: boolean }): React.JSX.Element {
+  const inner =
+    e.kind === 'bar' ? (
+      <span className="pt-fill" style={{ width: `${e.fill ?? 100}%`, background: pal[2], ...(playing && e.drain ? { animation: 'pt-drain 15s linear forwards' } : {}) }} />
+    ) : e.image ? (
+      <img src={e.image} alt="" draggable={false} />
+    ) : e.kind === 'counter' ? (
+      <span className="pt-label">
+        {e.label ? `${e.label} ` : ''}
+        <b>{value ?? e.count?.from ?? 0}</b>
+      </span>
+    ) : (
+      <span className="pt-label">{e.label}</span>
+    )
+  return (
+    <span className={`pt-shape k-${e.kind} ${e.image ? 'pic' : ''}`} style={{ ...look(e, pal), fontSize: fontFor(e) }}>
+      {inner}
+    </span>
+  )
+}
+
+/** A picture of a screen's layout (for the image model to follow): its boxes in their colours, with their labels. */
+function outlinePng(p: Prototype, s: ProtoScreen): string {
+  const r = DEVICE_RATIO[p.device]
+  const W = r >= 1 ? 768 : Math.round(768 * r)
+  const H = r >= 1 ? Math.round(768 / r) : 768
+  const c = document.createElement('canvas')
+  c.width = W
+  c.height = H
+  const g = c.getContext('2d')!
+  g.fillStyle = s.background ?? p.palette[0]
+  g.fillRect(0, 0, W, H)
+  for (const e of s.elements) {
+    const x = (e.x / 100) * W
+    const y = (e.y / 100) * H
+    const w = (e.w / 100) * W
+    const h = (e.h / 100) * H
+    const role = e.role ?? DEFAULT_ROLE[e.kind]
+    g.fillStyle = role === 'cta' || e.kind === 'player' ? p.palette[2] : role === 'text' || role === 'muted' ? 'rgba(0,0,0,0)' : p.palette[1]
+    g.fillRect(x, y, w, h)
+    g.strokeStyle = p.palette[4]
+    g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1)
+    g.fillStyle = role === 'cta' ? '#fff' : p.palette[3]
+    g.font = `${Math.max(10, Math.min(h * 0.45, 40))}px sans-serif`
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillText(e.kind === 'player' ? `${e.label || 'player'}` : e.label, x + w / 2, y + h / 2, w - 6)
+  }
+  return c.toDataURL('image/png')
+}
+
+interface Step {
+  label: string
+  p: Prototype
+}
+
+export function PrototypePanel({ id, full, onFull, toast }: { id: string; full: boolean; onFull: (on: boolean) => void; toast: (m: string) => void }): React.JSX.Element {
+  const [p, setP] = useState<Prototype | null>(null)
+  const [screenId, setScreenId] = useState<string | null>(null)
+  const [sel, setSel] = useState<string | null>(null)
+  const [mode, setMode] = useState<'edit' | 'play'>('edit')
+  const [undo, setUndo] = useState<Step[]>([])
+  const [redo, setRedo] = useState<Step[]>([])
+  const [painting, setPainting] = useState<string | null>(null)
+  const [lookOpen, setLookOpen] = useState(false)
+  const [renaming, setRenaming] = useState<string | null>(null)
+  // an element being retyped in place (double-click)
+  const [typing, setTyping] = useState<string | null>(null)
+  const pRef = useRef<Prototype | null>(null)
+  pRef.current = p
+
+  useEffect(() => {
+    let gone = false
+    void api.prototype.get(id).then((x) => {
+      if (gone || !x) return
+      setP(x)
+      setScreenId(x.start)
+    })
+    // Plotter changed it (or a painting finished): one more step to undo
+    const off = api.prototype.onChanged((e) => {
+      if (e.id !== id) return
+      void api.prototype.get(id).then((x) => {
+        const cur = pRef.current
+        if (!x) return
+        if (cur) setUndo((u) => [...u.slice(-49), { label: 'Plotter’s change', p: cur }])
+        setRedo([])
+        setP(x)
+        setScreenId((s) => (x.screens.some((y) => y.id === s) ? s : x.start))
+      })
+    })
+    return () => {
+      gone = true
+      off()
+    }
+  }, [id])
+
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const persist = (next: Prototype): void => {
+    if (saveTimer.current) clearTimeout(saveTimer.current)
+    saveTimer.current = setTimeout(() => void api.prototype.save(next).catch((e) => toast(clean(e))), 300)
+  }
+  /** A change by hand: shown at once, saved after, one step to undo. */
+  const change = (label: string, ops: ProtoOp[]): void => {
+    const cur = pRef.current
+    if (!cur) return
+    try {
+      const next = applyProtoOps(cur, ops)
+      setUndo((u) => [...u.slice(-49), { label, p: cur }])
+      setRedo([])
+      setP(next)
+      persist(next)
+    } catch (e) {
+      toast(clean(e))
+    }
+  }
+  const back = (from: Step[], setFrom: (s: Step[]) => void, setTo: (f: (s: Step[]) => Step[]) => void): void => {
+    const step = from[from.length - 1]
+    const cur = pRef.current
+    if (!step || !cur) return
+    setFrom(from.slice(0, -1))
+    setTo((s) => [...s, { label: step.label, p: cur }])
+    setP(step.p)
+    persist(step.p)
+    setSel(null)
+  }
+
+  const screen = p?.screens.find((s) => s.id === screenId) ?? p?.screens[0]
+  const selected = screen?.elements.find((e) => e.id === sel)
+
+  // edit keys: Delete removes the picked element, arrows nudge it, Ctrl+Z / Ctrl+Y
+  useEffect(() => {
+    if (mode !== 'edit') return
+    const onKey = (e: KeyboardEvent): void => {
+      const tag = (e.target as HTMLElement | null)?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') return void (e.preventDefault(), e.shiftKey ? back(redo, setRedo, setUndo) : back(undo, setUndo, setRedo))
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') return void (e.preventDefault(), back(redo, setRedo, setUndo))
+      if (!selected || !screen) return
+      if (e.key === 'Delete' || e.key === 'Backspace') return void (change('Delete', [{ op: 'remove', screen: screen.id, ids: [selected.id] }]), setSel(null))
+      const d = e.shiftKey ? 5 : 1
+      const move = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key]
+      if (move) {
+        e.preventDefault()
+        change('Move', [{ op: 'update', screen: screen.id, id: selected.id, x: selected.x + move[0]!, y: selected.y + move[1]! }])
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  // ── dragging and resizing in edit mode (the element follows the pointer; one step when let go) ──
+  const stageRef = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ id: string; mode: 'move' | 'size'; sx: number; sy: number; el: ProtoElement; before: Prototype } | null>(null)
+  const [live, setLive] = useState<{ id: string; x: number; y: number; w: number; h: number } | null>(null)
+  const down = (e: React.PointerEvent, el: ProtoElement, how: 'move' | 'size'): void => {
+    if (mode !== 'edit' || !p) return
+    e.stopPropagation()
+    ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
+    setSel(el.id)
+    drag.current = { id: el.id, mode: how, sx: e.clientX, sy: e.clientY, el, before: p }
+  }
+  const moveP = (e: React.PointerEvent): void => {
+    const d = drag.current
+    const r = stageRef.current?.getBoundingClientRect()
+    if (!d || !r) return
+    const dx = ((e.clientX - d.sx) / r.width) * 100
+    const dy = ((e.clientY - d.sy) / r.height) * 100
+    if (Math.abs(dx) + Math.abs(dy) < 0.4 && !live) return
+    const el = d.el
+    setLive(
+      d.mode === 'move'
+        ? { id: el.id, x: Math.max(0, Math.min(100 - el.w, el.x + dx)), y: Math.max(0, Math.min(100 - el.h, el.y + dy)), w: el.w, h: el.h }
+        : { id: el.id, x: el.x, y: el.y, w: Math.max(2, Math.min(100 - el.x, el.w + dx)), h: Math.max(2, Math.min(100 - el.y, el.h + dy)) }
+    )
+  }
+  const upP = (): void => {
+    const d = drag.current
+    drag.current = null
+    if (!d || !live || !screen) return setLive(null)
+    change(d.mode === 'move' ? 'Move' : 'Resize', [{ op: 'update', screen: screen.id, id: d.id, x: live.x, y: live.y, w: live.w, h: live.h }])
+    setLive(null)
+  }
+
+  const addElement = (kind: ElementKind): void => {
+    if (!screen) return
+    const id = `e${Date.now().toString(36)}`
+    const label = { box: 'Panel', text: 'Heading', button: 'Button', image: 'Picture', player: 'Player', counter: 'Score', bar: 'Health' }[kind]
+    change(`Add ${KIND_NAME[kind].toLowerCase()}`, [{ op: 'add', screen: screen.id, elements: [{ id, kind, label, x: 35, y: 40, ...(kind === 'counter' ? { count: { from: 0, step: 1, every: 1000 } } : {}) }] }])
+    setSel(id)
+  }
+
+  const paint = async (): Promise<void> => {
+    if (!p || !screen || painting) return
+    setPainting(screen.id)
+    try {
+      await api.prototype.paint(p.id, screen.id, outlinePng(p, screen))
+    } catch (e) {
+      toast(clean(e))
+    } finally {
+      setPainting(null)
+    }
+  }
+
+  if (!p || !screen) return <div className={`proto ${full ? 'full' : ''}`} />
+  const ratio = DEVICE_RATIO[p.device]
+  const lastUndo = undo[undo.length - 1]
+  const lastRedo = redo[redo.length - 1]
+  const mock = screen.mock && screen.showMock !== false ? screen.mock.image : null
+
+  return (
+    <div className={`proto ${full ? 'full' : ''}`}>
+      <div className="proto-head">
+        <input key={p.title} className="proto-title" defaultValue={p.title} onBlur={(e) => e.target.value.trim() && e.target.value !== p.title && change('Rename', [{ op: 'settings', title: e.target.value }])} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} aria-label="Prototype name" />
+        <span className="proto-mode" role="radiogroup" aria-label="Edit or play">
+          <button role="radio" aria-checked={mode === 'edit'} className={mode === 'edit' ? 'on' : ''} onClick={() => setMode('edit')}>
+            Edit
+          </button>
+          <button role="radio" aria-checked={mode === 'play'} className={mode === 'play' ? 'on play' : ''} onClick={() => (setMode('play'), setSel(null), setScreenId(p.start))} title="Play: buttons click through, the arrow keys move the player">
+            ▶ Play
+          </button>
+        </span>
+        <span className="proto-tools">
+          <button className="icon-btn" disabled={!lastUndo} title={lastUndo ? `Undo ${lastUndo.label} (Ctrl+Z)` : 'Nothing to undo'} onClick={() => back(undo, setUndo, setRedo)}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg>
+          </button>
+          <button className="icon-btn" disabled={!lastRedo} title={lastRedo ? `Redo ${lastRedo.label} (Ctrl+Y)` : 'Nothing to redo'} onClick={() => back(redo, setRedo, setUndo)}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="m15 14 5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></svg>
+          </button>
+          <span className="proto-look-wrap">
+            <button className="icon-btn" title="Look: device, colours, style" onClick={() => setLookOpen(!lookOpen)}>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="8.5" /><circle cx="8.5" cy="10" r="1.2" /><circle cx="12" cy="7.5" r="1.2" /><circle cx="15.5" cy="10" r="1.2" /><path d="M12 20.5a2.5 2.5 0 0 1 0-5h2" /></svg>
+            </button>
+            {lookOpen && (
+              <div className="pop proto-look">
+                <label>
+                  Device
+                  <select value={p.device} onChange={(e) => change('Device', [{ op: 'settings', device: e.target.value as Device }])}>
+                    {DEVICES.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="proto-pal">
+                  {p.palette.map((c, i) => (
+                    <label key={i} title={['Background', 'Surfaces', 'Accent', 'Text', 'Muted'][i]}>
+                      <input type="color" value={c} onChange={(e) => change('Colour', [{ op: 'settings', palette: p.palette.map((x, k) => (k === i ? e.target.value : x)) }])} />
+                    </label>
+                  ))}
+                </div>
+                <label>
+                  Style
+                  <input value={p.style} placeholder="cosy pixel art, soft greens" onChange={(e) => change('Style', [{ op: 'settings', style: e.target.value }])} />
+                </label>
+              </div>
+            )}
+          </span>
+          <button className="btn small proto-paint" disabled={!!painting} title="Paint this screen as a finished-looking mockup with your image model (billed to your key)" onClick={() => void paint()}>
+            {painting === screen.id ? 'Painting…' : 'Paint'}
+          </button>
+          <button className="icon-btn" title={full ? 'Leave full screen' : 'Full screen'} onClick={() => onFull(!full)}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">{full ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}</svg>
+          </button>
+        </span>
+      </div>
+
+      <div className="proto-body">
+        <div className="proto-screens">
+          {p.screens.map((s) => (
+            <div key={s.id} className={`proto-scr ${s.id === screen.id ? 'on' : ''}`} onClick={() => (setScreenId(s.id), setSel(null))} onDoubleClick={() => mode === 'edit' && setRenaming(s.id)}>
+              {renaming === s.id ? (
+                <input autoFocus defaultValue={s.name} onBlur={(e) => (e.target.value.trim() && change('Rename screen', [{ op: 'update_screen', screen: s.id, name: e.target.value }]), setRenaming(null))} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+              ) : (
+                <span className="proto-scr-name" title="Double-click to rename">
+                  {s.id === p.start ? '▶ ' : ''}
+                  {s.name}
+                </span>
+              )}
+              {mode === 'edit' && p.screens.length > 1 && (
+                <button className="proto-scr-x" title={`Delete ${s.name}`} onClick={(e) => (e.stopPropagation(), change('Delete screen', [{ op: 'remove_screen', screen: s.id }]))}>
+                  ×
+                </button>
+              )}
+            </div>
+          ))}
+          {mode === 'edit' && (
+            <button className="link muted proto-scr-add" onClick={() => change('Add screen', [{ op: 'add_screen', name: `Screen ${p.screens.length + 1}`, kind: screen.kind, after: screen.id }])}>
+              + Screen
+            </button>
+          )}
+        </div>
+
+        <div className="proto-main">
+          {mode === 'play' && (
+            <div className="proto-add">
+              <button className="kind-chip" disabled={screen.id === p.start} onClick={() => setScreenId(p.start)}>
+                ↺ Start over
+              </button>
+            </div>
+          )}
+          {mode === 'edit' && (
+            <div className="proto-add">
+              {(Object.keys(KIND_NAME) as ElementKind[]).map((k) => (
+                <button key={k} className="kind-chip" onClick={() => addElement(k)}>
+                  + {KIND_NAME[k]}
+                </button>
+              ))}
+              {screen.mock && (
+                <button className={`kind-chip ${screen.showMock !== false ? 'on' : ''}`} onClick={() => change('Mockup', [{ op: 'update_screen', screen: screen.id, showMock: screen.showMock === false }])} title="Show the painted mockup behind the outline">
+                  Mockup
+                </button>
+              )}
+            </div>
+          )}
+          <div className="proto-stage-wrap" onPointerDown={() => mode === 'edit' && setSel(null)}>
+            {mode === 'play' ? (
+              <PlayStage p={p} screenId={screen.id} ratio={ratio} onGo={setScreenId} />
+            ) : (
+              <div ref={stageRef} className={`proto-stage ${mock ? 'mocked' : ''}`} style={{ aspectRatio: String(ratio), width: `min(100cqw, calc(100cqh * ${ratio}))`, background: screen.background ?? p.palette[0], ...(mock ? { backgroundImage: `url(${mock})` } : {}) }} onPointerMove={moveP} onPointerUp={upP}>
+                {screen.elements.map((e) => {
+                  const at = live?.id === e.id ? live : e
+                  return (
+                    <div
+                      key={e.id}
+                      className={`proto-el ${sel === e.id ? 'sel' : ''}`}
+                      style={{ left: `${at.x}%`, top: `${at.y}%`, width: `${at.w}%`, height: `${at.h}%` }}
+                      onPointerDown={(ev) => down(ev, e, 'move')}
+                      onDoubleClick={() => setTyping(e.id)}
+                      title={e.link ? `Goes to ${p.screens.find((s) => s.id === e.link)?.name ?? '?'}` : undefined}
+                    >
+                      {typing === e.id ? (
+                        <input
+                          className="proto-el-edit"
+                          autoFocus
+                          defaultValue={e.label}
+                          style={{ fontSize: fontFor(e) }}
+                          onPointerDown={(ev) => ev.stopPropagation()}
+                          onBlur={(ev) => (ev.target.value !== e.label && change('Retype', [{ op: 'update', screen: screen.id, id: e.id, label: ev.target.value }]), setTyping(null))}
+                          onKeyDown={(ev) => (ev.key === 'Enter' || ev.key === 'Escape') && (ev.target as HTMLInputElement).blur()}
+                        />
+                      ) : (
+                        <Shape e={e} pal={p.palette} playing={false} />
+                      )}
+                      {e.link && <span className="proto-link-dot" />}
+                      {sel === e.id && <span className="proto-size" onPointerDown={(ev) => down(ev, e, 'size')} />}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {mode === 'edit' && selected && <Inspector el={selected} screen={screen} p={p} onChange={(patch, label) => change(label, [{ op: 'update', screen: screen.id, id: selected.id, ...patch }])} onDelete={() => (change('Delete', [{ op: 'remove', screen: screen.id, ids: [selected.id] }]), setSel(null))} />}
+      </div>
+    </div>
+  )
+}
+
+/** The picked element's settings: what it is, says, links to and how it moves. */
+function Inspector({ el, screen, p, onChange, onDelete }: { el: ProtoElement; screen: ProtoScreen; p: Prototype; onChange: (patch: Record<string, unknown>, label: string) => void; onDelete: () => void }): React.JSX.Element {
+  const pick = (): void => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = 'image/*'
+    input.onchange = () => {
+      const f = input.files?.[0]
+      if (!f || f.size > 1_500_000) return
+      const r = new FileReader()
+      r.onload = () => onChange({ image: String(r.result) }, 'Picture')
+      r.readAsDataURL(f)
+    }
+    input.click()
+  }
+  return (
+    <div className="proto-insp" onPointerDown={(e) => e.stopPropagation()}>
+      <label>
+        Label
+        <input value={el.label} onChange={(e) => onChange({ label: e.target.value }, 'Retype')} />
+      </label>
+      <label>
+        Kind
+        <select value={el.kind} onChange={(e) => onChange({ kind: e.target.value }, 'Kind')}>
+          {(Object.keys(KIND_NAME) as ElementKind[]).map((k) => (
+            <option key={k} value={k}>
+              {KIND_NAME[k]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Colour
+        <select value={el.role ?? DEFAULT_ROLE[el.kind]} onChange={(e) => onChange({ role: e.target.value }, 'Colour')}>
+          {(Object.keys(ROLE_NAME) as Role[]).map((r) => (
+            <option key={r} value={r}>
+              {ROLE_NAME[r]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Goes to
+        <select value={el.link ?? ''} onChange={(e) => onChange({ link: e.target.value }, 'Link')}>
+          <option value="">Nowhere</option>
+          {p.screens
+            .filter((s) => s.id !== screen.id)
+            .map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+        </select>
+      </label>
+      <label>
+        Moves
+        <select value={el.motion ?? 'none'} onChange={(e) => onChange({ motion: e.target.value }, 'Motion')}>
+          {(Object.keys(MOTION_NAME) as Motion[]).map((m) => (
+            <option key={m} value={m}>
+              {MOTION_NAME[m]}
+            </option>
+          ))}
+        </select>
+      </label>
+      {el.kind === 'counter' && (
+        <div className="proto-insp-row">
+          <label>
+            From
+            <input type="number" value={el.count?.from ?? 0} onChange={(e) => onChange({ count: { ...el.count, from: Number(e.target.value) } }, 'Counter')} />
+          </label>
+          <label>
+            Step
+            <input type="number" value={el.count?.step ?? 1} onChange={(e) => onChange({ count: { ...el.count, step: Number(e.target.value) } }, 'Counter')} />
+          </label>
+          <label>
+            Every ms
+            <input type="number" value={el.count?.every ?? 1000} onChange={(e) => onChange({ count: { ...el.count, every: Number(e.target.value) } }, 'Counter')} />
+          </label>
+        </div>
+      )}
+      {el.kind === 'bar' && (
+        <div className="proto-insp-row">
+          <label>
+            Full %
+            <input type="number" min={0} max={100} value={el.fill ?? 100} onChange={(e) => onChange({ fill: Number(e.target.value) }, 'Bar')} />
+          </label>
+          <label className="proto-check">
+            <input type="checkbox" checked={!!el.drain} onChange={(e) => onChange({ drain: e.target.checked }, 'Bar')} />
+            Drains
+          </label>
+        </div>
+      )}
+      <div className="proto-insp-acts">
+        <button className="btn small" onClick={pick}>
+          {el.image ? 'Change picture' : 'Picture…'}
+        </button>
+        {el.image && (
+          <button className="link muted" onClick={() => onChange({ image: '' }, 'Picture')}>
+            Remove picture
+          </button>
+        )}
+        <button className="link danger-text" onClick={onDelete}>
+          Delete
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Play: the screen as if it worked. Buttons go to their screens; the player moves with the arrow keys (or WASD) while a
+ * key is held, and nothing runs at rest; counters tick only on the screen showing; bars drain; motions loop.
+ */
+function PlayStage({ p, screenId, ratio, onGo }: { p: Prototype; screenId: string; ratio: number; onGo: (id: string) => void }): React.JSX.Element {
+  const screen = p.screens.find((s) => s.id === screenId) ?? p.screens[0]!
+  const [values, setValues] = useState<Record<string, number>>({})
+  const players = useMemo(() => screen.elements.filter((e) => e.kind === 'player'), [screen])
+  const pos = useRef<Record<string, { x: number; y: number }>>({})
+  const nodes = useRef<Record<string, HTMLDivElement | null>>({})
+  const keys = useRef(new Set<string>())
+  const frame = useRef(0)
+  const mock = screen.mock && screen.showMock !== false ? screen.mock.image : null
+
+  // counters: a timer per counter, only while this screen shows
+  useEffect(() => {
+    setValues({})
+    pos.current = Object.fromEntries(players.map((e) => [e.id, { x: e.x, y: e.y }]))
+    const timers = screen.elements
+      .filter((e) => e.kind === 'counter' && e.count && e.count.step)
+      .map((e) => setInterval(() => setValues((v) => ({ ...v, [e.id]: (v[e.id] ?? e.count!.from) + e.count!.step })), e.count!.every))
+    return () => timers.forEach(clearInterval)
+  }, [screen, players])
+
+  // the player: a frame loop that runs only while a direction key is held (it sleeps at rest)
+  const tick = useCallback(
+    (last: number) => (now: number): void => {
+      const dt = Math.min(0.05, (now - last) / 1000)
+      const k = keys.current
+      const dx = (k.has('right') ? 1 : 0) - (k.has('left') ? 1 : 0)
+      const dy = (k.has('down') ? 1 : 0) - (k.has('up') ? 1 : 0)
+      for (const e of players) {
+        const at = pos.current[e.id]!
+        at.x = Math.max(0, Math.min(100 - e.w, at.x + dx * 45 * dt))
+        at.y = Math.max(0, Math.min(100 - e.h, at.y + dy * 45 * dt * ratio))
+        const n = nodes.current[e.id]
+        if (n) {
+          n.style.left = `${at.x}%`
+          n.style.top = `${at.y}%`
+          n.classList.toggle('facing-left', dx < 0 ? true : dx > 0 ? false : n.classList.contains('facing-left'))
+        }
+      }
+      frame.current = k.size ? requestAnimationFrame(tick(now)) : 0
+    },
+    [players, ratio]
+  )
+  useEffect(() => {
+    if (!players.length) return
+    const dir: Record<string, string> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', a: 'left', d: 'right', w: 'up', s: 'down', A: 'left', D: 'right', W: 'up', S: 'down' }
+    const onKey = (e: KeyboardEvent): void => {
+      const tag = (e.target as HTMLElement | null)?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return
+      const d = dir[e.key]
+      if (!d) return
+      e.preventDefault()
+      if (e.type === 'keydown') {
+        keys.current.add(d)
+        if (!frame.current) frame.current = requestAnimationFrame(tick(performance.now()))
+      } else keys.current.delete(d)
+    }
+    const blur = (): void => keys.current.clear()
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('keyup', onKey)
+    window.addEventListener('blur', blur)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keyup', onKey)
+      window.removeEventListener('blur', blur)
+      if (frame.current) cancelAnimationFrame(frame.current)
+      frame.current = 0
+      keys.current.clear()
+    }
+  }, [players, tick])
+
+  return (
+    <div key={screen.id} className={`proto-stage playing ${mock ? 'mocked' : ''}`} style={{ aspectRatio: String(ratio), width: `min(100cqw, calc(100cqh * ${ratio}))`, background: screen.background ?? p.palette[0], ...(mock ? { backgroundImage: `url(${mock})` } : {}) }}>
+      {screen.elements.map((e) => (
+        <div
+          key={e.id}
+          ref={(n) => void (nodes.current[e.id] = n)}
+          className={`proto-el ${e.motion ? MOTION_CLASS[e.motion] : ''} ${e.link ? 'linked' : ''} ${e.kind === 'player' ? 'player' : ''}`}
+          style={{ left: `${e.x}%`, top: `${e.y}%`, width: `${e.w}%`, height: `${e.h}%` }}
+          onClick={() => e.link && onGo(e.link)}
+        >
+          <Shape e={e} pal={p.palette} playing value={values[e.id]} />
+        </div>
+      ))}
+    </div>
+  )
+}

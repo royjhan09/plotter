@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest'
+import { applyProtoOps, compactPrototype, mockPrompt, newPrototype } from './prototype'
+
+/** The prototype's edits, as the AI and the panel make them. */
+
+const draft = (): ReturnType<typeof newPrototype> =>
+  applyProtoOps({ ...newPrototype('Slime run'), screens: [], start: '' }, [
+    { op: 'settings', device: 'wide', palette: ['#102030', '#203040', '#ff8800', '#ffffff', '#888888'], style: 'cosy pixel art', start: 'Title' },
+    { op: 'add_screen', name: 'Title', kind: 'game', elements: [{ kind: 'text', label: 'Slime Run', x: 20, y: 10, w: 60, h: 12 }, { kind: 'button', label: 'Play', x: 35, y: 60, w: 30, h: 12, role: 'cta', link: 'Level 1' }] },
+    { op: 'add_screen', name: 'Level 1', kind: 'game', elements: [{ id: 'hero', kind: 'player', label: 'Slime', x: 10, y: 70, w: 8, h: 10 }, { kind: 'counter', label: 'Score', x: 80, y: 2, w: 18, h: 6, count: { from: 0, step: 10, every: 500 } }] }
+  ])
+
+describe('prototype edits', () => {
+  it('drafts screens, settles the start and turns links by name into ids', () => {
+    const p = draft()
+    expect(p.screens.map((s) => s.name)).toEqual(['Title', 'Level 1'])
+    expect(p.start).toBe(p.screens[0]!.id)
+    const play = p.screens[0]!.elements[1]!
+    expect(play.link).toBe(p.screens[1]!.id)
+    expect(p.device).toBe('wide')
+    expect(p.palette[2]).toBe('#ff8800')
+  })
+  it('keeps every number in the screen and every field checked', () => {
+    const p = applyProtoOps(draft(), [{ op: 'add', screen: 'Title', elements: [{ kind: 'nonsense', label: 'x', x: -20, y: 250, w: 'wide', motion: 'teleport' }] }])
+    const e = p.screens[0]!.elements[2]!
+    expect([e.kind, e.x, e.y, e.w]).toEqual(['box', 0, 100, 30])
+    expect(e.motion).toBeUndefined()
+  })
+  it('updates one element by id or label, leaving the original untouched for undo', () => {
+    const before = draft()
+    const after = applyProtoOps(before, [{ op: 'update', screen: 'Level 1', id: 'hero', x: 50, motion: 'float' }, { op: 'update', screen: 'Title', id: 'Play', label: 'Start' }])
+    expect(after.screens[1]!.elements[0]).toMatchObject({ id: 'hero', x: 50, y: 70, motion: 'float' })
+    expect(after.screens[0]!.elements[1]!.label).toBe('Start')
+    expect(before.screens[1]!.elements[0]!.x).toBe(10)
+  })
+  it('removing a screen drops links to it and moves the start', () => {
+    const p = applyProtoOps(draft(), [{ op: 'remove_screen', screen: 'Level 1' }])
+    expect(p.screens[0]!.elements[1]!.link).toBeUndefined()
+    expect(() => applyProtoOps(p, [{ op: 'remove_screen', screen: 'Title' }])).toThrow(/at least one/)
+  })
+  it('says what is wrong instead of guessing', () => {
+    expect(() => applyProtoOps(draft(), [{ op: 'add', screen: 'Shop', elements: [] }])).toThrow(/No screen "Shop"/)
+  })
+  it('reads back in a few lines, and describes a screen for the image model', () => {
+    const p = draft()
+    expect(compactPrototype(p)).toContain('button "Play" at 35,60 size 30×12 cta → Level 1')
+    const prompt = mockPrompt(p, p.screens[1]!)
+    expect(prompt).toMatch(/video game screen/)
+    expect(prompt).toMatch(/the player character "Slime" at the bottom left/)
+    expect(prompt).toMatch(/cosy pixel art/)
+  })
+})
