@@ -5,3 +5,5 @@ release/
 
 # Private parts of Plotter (their own repo, never pushed here). See private-stub/ for the public stand-ins.
 /private/
+# the kits' rules Plotter writes for Claude Code (yours: kept out of the public repo)
+/.claude/rules/plotter-*.md

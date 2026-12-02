@@ -39,6 +39,7 @@ import { getSkill, listSkills, readSkillFile, removeSkill, saveSkill, setSkillEn
 import { addFromCatalog, addPopular, catalog, listPlugins, popular, popularIcons, editPlugin, removePlugin, serverDetails, serverSkill, savePlugin, setPluginIcon, uploadPlugin } from '@private/main/plugins'
 import { answerApproval, builtinApprovals, setBuiltinApproval } from '@private/main/approvals'
 import { claudeCodeAvailable, makeProjectFolder, recentFolders, suggestProjectFolder, sendMember, sendToClaude, forgetGroup, settleStale, stopAllClaude, stopClaude } from '@private/main/claudeCode'
+import { keepRepoRules } from '@private/main/kitRules'
 import { USAGE_URL, type LabTest, type BesideChat, type Chat, type KitComponent, type KitPatch, type BrandPatch, type PluginDetailsPatch, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest } from '../shared/api'
 
 app.setName('Plotter')
@@ -611,6 +612,8 @@ if (!single) {
     })
     registerIpc()
     if (process.env['ELECTRON_RENDERER_URL']) startDevBridge(handlers, (e) => emitters.add(e))
+    // in development, this repo's .claude/rules get the kits' rules too (for the Claude Code that builds Plotter)
+    if (process.env['ELECTRON_RENDERER_URL']) keepRepoRules(app.getAppPath())
     if (!BROWSER_ONLY) createWindow()
   })
   app.on('before-quit', () => {

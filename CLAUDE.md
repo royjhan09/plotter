@@ -40,10 +40,11 @@ Plotter's own look is also the user's design kit (`private/main/plotterKit.ts`, 
   right), and changes as much as new pieces: when a piece in the app changes, its component or rule in the kit changes
   with it (a refresh step that updates it unless the user edited it). Before each commit that touches the interface,
   list what it adds or changes there and check each has its component or rule.
-- **Build to the kit's rules, too**: Plotter's own screens follow the rules in `plotterKit.ts` as much as the apps it
-  helps make. Before building a piece, read the rules for what it is (Copy, Layout, Behaviour, Motion…), and before each
-  commit check what it adds against them: above all, no help text on screen unless it is crucial (an empty panel shows
-  a faint icon, not a sentence; how a control works goes in the control and its tooltip).
+- **Build to the kit's rules, too**: Plotter's own screens follow the kits' rules as much as the apps it helps make.
+  They load by themselves: while the dev app runs, it keeps `.claude/rules/plotter-*.md` current from the kits (UI, UX,
+  copy and brand rules load when you touch screen files, performance rules for any code; git ignores them). Never
+  edit those files: change a rule in the kit (its seed in `plotterKit.ts`/`plotterPerf.ts` and a refresh step). Before
+  each commit, check what it adds against them: above all, no help text on screen unless it is crucial.
 - **Text sizes come from the type scale** in `renderer/src/plotter.css` (`:root`): a role (`--role-page-title`,
   `--role-item-title`, `--role-section`, `--role-name`, `--role-desc`, `--role-body`, `--role-label`, with their
   weights) where one fits, else a step (`--type-2xs` … `--type-display`). Never a px font size for text (icons and

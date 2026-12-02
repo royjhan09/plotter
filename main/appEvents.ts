@@ -14,8 +14,13 @@ export const deliverToSide = (d: SideDelivery): void => emitter('side:deliver', 
 /** A project's chats or shared memory changed. */
 export const projectsChanged = (): void => emitter('projects:changed', {})
 
-/** Something was saved to a design kit (by a chat, Claude Code or you). */
-export const kitsChanged = (kitId: string): void => emitter('kits:changed', { kitId })
+/** Something was saved to a design kit (by a chat, Claude Code or you); the main process can listen too. */
+const kitWatchers = new Set<() => void>()
+export const onKitsChanged = (fn: () => void): (() => void) => (kitWatchers.add(fn), () => void kitWatchers.delete(fn))
+export const kitsChanged = (kitId: string): void => {
+  emitter('kits:changed', { kitId })
+  for (const w of kitWatchers) w()
+}
 
 /** A role was made, changed or grew. */
 export const rolesChanged = (): void => emitter('roles:changed', {})
