@@ -17304,3 +17304,13 @@ button.todos-group-head {
   color: var(--muted);
   font-size: var(--type-sm);
 }
+
+/* panels in a chat's area are resized by their left edge (PanelEdge) */
+.proto,
+.board,
+.decided {
+  position: relative;
+}
+.proto.full {
+  width: auto !important;
+}

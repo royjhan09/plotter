@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { keptPanelWidth, PanelEdge } from './SplitHandle'
 import { applyProtoOps, DEVICE_RATIO, DEVICES, type Device, type ElementKind, type Motion, type ProtoElement, type ProtoOp, type ProtoScreen, type Prototype, type Role } from '../../shared/prototype'
 
 /**
@@ -261,7 +262,8 @@ export function PrototypePanel({ id, full, onFull, toast }: { id: string; full: 
   const mock = screen.mock && screen.showMock !== false ? screen.mock.image : null
 
   return (
-    <div className={`proto ${full ? 'full' : ''}`}>
+    <div className={`proto ${full ? 'full' : ''}`} style={full ? undefined : keptPanelWidth('prototype')}>
+      {!full && <PanelEdge kind="prototype" />}
       <div className="proto-head">
         <input key={p.title} className="proto-title" defaultValue={p.title} onBlur={(e) => e.target.value.trim() && e.target.value !== p.title && change('Rename', [{ op: 'settings', title: e.target.value }])} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} aria-label="Prototype name" />
         <span className="proto-mode" role="radiogroup" aria-label="Edit or play">

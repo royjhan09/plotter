@@ -61,3 +61,51 @@ export function SplitHandle({ kind }: { kind: SideKind }): React.JSX.Element {
   }
   return <div className="split-handle" role="separator" aria-orientation="vertical" title="Drag to resize · double-click for the usual size" onPointerDown={down} onDoubleClick={reset} />
 }
+
+/** A panel inside a chat's own area (a prototype, the brainstorm board, what was decided), resized by its left edge. */
+export type PanelKind = 'prototype' | 'board' | 'decided'
+const panelKey = (kind: PanelKind): string => `plotter.panelWidth.${kind}`
+/** The narrowest each panel may get (the chat keeps at least MIN_CHAT beside it). */
+const PANEL_MIN: Record<PanelKind, number> = { prototype: 420, board: 280, decided: 220 }
+
+/** The width the user last dragged this kind of panel to, as its style (none: its usual width). */
+export function keptPanelWidth(kind: PanelKind): React.CSSProperties {
+  const px = Number(localStorage.getItem(panelKey(kind)))
+  return px > 0 ? { width: `${Math.round(px)}px` } : {}
+}
+
+/** The line between the chat and a panel in its area: drag to share the space differently, double-click for the usual size. */
+export function PanelEdge({ kind }: { kind: PanelKind }): React.JSX.Element {
+  const down = (e: React.PointerEvent<HTMLDivElement>): void => {
+    const handle = e.currentTarget
+    const panel = handle.parentElement
+    const chat = panel?.parentElement?.querySelector('.pane-col')?.getBoundingClientRect()
+    if (!panel || !chat) return
+    e.preventDefault()
+    const right = panel.getBoundingClientRect().right
+    const max = Math.max(PANEL_MIN[kind], right - chat.left - MIN_CHAT)
+    handle.setPointerCapture(e.pointerId)
+    document.body.classList.add('resizing-side')
+    let px = panel.getBoundingClientRect().width
+    // the panel follows the pointer directly (no re-render while dragging); the width is kept when let go
+    const move = (ev: PointerEvent): void => {
+      px = Math.max(PANEL_MIN[kind], Math.min(max, right - ev.clientX))
+      panel.style.width = `${Math.round(px)}px`
+    }
+    const up = (): void => {
+      handle.removeEventListener('pointermove', move)
+      handle.removeEventListener('pointerup', up)
+      handle.removeEventListener('pointercancel', up)
+      document.body.classList.remove('resizing-side')
+      localStorage.setItem(panelKey(kind), String(Math.round(px)))
+    }
+    handle.addEventListener('pointermove', move)
+    handle.addEventListener('pointerup', up)
+    handle.addEventListener('pointercancel', up)
+  }
+  const reset = (e: React.MouseEvent<HTMLDivElement>): void => {
+    e.currentTarget.parentElement?.style.removeProperty('width')
+    localStorage.removeItem(panelKey(kind))
+  }
+  return <div className="split-handle" role="separator" aria-orientation="vertical" title="Drag to resize · double-click for the usual size" onPointerDown={down} onDoubleClick={reset} />
+}

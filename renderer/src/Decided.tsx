@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { keptPanelWidth, PanelEdge } from './SplitHandle'
 import { byTopic, type Decision } from '../../shared/decisions'
 
 /** The Decided panel's icon: a list with ticks. */
@@ -47,7 +48,8 @@ export function DecidedPanel({ decisions, fresh, onChange, onJump, onClose }: { 
   }
   const groups = byTopic(decisions)
   return (
-    <aside className="decided" aria-label="Decided in this chat">
+    <aside className="decided" aria-label="Decided in this chat" style={keptPanelWidth('decided')}>
+      <PanelEdge kind="decided" />
       <div className="decided-head">
         <DecidedIcon />
         <b>Decided</b>
