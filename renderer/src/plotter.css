@@ -11647,6 +11647,16 @@ a.pop-item {
   cursor: grab;
   transition: filter 0.15s;
 }
+/* reached by the keyboard: a soft glow that follows its shape, never a box around it */
+.page-chat-btn:focus-visible {
+  outline: none;
+}
+.page-chat-btn:focus-visible .page-chat-body {
+  filter: drop-shadow(0 0 2px var(--orange)) drop-shadow(0 0 5px color-mix(in srgb, var(--orange) 60%, transparent));
+}
+.page-chat-btn:focus:not(:focus-visible) {
+  outline: none;
+}
 /* resting, it stands rooted: no bobbing, no shadow that would make it float */
 .page-chat-body {
   display: block;

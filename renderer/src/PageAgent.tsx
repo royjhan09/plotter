@@ -93,19 +93,14 @@ function Sky({ patch, inline }: { patch: Patch; inline?: boolean }): React.JSX.E
           <stop offset="0" stopColor="#a5d8ff" />
           <stop offset="1" stopColor="#e7f5ff" />
         </linearGradient>
-        {/* the patch fades to nothing inside its own box on every side: cut off at the box's edge, it shows as a
-            square on a dark page (on white it was hidden). Round, centred behind the bot; the bottom fades too. */}
-        <radialGradient id={`${id}-fade`} cx="50%" cy="62%" r="48%">
-          <stop offset="0.6" stopColor="#fff" />
+        {/* a true circle wholly inside the box, fading to nothing well before any edge: a fade that meets the box (or
+            is cut by a straight band) shows as a square on a dark page, though on white it looked fine */}
+        <radialGradient id={`${id}-fade`} gradientUnits="userSpaceOnUse" cx={SKY_W / 2} cy={SKY_H * 0.54} r={Math.min(SKY_W / 2, SKY_H * 0.46) - 2}>
+          <stop offset="0.42" stopColor="#fff" />
           <stop offset="1" stopColor="#fff" stopOpacity="0" />
         </radialGradient>
-        <linearGradient id={`${id}-floor`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#000" stopOpacity="0" />
-          <stop offset="1" stopColor="#000" />
-        </linearGradient>
         <mask id={`${id}-mask`}>
           <rect width={SKY_W} height={SKY_H} fill={`url(#${id}-fade)`} />
-          <rect y={SKY_H * 0.78} width={SKY_W} height={SKY_H * 0.22} fill={`url(#${id}-floor)`} />
         </mask>
       </defs>
       <g mask={`url(#${id}-mask)`}>
@@ -325,6 +320,8 @@ export function PageAgent({ open, onToggle, children }: { open: boolean; onToggl
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
     if (!d) return
     swingStop()
+    // a pointer leaves no keyboard focus behind (else the next key press draws the focus ring around it)
+    e.currentTarget.blur()
     if (!d.moved) {
       react('hop')
       onToggle()
