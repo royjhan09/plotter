@@ -98,7 +98,8 @@ function toHtml(text: string): string {
   const tidy = text.replace(/\s*\(\[\]\([^)]*\)\)/g, '').replace(/\[\]\([^)]*\)/g, '')
   const raw = md.parse(normalizeMath(tidy), { async: false })
   const clean = DOMPurify.sanitize(callouts(raw), { USE_PROFILES: { html: true, svg: true, mathMl: true }, ADD_ATTR: ['target'] })
-  return citeChips(clean).replace(/<a /g, '<a target="_blank" rel="noreferrer" ')
+  // pictures from the web load lazily and tell no site where they are shown
+  return citeChips(clean).replace(/<a /g, '<a target="_blank" rel="noreferrer" ').replace(/<img /g, '<img loading="lazy" referrerpolicy="no-referrer" ')
 }
 
 type Piece =
@@ -225,6 +226,21 @@ const TextPiece = memo(function TextPiece({ text, live }: { text: string; live: 
   useEffect(() => {
     const root = ref.current
     if (!root) return
+    // a picture from the web that will not load (gone, or the site refuses) becomes a link to it, never a broken box
+    const broken = (e: Event): void => {
+      const img = e.target
+      if (!(img instanceof HTMLImageElement) || !img.src) return
+      const a = document.createElement('a')
+      a.className = 'md-pic-link'
+      a.href = img.src
+      a.target = '_blank'
+      a.rel = 'noreferrer'
+      a.textContent = `Picture: ${img.alt || new URL(img.src).hostname.replace(/^www\./, '')}`
+      img.replaceWith(a)
+    }
+    root.addEventListener('error', broken, true)
+    // one that failed before this ran
+    root.querySelectorAll('img').forEach((img) => img.complete && img.naturalWidth === 0 && img.src && broken({ target: img } as unknown as Event))
     root.querySelectorAll('pre').forEach((pre) => {
       if (pre.querySelector('.copy')) return
       const b = document.createElement('button')
@@ -237,8 +253,8 @@ const TextPiece = memo(function TextPiece({ text, live }: { text: string; live: 
       }
       pre.appendChild(b)
     })
-    if (live) return
-    const cleanups: (() => void)[] = []
+    const cleanups: (() => void)[] = [() => root.removeEventListener('error', broken, true)]
+    if (live) return () => cleanups.forEach((c) => c())
     root.querySelectorAll<HTMLDivElement>('.viz[data-src]').forEach((el) => {
       const src = new TextDecoder().decode(Uint8Array.from(atob(el.dataset['src'] ?? ''), (c) => c.charCodeAt(0)))
       if (el.dataset['kind'] === 'chart') cleanups.push(renderChart(el, src))

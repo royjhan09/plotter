@@ -21,6 +21,7 @@ import { connectorTools } from './connectors'
 import { marketTools } from './marketChat'
 import { pageSetup } from './pageChat'
 import { GUEST_OFFER, WORKFLOW_GUIDE, WORKFLOW_ROLE, workflowTools } from './workflow'
+import { pagePicturesTool } from './webPictures'
 import type { Attachment, BesideChat, Chat, SendRequest } from '../shared/api'
 
 /**
@@ -656,7 +657,10 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
   if (role) add('role', ROLE_PROMPT(role, companyIdOf(chat)))
   const team = req.asRole && role && chat?.team ? TEAM_PROMPT(role, chat, req) : ''
   add('team', team)
-  if (webSearch) add('web', WEB_INSTRUCTIONS)
+  if (webSearch) {
+    add('web', WEB_INSTRUCTIONS)
+    use('web', [pagePicturesTool()])
+  }
   if (can('memory', f.memory)) {
     add('memory', MEMORY_INSTRUCTIONS(recentMemories()))
     use('memory', memoryTools())
@@ -823,7 +827,10 @@ ${method}` : WORKFLOW_GUIDE)
 async function guestSetup(req: SendRequest, chat: Chat | undefined, web: boolean): Promise<Awaited<ReturnType<typeof buildSetup>>> {
   const parts: SetupPart[] = [{ name: 'base', text: INSTRUCTIONS }]
   const tools: (LocalTool & { pack: string })[] = []
-  if (web) parts.push({ name: 'web', text: WEB_INSTRUCTIONS })
+  if (web) {
+    parts.push({ name: 'web', text: WEB_INSTRUCTIONS })
+    tools.push({ ...pagePicturesTool(), pack: 'web' })
+  }
   parts.push({ name: 'workflow-role', text: WORKFLOW_ROLE })
   const market = await marketTools()
   if (market.tools.length) {

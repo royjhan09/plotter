@@ -10,6 +10,9 @@ import {
   copyOf,
   costLabel,
   edgePath,
+  edgeTone,
+  readRunSummary,
+  type WorkflowRunSummary,
   IDEA_KINDS,
   layoutCopy,
   nextMove,
@@ -97,19 +100,70 @@ export function MapperAvatar({ size = 30, working = false, className = '' }: { s
 /** The card a mapper's tool leaves in its reply: what it drew, and a way to open the diagram. */
 export function WorkflowRunCard({ run }: { run: ToolRun }): React.JSX.Element {
   const { open, current } = useWorkflow()
-  const id = run.output ?? ''
+  const sum = readRunSummary(run.output)
+  const id = sum.id
+  const full = 'steps' in sum ? sum : null
   return (
-    <div className="toolrun workflow">
+    <div className={`toolrun workflow ${full ? 'wf-run' : ''}`}>
       <button className="toolrun-head" onClick={() => id && open(id)} disabled={!id || current?.id === id}>
         <span className="toolrun-icon wf-run-icon">
           <MapperAvatar size={16} />
         </span>
         <span className="toolrun-title">{run.title}</span>
+        {full?.copy && !run.title.includes(full.copy) && <span className="wf-run-copy">{full.copy}</span>}
         {id && current?.id !== id && <span className="toolrun-toggle">Open diagram</span>}
       </button>
+      {full && (full.steps.length > 0 || full.after) && <RunBody sum={full} />}
     </div>
   )
 }
+
+/** What one of the mapper's changes did: the steps, then one run's time and cost before → after. */
+function RunBody({ sum }: { sum: WorkflowRunSummary }): React.JSX.Element {
+  const { before: a, after: b } = sum
+  const shift = (x: number, y: number, label: (v: number) => string, icon: string, what: string): React.JSX.Element => {
+    const d = y - x
+    const same = Math.abs(d) < (what === 'time' ? 1 / 120 : 0.005)
+    return (
+      <span className={`wf-run-total ${same ? 'same' : d < 0 ? 'save' : 'add'}`} title={same ? `One run's ${what}: no change` : `One run's ${what}: ${label(x)} before, ${label(y)} now`}>
+        <i aria-hidden="true">{icon}</i>
+        {same ? (
+          label(y)
+        ) : (
+          <>
+            <s>{label(x)}</s> → <b>{label(y)}</b>
+            <em>
+              {d < 0 ? '−' : '+'}
+              {label(Math.abs(d))}
+            </em>
+          </>
+        )}
+      </span>
+    )
+  }
+  const changed = !!a && !!b && (Math.abs(b.minutes - a.minutes) >= 1 / 120 || Math.abs(b.cost - a.cost) >= 0.005)
+  return (
+    <div className="wf-run-body">
+      {sum.steps.map((st, i) => (
+        <div key={i} className={`wf-run-step ${st.fresh ? 'fresh' : ''} ${st.gone ? 'gone' : ''}`}>
+          <b>{st.label}</b>
+          <span>{st.what}</span>
+        </div>
+      ))}
+      {sum.more > 0 && <div className="wf-run-more">and {sum.more} more</div>}
+      {b && (
+        <div className="wf-run-totals">
+          <span className="wf-run-per">{changed ? 'One run' : a ? 'One run, no change' : 'One run now'}</span>
+          {a ? shift(a.minutes, b.minutes, minutesLabel, '⏱', 'time') : <span className="wf-run-total same"><i aria-hidden="true">⏱</i>{minutesLabel(b.minutes)}</span>}
+          {a ? shift(a.cost, b.cost, costLabel, '$', 'cost') : <span className="wf-run-total same">{costLabel(b.cost)}</span>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** A link's label as a pill (green for a yes-way, orange for a no-way), so it reads at a glance. */
+const tagW = (t: string): number => Math.round(t.length * 6.7 + 18)
 
 // ---------------------------------------------------------------- motion
 
@@ -205,7 +259,13 @@ export function workflowSvg(wf: Workflow, c: WorkflowCopy): string {
       if (!a || !z) return ''
       const isBack = back.has(e.id) || z.y <= a.y
       const p = edgePath(a, z, isBack)
-      return `<path d="${p.d}" fill="none" stroke="${isBack ? '#f08c00' : '#868e96'}" stroke-width="1.8" ${isBack ? 'stroke-dasharray="6 5"' : ''}/><polygon points="${p.tip}" fill="${isBack ? '#f08c00' : '#868e96'}"/>${e.label ? `<text x="${p.mid.x + (isBack ? 6 : 8)}" y="${p.mid.y + 4}" font-size="11" fill="#495057">${xml(e.label)}</text>` : ''}`
+      return `<path d="${p.d}" fill="none" stroke="${isBack ? '#f08c00' : '#868e96'}" stroke-width="1.8" ${isBack ? 'stroke-dasharray="6 5"' : ''}/><polygon points="${p.tip}" fill="${isBack ? '#f08c00' : '#868e96'}"/>${e.label ? (() => {
+        const tone = edgeTone(e.label) || (isBack ? 'no' : '')
+        const [fill, line, ink] = tone === 'yes' ? ['#ebfbee', '#2f9e44', '#2b8a3e'] : tone === 'no' ? ['#fff4e6', '#f08c00', '#d9480f'] : ['#ffffff', '#ced4da', '#343a40']
+        const w = tagW(e.label)
+        const x = p.mid.x + (isBack ? 6 : 8)
+        return `<rect x="${x}" y="${p.mid.y - 10}" width="${w}" height="20" rx="10" fill="${fill}" stroke="${line}" stroke-width="1.2"/><text x="${x + w / 2}" y="${p.mid.y + 4}" text-anchor="middle" font-size="12" font-weight="600" fill="${ink}">${xml(e.label)}</text>`
+      })() : ''}`
     })
     .join('')
   const nums = stepNumbers(at, c)
@@ -1441,10 +1501,17 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
       ? move!.steps
           .filter((x) => x.id !== sel?.node && x.id !== picked && !affected.has(x.id))
           .sort((a, b) => (nums.get(a.id) ?? 999) - (nums.get(b.id) ?? 999))
-          .map((x, i) => [x.id, { tag: x.tag, i: i % 4 }] as const)
+          .map((x) => [x.id, { tag: x.tag, now: false }] as [string, { tag: string; now: boolean }])
       : []
   )
   const moveSteps = move ? [...move.steps].sort((a, b) => (nums.get(a.id) ?? 999) - (nums.get(b.id) ?? 999)) : []
+  // only one step rings: the one Show me goes to next (the others keep a quiet tag), so the eye knows where to go
+  if (questOf.size) {
+    const order = moveSteps.map((x) => x.id)
+    const from = moveSteps.length ? moveAt % moveSteps.length : 0
+    const nowId = [...order.slice(from), ...order.slice(0, from)].find((id) => questOf.has(id))
+    if (nowId) questOf.get(nowId)!.now = true
+  }
   /** Show me: the next step of the move (round and round), its card open where you act on it; or the Compare view. */
   const showMe = (): void => {
     if (!move) return
@@ -1668,11 +1735,19 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                         setSel({ edge: ed.id })
                       }}
                     />
-                    {(ed.label || (isBack && reps && reps > 1)) && (
-                      <text className="wf-edge-label" x={p.mid.x + (isBack ? 6 : 8)} y={p.mid.y + 4}>
-                        {[ed.label, isBack && reps && reps > 1 ? `×${reps}` : ''].filter(Boolean).join(' ')}
-                      </text>
-                    )}
+                    {(ed.label || (isBack && reps && reps > 1)) &&
+                      (() => {
+                        const text = [ed.label, isBack && reps && reps > 1 ? `×${reps}` : ''].filter(Boolean).join(' ')
+                        const w = tagW(text)
+                        return (
+                          <g className={`wf-edge-tag ${edgeTone(ed.label) || (isBack ? 'no' : '')}`} transform={`translate(${p.mid.x + (isBack ? 6 : 8)} ${p.mid.y - 10})`}>
+                            <rect width={w} height={20} rx={10} />
+                            <text x={w / 2} y={14}>
+                              {text}
+                            </text>
+                          </g>
+                        )
+                      })()}
                   </g>
                 )
               })}
@@ -1702,7 +1777,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                 <div
                   key={n.id}
                   data-node={n.id}
-                  className={`wf-node kind-${n.kind} ${d !== undefined ? 'enter' : ''} ${pulse !== undefined && d === undefined ? 'pulse' : ''} ${sel?.node === n.id ? 'sel' : ''} ${picked === n.id ? 'picked' : ''} ${affected.has(n.id) ? `affected ${affected.get(n.id)!.gone ? 'gone' : ''}` : ''} ${n.pos ? 'pinned' : ''} ${pointedIds.has(n.id) ? 'pointed' : ''} ${questOf.has(n.id) ? 'quest' : ''} ${cleared.has(n.id) ? 'quest-done' : ''}`}
+                  className={`wf-node kind-${n.kind} ${d !== undefined ? 'enter' : ''} ${pulse !== undefined && d === undefined ? 'pulse' : ''} ${sel?.node === n.id ? 'sel' : ''} ${picked === n.id ? 'picked' : ''} ${affected.has(n.id) ? `affected ${affected.get(n.id)!.gone ? 'gone' : ''}` : ''} ${n.pos ? 'pinned' : ''} ${pointedIds.has(n.id) ? 'pointed' : ''} ${questOf.has(n.id) ? `quest ${questOf.get(n.id)!.now ? 'quest-now' : ''}` : ''} ${cleared.has(n.id) ? 'quest-done' : ''}`}
                   style={{ transform: `translate(${p.x}px, ${p.y}px)`, ...(d !== undefined ? { ['--d' as string]: `${d}ms` } : pulse !== undefined ? { ['--d' as string]: `${pulse}ms` } : {}) }}
                   onPointerDown={(e) => onNodeDown(e, n)}
                   onPointerEnter={() => setHover(n.id)}
@@ -1712,7 +1787,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                   {affected.has(n.id) && <span className="wf-affect-tag">{affected.get(n.id)!.tag}</span>}
                   {questOf.has(n.id) && (
                     <>
-                      <span className="wf-quest-ring" aria-hidden="true" style={{ ['--qd' as string]: `${questOf.get(n.id)!.i * 260}ms` }} />
+                      {questOf.get(n.id)!.now && <span className="wf-quest-ring" aria-hidden="true" />}
                       <span className="wf-quest-tag">{questOf.get(n.id)!.tag}</span>
                     </>
                   )}
@@ -1943,7 +2018,7 @@ function Inspector({ node, copy, isPlan = false, startTab = 'details', focusIdea
           <span className="wf-ins-lab">
             Minutes <OriginTag m={m} f="minutes" />
           </span>
-          <input type="number" min={0} defaultValue={m.minutes ?? ''} onBlur={(e) => numIn(e.target.value) !== m.minutes && measure({ minutes: numIn(e.target.value) })} />
+          <input type="number" min={0} step="any" defaultValue={m.minutes ?? ''} onBlur={(e) => numIn(e.target.value) !== m.minutes && measure({ minutes: numIn(e.target.value) })} />
         </label>
         <label>
           <span className="wf-ins-lab">

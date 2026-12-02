@@ -326,12 +326,102 @@ export function totals(c: WorkflowCopy): WorkflowTotals {
 
 export function minutesLabel(m: number): string {
   if (!m) return '0m'
+  // under a minute in seconds (20s), short times with their seconds (2m 30s)
+  if (m < 1) return `${Math.max(1, Math.round(m * 60))}s`
+  if (m < 10) {
+    const whole = Math.floor(m)
+    const sec = Math.round((m - whole) * 60)
+    return sec === 0 ? `${whole}m` : sec === 60 ? `${whole + 1}m` : `${whole}m ${sec}s`
+  }
   if (m < 60) return `${Math.round(m)}m`
   if (m < 60 * 24) return `${Math.round((m / 60) * 10) / 10}h`
   return `${Math.round((m / 60 / 8) * 10) / 10} work days`
 }
 
 export const costLabel = (c: number): string => `$${c >= 100 ? Math.round(c).toLocaleString() : Math.round(c * 100) / 100}`
+
+/** A link's label as a tone: a yes-way (green), a no-way (orange), or plain. */
+export function edgeTone(label?: string): '' | 'yes' | 'no' {
+  if (!label) return ''
+  if (/^\s*(yes|ok|okay|done|pass(ed)?|approved?|good|correct|complete)\b/i.test(label)) return 'yes'
+  if (/^\s*(no|not|fail(ed)?|reject(ed)?|redo|fix|wrong|missing)\b/i.test(label)) return 'no'
+  return ''
+}
+
+// ---------------------------------------------------------------- what one of the mapper's changes did
+
+/** What a tool card of the mapper shows: the steps it changed and what that did to one run's time and cost. */
+export interface WorkflowRunSummary {
+  id: string
+  copy?: string
+  steps: { label: string; what: string; fresh?: boolean; gone?: boolean }[]
+  /** Steps changed beyond those listed. */
+  more: number
+  /** One run's time and cost before and after (only once something is measured). */
+  before?: { minutes: number; cost: number }
+  after?: { minutes: number; cost: number }
+}
+
+const RUN_STEPS_MAX = 4
+
+export function runSummary(id: string, before: Workflow, after: Workflow, ops: WorkflowOp[]): WorkflowRunSummary {
+  const copyId = ops.map((o) => ('copyId' in o ? o.copyId : '')).find(Boolean)
+  const a = copyId ? copyOf(before, copyId) : undefined
+  const b = copyId ? copyOf(after, copyId) : undefined
+  const touched: string[] = []
+  const touch = (x: string): void => void (x && !touched.includes(x) && touched.push(x))
+  for (const o of ops) {
+    if (o.op === 'add') touch(o.node.id)
+    else if (o.op === 'update' || o.op === 'remove') touch(o.nodeId)
+  }
+  const cut = (t: string, max: number): string => (t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t)
+  const steps: WorkflowRunSummary['steps'] = []
+  for (const nid of touched) {
+    const was = a?.nodes.find((n) => n.id === nid)
+    const now = b?.nodes.find((n) => n.id === nid)
+    if (!was && now) steps.push({ label: now.label, what: 'new step', fresh: true })
+    else if (was && !now) steps.push({ label: was.label, what: 'removed', gone: true })
+    if (!was || !now) continue
+    const parts: string[] = []
+    if (was.label !== now.label) parts.push(`was “${was.label}”`)
+    if (was.kind !== now.kind) parts.push(kindName(now.kind).toLowerCase())
+    if ((was.who ?? '') !== (now.who ?? '')) parts.push(now.who ? `who: ${now.who}` : 'who cleared')
+    if ((was.tool ?? '') !== (now.tool ?? '')) parts.push(now.tool ? `tool: ${now.tool}` : 'tool cleared')
+    if ((was.note ?? '') !== (now.note ?? '')) parts.push(now.note ? `note: ${cut(now.note, 70)}` : 'note cleared')
+    const wm = was.measures
+    const nm = now.measures
+    const pair = (f: (x: number) => string, x?: number, y?: number): string => (y === undefined ? 'cleared' : x === undefined || x === y ? f(y) : `${f(x)} → ${f(y)}`)
+    if (wm?.minutes !== nm?.minutes) parts.push(`⏱ ${pair(minutesLabel, wm?.minutes, nm?.minutes)}`)
+    if (wm?.cost !== nm?.cost) parts.push(pair(costLabel, wm?.cost, nm?.cost))
+    if (wm?.quality !== nm?.quality) parts.push(`★ ${pair(String, wm?.quality, nm?.quality)}`)
+    if (wm?.repeats !== nm?.repeats) parts.push(`× ${pair(String, wm?.repeats, nm?.repeats)}`)
+    const ideas = (now.ideas?.length ?? 0) - (was.ideas?.length ?? 0)
+    if (ideas > 0) parts.push(`${ideas} idea${ideas === 1 ? '' : 's'}`)
+    steps.push({ label: now.label, what: parts.join(' · ') || 'changed' })
+  }
+  const ta = a ? totals(a) : undefined
+  const tb = b ? totals(b) : undefined
+  return {
+    id,
+    ...(b ? { copy: b.name } : {}),
+    steps: steps.slice(0, RUN_STEPS_MAX),
+    more: Math.max(0, steps.length - RUN_STEPS_MAX),
+    ...(ta?.measured ? { before: { minutes: ta.minutes, cost: ta.cost } } : {}),
+    ...(tb?.measured ? { after: { minutes: tb.minutes, cost: tb.cost } } : {})
+  }
+}
+
+/** A mapper tool card's output: its summary, or (cards from before) just the workflow's id. */
+export function readRunSummary(output?: string): WorkflowRunSummary | { id: string } {
+  if (output?.startsWith('{')) {
+    try {
+      return JSON.parse(output) as WorkflowRunSummary
+    } catch {
+      /* an old card */
+    }
+  }
+  return { id: output ?? '' }
+}
 
 // ---------------------------------------------------------------- what the mapper reads
 

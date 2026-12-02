@@ -21,6 +21,7 @@ import {
   LOG_CAP,
   NODE_KINDS,
   parseWorkflowFile,
+  runSummary,
   totals,
   type Workflow,
   type WorkflowEdit,
@@ -295,7 +296,8 @@ export const WORKFLOW_MAPPER = { id: 'workflow', name: 'Workflow mapper', taglin
  */
 export const WORKFLOW_GUIDE = `Workflow diagrams: you draw and change the workflow diagram beside this chat with your tools; the user sees it drawn live and can edit it by hand. You work in a session of your own for this job; when it was started from the user's chat, that chat's latest messages come with your first turn: map what it is about. Introduce yourself by name only in your first reply.
 Draw in batches, as few rounds as you can: one draw_steps call grows a whole branch with its links (a step where paths rejoin lists both in after; a back-and-forth goes in links), and tools that do not depend on each other go in the same round; measure and add_ideas take many steps at once. Do not describe in text what you just drew: say briefly what you did, then ask what you need next.
-Before each user message, Plotter may add a note of what changed in the diagram since you last looked (the user's hand edits, and what you drew earlier). Trust it: the diagram is what the notes say. When you need a step's details (notes, ideas, measures), call read_steps for just those steps.`
+Before each user message, Plotter may add a note of what changed in the diagram since you last looked (the user's hand edits, and what you drew earlier). Trust it: the diagram is what the notes say. When you need a step's details (notes, ideas, measures), call read_steps for just those steps.
+Your chat is narrow (the diagram takes the rest of the window): write short paragraphs with the key numbers in bold; a table has at most 3 columns with a few words in each cell (a remark goes in a line under the table, not in a cell); a list beats a wide table.`
 
 /** In a build without roles: the mapper's whole set-up in one (its job, its method and the ability). */
 export const WORKFLOW_ROLE = `In this chat you are "Workflow mapper", Plotter's own role. You work in a session of your own for this job; when it was started from the user's chat, that chat's latest messages come with your first turn: map what it is about. Introduce yourself by name only in your first reply.
@@ -307,7 +309,8 @@ Work in stages, and do only what you know or are told; then stop and ask before 
 4. Plan. With the user, make copies of the workflow to try (make_copy, e.g. "Plan A: no scanning") and change them, so they can later be built, tried and compared with the original and the common way.
 5. Compare. Totals per copy (time, cost, quality, steps) are shown in the panel's Compare view: talk about the trade-offs.
 Draw in batches: one draw_steps call grows a whole branch (steps and their links). Use measure and add_ideas for many steps at once. Do not describe in text what you just drew; say briefly what you did, then ask what you need next.
-Before each user message, Plotter may add a note of what changed in the diagram since you last looked (the user's hand edits, and what you drew earlier). Trust it: the diagram is what the notes say. When you need a step's details (notes, ideas, measures), call read_steps for just those steps.`
+Before each user message, Plotter may add a note of what changed in the diagram since you last looked (the user's hand edits, and what you drew earlier). Trust it: the diagram is what the notes say. When you need a step's details (notes, ideas, measures), call read_steps for just those steps.
+Your chat is narrow (the diagram takes the rest of the window): write short paragraphs with the key numbers in bold; a table has at most 3 columns with a few words in each cell (a remark goes in a line under the table, not in a cell); a list beats a wide table.`
 
 const str = (v: unknown, max = 200): string => String(v ?? '').trim().slice(0, max)
 const num = (v: unknown): number | undefined => (typeof v === 'number' && isFinite(v) ? v : typeof v === 'string' && v.trim() && isFinite(Number(v)) ? Number(v) : undefined)
@@ -327,9 +330,17 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
     if (!c) throw new Error(`No copy ${str(args['copy'])}. Copies: ${wf.copies.map((x) => `${x.id} "${x.name}"`).join(', ')}`)
     return c.id
   }
+  // the workflow just before the latest change and just after, so the tool card can say what it did to time and cost
+  let last: { before: Workflow; after: Workflow } | null = null
+  const edit = (edits: WorkflowEdit[]): ReturnType<typeof editWorkflow> => {
+    const before = load()
+    const r = editWorkflow(workflowId, edits, 'role')
+    last = { before, after: r.workflow }
+    return r
+  }
   const done = (title: string, ops: WorkflowOp[], extra: Record<string, unknown> = {}): { output: string; run?: { kind: 'workflow'; title: string; output: string } } => ({
     output: JSON.stringify({ ok: true, changes: ops.length, ...extra }),
-    ...(ops.length ? { run: { kind: 'workflow' as const, title, output: workflowId } } : {})
+    ...(ops.length ? { run: { kind: 'workflow' as const, title, output: last ? JSON.stringify(runSummary(workflowId, last.before, last.after, ops)) : workflowId } } : {})
   })
   const fail = (e: unknown): { output: string } => ({ output: JSON.stringify({ error: e instanceof Error ? e.message : String(e) }) })
   const linkProps = { from: { type: 'string' }, to: { type: 'string' }, label: { type: 'string', description: 'e.g. "yes", "fix needed"' }, back: { type: 'boolean', description: 'A back-and-forth: goes back to an earlier step.' } }
@@ -384,7 +395,7 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
           })
           for (const l of Array.isArray(args['links']) ? (args['links'] as Record<string, unknown>[]) : []) edits.push({ op: 'connect', copyId, edge: { id: '', from: ref(l['from']), to: ref(l['to']), ...(str(l['label']) ? { label: str(l['label'], 60) } : {}), ...(l['back'] ? { loop: true } : {}) } })
           // the store moves its counter past the ids taken here
-          const r = editWorkflow(workflowId, edits, 'role')
+          const r = edit(edits)
           const made = Object.fromEntries([...keys.entries()])
           const ids = edits.filter((e): e is Extract<WorkflowEdit, { op: 'add' }> => e.op === 'add').map((e) => `${e.node.id} ${e.node.label}`)
           return done(`Drew ${ids.length} step${ids.length === 1 ? '' : 's'}`, r.ops, { steps: ids, keys: made, skipped: edits.length - r.ops.length })
@@ -413,7 +424,7 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
             for (const k of ['who', 'tool', 'note'] as const) if (typeof c[k] === 'string') (patch as Record<string, unknown>)[k] = str(c[k], k === 'note' ? 600 : 80)
             return { op: 'update', copyId, nodeId: str(c['id']), patch }
           })
-          const r = editWorkflow(workflowId, edits, 'role')
+          const r = edit(edits)
           return done(`Changed ${r.ops.length} step${r.ops.length === 1 ? '' : 's'}`, r.ops)
         } catch (e) {
           return fail(e)
@@ -429,7 +440,7 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
         try {
           const wf = load()
           const copyId = copyFor(wf, args)
-          const r = editWorkflow(workflowId, (Array.isArray(args['ids']) ? (args['ids'] as unknown[]) : []).map((id) => ({ op: 'remove', copyId, nodeId: str(id) })), 'role')
+          const r = edit((Array.isArray(args['ids']) ? (args['ids'] as unknown[]) : []).map((id) => ({ op: 'remove', copyId, nodeId: str(id) })))
           return done(`Removed ${r.ops.length} step${r.ops.length === 1 ? '' : 's'}`, r.ops)
         } catch (e) {
           return fail(e)
@@ -455,7 +466,7 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
             if (e) edits.push({ op: 'disconnect', copyId, edgeId: e.id })
           }
           for (const l of Array.isArray(args['add']) ? (args['add'] as Record<string, unknown>[]) : []) edits.push({ op: 'connect', copyId, edge: { id: '', from: str(l['from']), to: str(l['to']), ...(str(l['label']) ? { label: str(l['label'], 60) } : {}), ...(l['back'] ? { loop: true } : {}) } })
-          const r = editWorkflow(workflowId, edits, 'role')
+          const r = edit(edits)
           return done('Linked steps', r.ops)
         } catch (e) {
           return fail(e)
@@ -528,7 +539,7 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
             if (!m.sources!.length) delete m.sources
             edits.push({ op: 'update', copyId, nodeId: n.id, patch: { measures: m } })
           }
-          const r = editWorkflow(workflowId, edits, 'role')
+          const r = edit(edits)
           const t = totals(copyOf(r.workflow, copyId)!)
           return done(`Measured ${r.ops.length} step${r.ops.length === 1 ? '' : 's'}`, r.ops, { totals: t, ...(kept.length ? { kept_user_numbers: kept } : {}) })
         } catch (e) {
@@ -602,7 +613,7 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
             const idea: WorkflowIdea = { id: '', kind: (Object.keys(IDEA_KINDS).includes(String(i['kind'])) ? i['kind'] : 'process') as WorkflowIdeaKind, name: str(i['name'], 80), why: str(i['why'], 300), ...(/^https?:\/\//.test(str(i['link'])) ? { link: str(i['link'], 300) } : {}), ...(Object.keys(effect).length ? { effect } : {}), ...(affects.length ? { affects } : {}) }
             byStep.set(n.id, [...(byStep.get(n.id) ?? n.ideas ?? []), idea])
           }
-          const r = editWorkflow(workflowId, [...byStep.entries()].map(([nodeId, ideas]) => ({ op: 'update', copyId, nodeId, patch: { ideas } })), 'role')
+          const r = edit([...byStep.entries()].map(([nodeId, ideas]) => ({ op: 'update', copyId, nodeId, patch: { ideas } })))
           return done(`Added ideas to ${r.ops.length} step${r.ops.length === 1 ? '' : 's'}`, r.ops)
         } catch (e) {
           return fail(e)
@@ -618,7 +629,7 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
         try {
           const wf = load()
           const from = str(args['from']) === 'none' ? undefined : copyFor(wf, { copy: args['from'] })
-          const r = editWorkflow(workflowId, [{ op: 'copy', copyId: '', name: str(args['name'], 60) || 'Plan', ...(str(args['about']) ? { about: str(args['about'], 400) } : {}), ...(from ? { from } : {}) }], 'role')
+          const r = edit([{ op: 'copy', copyId: '', name: str(args['name'], 60) || 'Plan', ...(str(args['about']) ? { about: str(args['about'], 400) } : {}), ...(from ? { from } : {}) }])
           const made = r.ops[0]
           if (made && made.op === 'copy') active = made.copyId
           return done(`Made the copy “${str(args['name'], 60)}”`, r.ops, { copy: active })
@@ -651,7 +662,7 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
       label: () => 'Naming the workflow…',
       run: async (args) => {
         try {
-          const r = editWorkflow(workflowId, [{ op: 'goal', ...(str(args['title']) ? { title: str(args['title'], 120) } : {}), ...(typeof args['goal'] === 'string' ? { goal: str(args['goal'], 600) } : {}) }], 'role')
+          const r = edit([{ op: 'goal', ...(str(args['title']) ? { title: str(args['title'], 120) } : {}), ...(typeof args['goal'] === 'string' ? { goal: str(args['goal'], 600) } : {}) }])
           return { output: JSON.stringify({ ok: true, changes: r.ops.length }) }
         } catch (e) {
           return fail(e)
