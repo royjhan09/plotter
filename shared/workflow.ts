@@ -401,6 +401,14 @@ export function runSummary(id: string, before: Workflow, after: Workflow, ops: W
     if (ideas > 0) parts.push(`${ideas} idea${ideas === 1 ? '' : 's'}`)
     steps.push({ label: now.label, what: parts.join(' · ') || 'changed' })
   }
+  // a change that only links or unlinks steps: say which
+  if (!steps.length) {
+    const name = (nid: string): string => b?.nodes.find((n) => n.id === nid)?.label ?? a?.nodes.find((n) => n.id === nid)?.label ?? nid
+    for (const o of ops) {
+      if (o.op === 'connect') steps.push({ label: `${name(o.edge.from)} → ${name(o.edge.to)}`, what: o.edge.loop ? 'linked back' : 'linked' })
+      else if (o.op === 'disconnect' && o.before?.edge) steps.push({ label: `${name(o.before.edge.from)} → ${name(o.before.edge.to)}`, what: 'unlinked', gone: true })
+    }
+  }
   const ta = a ? totals(a) : undefined
   const tb = b ? totals(b) : undefined
   return {

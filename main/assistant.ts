@@ -738,7 +738,8 @@ ${method}` : WORKFLOW_GUIDE)
   // skills: their names and descriptions always (as in ChatGPT); a skill's instructions only when opened
   // a role with its own skills sees only those (and pays only for their lines); others keep the switch
   const roleSkills = role?.skillIds?.filter((id) => id !== ownSkill)
-  const skills = role?.skillIds?.length ? (roleSkills?.length ? skillSetup(roleSkills) : null) : can('skills', true) ? skillSetup() : null
+  // a role's own method (the Workflow mapper's) is not for other chats to open: it cost them a round and pulled them off topic
+  const skills = role?.skillIds?.length ? (roleSkills?.length ? skillSetup(roleSkills) : null) : can('skills', true) ? skillSetup(undefined, [WORKFLOW_SKILL]) : null
   if (skills) {
     add('skills', skills.instructions)
     use('skills', skills.tools)
@@ -764,7 +765,7 @@ ${method}` : WORKFLOW_GUIDE)
   if (diagram) {
     lazy.push({
       name: 'workflow_diagram',
-      brief: `the workflow diagram beside this chat, drawn by Workflow mapper (also in this chat: the user switches who answers; its replies are marked [Workflow mapper]): open it to see its steps, links and numbers when the talk turns to them`,
+      brief: `the workflow diagram beside this chat, drawn by Workflow mapper (also in this chat: the user switches who answers; its replies are marked [Workflow mapper]; never put such a label in your own reply): open it to see its steps, links and numbers when the talk turns to them`,
       guide: `${compactWorkflow(diagram, req.diagram!.copyId)}
 You can read it; only Workflow mapper changes it. When the user wants it changed, help them settle what, and say they can switch to Workflow mapper (the switch above the message box) to have it drawn.`,
       tools: []
@@ -893,11 +894,12 @@ export async function reply(req: SendRequest, handlers: ConversationHandlers, si
       instructions: parts.map((x) => x.text).join('\n\n'),
       // in a team chat, the other members' messages are theirs, not this member's own
       history: team ? teamHistory(req.history, role!.id, req, chat?.team?.mode === 'tag') : req.history,
-      ...(team ? { cacheKey: `team:${chat!.id}:${role!.id}` } : {}),
+      // calls that share a prefix go to the same cache: a team member's turns, and each chat's own replies (its history
+      // is the long part; without a key, rounds of one reply were often served from a cold cache)
+      cacheKey: team ? `team:${chat!.id}:${role!.id}` : req.guest ? `mapper:${req.chatId}` : `chat:${req.chatId}`,
       webSearch,
       tools: lab ? tools.map(dryRun) : tools,
       verbosity: req.research ? 'high' : 'medium',
-      ...(req.guest ? { cacheKey: `guest:${req.guest.id}` } : {}),
       tag: lab ? lab.tag : req.guest ? `guest:${req.guest.id}` : team ? `member:${role!.name}` : role ? `role:${role.name}` : 'chat'
     },
     { ...handlers, onDelta: (t) => ((text += t), handlers.onDelta(t)) },

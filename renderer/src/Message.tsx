@@ -56,6 +56,7 @@ export function Message({
   thought,
   chatId,
   onProject,
+  onMap,
   projectBusy = false,
   side,
   role,
@@ -70,6 +71,8 @@ export function Message({
   chatId?: string
   /** "Create project" (on a chat's last reply): sums the chat up into a brief and hands it to Claude Code. */
   onProject?: () => void
+  /** Plotter's reply in a chat the mapper is in: hand what was discussed to the mapper to draw. */
+  onMap?: () => void
   projectBusy?: boolean
   /** In split view: sends this reply to the chat beside (which answers it). */
   side?: SideAction
@@ -180,10 +183,16 @@ export function Message({
         {m.error && m.error !== 'Stopped.' && <div className="error">{m.error}</div>}
         {m.error === 'Stopped.' && <div className="stopped">Stopped</div>}
         {m.partial && !typing && !m.error && <div className="stopped cut">Cut off before it finished (the app closed or lost the reply). Send your message again to get the rest.</div>}
-        {!typing && m.text && ((m.sources?.length ?? 0) > 0 || onProject || side) && (
+        {!typing && m.text && ((m.sources?.length ?? 0) > 0 || onProject || onMap || side) && (
           <div className="msg-actions">
             {m.sources && m.sources.length > 0 && <Sources sources={m.sources} />}
             {side && <SendBeside side={side} m={m} />}
+            {onMap && (
+              <button className="map-this-btn" title="Switch to the Workflow mapper and have it change the diagram to match what you discussed" onClick={onMap}>
+                <MapperAvatar size={18} />
+                Update the map with this
+              </button>
+            )}
             {onProject && (
               <button
                 className="project-btn"

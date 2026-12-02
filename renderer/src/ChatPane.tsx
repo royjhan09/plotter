@@ -529,6 +529,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         }
         if (/```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer|decided)/i.test(last.text)) msgs[msgs.length - 1] = { ...last, text: last.text.replace(/\n*```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer|decided)[ \t]*\n[\s\S]*?```/gi, '').replace(/\n*```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer|decided)[ \t]*\n[\s\S]*$/i, '') }
         if (offer) msgs[msgs.length - 1] = { ...msgs[msgs.length - 1]!, offer }
+        // the speaker labels each reads the other's replies with are not part of a reply (a model sometimes copies one)
+        if (/^\[(Workflow mapper|Plotter)\][ \t]*/m.test(msgs[msgs.length - 1]!.text)) msgs[msgs.length - 1] = { ...msgs[msgs.length - 1]!, text: msgs[msgs.length - 1]!.text.replace(/^\[(Workflow mapper|Plotter)\][ \t]*\n?/gm, '') }
         // finished (or stopped, or failed with a reason): no longer being written
         {
           const { partial: _p, ...whole } = msgs[msgs.length - 1]!
@@ -873,6 +875,22 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     } catch (e) {
       toast(`Could not bring in the Workflow mapper: ${cleanError(e)}`)
     }
+  }
+
+  /** Plotter's latest reply in a chat the mapper is in (it gets "Update the map with this"), unless the mapper spoke since. */
+  const lastPlotter = (() => {
+    if (!chat?.guest) return -1
+    for (let i = (chat.messages.length ?? 0) - 1; i >= 0; i--) {
+      const m = chat.messages[i]!
+      if (m.role !== 'assistant' || !m.text) continue
+      return m.speaker ? -1 : i
+    }
+    return -1
+  })()
+  /** Hands what was just discussed with Plotter to the mapper: it answers next and changes the diagram to match. */
+  const mapThis = (): void => {
+    setWho('mapper')
+    void sendRef.current('Update the map with what Plotter and I just discussed.').catch(() => undefined)
   }
 
   /** The switch above the message box: who answers next (both read the whole chat). */
@@ -1439,6 +1457,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                 key={m.id}
                 m={m}
                 chatId={chat?.id}
+                {...(i === lastPlotter && !pending ? { onMap: mapThis } : {})}
                 typing={!!pending && i === messages.length - 1 && m.role === 'assistant'}
                 activity={activity}
                 thought={thought}

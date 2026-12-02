@@ -1193,6 +1193,50 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     return { x: (cx - r.left - c.x) / c.k, y: (cy - r.top - c.y) / c.k }
   }
   const [linking, setLinking] = useState<{ from: string; x: number; y: number } | null>(null)
+  // a step can be added anywhere: resting on empty space shows a + there; pointing at a line shows a + on it (insert)
+  const [addSpot, setAddSpot] = useState<{ x: number; y: number; sx: number; sy: number } | null>(null)
+  const [plusEdge, setPlusEdge] = useState<string | null>(null)
+  const restTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const edgeLeave = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const onViewMove = (e: React.PointerEvent): void => {
+    if (restTimer.current) clearTimeout(restTimer.current)
+    if (e.buttons || pointing || linking || view !== 'diagram') return setAddSpot(null)
+    const t = e.target as HTMLElement
+    const empty = !t.closest('[data-node], .wf-edge, .wf-float, button, input, .wf-add-here, .wf-edge-plus')
+    // moved well away from the + that is showing: it goes
+    if (addSpot && Math.hypot(e.clientX - addSpot.sx, e.clientY - addSpot.sy) > 36) setAddSpot(null)
+    if (!empty) return
+    const sx = e.clientX
+    const sy = e.clientY
+    restTimer.current = setTimeout(() => setAddSpot({ ...toWorld(sx, sy), sx, sy }), 450)
+  }
+  /** A new step where the + was (pinned there, not linked yet: drag its + to link it). */
+  const addHere = (): void => {
+    if (!copy || !addSpot) return
+    const id = fid()
+    const at = { x: Math.round(addSpot.x - NODE_W / 2), y: Math.round(addSpot.y - NODE_H / 2) }
+    setAddSpot(null)
+    void apply([{ op: 'add', copyId: copy.id, node: { id, label: 'New step', kind: 'step', pos: at } }]).then(() => {
+      setSel({ node: id })
+      setRenaming(id)
+    })
+  }
+  /** A new step on a line: the line now runs through it (its label stays on the first half). */
+  const insertOn = (edgeId: string): void => {
+    const ed = copy?.edges.find((x) => x.id === edgeId)
+    if (!copy || !ed) return
+    const id = fid()
+    setPlusEdge(null)
+    void apply([
+      { op: 'disconnect', copyId: copy.id, edgeId: ed.id },
+      { op: 'add', copyId: copy.id, node: { id, label: 'New step', kind: 'step' } },
+      { op: 'connect', copyId: copy.id, edge: { id: '', from: ed.from, to: id, ...(ed.label ? { label: ed.label } : {}) } },
+      { op: 'connect', copyId: copy.id, edge: { id: '', from: id, to: ed.to } }
+    ]).then(() => {
+      setSel({ node: id })
+      setRenaming(id)
+    })
+  }
   const stopFollow = (): void => {
     camGoal.current = null
     setFollow(false)
@@ -1512,15 +1556,6 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     const nowId = [...order.slice(from), ...order.slice(0, from)].find((id) => questOf.has(id))
     if (nowId) questOf.get(nowId)!.now = true
   }
-  /** Show me: the next step of the move (round and round), its card open where you act on it; or the Compare view. */
-  const showMe = (): void => {
-    if (!move) return
-    if (move.open === 'compare') return setView('compare')
-    if (!moveSteps.length) return
-    const at = moveAt % moveSteps.length
-    setMoveAt(at + 1)
-    goTo(moveSteps[at]!.id, undefined, move.open === 'ideas' ? 'ideas' : 'details')
-  }
   const delay = (m: Map<string, number>, id: string): number | undefined => {
     const d = m.get(id)
     return d === undefined ? undefined : d
@@ -1649,36 +1684,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
         </span>
       </div>
       <StageTrack stages={stages} just={just} {...(askers.has(target.id) ? { onPick: (st: WorkflowStage) => askers.get(target.id)?.ask(STAGE_ASK[st.key]) } : {})} />
-      {/* the next move, under the stages: what to do now and why, Show me (round its steps) and Ask the mapper */}
-      {showMove && view === 'diagram' && (
-        <div key={moveKey} className={`wf-quest stage-${move!.stage}`} role="status" title={move!.detail}>
-          <span className="wf-quest-dot" aria-hidden="true" />
-          <span className="wf-quest-head">Next</span>
-          <b className="wf-quest-title">{move!.title}</b>
-          <span className="wf-quest-detail">{move!.detail}</span>
-          {move!.progress && (
-            <span className="wf-quest-bar" title={`${move!.progress.done} of ${move!.progress.of} done`}>
-              <i style={{ width: `${Math.round((move!.progress.done / Math.max(1, move!.progress.of)) * 100)}%` }} />
-              <span>
-                {move!.progress.done}/{move!.progress.of}
-              </span>
-            </span>
-          )}
-          {(move!.open === 'compare' || moveSteps.length > 0) && (
-            <button className="btn small primary" onClick={showMe}>
-              {move!.open === 'compare' ? 'Compare' : moveSteps.length > 1 ? `Show me ${(moveAt % moveSteps.length) + 1}/${moveSteps.length}` : 'Show me'}
-            </button>
-          )}
-          {canAsk && (
-            <button className="btn small ghost" onClick={() => askers.get(target.id)?.ask(STAGE_ASK[move!.stage])}>
-              Ask the mapper
-            </button>
-          )}
-          <button className="wf-quest-x" title="Hide until the next stage" aria-label="Hide the next move" onClick={() => setMoveOff(move!.stage)}>
-            ×
-          </button>
-        </div>
-      )}
+      {/* the next move shows on the diagram itself (a ring on the step to act on, tags on the rest), not as a strip above it */}
       {view === 'compare' ? (
         <Compare wf={wf} onOpen={(id) => (setView('diagram'), onCopy(id))} onRemove={(id) => void apply([{ op: 'removeCopy', copyId: id }]).then(() => id === copy.id && onCopy(wf.copies.find((x) => x.id !== id)!.id))} />
       ) : (
@@ -1708,7 +1714,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
               </button>
             </div>
           </div>
-        <div className={`wf-view ${picked ? 'spot' : ''} ${pointing ? 'pointing' : ''}`} ref={viewRef} onPointerDown={onBackgroundDown} onPointerDownCapture={onViewDownCapture}>
+        <div className={`wf-view ${picked ? 'spot' : ''} ${pointing ? 'pointing' : ''}`} ref={viewRef} onPointerDown={onBackgroundDown} onPointerDownCapture={onViewDownCapture} onPointerMove={onViewMove} onPointerLeave={() => (restTimer.current && clearTimeout(restTimer.current), setAddSpot(null))}>
           <div className="wf-stage" style={{ transform: `translate(${c.x}px, ${c.y}px) scale(${c.k})` }}>
             <svg className="wf-lines" width="1" height="1" aria-hidden="true">
               {shown!.edges.map((ed) => {
@@ -1730,6 +1736,11 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                     <path
                       className="wf-edge-hit"
                       d={p.d}
+                      onPointerEnter={() => {
+                        if (edgeLeave.current) clearTimeout(edgeLeave.current)
+                        if (!isBack && !pointing) setPlusEdge(ed.id)
+                      }}
+                      onPointerLeave={() => (edgeLeave.current = setTimeout(() => setPlusEdge((x) => (x === ed.id ? null : x)), 350))}
                       onPointerDown={(e) => {
                         e.stopPropagation()
                         setSel({ edge: ed.id })
@@ -1757,6 +1768,34 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                   return a ? <path className="wf-edge-draft" d={`M ${a.x + NODE_W / 2} ${a.y + NODE_H} L ${linking.x} ${linking.y}`} /> : null
                 })()}
             </svg>
+            {plusEdge &&
+              !pointing &&
+              (() => {
+                const ed = shown!.edges.find((x) => x.id === plusEdge)
+                const a = ed ? pos(ed.from) : undefined
+                const z = ed ? pos(ed.to) : undefined
+                if (!ed || !a || !z) return null
+                const mid = edgePath(a, z, false).mid
+                return (
+                  <button
+                    className="wf-edge-plus"
+                    style={{ left: mid.x, top: mid.y }}
+                    title="Add a step on this line"
+                    aria-label="Add a step on this line"
+                    onPointerEnter={() => edgeLeave.current && clearTimeout(edgeLeave.current)}
+                    onPointerLeave={() => setPlusEdge(null)}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={() => insertOn(ed.id)}
+                  >
+                    +
+                  </button>
+                )
+              })()}
+            {addSpot && (
+              <button className="wf-add-here" style={{ left: addSpot.x, top: addSpot.y }} title="Add a step here" aria-label="Add a step here" onPointerDown={(e) => e.stopPropagation()} onClick={addHere}>
+                +
+              </button>
+            )}
             {f.ghosts
               .filter((g) => g.until > now)
               .map((g) => (
@@ -1932,7 +1971,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
               Fit all
             </button>
           </div>
-          {selNode && <Inspector key={`${selNode.id}-${sel?.tab ?? ''}`} node={selNode} copy={copy} isPlan={isPlan} onAskIdeas={canAsk ? () => askIdeas(`Ideas for "${selNode.label}": `) : undefined} onTry={(idea) => tryIdea(selNode.id, idea)} onFocusIdea={(ideaId) => setSel({ node: selNode.id, tab: 'ideas', idea: ideaId })} {...(sel?.tab ? { startTab: sel.tab } : {})} {...(sel?.idea ? { focusIdea: sel.idea } : {})} onApply={(patch) => void apply([{ op: 'update', copyId: copy.id, nodeId: selNode.id, patch }])} onRemove={() => (void apply([{ op: 'remove', copyId: copy.id, nodeId: selNode.id }]), setSel(null))} onUnpin={() => void apply([{ op: 'move', copyId: copy.id, nodeId: selNode.id, pos: null }])} onClose={() => setSel(null)} />}
+          {selNode && <Inspector key={`${selNode.id}-${sel?.tab ?? ''}-${selNode.label}`} node={selNode} copy={copy} isPlan={isPlan} onAskIdeas={canAsk ? () => askIdeas(`Ideas for "${selNode.label}": `) : undefined} onTry={(idea) => tryIdea(selNode.id, idea)} onFocusIdea={(ideaId) => setSel({ node: selNode.id, tab: 'ideas', idea: ideaId })} {...(sel?.tab ? { startTab: sel.tab } : {})} {...(sel?.idea ? { focusIdea: sel.idea } : {})} onApply={(patch) => void apply([{ op: 'update', copyId: copy.id, nodeId: selNode.id, patch }])} onRemove={() => (void apply([{ op: 'remove', copyId: copy.id, nodeId: selNode.id }]), setSel(null))} onUnpin={() => void apply([{ op: 'move', copyId: copy.id, nodeId: selNode.id, pos: null }])} onClose={() => setSel(null)} />}
           {selEdge && (
             <div className="wf-float wf-edgebar">
               <input

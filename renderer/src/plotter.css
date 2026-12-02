@@ -16555,3 +16555,75 @@ button.todos-group-head {
     animation: none;
   }
 }
+
+/* under Plotter's reply in a chat the mapper is in: hand the discussion to the mapper */
+.msg-actions .map-this-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px 4px 7px;
+  border: 1px solid color-mix(in srgb, var(--leaf) 40%, var(--sand));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--leaf) 7%, var(--surface));
+  color: var(--leaf-text);
+  font: inherit;
+  font-size: var(--type-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.msg-actions .map-this-btn:hover {
+  background: color-mix(in srgb, var(--leaf) 14%, var(--surface));
+}
+.msg-actions .map-this-btn:active {
+  scale: 0.96;
+}
+
+/* add a step anywhere: a + where the pointer rests on empty space (dashed: nothing there yet), and one on a line (insert) */
+.wf-add-here,
+.wf-edge-plus {
+  position: absolute;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--leaf-text);
+  font-size: 20px;
+  line-height: 1;
+  font-weight: 600;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+  animation: wf-plus-in 160ms ease-out;
+}
+.wf-add-here {
+  border: 1.6px dashed var(--leaf);
+  background: color-mix(in srgb, var(--leaf) 8%, var(--surface));
+}
+.wf-edge-plus {
+  border: 1.6px solid var(--leaf);
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+.wf-add-here:hover,
+.wf-edge-plus:hover {
+  background: var(--leaf);
+  color: #fff;
+}
+.wf-add-here:active,
+.wf-edge-plus:active {
+  scale: 0.9;
+}
+@keyframes wf-plus-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.6);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wf-add-here,
+  .wf-edge-plus {
+    animation: none;
+  }
+}

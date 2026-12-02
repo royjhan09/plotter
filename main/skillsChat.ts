@@ -110,10 +110,10 @@ function savePluginTool(): LocalTool {
 
 /** The skills part of a ChatGPT reply's set-up: the list, and the tools that open and read skills. */
 /** The skills a chat sees: every switched-on skill, or only a role's own (its links, on or off in the Market). */
-export function skillSetup(only?: string[]): { instructions: string; tools: LocalTool[] } | null {
+export function skillSetup(only?: string[], skip: string[] = []): { instructions: string; tools: LocalTool[] } | null {
   let skills: SkillInfo[]
   try {
-    skills = only ? listSkills().filter((s) => only.includes(s.id)) : enabledSkills()
+    skills = (only ? listSkills().filter((s) => only.includes(s.id)) : enabledSkills()).filter((s) => !skip.includes(s.id))
   } catch {
     return null
   }
