@@ -421,6 +421,24 @@ export function PrototypePanel({ id, full, onFull, toast }: { id: string; full: 
 }
 
 /** The picked element's settings: what it is, says, links to and how it moves. */
+const markSvg = (d: React.ReactNode): React.JSX.Element => (
+  <svg className="proto-mark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {d}
+  </svg>
+)
+/** The marks that name the element's fields on the bar (the colour field shows its swatch instead). */
+const FIELD_MARK = {
+  kind: markSvg(
+    <>
+      <rect x="3.5" y="3.5" width="8" height="8" rx="1.5" />
+      <circle cx="16.5" cy="16.5" r="4" />
+    </>
+  ),
+  role: null,
+  link: markSvg(<path d="M4 12h15M14 6.5l5.5 5.5-5.5 5.5" />),
+  motion: markSvg(<path d="M3 12c2.5-5 5.5-5 8 0s5.5 5 8 0" />)
+}
+
 /**
  * The picked element's settings, in the bar over the screen (in place of the + row) so nothing covers the screen
  * itself; Done or a click on empty space brings the + row back.
@@ -439,96 +457,67 @@ function Inspector({ el, screen, p, onChange, onDelete, onDone }: { el: ProtoEle
     }
     input.click()
   }
+  const tone = look(el, p.palette)
+  // each field is named by a small mark (its name on hover), so all of them fit on the bar's one row
+  const select = (name: string, value: string, label: string, key: keyof typeof FIELD_MARK, options: [string, string][]): React.JSX.Element => (
+    <label className="proto-field" title={name}>
+      {key === 'role' ? <i className="proto-swatch" style={{ background: String(tone.background ?? tone.color ?? 'transparent') }} /> : FIELD_MARK[key]}
+      <select aria-label={name} value={value} onChange={(e) => onChange({ [key]: e.target.value }, label)}>
+        {options.map(([v, n]) => (
+          <option key={v} value={v}>
+            {n}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+  const number = (name: string, value: number, patch: (n: number) => Record<string, unknown>, label: string): React.JSX.Element => (
+    <label className="proto-field">
+      <span>{name}</span>
+      <input type="number" value={value} onChange={(e) => onChange(patch(Number(e.target.value)), label)} />
+    </label>
+  )
   return (
     <div className="proto-insp" onPointerDown={(e) => e.stopPropagation()}>
-      <input className="proto-insp-label" value={el.label} placeholder="Label" aria-label="Label" onChange={(e) => onChange({ label: e.target.value }, 'Retype')} />
-      <label>
-        Kind
-        <select value={el.kind} onChange={(e) => onChange({ kind: e.target.value }, 'Kind')}>
-          {(Object.keys(KIND_NAME) as ElementKind[]).map((k) => (
-            <option key={k} value={k}>
-              {KIND_NAME[k]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Colour
-        <select value={el.role ?? DEFAULT_ROLE[el.kind]} onChange={(e) => onChange({ role: e.target.value }, 'Colour')}>
-          {(Object.keys(ROLE_NAME) as Role[]).map((r) => (
-            <option key={r} value={r}>
-              {ROLE_NAME[r]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Goes to
-        <select value={el.link ?? ''} onChange={(e) => onChange({ link: e.target.value }, 'Link')}>
-          <option value="">Nowhere</option>
-          {p.screens
-            .filter((s) => s.id !== screen.id)
-            .map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-        </select>
-      </label>
-      <label>
-        Moves
-        <select value={el.motion ?? 'none'} onChange={(e) => onChange({ motion: e.target.value }, 'Motion')}>
-          {(Object.keys(MOTION_NAME) as Motion[]).map((m) => (
-            <option key={m} value={m}>
-              {MOTION_NAME[m]}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="proto-insp-fields" onWheel={(e) => e.deltaX === 0 && (e.currentTarget.scrollLeft += e.deltaY)}>
+      <input className="proto-field proto-insp-label" value={el.label} placeholder="Label" aria-label="Label" onChange={(e) => onChange({ label: e.target.value }, 'Retype')} />
+      {select('Kind', el.kind, 'Kind', 'kind', (Object.keys(KIND_NAME) as ElementKind[]).map((k) => [k, KIND_NAME[k]]))}
+      {select('Colour', el.role ?? DEFAULT_ROLE[el.kind], 'Colour', 'role', (Object.keys(ROLE_NAME) as Role[]).map((r) => [r, ROLE_NAME[r]]))}
+      {select('Goes to', el.link ?? '', 'Link', 'link', [['', 'Nowhere'], ...p.screens.filter((s) => s.id !== screen.id).map((s): [string, string] => [s.id, s.name])])}
+      {select('Moves', el.motion ?? 'none', 'Motion', 'motion', (Object.keys(MOTION_NAME) as Motion[]).map((m) => [m, MOTION_NAME[m]]))}
       {el.kind === 'counter' && (
-        <div className="proto-insp-row">
-          <label>
-            From
-            <input type="number" value={el.count?.from ?? 0} onChange={(e) => onChange({ count: { ...el.count, from: Number(e.target.value) } }, 'Counter')} />
-          </label>
-          <label>
-            Step
-            <input type="number" value={el.count?.step ?? 1} onChange={(e) => onChange({ count: { ...el.count, step: Number(e.target.value) } }, 'Counter')} />
-          </label>
-          <label>
-            Every ms
-            <input type="number" value={el.count?.every ?? 1000} onChange={(e) => onChange({ count: { ...el.count, every: Number(e.target.value) } }, 'Counter')} />
-          </label>
-        </div>
+        <>
+          {number('From', el.count?.from ?? 0, (n) => ({ count: { ...el.count, from: n } }), 'Counter')}
+          {number('Step', el.count?.step ?? 1, (n) => ({ count: { ...el.count, step: n } }), 'Counter')}
+          {number('Every ms', el.count?.every ?? 1000, (n) => ({ count: { ...el.count, every: n } }), 'Counter')}
+        </>
       )}
       {el.kind === 'bar' && (
-        <div className="proto-insp-row">
-          <label>
-            Full %
-            <input type="number" min={0} max={100} value={el.fill ?? 100} onChange={(e) => onChange({ fill: Number(e.target.value) }, 'Bar')} />
-          </label>
-          <label>
+        <>
+          {number('Full %', el.fill ?? 100, (n) => ({ fill: Math.max(0, Math.min(100, n)) }), 'Bar')}
+          <label className="proto-field">
+            <span>Drains</span>
             <input type="checkbox" checked={!!el.drain} onChange={(e) => onChange({ drain: e.target.checked }, 'Bar')} />
-            Drains
           </label>
-        </div>
+        </>
       )}
-      <div className="proto-insp-acts">
-        <button className="btn small" onClick={pick}>
-          {el.image ? 'Change picture' : 'Picture…'}
+      </div>
+      <span className="proto-insp-acts">
+        <button className="proto-icon-btn" title={el.image ? 'Change picture' : 'Add a picture'} onClick={pick}>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><circle cx="9" cy="10" r="1.6" /><path d="m20.5 16-4.5-4.5L7 19.5" /></svg>
         </button>
         {el.image && (
-          <button className="link muted" onClick={() => onChange({ image: '' }, 'Picture')}>
-            Remove picture
+          <button className="proto-icon-btn" title="Remove picture" onClick={() => onChange({ image: '' }, 'Picture')}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path d="m4 20 16-16" /></svg>
           </button>
         )}
-        <button className="link danger-text" onClick={onDelete}>
-          Delete
+        <button className="proto-icon-btn danger" title="Delete" onClick={onDelete}>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M4.5 7h15M10 11v6M14 11v6M6.5 7l1 12.5h9l1-12.5M9.5 7V4.5h5V7" /></svg>
         </button>
-        <button className="btn small" onClick={onDone}>
+        <button className="proto-done" onClick={onDone}>
           Done
         </button>
-      </div>
+      </span>
     </div>
   )
 }
