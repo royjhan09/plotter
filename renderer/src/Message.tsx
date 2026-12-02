@@ -27,6 +27,31 @@ const secondsLabel = (ms: number): string => {
   return sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m ${String(sec % 60).padStart(2, '0')}s`
 }
 
+/** A button under a reply that calls one of the chat's AIs out to act on it. */
+export interface HandTo {
+  who: 'main' | 'mapper' | 'coder'
+  label: string
+  title: string
+  onClick: () => void
+  /** For Plotter: the role the chat talks as, if any (its face replaces the sprout). */
+  bot?: RoleEntity
+}
+
+/** The hand-off buttons, each with the face and colour of the one it calls (Plotter's own look for Plotter). */
+function HandButtons({ list }: { list: HandTo[] }): React.JSX.Element | null {
+  if (!list.length) return null
+  return (
+    <>
+      {list.map((h) => (
+        <button key={h.who} className={`map-this-btn hand-btn hand-${h.who}`} title={h.title} onClick={h.onClick}>
+          {h.who === 'mapper' ? <MapperAvatar size={18} /> : h.who === 'coder' ? <ClaudeBuddy size={18} /> : h.bot ? <RoleBot identity={h.bot.identity} replies={h.bot.replies} size={18} /> : <SproutBot size={18} />}
+          {h.label}
+        </button>
+      ))}
+    </>
+  )
+}
+
 /** Claude Code at work in a Plotter chat: how long so far, and Stop. Its steps are in its log, not here. */
 function Working({ since, onStop }: { since: number; onStop?: (() => void) | undefined }): React.JSX.Element {
   const [now, setNow] = useState(Date.now())
@@ -75,8 +100,7 @@ export function Message({
   activity,
   thought,
   chatId,
-  onMap,
-  onBuild,
+  handTo = [],
   onStop,
   onLog,
   side,
@@ -90,10 +114,8 @@ export function Message({
   thought?: string | null
   /** The chat it is in (a Claude Code reply's Stop button needs it). */
   chatId?: string
-  /** Plotter's reply in a chat the mapper is in: hand what was discussed to the mapper to draw. */
-  onMap?: () => void
-  /** Plotter's reply in a chat Claude Code is in: hand what was discussed to Claude Code to build. */
-  onBuild?: () => void
+  /** The latest reply in a chat with several AIs: a button for each of the others, calling it out to act on this reply. */
+  handTo?: HandTo[]
   /** Claude Code at work in a Plotter chat: stop it. */
   onStop?: () => void
   /** Claude Code's reply in a Plotter chat: open its log (every step it took). */
@@ -174,6 +196,7 @@ export function Message({
                     Copy
                   </button>
                 )}
+                <HandButtons list={handTo} />
                 {m.log && onLog && (
                   <button className="coder-log" title="Every step Claude Code took (files, commands, checks)" onClick={() => onLog(m.log!.chatId)}>
                     Log
@@ -242,22 +265,11 @@ export function Message({
         {m.error && m.error !== 'Stopped.' && <div className="error">{m.error}</div>}
         {m.error === 'Stopped.' && <div className="stopped">Stopped</div>}
         {m.partial && !typing && !m.error && <div className="stopped cut">Cut off before it finished (the app closed or lost the reply). Send your message again to get the rest.</div>}
-        {!typing && m.text && ((m.sources?.length ?? 0) > 0 || onBuild || onMap || side) && (
+        {!typing && m.text && ((m.sources?.length ?? 0) > 0 || handTo.length > 0 || side) && (
           <div className="msg-actions">
             {m.sources && m.sources.length > 0 && <Sources sources={m.sources} />}
             {side && <SendBeside side={side} m={m} />}
-            {onMap && (
-              <button className="map-this-btn" title="Switch to the Workflow mapper and have it change the diagram to match what you discussed" onClick={onMap}>
-                <MapperAvatar size={18} />
-                Update the map with this
-              </button>
-            )}
-            {onBuild && (
-              <button className="map-this-btn build-this-btn" title="Switch to Claude Code and have it build what you discussed" onClick={onBuild}>
-                <ClaudeBuddy size={18} />
-                Build this
-              </button>
-            )}
+            <HandButtons list={handTo} />
           </div>
         )}
       </div>

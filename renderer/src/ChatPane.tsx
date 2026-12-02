@@ -7,7 +7,7 @@ import { toAttachment } from './attachments'
 import { CanvasContext, PaneSideContext } from './Canvas'
 import { PDF_EXPORT, PdfBadge } from '@private/renderer/PdfPreview'
 import { BROWSER, BrowserIcon, type BrowserAttach } from '@private/renderer/Browser'
-import { Arrow, HandOffCard, Message, sideName } from './Message'
+import { Arrow, HandOffCard, Message, sideName, type HandTo } from './Message'
 import { ProjectIcon } from './Projects'
 import { RailIcon, ThemeButton } from './RailIcon'
 import { useClaudeTheme, type Theme } from './theme'
@@ -895,21 +895,6 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     }
   }
 
-  /** Plotter's latest reply in a chat the mapper is in (it gets "Update the map with this"), unless the mapper spoke since. */
-  const lastPlotter = (() => {
-    if (!chat?.guest) return -1
-    for (let i = (chat.messages.length ?? 0) - 1; i >= 0; i--) {
-      const m = chat.messages[i]!
-      if (m.role !== 'assistant' || !m.text) continue
-      return m.speaker ? -1 : i
-    }
-    return -1
-  })()
-  /** Hands what was just discussed with Plotter to the mapper: it answers next and changes the diagram to match. */
-  const mapThis = (): void => {
-    setWho('mapper')
-    void sendRef.current('Update the map with what Plotter and I just discussed.').catch(() => undefined)
-  }
 
   /** The switch above the message box: who answers next (all read the whole chat). */
   const setWho = (who: 'main' | 'mapper' | 'coder'): void => {
@@ -1027,20 +1012,63 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     setChat(next)
     await api.chats.save(next)
   }
-  /** Plotter's latest reply in a chat Claude Code is in (it gets "Build this"), unless Claude Code answered since. */
-  const lastForCoder = (() => {
-    if (!chat?.coder) return -1
-    for (let i = chat.messages.length - 1; i >= 0; i--) {
-      const m = chat.messages[i]!
-      if (m.role !== 'assistant' || !m.text) continue
-      return m.speaker ? -1 : i
-    }
-    return -1
-  })()
-  /** Hands what was just discussed with Plotter to Claude Code to build. */
-  const buildThis = (): void => {
-    setWho('coder')
-    void coderTurn('Build what Plotter and I just discussed.')
+
+  /**
+   * Under the latest reply in a chat with more than one AI in it: a button for each of the others, calling it out to
+   * act on that reply (all of them read the whole chat anyway). Doing hand-offs send at once (update the map, build
+   * it); a discussion with Plotter starts in the message box, for the user to finish.
+   */
+  const starter = useRef<string | null>(null)
+  const handOffsFor = (m: ChatMessage, i: number): HandTo[] => {
+    const cur = chat
+    if (!cur || isClaude || cur.team || (!cur.guest && !cur.coder) || pending || coderBusy) return []
+    if (m.role !== 'assistant' || !m.text || m.partial) return []
+    // only the latest reply (nothing said after it)
+    if (cur.messages.slice(i + 1).some((x) => !x.event)) return []
+    const from = m.speaker === 'claude' ? 'coder' : m.speaker === 'workflow' ? 'mapper' : 'main'
+    const out: HandTo[] = []
+    if (cur.guest && from !== 'mapper')
+      out.push({
+        who: 'mapper',
+        label: 'Update the map with this',
+        title: 'Switch to the Workflow mapper and have it change the diagram to match',
+        onClick: () => {
+          setWho('mapper')
+          void sendRef.current(from === 'coder' ? 'Update the map with what Claude Code just did.' : 'Update the map with what Plotter and I just discussed.').catch(() => undefined)
+        }
+      })
+    if (cur.coder && from !== 'coder')
+      out.push({
+        who: 'coder',
+        label: 'Build this',
+        title: 'Switch to Claude Code and have it build this',
+        onClick: () => {
+          setWho('coder')
+          void coderTurn(from === 'mapper' ? 'Build what the Workflow mapper just mapped.' : 'Build what Plotter and I just discussed.')
+        }
+      })
+    if (from !== 'main')
+      out.push({
+        who: 'main',
+        label: `Discuss with ${role?.name ?? 'Plotter'}`,
+        title: `Switch to ${role?.name ?? 'Plotter'} and talk this through`,
+        ...(role ? { bot: role } : {}),
+        onClick: () => {
+          setWho('main')
+          const start = from === 'coder' ? 'About what Claude Code just did: ' : 'About the map: '
+          // a starter the user has not added to is replaced; anything they wrote stays
+          if (!draft.trim() || draft === starter.current) {
+            setDraft(start)
+            starter.current = start
+          }
+          setTimeout(() => {
+            const box = paneRef.current?.querySelector<HTMLTextAreaElement>('.composer textarea')
+            box?.focus()
+            box?.setSelectionRange(box.value.length, box.value.length)
+          }, 0)
+        }
+      })
+    return out
   }
 
   /** "Not now" on ChatGPT's offer to call in the mapper. */
@@ -1605,8 +1633,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                 key={m.id}
                 m={m}
                 chatId={chat?.id}
-                {...(i === lastPlotter && !pending ? { onMap: mapThis } : {})}
-                {...(i === lastForCoder && !pending && !coderBusy ? { onBuild: buildThis } : {})}
+                handTo={handOffsFor(m, i)}
                 {...(m.speaker === 'claude' && chat?.coder ? { onStop: () => void api.claudeCode.stop(chat.coder!.chatId) } : {})}
                 onLog={onChatId}
                 typing={!!pending && i === messages.length - 1 && m.role === 'assistant'}

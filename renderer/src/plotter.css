@@ -16847,12 +16847,12 @@ button.todos-group-head {
     0 1px 3px rgba(0, 0, 0, 0.12),
     inset 0 0 0 1.5px color-mix(in srgb, #7048e8 45%, transparent);
 }
-.msg-actions .map-this-btn.build-this-btn {
+.msg-actions .map-this-btn.hand-coder {
   border-color: color-mix(in srgb, #7048e8 40%, var(--sand));
   background: color-mix(in srgb, #7048e8 7%, var(--surface));
   color: #7048e8;
 }
-.msg-actions .map-this-btn.build-this-btn:hover {
+.msg-actions .map-this-btn.hand-coder:hover {
   background: color-mix(in srgb, #7048e8 14%, var(--surface));
 }
 .coder-join {
@@ -16875,4 +16875,14 @@ button.todos-group-head {
 }
 .coder-join .modal-actions {
   justify-self: stretch;
+}
+
+/* a hand-off back to Plotter: its own orange */
+.msg-actions .map-this-btn.hand-main {
+  border-color: color-mix(in srgb, var(--orange) 40%, var(--sand));
+  background: color-mix(in srgb, var(--orange) 7%, var(--surface));
+  color: var(--orange);
+}
+.msg-actions .map-this-btn.hand-main:hover {
+  background: color-mix(in srgb, var(--orange) 14%, var(--surface));
 }
