@@ -16430,3 +16430,73 @@ button.todos-group-head {
     animation: none;
   }
 }
+
+/* the Workflow mapper in a chat: a switch above the message box picks who answers (both read the whole chat) */
+.who-bar {
+  gap: 8px;
+  padding: 4px 6px 4px 12px;
+  border-color: var(--sand);
+  background: var(--surface);
+}
+.who-label {
+  color: var(--muted);
+  font-size: var(--type-xs);
+  font-weight: 600;
+}
+.who-switch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 11px;
+  background: var(--cream);
+}
+.who-switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px 4px 7px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--type-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s,
+    box-shadow 0.15s;
+}
+.who-switch button:hover:not(.on) {
+  color: var(--ink);
+}
+.who-switch button:active {
+  scale: 0.96;
+}
+.who-switch button.on {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+.who-switch button.on.mapper {
+  color: var(--leaf-text);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.12),
+    inset 0 0 0 1.5px color-mix(in srgb, var(--leaf) 45%, transparent);
+}
+.who-x {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  font-size: var(--type-lg);
+  cursor: pointer;
+}
+.who-x:hover:not(:disabled) {
+  background: var(--cream);
+  color: var(--ink);
+}

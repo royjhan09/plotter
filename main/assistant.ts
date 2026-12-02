@@ -20,7 +20,8 @@ import { pythonTool } from './python'
 import { connectorTools } from './connectors'
 import { marketTools } from './marketChat'
 import { pageSetup } from './pageChat'
-import { GUEST_OFFER, WORKFLOW_GUIDE, WORKFLOW_ROLE, workflowTools } from './workflow'
+import { GUEST_OFFER, WORKFLOW_GUIDE, WORKFLOW_ROLE, getWorkflow, workflowTools } from './workflow'
+import { compactWorkflow } from '../shared/workflow'
 import { pagePicturesTool } from './webPictures'
 import { decidedNote } from '../shared/decisions'
 import type { Attachment, BesideChat, Chat, SendRequest } from '../shared/api'
@@ -756,6 +757,17 @@ ${method}` : WORKFLOW_GUIDE)
       brief: `this project's to-do list: open it when the user wants to-dos added (a plan's steps, tasks agreed), dated, given to someone or ticked off, or asks what is left to do`,
       guide: todoGuide(project.project.id),
       tools: todoTools(project.project.id, req.chatId, title)
+    })
+  }
+  // the Workflow mapper is in this chat too (the user switches who answers): its diagram, read when a reply needs it
+  const diagram = req.diagram && !req.guest ? getWorkflow(req.diagram.workflowId) : null
+  if (diagram) {
+    lazy.push({
+      name: 'workflow_diagram',
+      brief: `the workflow diagram beside this chat, drawn by Workflow mapper (also in this chat: the user switches who answers; its replies are marked [Workflow mapper]): open it to see its steps, links and numbers when the talk turns to them`,
+      guide: `${compactWorkflow(diagram, req.diagram!.copyId)}
+You can read it; only Workflow mapper changes it. When the user wants it changed, help them settle what, and say they can switch to Workflow mapper (the switch above the message box) to have it drawn.`,
+      tools: []
     })
   }
   const kit = can('kit', true) ? kitFor(project?.project.kitId, project?.project.id) : null

@@ -139,8 +139,10 @@ export interface ChatGuest {
   /** The workflow version the guest last knew (it is told only what changed since). */
   seen: number
   joinedAt: number
-  /** The session is the guest's own (started for it): it always answers, and is not dismissed. */
+  /** The chat was started for it (named after its workflow). */
   own?: boolean
+  /** The user switched to Plotter: the chat's own assistant answers until they switch back (both read the whole chat). */
+  away?: boolean
 }
 
 export interface TeamSetup {
@@ -1242,6 +1244,8 @@ export interface SendRequest {
   page?: PageKind
   /** The chat's guest role answers this message (its own set-up and tools), on this workflow and copy. */
   guest?: { id: 'workflow'; workflowId: string; copyId?: string; own?: boolean }
+  /** Plotter answers in a chat the Workflow mapper is in: the diagram it can read (opened on demand). */
+  diagram?: { workflowId: string; copyId?: string }
 }
 
 /** The pages the chat beside a page can be opened on. */
