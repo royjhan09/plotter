@@ -179,6 +179,7 @@ export function Message({
         {m.text ? <Markdown text={m.text} streaming={typing} runs={shownRuns(m.toolRuns)} /> : null}
         {m.error && m.error !== 'Stopped.' && <div className="error">{m.error}</div>}
         {m.error === 'Stopped.' && <div className="stopped">Stopped</div>}
+        {m.partial && !typing && !m.error && <div className="stopped cut">Cut off before it finished (the app closed or lost the reply). Send your message again to get the rest.</div>}
         {!typing && m.text && ((m.sources?.length ?? 0) > 0 || onProject || side) && (
           <div className="msg-actions">
             {m.sources && m.sources.length > 0 && <Sources sources={m.sources} />}
@@ -237,6 +238,7 @@ function TeamMessage({ m, role, typing, activity, first, chatId }: { m: ChatMess
           ) : null}
           {m.error && m.error !== 'Stopped.' && <div className="error">{m.error}</div>}
           {m.error === 'Stopped.' && <div className="stopped">Stopped</div>}
+          {m.partial && !typing && !m.error && <div className="stopped cut">Cut off before it finished (the app closed or lost the reply). Send your message again to get the rest.</div>}
         </div>
         {!typing && m.sources && m.sources.length > 0 && (
           <div className="msg-actions">

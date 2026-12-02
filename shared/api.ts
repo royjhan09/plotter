@@ -51,6 +51,8 @@ export interface ChatMessage {
   research?: boolean
   /** Set when a reply stopped early: the user stopped it, or it failed. */
   error?: string
+  /** A reply still being written (it is saved as it goes). Still set once it is no longer running: it was cut off. */
+  partial?: boolean
   /** A Claude Code reply: its live steps and state (text holds its final answer). */
   cc?: ClaudeCodeTurn
   /** A ChatGPT reply handed to Claude Code with this message (shown as a card; sent along as context). */

@@ -461,6 +461,19 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     [refreshList]
   )
 
+  // A reply is saved as it is written (at most every 2 s), so one cut off (the app closed, a crash) keeps what it wrote
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const saveSoon = (): void => {
+    if (saveTimer.current) return
+    saveTimer.current = setTimeout(() => {
+      saveTimer.current = null
+      const pend = pendingRef.current
+      const cur = chatRef.current
+      // finished meanwhile: its own save has the whole reply
+      if (pend && cur && cur.id === pend.chatId) void api.chats.save(cur).catch(() => undefined)
+    }, 2000)
+  }
+
   // ChatGPT reply events. Refs, not state updaters, so each event is applied exactly once.
   useEffect(
     () =>
@@ -483,6 +496,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           msgs[msgs.length - 1] = { ...last, text: `${last.text}\n\n[[tool:${ev.run.id}]]\n\n`, toolRuns: [...(last.toolRuns ?? []), ev.run] }
           chatRef.current = { ...current, messages: msgs }
           setChat(chatRef.current)
+          saveSoon()
           return
         }
         if (ev.type === 'source') {
@@ -497,6 +511,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           msgs[msgs.length - 1] = { ...last, text: last.text + ev.text, ...(first ? { thoughtMs: Date.now() - last.at } : {}) }
           chatRef.current = { ...current, messages: msgs }
           setChat(chatRef.current)
+          saveSoon()
           return
         }
         setActivity(null)
@@ -514,6 +529,11 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         }
         if (/```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer|decided)/i.test(last.text)) msgs[msgs.length - 1] = { ...last, text: last.text.replace(/\n*```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer|decided)[ \t]*\n[\s\S]*?```/gi, '').replace(/\n*```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer|decided)[ \t]*\n[\s\S]*$/i, '') }
         if (offer) msgs[msgs.length - 1] = { ...msgs[msgs.length - 1]!, offer }
+        // finished (or stopped, or failed with a reason): no longer being written
+        {
+          const { partial: _p, ...whole } = msgs[msgs.length - 1]!
+          msgs[msgs.length - 1] = whole
+        }
         if (ev.type === 'error') {
           msgs[msgs.length - 1] = { ...msgs[msgs.length - 1]!, error: ev.message }
           if (ev.usageLimit) setLimitHit(true)
@@ -741,7 +761,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         base = { ...base, guest: { ...guest, seen: n.version } }
       }
     }
-    const reply: ChatMessage = { id: newId(), role: 'assistant', text: '', at: now, ...(guest ? { speaker: 'workflow' } : {}) }
+    const reply: ChatMessage = { id: newId(), role: 'assistant', text: '', at: now, partial: true, ...(guest ? { speaker: 'workflow' } : {}) }
     const history = [...base.messages.filter((m) => !(m.role === 'assistant' && !m.text)), ...(user ? [user] : [])]
     if (base.team) {
       // a team chat: the members take turns on it (runTeam), not one reply
@@ -794,7 +814,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         ...(p.beside && typed ? { beside: p.beside, ...(toSide ? { toSide: true } : {}) } : {})
       })
     } catch (e) {
-      const failed = { ...next, messages: [...history, { ...reply, error: cleanError(e) }] }
+      const { partial: _p, ...unsent } = reply
+      const failed = { ...next, messages: [...history, { ...unsent, error: cleanError(e) }] }
       chatRef.current = failed
       pendingRef.current = null
       setChat(failed)
@@ -911,7 +932,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           break
         }
         const now = Date.now()
-        const reply: ChatMessage = { id: newId(), role: 'assistant', text: '', at: now, speaker: t.speaker, ...(t.to ? { speakerTo: t.to } : {}) }
+        const reply: ChatMessage = { id: newId(), role: 'assistant', text: '', at: now, partial: true, speaker: t.speaker, ...(t.to ? { speakerTo: t.to } : {}) }
         const next: Chat = { ...cur, messages: [...cur.messages, reply], updatedAt: now }
         chatRef.current = next
         setChat(next)
@@ -974,7 +995,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       return chatRef.current?.messages.find((m) => m.id === msg.id)?.text ?? ''
     }
     const hist = groupHistory(cur)
-    const reply: ChatMessage = { id: newId(), role: 'assistant', text: '', at: now, speaker: roleId, speakerTo: by }
+    const reply: ChatMessage = { id: newId(), role: 'assistant', text: '', at: now, partial: true, speaker: roleId, speakerTo: by }
     const next: Chat = { ...cur, messages: [...cur.messages, reply], updatedAt: now }
     chatRef.current = next
     setChat(next)
