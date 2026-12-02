@@ -261,6 +261,7 @@ export function installDevBridge(): void {
       get: (id) => call('chats:get', id),
       save: (chat) => call('chats:save', chat),
       remove: (id) => call('chats:remove', id),
+      removeAll: () => call('chats:removeAll'),
       update: (id, patch) => call('chats:update', id, patch),
       title: (userText, replyText) => call('chats:title', userText, replyText),
       suggest: (kind, userText, replyText) => call('chats:suggest', kind, userText, replyText),

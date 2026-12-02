@@ -93,6 +93,8 @@ interface Props {
   onOpen: (id: string) => void
   onUpdate: (id: string, patch: ChatMetaPatch) => void
   onDelete: (chat: ChatSummary) => void
+  /** Delete all chats (asks first). */
+  onDeleteAll?: () => void
   onPdf?: (chat: ChatSummary) => void
   /** Open this chat on the other side (side by side). */
   onOpenBeside: (id: string) => void
@@ -114,7 +116,7 @@ interface Props {
  * The chat list, as in ChatGPT: rows show only the title until hovered; then a pin button and a ⋯ menu
  * (Pin, Rename, Convert to PDF, Archive, Delete) appear. Pinned chats sit on top; archived ones fold away at the bottom.
  */
-export function ChatList({ chats, activeIds, focusId, query, visible, onOpen, onUpdate, onDelete, onPdf, onOpenBeside, onDragStart, onDragEnd, projects: allProjects, openProjectId, onOpenProject, onNewProject, dragged }: Props): React.JSX.Element {
+export function ChatList({ chats, activeIds, focusId, query, visible, onOpen, onUpdate, onDelete, onDeleteAll, onPdf, onOpenBeside, onDragStart, onDragEnd, projects: allProjects, openProjectId, onOpenProject, onNewProject, dragged }: Props): React.JSX.Element {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(JSON.parse(localStorage.getItem('plotter.openProjects') ?? '[]') as string[]))
   const [dropOn, setDropOn] = useState<string | null>(null)
   const roles = useContext(RolesContext)
@@ -338,7 +340,15 @@ export function ChatList({ chats, activeIds, focusId, query, visible, onOpen, on
           <nav className="chat-list">{rows(pinned)}</nav>
         </>
       )}
-      <div className="chat-list-label">{q ? `Matching “${query.trim()}”` : 'Recent'}</div>
+      <div className="chat-list-label chat-list-head">
+        <span>{q ? `Matching “${query.trim()}”` : 'Recent'}</span>
+        {!q && onDeleteAll && chats.length > 0 && (
+          <button className="chat-list-clear" title="Delete all chats (workflow diagrams, projects and code stay)" aria-label="Delete all chats" onClick={onDeleteAll}>
+            <Icon name="trash" />
+            <span>Delete all</span>
+          </button>
+        )}
+      </div>
       <nav className="chat-list">
         {recent.length === 0 && <p className="empty-list">{q ? 'No chats match.' : pinned.length ? 'Everything else is pinned.' : 'No chats yet. Plant the first one.'}</p>}
         {rows(recent)}

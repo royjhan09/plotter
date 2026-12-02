@@ -1250,6 +1250,8 @@ button:disabled {
 .modal-back {
   position: fixed;
   inset: 0;
+  /* above the page, its panels and the chat list's overlay (a dialog never opens behind them) */
+  z-index: 500;
   background: var(--overlay);
   display: grid;
   place-items: center;
@@ -16031,4 +16033,44 @@ button.todos-group-head {
 }
 .md-pic-link::before {
   content: '🖼';
+}
+
+/* the Recent label with Delete all on its right (muted until pointed at) */
+.chat-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.chat-list-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--type-xs);
+  cursor: pointer;
+  opacity: 0.7;
+}
+.chat-list-clear svg {
+  width: 13px;
+  height: 13px;
+}
+.chat-list-clear:hover,
+.chat-list-clear:focus-visible {
+  opacity: 1;
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 10%, transparent);
+}
+.confirm-delete p.confirm-keeps {
+  margin-top: -12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--leaf) 10%, transparent);
+  color: var(--ink);
+  font-size: var(--type-sm);
 }

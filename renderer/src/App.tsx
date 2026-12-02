@@ -91,6 +91,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   const [pdf, setPdf] = useState<{ bytes: Uint8Array | null; name: string; error?: string } | null>(null)
   const pdfJob = useRef(0)
   const [deleting, setDeleting] = useState<{ id: string; title: string } | null>(null)
+  const [deletingAll, setDeletingAll] = useState(false)
   const [showWelcome, setShowWelcome] = useState(auth.planUsage && !auth.welcomeSeen)
   const [theme, setTheme] = useThemeSetting()
   useEffect(
@@ -500,6 +501,13 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     return { pane: s, chatId: id, kind: c?.kind ?? paneKind[s], title: c?.title ?? '' }
   }
 
+  /** Every chat goes (only the chats: diagrams, projects, to-dos, memories, roles and code stay); both panes start fresh. */
+  const removeAllChats = async (): Promise<void> => {
+    setChats(await api.chats.removeAll())
+    setLeftId(null)
+    setRightId(null)
+  }
+
   const removeChat = async (id: string): Promise<void> => {
     await api.chats.remove(id)
     if (leftId === id) setLeftId(null)
@@ -905,6 +913,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
               }}
               onUpdate={updateChat}
               onDelete={(c) => setDeleting({ id: c.id, title: c.title })}
+              onDeleteAll={() => setDeletingAll(true)}
               onPdf={PDF_EXPORT ? (c) => savePdf(undefined, c) : undefined}
               onOpenBeside={(id) => {
                 openChat(id, side === 'left' || !split ? 'right' : 'left')
@@ -1149,6 +1158,23 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
         />
       )}
 
+      {deletingAll && (
+        <ConfirmDelete
+          heading="Delete all chats?"
+          title={`All ${chats.length} chat${chats.length === 1 ? '' : 's'}`}
+          what={(() => {
+            const also = [chats.some((c) => c.pinned) ? 'pinned' : '', chats.some((c) => c.archived) ? 'archived' : '', chats.some((c) => c.projectId) ? 'in projects' : ''].filter(Boolean)
+            return also.length ? ` (including ${also.join(', ')})` : ''
+          })()}
+          button={`Delete ${chats.length} chat${chats.length === 1 ? '' : 's'}`}
+          onCancel={() => setDeletingAll(false)}
+          onDelete={() => {
+            setDeletingAll(false)
+            void removeAllChats()
+          }}
+        />
+      )}
+
       {showWelcome && (
         <div className="modal-back">
           <div className="modal">
@@ -1241,7 +1267,7 @@ function AccountMenu(p: { name?: string; email?: string; onClose: () => void; on
 
 /** Line icons for the rail. */
 /** Asks before a chat is deleted. Esc or a click outside cancels. */
-function ConfirmDelete({ title, onCancel, onDelete }: { title: string; onCancel: () => void; onDelete: () => void }): React.JSX.Element {
+function ConfirmDelete({ title, heading = 'Delete chat?', what = '', button = 'Delete', onCancel, onDelete }: { title: string; heading?: string; what?: string; button?: string; onCancel: () => void; onDelete: () => void }): React.JSX.Element {
   useEffect(() => {
     const esc = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') onCancel()
@@ -1251,17 +1277,20 @@ function ConfirmDelete({ title, onCancel, onDelete }: { title: string; onCancel:
   }, [onCancel])
   return (
     <div className="modal-back" onClick={onCancel}>
-      <div className="modal confirm-delete" role="alertdialog" aria-label="Delete chat" onClick={(e) => e.stopPropagation()}>
-        <h3>Delete chat?</h3>
+      <div className="modal confirm-delete" role="alertdialog" aria-label={heading} onClick={(e) => e.stopPropagation()}>
+        <h3>{heading}</h3>
         <p>
-          <b>{title}</b> will be deleted from this PC. This can’t be undone.
+          <b>{title}</b>
+          {what} will be deleted from this PC. This can’t be undone.
         </p>
+        {/* only the chat goes: say what stays, so nobody fears losing their work */}
+        <p className="confirm-keeps">Workflow diagrams, projects, to-dos, memories, roles and code stay.</p>
         <div className="confirm-actions">
           <button className="btn ghost" onClick={onCancel}>
             Cancel
           </button>
           <button className="btn danger" onClick={onDelete} autoFocus>
-            Delete
+            {button}
           </button>
         </div>
       </div>

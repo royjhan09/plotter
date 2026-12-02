@@ -427,6 +427,16 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     forgetGroup(String(id))
     removeChat(id)
   },
+  // every chat goes, and only the chats (a chat's file): its workflow diagrams, project, to-dos, memories and any code
+  // folder Claude Code worked in are not touched; running Claude Code sessions are stopped first
+  'chats:removeAll': () => {
+    for (const c of listChats()) {
+      stopClaude(c.id)
+      forgetGroup(c.id)
+      removeChat(c.id)
+    }
+    return listChats()
+  },
   'chats:update': (id: string, patch: ChatMetaPatch) => {
     updateChatMeta(String(id), patch ?? {})
     return listChats()

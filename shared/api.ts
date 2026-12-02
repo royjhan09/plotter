@@ -1577,6 +1577,8 @@ export interface PlotterApi {
   onSideDelivery: (listener: (d: SideDelivery) => void) => () => void
   chats: {
     list: () => Promise<ChatSummary[]>
+    /** Deletes every chat (pinned, archived and in projects too). Only the chats: workflow diagrams, projects, to-dos, memories, roles and code folders stay. Returns what is left. */
+    removeAll: () => Promise<ChatSummary[]>
     get: (id: string) => Promise<Chat | null>
     save: (chat: Chat) => Promise<void>
     remove: (id: string) => Promise<void>
