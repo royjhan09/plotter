@@ -17296,3 +17296,11 @@ button.todos-group-head {
 .toolrun.prototype .toolrun-toggle {
   color: var(--orange);
 }
+
+.proto.proto-failed {
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: var(--type-sm);
+}

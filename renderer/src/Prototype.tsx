@@ -104,14 +104,22 @@ export function PrototypePanel({ id, full, onFull, toast }: { id: string; full: 
   const [typing, setTyping] = useState<string | null>(null)
   const pRef = useRef<Prototype | null>(null)
   pRef.current = p
+  // why it could not be opened (it is gone, or Plotter's back end is not answering), with a way to try again
+  const [failed, setFailed] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let gone = false
-    void api.prototype.get(id).then((x) => {
-      if (gone || !x) return
-      setP(x)
-      setScreenId(x.start)
-    })
+    setFailed(null)
+    void api.prototype.get(id).then(
+      (x) => {
+        if (gone) return
+        if (!x) return setFailed('This prototype is gone.')
+        setP(x)
+        setScreenId(x.start)
+      },
+      (e: unknown) => !gone && setFailed(clean(e))
+    )
     // Plotter changed it (or a painting finished): one more step to undo
     const off = api.prototype.onChanged((e) => {
       if (e.id !== id) return
@@ -128,7 +136,7 @@ export function PrototypePanel({ id, full, onFull, toast }: { id: string; full: 
       gone = true
       off()
     }
-  }, [id])
+  }, [id, attempt])
 
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const persist = (next: Prototype): void => {
@@ -237,6 +245,15 @@ export function PrototypePanel({ id, full, onFull, toast }: { id: string; full: 
     }
   }
 
+  if (failed)
+    return (
+      <div className={`proto proto-failed ${full ? 'full' : ''}`}>
+        <span>{failed}</span>
+        <button className="btn small" onClick={() => setAttempt((n) => n + 1)}>
+          Try again
+        </button>
+      </div>
+    )
   if (!p || !screen) return <div className={`proto ${full ? 'full' : ''}`} />
   const ratio = DEVICE_RATIO[p.device]
   const lastUndo = undo[undo.length - 1]
