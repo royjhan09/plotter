@@ -22,6 +22,8 @@ import icon from '../../assets/sprout.svg'
 import { KitScope } from './kitScope'
 import { MapperAvatar, PointedChip, setPointed, useWorkflow, useWorkflowAsker, usePointed } from './Workflow'
 import { guestOfferIn } from '../../shared/workflow'
+import { applyDecided, decidedIn, type Decision } from '../../shared/decisions'
+import { DecidedIcon, DecidedPanel } from './Decided'
 
 const api = window.plotter
 const newId = (): string => crypto.randomUUID().replace(/-/g, '')
@@ -190,6 +192,14 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   pendingRef.current = pending
   const waiters = useRef(new Map<string, Waiter>())
   const scroller = useRef<HTMLDivElement>(null)
+  // the Decided panel: auto (open once the chat has decisions), or what the user last chose
+  const [decidedPref, setDecidedPref] = useState<string>(() => localStorage.getItem('plotter.decided') ?? 'auto')
+  const [freshDecided, setFreshDecided] = useState<string[]>([])
+  useEffect(() => {
+    if (!freshDecided.length) return
+    const t = setTimeout(() => setFreshDecided([]), 4000)
+    return () => clearTimeout(t)
+  }, [freshDecided])
   const { refreshList, onChatId, toast } = p
 
   // A new chat (nothing sent yet) is a ChatGPT chat or a Claude Code chat; a Claude one already has its folder and mode.
@@ -502,13 +512,21 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         // Plotter's notes (kit-uses, role-wish, lab-idea) were read when the reply finished: not kept in it
         // ChatGPT's offer to call in the Workflow mapper: a button under the reply (not while the mapper is here)
         const offer = !current.guest && !last.speaker ? guestOfferIn(last.text) : null
-        if (/```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer)/i.test(last.text)) msgs[msgs.length - 1] = { ...last, text: last.text.replace(/\n*```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer)[ \t]*\n[\s\S]*?```/gi, '').replace(/\n*```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer)[ \t]*\n[\s\S]*$/i, '') }
+        // what the reply settled goes to the Decided panel
+        const decided = ev.type === 'error' ? [] : decidedIn(last.text)
+        let decisions = current.decisions
+        if (decided.length) {
+          const r = applyDecided(current.decisions ?? [], decided, last.id, Date.now())
+          decisions = r.list
+          if (r.fresh.length) setFreshDecided(r.fresh)
+        }
+        if (/```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer|decided)/i.test(last.text)) msgs[msgs.length - 1] = { ...last, text: last.text.replace(/\n*```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer|decided)[ \t]*\n[\s\S]*?```/gi, '').replace(/\n*```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer|decided)[ \t]*\n[\s\S]*$/i, '') }
         if (offer) msgs[msgs.length - 1] = { ...msgs[msgs.length - 1]!, offer }
         if (ev.type === 'error') {
           msgs[msgs.length - 1] = { ...msgs[msgs.length - 1]!, error: ev.message }
           if (ev.usageLimit) setLimitHit(true)
         }
-        const done = { ...current, messages: msgs, updatedAt: Date.now() }
+        const done = { ...current, messages: msgs, ...(decisions ? { decisions } : {}), updatedAt: Date.now() }
         chatRef.current = done
         pendingRef.current = null
         setChat(done)
@@ -530,6 +548,26 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
 
   // The chat follows a reply to the bottom only while the user is there: scrolling up to read stops it (the reply keeps
   // coming below, with a ↓ button to go back down); back at the bottom, or on sending, it follows again
+  const decidedShown = !isClaude && !p.bubble && (decidedPref === 'open' || (decidedPref === 'auto' && (chat?.decisions?.length ?? 0) > 0))
+  /** The user changed what was decided (it is saved with the chat, and the model reads it with the next message). */
+  const setDecisions = (next: Decision[]): void => {
+    const cur = chatRef.current
+    if (!cur) return
+    const updated = { ...cur, decisions: next }
+    chatRef.current = updated
+    setChat(updated)
+    if (!pendingRef.current) void api.chats.save(updated)
+  }
+  /** Where a decision was made: its message glides into view and glows a moment. */
+  const jumpTo = (msgId: string): void => {
+    const el = scroller.current?.querySelector<HTMLElement>(`[data-msg-id="${msgId}"]`)
+    if (!el) return
+    follow.current = false
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    el.classList.remove('msg-glow')
+    void el.offsetWidth
+    el.classList.add('msg-glow')
+  }
   const follow = useRef(true)
   const [away, setAway] = useState(false)
   const toBottom = (smooth = false): void => {
@@ -1220,6 +1258,20 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             <MapperAvatar size={20} />
           </button>
         )}
+        {!isClaude && (messages.length > 0 || !!chat?.decisions?.length) && (
+          <button
+            className={`theme-btn topbar-icon decided-toggle ${decidedShown ? 'on' : ''} ${freshDecided.length && !decidedShown ? 'news' : ''}`}
+            title={decidedShown ? 'Hide what was decided' : 'Show what was decided in this chat'}
+            onClick={() => {
+              const next = decidedShown ? 'closed' : 'open'
+              localStorage.setItem('plotter.decided', next)
+              setDecidedPref(next)
+            }}
+          >
+            <DecidedIcon />
+            {!!chat?.decisions?.length && <span className="decided-badge">{chat.decisions.length}</span>}
+          </button>
+        )}
         {PDF_EXPORT && messages.length > 0 && (
           <button className="theme-btn topbar-icon" title="Convert this chat to a PDF" onClick={() => chat && p.savePdf(undefined, chat)} disabled={!!pending || ccBusy || p.pdfBusy}>
             <PdfBadge />
@@ -1239,6 +1291,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       </header>
       )}
 
+      <div className={`pane-row ${decidedShown ? 'with-decided' : ''}`}>
+      <div className="pane-col">
       <div className="scroller" ref={scroller}>
         {p.bubble ? (
           // the agent's latest reply only (its tool cards included), or a hello while there is none
@@ -1599,6 +1653,20 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             <EffortMenu efforts={p.model?.efforts ?? []} effort={p.effort} setEffort={p.setEffort} />
           )}
         </div>
+      </div>
+      </div>
+      {decidedShown && (
+        <DecidedPanel
+          decisions={chat?.decisions ?? []}
+          fresh={freshDecided}
+          onChange={setDecisions}
+          onJump={jumpTo}
+          onClose={() => {
+            localStorage.setItem('plotter.decided', 'closed')
+            setDecidedPref('closed')
+          }}
+        />
+      )}
       </div>
 
       {voice && (

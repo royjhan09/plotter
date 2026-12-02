@@ -16136,3 +16136,297 @@ button.todos-group-head {
     animation: none;
   }
 }
+
+/* ---------------------------------------------------------------- Decided: what the chat settled, beside it */
+.pane-row {
+  container: panerow / inline-size;
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+}
+.pane-col {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.decided {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: 288px;
+  min-height: 0;
+  border-left: 1px solid var(--sand);
+  background: var(--paper);
+  animation: decided-in 200ms ease-out;
+}
+@keyframes decided-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+/* a narrow chat (beside a diagram): the panel floats over the chat's right edge instead of squeezing it */
+@container panerow (max-width: 720px) {
+  .decided {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 6;
+    box-shadow: -10px 0 28px rgba(0, 0, 0, 0.12);
+  }
+}
+.decided-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 10px 16px;
+  color: var(--leaf-text);
+}
+.decided-head b {
+  color: var(--ink);
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+}
+.decided-n {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--leaf) 14%, transparent);
+  color: var(--leaf-text);
+  font-size: var(--type-2xs);
+  font-weight: 700;
+  line-height: 18px;
+}
+.decided-x {
+  margin-left: auto;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  font-size: var(--type-lg);
+  cursor: pointer;
+}
+.decided-x:hover {
+  background: var(--cream);
+  color: var(--ink);
+}
+.decided-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 10px 12px;
+}
+.decided-empty {
+  margin: 6px 6px 0;
+  color: var(--muted);
+  font-size: var(--type-sm);
+  line-height: 1.5;
+}
+.decided-group h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 6px 4px;
+  color: var(--muted);
+  font-size: var(--type-2xs);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.decided-group h4 em {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--sand);
+  font-style: normal;
+}
+.decided-item {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 10px;
+}
+.decided-item:hover {
+  background: var(--cream);
+}
+.decided-item.fresh {
+  animation: decided-fresh 2.4s ease-out;
+}
+@keyframes decided-fresh {
+  0%,
+  30% {
+    background: color-mix(in srgb, var(--leaf) 16%, transparent);
+  }
+}
+.decided-tick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--leaf);
+  color: #fff;
+}
+.decided-tick svg {
+  width: 11px;
+  height: 11px;
+}
+.decided-item.fresh .decided-tick svg {
+  animation: decided-pop 420ms cubic-bezier(0.2, 0.9, 0.3, 1.7);
+}
+@keyframes decided-pop {
+  from {
+    transform: scale(0);
+  }
+}
+.decided-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.decided-text {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-sm);
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+.decided-text:disabled {
+  opacity: 1;
+  color: var(--ink);
+  cursor: default;
+}
+.decided-text:not(:disabled):hover {
+  text-decoration: underline;
+  text-decoration-color: var(--sand-strong);
+}
+.decided-why {
+  color: var(--muted);
+  font-size: var(--type-xs);
+  line-height: 1.4;
+}
+.decided-was {
+  color: var(--muted);
+  font-size: var(--type-2xs);
+  text-decoration: line-through;
+}
+.decided-meta {
+  color: var(--muted);
+  font-size: var(--type-2xs);
+}
+.decided-tools {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: none;
+  gap: 2px;
+}
+.decided-item:hover .decided-tools,
+.decided-item:focus-within .decided-tools {
+  display: flex;
+}
+.decided-tools button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--sand);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--type-sm);
+  cursor: pointer;
+}
+.decided-tools button:hover {
+  color: var(--ink);
+}
+.decided-edit {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--leaf);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-sm);
+  resize: vertical;
+}
+.decided-add {
+  padding: 0 10px 8px;
+}
+.decided-add input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--sand);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-sm);
+}
+.decided-add input:focus {
+  outline: none;
+  border-color: var(--leaf);
+}
+/* the header button: its count, and a breathing ring when something new was decided while the panel is closed */
+.decided-toggle {
+  position: relative;
+}
+.decided-badge {
+  position: absolute;
+  top: 1px;
+  right: -2px;
+  min-width: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--leaf);
+  color: #fff;
+  font-size: var(--type-2xs);
+  font-weight: 700;
+  line-height: 15px;
+}
+.decided-toggle.news::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border: 2px solid var(--leaf);
+  border-radius: 10px;
+  animation: ring-breathe 1.4s ease-out 3;
+}
+/* the message a decision was made in, shown from the panel */
+.msg-glow {
+  animation: msg-glow 1.8s ease-out;
+  border-radius: 14px;
+}
+@keyframes msg-glow {
+  0%,
+  35% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--leaf) 22%, transparent);
+    background: color-mix(in srgb, var(--leaf) 7%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .decided,
+  .decided-item.fresh,
+  .decided-item.fresh .decided-tick svg,
+  .decided-toggle.news::after,
+  .msg-glow {
+    animation: none;
+  }
+}

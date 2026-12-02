@@ -22,6 +22,7 @@ import { marketTools } from './marketChat'
 import { pageSetup } from './pageChat'
 import { GUEST_OFFER, WORKFLOW_GUIDE, WORKFLOW_ROLE, workflowTools } from './workflow'
 import { pagePicturesTool } from './webPictures'
+import { decidedNote } from '../shared/decisions'
 import type { Attachment, BesideChat, Chat, SendRequest } from '../shared/api'
 
 /**
@@ -532,6 +533,13 @@ export function roleWishesIn(text: string): { tool: string; why: string }[] {
   }
 }
 
+/** How a reply notes what the chat settled: a block at its end that Plotter reads, hides and shows in the Decided panel. */
+export const DECIDE_NOTE = `When this exchange settles something (the user decides, chooses or agrees to a direction, a rule, a scope, a number, a name), end your reply with a block Plotter reads and hides, as the very last thing; it is shown to the user in a Decided list beside the chat, grouped by topic:
+\`\`\`decided
+[{"topic": "<a short group, 1 to 2 words, reusing one already in the list when it fits>", "text": "<the decision, one short line>", "why": "<optional: the reason, a few words>", "replaces": "<optional: the id of a listed decision this changes>"}]
+\`\`\`
+To drop a listed decision the user went back on: {"undo": "<its id>"}. Only what was actually decided or agreed, never open suggestions or your own proposals still waiting for a yes.`
+
 /** How a chat notes an untested idea for the Lab: a block at the end of its reply that Plotter records and hides. */
 const LAB_NOTE = `When your reply proposes, or the user suggests, a way of doing something whose real effect is uncertain until tried (that it is faster, cheaper, better for people, more reliable…), and a test would settle it, end your reply with a block Plotter reads and hides, as the very last thing:
 \`\`\`lab-idea
@@ -805,6 +813,11 @@ ${method}` : WORKFLOW_GUIDE)
   if (!lab && labCapture()) add('lab', LAB_NOTE)
   // a plain chat may offer to call in the Workflow mapper (one stable line, cached with the rest)
   if (!lab && !role && !chat?.team && !req.page) add('guests', GUEST_OFFER)
+  // what the chat settles is noted for the Decided panel (a stable line, cached); the list so far goes near the end
+  if (!lab && !req.page) {
+    add('decide', DECIDE_NOTE)
+    add('decided-now', decidedNote(chat?.decisions))
+  }
   if (req.canvas) add('canvas-now', canvasContext(req))
   // the chat beside a page: where the user is, and that page's tools (only for such a chat, only that page's)
   if (req.page) {
@@ -814,7 +827,7 @@ ${method}` : WORKFLOW_GUIDE)
   }
   if (req.research) add('research', RESEARCH_INSTRUCTIONS)
   // shared, unchanging parts first (they are cached across messages and chats); this chat's and this turn's last
-  const ORDER = ['base', 'web', 'workflow', 'python', 'pictures', 'canvas', 'lab', 'guests', 'capabilities', 'skills', 'research', 'role', 'memory', 'project', 'side', 'team', 'picked', 'canvas-now', 'page']
+  const ORDER = ['base', 'web', 'workflow', 'python', 'pictures', 'canvas', 'lab', 'guests', 'decide', 'capabilities', 'skills', 'research', 'role', 'memory', 'project', 'side', 'team', 'decided-now', 'picked', 'canvas-now', 'page']
   parts.sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name))
   return { parts, tools, webSearch, afterReply, ...(role ? { role } : {}), team, ...(chat ? { chat } : {}) }
 }
@@ -832,6 +845,7 @@ async function guestSetup(req: SendRequest, chat: Chat | undefined, web: boolean
     tools.push({ ...pagePicturesTool(), pack: 'web' })
   }
   parts.push({ name: 'workflow-role', text: WORKFLOW_ROLE })
+  parts.push({ name: 'decide', text: DECIDE_NOTE })
   const market = await marketTools()
   if (market.tools.length) {
     const lazy: Capability[] = [{ name: 'market_tools', brief: `tools the user added from Plotter's market (${market.tools.map((t) => t.name).join(', ')}): open it when one would help`, guide: market.instructions, tools: market.tools }]
@@ -842,6 +856,9 @@ async function guestSetup(req: SendRequest, chat: Chat | undefined, web: boolean
   if (project) parts.push({ name: 'project', text: `${project.text}
 Use it as background, quietly.` })
   tools.push(...workflowTools(req.guest!.workflowId, req.guest!.copyId).map((t) => ({ ...t, pack: 'workflow' })))
+  // what the session settled so far (it changes: last)
+  const decided = decidedNote(chat?.decisions)
+  if (decided) parts.push({ name: 'decided-now', text: decided })
   return { parts, tools, webSearch: web, afterReply: [], team: '', ...(chat ? { chat } : {}) }
 }
 

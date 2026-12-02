@@ -1,3 +1,4 @@
+import type { Decision } from './decisions'
 /** What the window and the main process say to each other. */
 
 import type { Workflow, WorkflowEdit, WorkflowOp, WorkflowSummary } from './workflow'
@@ -125,6 +126,8 @@ export interface Chat {
   guest?: ChatGuest
   /** The chat's workflows (kept after the mapper is dismissed). */
   workflows?: string[]
+  /** What was decided in it (shown beside it; the reply notes them, the user edits them). */
+  decisions?: Decision[]
   /** The chat this one was started from (a Workflow mapper session nests under it in the list). */
   parentId?: string
 }
