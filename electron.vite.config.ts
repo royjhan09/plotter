@@ -31,6 +31,8 @@ export default defineConfig({
     server: { port: 5173, strictPort: true },
     resolve: { alias },
     build: {
+      // the window's code is minified: about a third of the size to load and parse at start (main stays readable)
+      minify: true,
       outDir: resolve('out/renderer'),
       rollupOptions: { input: { index: resolve('renderer/index.html') } }
     },

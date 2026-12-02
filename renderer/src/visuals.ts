@@ -1,7 +1,14 @@
-import { Chart, registerables, type ChartConfiguration } from 'chart.js'
+import type { Chart, ChartConfiguration } from 'chart.js'
 import { currentTheme } from './theme'
 
-Chart.register(...registerables)
+/** Chart.js loads the first time a chart is drawn (it is not needed to start the app). */
+let chartLib: Promise<typeof Chart> | null = null
+const loadChart = (): Promise<typeof Chart> =>
+  (chartLib ??= import('chart.js').then((m) => {
+    m.Chart.register(...m.registerables)
+    m.Chart.defaults.font.family = "'Segoe UI Variable Text', 'Segoe UI', 'Malgun Gothic', system-ui, sans-serif"
+    return m.Chart
+  }))
 
 /** Plotter's chart palette: the icon's orange and greens first, then friendly companions. */
 export const PALETTE = ['#e8590c', '#40c057', '#1c7ed6', '#f59f00', '#ae3ec9', '#12b886', '#fa5252', '#7950f2', '#69db7c', '#868e96']
@@ -15,7 +22,6 @@ const alpha = (hex: string, a: number): string => {
 /** A theme colour as seen where the visual is drawn (the chat area has its own neutral colours). */
 const cssVar = (name: string, at: Element = document.documentElement): string => getComputedStyle(at).getPropertyValue(name).trim()
 
-Chart.defaults.font.family = "'Segoe UI Variable Text', 'Segoe UI', 'Malgun Gothic', system-ui, sans-serif"
 
 function showError(el: HTMLElement, what: string, src: string, err: unknown): void {
   el.innerHTML = ''
@@ -29,6 +35,18 @@ function showError(el: HTMLElement, what: string, src: string, err: unknown): vo
 
 /** ```chart blocks: a Chart.js config as JSON. Missing colours get Plotter's palette for the current theme. */
 export function renderChart(el: HTMLElement, src: string): () => void {
+  let chart: Chart | null = null
+  let gone = false
+  void loadChart().then((Chart) => {
+    if (!gone) chart = drawChart(Chart, el, src)
+  })
+  return () => {
+    gone = true
+    chart?.destroy()
+  }
+}
+
+function drawChart(Chart: typeof import('chart.js').Chart, el: HTMLElement, src: string): Chart | null {
   let chart: Chart | null = null
   try {
     const dark = currentTheme() === 'dark'
@@ -75,7 +93,7 @@ export function renderChart(el: HTMLElement, src: string): () => void {
   } catch (e) {
     showError(el, 'chart', src, e)
   }
-  return () => chart?.destroy()
+  return chart
 }
 
 type Mermaid = typeof import('mermaid').default

@@ -43,3 +43,20 @@ Plotter's own look is also the user's design kit (`private/main/plotterKit.ts`, 
   `--role-item-title`, `--role-section`, `--role-name`, `--role-desc`, `--role-body`, `--role-label`, with their
   weights) where one fits, else a step (`--type-2xs` … `--type-display`). Never a px font size for text (icons and
   glyphs drawn with a font size are fine), so one change restyles similar text on every page.
+
+## Performance kit: build fast from the start
+
+Plotter's own speed practices are also the user's performance kit (`private/main/plotterPerf.ts`, delivered by the
+steps in `REFRESHES` (`perf-N`) in `private/main/perfKit.ts`; shown on Design kits › Performance, and read by Claude
+Code and ChatGPT whenever they write app code). So:
+
+- **Meet its budgets in every piece of work**: the first screen loads only what it shows (pages and heavy libraries
+  load on first use), a click answers within 100 ms, motion stays at 60 frames, loops sleep once settled (nothing runs
+  at rest), looping effects animate transform and opacity only, the window's code ships minified.
+- **Measure before and after** a change meant to make something faster: the first screen's script (build into a
+  scratch folder with `npx electron-vite build --outDir <scratch>` and add up what the entry and App chunks import),
+  frames at rest (count `requestAnimationFrame` calls over 3 s in the pane), long frames (a `long-animation-frame`
+  observer while you use it). Put the numbers in the commit.
+- **Keep every lesson in the kit, unasked**: when you find and fix something slow, add the rule, budget or pattern to
+  `plotterPerf.ts` in a new `perf-N` list with its own step (each step adds only its own items, never what the user
+  removed or edited).

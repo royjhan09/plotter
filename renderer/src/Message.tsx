@@ -1,7 +1,7 @@
 import { MapperAvatar, PointedChip } from './Workflow'
 import { useRef, useState } from 'react'
 import type { ChatKind, ChatMessage, HandOff, RoleEntity } from '../../shared/api'
-import { Markdown } from './Markdown'
+import { Markdown } from './LazyMarkdown'
 import { badgeFor, sizeLabel } from './attachments'
 import { PictureViewer } from '@private/renderer/ImageViewer'
 import { ClaudeBuddy } from './ClaudeBuddy'

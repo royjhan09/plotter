@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { SproutBot } from './SproutBot'
 import { PageAgent } from './PageAgent'
 import type { PageKind, AuthState, CanvasDoc, ChatKind, ChatMetaPatch, ChatSummary, HandOff, Model, Project, BesideChat, RoleEntity, TeamSetup } from '../../shared/api'
@@ -14,16 +14,16 @@ import { ClaudeBuddy } from './ClaudeBuddy'
 import { CLAUDE_CODE } from '@private/renderer/ClaudeCode'
 import { ChatPane, announceRename, cleanError } from './ChatPane'
 import { RailIcon } from './RailIcon'
-import { MARKET, Market } from '@private/renderer/Market'
+// the Market, Company and Lab pages load the first time they open (not with the app)
+import { COMPANY, LAB, MARKET, Company, Lab, Market } from '@private/renderer/pages'
 import { ApprovalPrompt } from '@private/renderer/Approvals'
 import { BROWSER, BrowserPane, queueBrowserOpen } from '@private/renderer/Browser'
 import { KITS, Kits } from '@private/renderer/Kits'
 import { ROLES, Roles } from '@private/renderer/Roles'
-import { LAB, Lab } from '@private/renderer/Lab'
-import { COMPANY, Company } from '@private/renderer/Company'
 import { RolesContext } from './roles'
 import { PAGE_TITLE, RAIL_PANELS, RailPanel, type PagePanel, type PanelGo } from '@private/renderer/RailPanels'
 import icon from '../../assets/sprout.svg'
+import { warmMarkdown } from './LazyMarkdown'
 
 const api = window.plotter
 const EFFORT_KEY = 'plotter.effort'
@@ -32,6 +32,8 @@ export function App(): React.JSX.Element {
   const [auth, setAuth] = useState<AuthState | null>(null)
   useEffect(() => {
     void api.auth.state().then(setAuth)
+    // the reply renderer loads once the first screen is up, while nothing else is happening
+    warmMarkdown()
   }, [])
   if (!auth) return <div className="boot" />
   if (!auth.signedIn) return <SignIn onSignedIn={setAuth} />
@@ -186,7 +188,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   const [marketStart, setMarketStart] = useState<{ popularId?: string; query?: string; page?: 'plugins' | 'skills' | 'abilities'; pluginId?: string; toolId?: string } | null>(null)
   // a role or kit to open at, when a rail panel's item was clicked
   const [roleStart, setRoleStart] = useState<string | null>(null)
-  const [kitsStart, setKitsStart] = useState<{ kitId?: string; brandId?: string } | null>(null)
+  const [kitsStart, setKitsStart] = useState<{ kitId?: string; brandId?: string; perf?: boolean } | null>(null)
   // Roles: ChatGPT chats with a job and their own look
   const [rolesOpen, setRolesOpen] = useState(false)
   const [companyOpen, setCompanyOpen] = useState(false)
@@ -930,6 +932,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
       </aside>
 
       {marketOpen && !settingsOpen && (
+        <Suspense fallback={<div className="page-loading" />}>
         <Market
           key={`${JSON.stringify(marketStart ?? {})}-${pageRev}`}
           {...(marketStart ? { start: marketStart } : {})}
@@ -941,10 +944,12 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
             setSideId(side, null)
           }}
         />
+        </Suspense>
       )}
       <ApprovalPrompt />
       {kitsOpen && !settingsOpen && !marketOpen && <Kits key={JSON.stringify(kitsStart ?? {})} {...(kitsStart ? { start: kitsStart } : {})} onClose={() => (setKitsOpen(false), setKitsStart(null))} />}
       {companyOpen && !settingsOpen && !marketOpen && !kitsOpen && !rolesOpen && !openProject && (
+        <Suspense fallback={<div className="page-loading" />}>
         <Company
           key={companyTab}
           startTab={companyTab}
@@ -973,15 +978,18 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
             })
           }
         />
+        </Suspense>
       )}
       {labOpen && !settingsOpen && !marketOpen && !kitsOpen && !rolesOpen && !companyOpen && !openProject && (
-        <Lab
-          onClose={() => setLabOpen(false)}
-          onOpenChat={(id) => {
-            setLabOpen(false)
-            openChat(id)
-          }}
-        />
+        <Suspense fallback={<div className="page-loading" />}>
+          <Lab
+            onClose={() => setLabOpen(false)}
+            onOpenChat={(id) => {
+              setLabOpen(false)
+              openChat(id)
+            }}
+          />
+        </Suspense>
       )}
       {rolesOpen && !settingsOpen && !marketOpen && !kitsOpen && (
         <Roles

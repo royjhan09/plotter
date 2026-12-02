@@ -5,6 +5,7 @@ import { deliverToSide, projectsChanged } from './appEvents'
 import { generateWithKey, imageKeyStatus, IMAGES } from '@private/main/images'
 import { brandFor, kitBrief, kitFor } from '@private/main/kits'
 import { KIT_GUIDE, KIT_TAGS_GUIDE, kitToolSpecs, runKitTool } from '@private/main/kitOps'
+import { getPerfKit, perfBrief, perfToolSpecs } from '@private/main/perfKit'
 import { BROWSER_GUIDE, browserToolSpecs } from '@private/main/browserControl'
 import { approveCall, browserRisk, builtinApprovals } from '@private/main/approvals'
 import { skillSetup } from './skillsChat'
@@ -299,7 +300,7 @@ function kitTools(kit: Kit, brandId: string | undefined, chatId: string, chatTit
   const FINAL = ['kit_record_use', 'kit_save_component', 'kit_add_rule']
   // uses are recorded from the reply's kit-uses block (no call, so no round), not with kit_record_use
   return kitToolSpecs()
-    .filter((t) => t.name !== 'kit_record_use')
+    .filter((t) => t.name !== 'kit_record_use' && !t.name.startsWith('kit_perf_'))
     .map((t) => ({
     name: t.name,
     description: t.description,
@@ -643,6 +644,18 @@ ${method}` : WORKFLOW_GUIDE)
       guide: KIT_INSTRUCTIONS(kitBrief(kit, brand)),
       tools: kitTools(kit, brand?.id, req.chatId, title, afterReply),
       prefetch: (names) => runKitTool(kit.id, 'kit_component', { names, ...(KIT_TAGS_GUIDE ? { markup_only: true } : {}) }, { by: 'ChatGPT', chatId: req.chatId, chatTitle: title }).output
+    })
+  // the performance kit: one line until a reply builds or changes app code, then its budgets, rules and patterns
+  const perf = can('kit', true) ? getPerfKit() : null
+  if (perf && (perf.rules.length || perf.budgets.length || perf.patterns.length))
+    lazy.push({
+      name: 'performance_kit',
+      brief: `the user's performance kit (${perf.budgets.length} budgets such as "a click answers within 100 ms", ${perf.rules.length} rules, ${perf.patterns.length} code patterns): open it before you write or change app code (anything that loads, lists, animates, fetches, stores or calls a model), not for answers without code; then meet its budgets and follow its rules without being reminded`,
+      guide: `${perfBrief(perf)}\nWhen you write app code, meet these budgets and follow these rules; reuse a pattern where it fits (get its code with kit_perf_pattern). When you find and fix something slow, or the user says how fast something must be, keep it with kit_perf_save so every app gets it.`,
+      tools: perfToolSpecs().map((t) => ({ name: t.name, description: t.description, parameters: t.parameters, ...(t.name === 'kit_perf_save' ? { final: true } : {}), label: () => t.label, run: async (args: Record<string, unknown>) => {
+        const out = t.run(args, 'ChatGPT')
+        return { output: out.output, ...(out.card ? { run: { kind: 'kit' as const, title: out.card.title, output: out.card.output } } : {}) }
+      } }))
     })
   // the kit pieces a reply used, from its kit-uses block, recorded once the reply is finished
   if (kit)

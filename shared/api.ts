@@ -487,6 +487,38 @@ export interface BrandSummary {
 
 export type BrandPatch = { name?: string; description?: string; tokens?: Record<string, string> }
 
+/** A performance budget: how fast something must be, and how to measure it ("A click answers": "within 100 ms"). */
+export interface PerfBudget {
+  id: string
+  name: string
+  limit: string
+  measure?: string
+  why?: string
+}
+
+/** A reusable piece of code that keeps an app fast (a lazy page, a virtual list), with when to use it. */
+export interface PerfPattern {
+  id: string
+  name: string
+  category: string
+  useWhen: string
+  /** Markdown: the code in a fenced block, then how to adapt it. */
+  code: string
+  by?: string
+  updatedAt?: number
+}
+
+/** The performance kit: for every app, how fast it must be (budgets), how (rules) and code to reuse (patterns). */
+export interface PerfKit {
+  budgets: PerfBudget[]
+  rules: KitRule[]
+  patterns: PerfPattern[]
+  /** Plotter's practices already delivered (perf-N), so what the user removed is not added again. */
+  imported?: string[]
+  createdAt: number
+  updatedAt: number
+}
+
 export interface KitRule {
   id: string
   /** Copy, Layout, Icons, Buttons… (a brand's: Colour, Type, Logo, Imagery, Voice) */
@@ -1443,6 +1475,14 @@ export interface PlotterApi {
     /** "Not now" to a combine suggestion. */
     dismissCombo: (a: string, b: string) => Promise<void>
     onChanged: (listener: () => void) => () => void
+  }
+  /** The performance kit (one, for every app): budgets, rules and patterns, kept apart from the design kits. */
+  perf: {
+    get: () => Promise<PerfKit>
+    saveRule: (rule: Partial<KitRule> & { text: string }) => Promise<PerfKit>
+    saveBudget: (budget: Partial<PerfBudget> & { name: string; limit: string }) => Promise<PerfKit>
+    savePattern: (pattern: Partial<PerfPattern> & { name: string; code: string }) => Promise<PerfKit>
+    remove: (kind: 'rule' | 'budget' | 'pattern', id: string) => Promise<PerfKit>
   }
   brands: {
     list: () => Promise<BrandSummary[]>

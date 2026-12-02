@@ -806,6 +806,8 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   const disp = useRef(new Map<string, { x: number; y: number }>())
   const cam = useRef<Cam>({ x: 0, y: 0, k: 1 })
   const camGoal = useRef<Cam | null>(null)
+  // starts the frame loop if it is asleep (it sleeps once every step and the view have settled)
+  const wake = useRef<() => void>(() => {})
   const busyUntil = useRef(0)
   const dragPos = useRef(new Map<string, { x: number; y: number }>())
   const [, setFrame] = useState(0)
@@ -908,6 +910,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     const goal = fitCam(b, s.w, s.h, 60, 1)
     if (jump) cam.current = goal
     camGoal.current = goal
+    wake.current()
   }, [])
   /** Opening it: readable, from where it starts (all of it only when that fits at a readable size). */
   const startView = useCallback(() => {
@@ -1011,12 +1014,12 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
           const pts = [...ids, ...from].map((id) => at.get(id)).filter((p): p is Placed => !!p)
           if (!pts.length && w === 1) pts.push(...links.flatMap((l) => [at.get(l.from), at.get(l.to)]).filter((p): p is Placed => !!p))
           const b = boxOf(pts)
-          if (b) later(base + (w - 1) * WAVE_MS, () => (camGoal.current = fitCam(b, s.w, s.h, 90, 1.05, READABLE)))
+          if (b) later(base + (w - 1) * WAVE_MS, () => ((camGoal.current = fitCam(b, s.w, s.h, 90, 1.05, READABLE)), wake.current()))
         }
         if (!added.size) {
           const changed = mine.filter((o) => o.op === 'update').map((o) => at.get((o as Extract<WorkflowOp, { op: 'update' }>).nodeId)).filter((p): p is Placed => !!p)
           const b = boxOf(changed)
-          if (b && changed.length < after.nodes.length) later(base, () => (camGoal.current = fitCam(b, s.w, s.h, 90, 1.05, READABLE)))
+          if (b && changed.length < after.nodes.length) later(base, () => ((camGoal.current = fitCam(b, s.w, s.h, 90, 1.05, READABLE)), wake.current()))
         }
       }
       // forget what has finished playing (so a re-render does not play it again)
@@ -1036,10 +1039,12 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     }
   }, [target.id, onCopy])
 
-  // the frame loop: steps glide to where the layout puts them, the view eases to where it is going
+  // the frame loop: steps glide to where the layout puts them, the view eases to where it is going; once all have
+  // settled it sleeps (nothing runs while nothing moves) until something wakes it: a render, the camera aimed, a drag
   useEffect(() => {
     let raf = 0
     const tick = (): void => {
+      raf = 0
       let moved = false
       const lay = layoutRef.current
       for (const [id, p] of lay) {
@@ -1069,12 +1074,23 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
         }
         moved = true
       }
-      if (moved) setFrame((x) => (x + 1) % 1e9)
-      raf = requestAnimationFrame(tick)
+      if (moved || dragPos.current.size) {
+        raf = requestAnimationFrame(tick)
+        if (moved) setFrame((x) => (x + 1) % 1e9)
+      }
     }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
+    wake.current = () => {
+      if (!raf) raf = requestAnimationFrame(tick)
+    }
+    wake.current()
+    return () => {
+      cancelAnimationFrame(raf)
+      raf = 0
+      wake.current = () => {}
+    }
   }, [])
+  // any render may have moved something (a new layout, a step dropped, the view aimed): the loop runs until it settles
+  useEffect(() => wake.current())
 
   const apply = useCallback(
     (edits: WorkflowEdit[]): Promise<WorkflowOp[]> => api.workflow.apply(target.id, edits).catch(() => []),
@@ -1197,6 +1213,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     const room = ideaId || card ? s.w - CARD_W - 24 : s.w
     const k = Math.max(0.55, Math.min(Math.max(cam.current.k, 0.8), (room - 16) / NODE_W))
     camGoal.current = { k, x: room / 2 - (p.x + NODE_W / 2) * k, y: s.h / 2 - (p.y + NODE_H / 2) * k }
+    wake.current()
     setSel(ideaId ? { node: id, tab: 'ideas', idea: ideaId } : card ? { node: id, ...(card === 'ideas' ? { tab: 'ideas' as const } : {}) } : null)
     setPicked(id)
     fresh.current.pulse.set(id, 450)
@@ -1290,6 +1307,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
       dragging = true
       const pos = { x: p.x + w.x - start.x, y: p.y + w.y - start.y }
       dragPos.current.set(n.id, pos)
+      wake.current()
       // the nearest line to the step's middle (the current one is kept unless another is clearly nearer)
       const cx = pos.x + NODE_W / 2
       const cy = pos.y + NODE_H / 2

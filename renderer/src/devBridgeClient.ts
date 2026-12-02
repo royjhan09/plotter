@@ -195,6 +195,13 @@ export function installDevBridge(): void {
         return () => listeners.roles.delete(l)
       }
     },
+    perf: {
+      get: () => call('perf:get'),
+      saveRule: (rule) => call('perf:saveRule', rule),
+      saveBudget: (budget) => call('perf:saveBudget', budget),
+      savePattern: (pattern) => call('perf:savePattern', pattern),
+      remove: (kind, id) => call('perf:remove', kind, id)
+    },
     brands: {
       list: () => call('brands:list'),
       get: (id) => call('brands:get', id),

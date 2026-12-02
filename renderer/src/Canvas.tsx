@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { SplitHandle } from './SplitHandle'
 import type { CanvasDoc } from '../../shared/api'
-import { Markdown } from './Markdown'
+import { Markdown } from './LazyMarkdown'
 
 /**
  * Canvas: a document or program beside the chat that you can edit. The model writes it in a ```canvas block

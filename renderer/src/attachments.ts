@@ -1,4 +1,3 @@
-import readXlsxFile from 'read-excel-file/browser'
 import type { Attachment } from '../../shared/api'
 
 /** Turning picked, pasted or dropped files into attachments the model can read. */
@@ -77,6 +76,8 @@ function cell(v: unknown): string {
 /** .xlsx → every sheet as CSV (for Python) and a readable preview (for the model). */
 async function readSheetFile(file: File, name: string): Promise<Attachment> {
   if (file.size > MAX_OFFICE_BYTES) throw new Error(`${name} is larger than 25 MB.`)
+  // the Excel reader loads only when a sheet is attached (it is not needed to start the app)
+  const { default: readXlsxFile } = await import('read-excel-file/browser')
   const sheets = (await readXlsxFile(file)).map((s) => ({ name: s.sheet, csv: s.data.map((row) => row.map(cell).join(',')).join('\n') }))
   let preview = sheets.map((s) => `### Sheet "${s.name}" (${s.csv ? s.csv.split('\n').length : 0} rows, CSV)\n${s.csv}`).join('\n\n')
   if (preview.length > MAX_MODEL_TEXT) preview = `${preview.slice(0, MAX_MODEL_TEXT)}\n… (truncated here; the full sheets are available to run_python)`

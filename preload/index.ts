@@ -138,6 +138,13 @@ const api: PlotterApi = {
       return () => ipcRenderer.removeListener('roles:changed', handler)
     }
   },
+  perf: {
+    get: () => ipcRenderer.invoke('perf:get'),
+    saveRule: (rule) => ipcRenderer.invoke('perf:saveRule', rule),
+    saveBudget: (budget) => ipcRenderer.invoke('perf:saveBudget', budget),
+    savePattern: (pattern) => ipcRenderer.invoke('perf:savePattern', pattern),
+    remove: (kind, id) => ipcRenderer.invoke('perf:remove', kind, id)
+  },
   brands: {
     list: () => ipcRenderer.invoke('brands:list'),
     get: (id) => ipcRenderer.invoke('brands:get', id),

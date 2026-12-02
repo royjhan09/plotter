@@ -12,7 +12,7 @@ export interface PanelGo {
   chat: (id: string) => void
   lab: () => void
   role: (id?: string) => void
-  kits: (open: { kitId?: string; brandId?: string }) => void
+  kits: (open: { kitId?: string; brandId?: string; perf?: boolean }) => void
   settings: (tab: SettingsTab) => void
 }
 export function RailPanel(_p: { kind: PagePanel; open: boolean; projects: Project[]; chats: ChatSummary[]; go: PanelGo }): React.JSX.Element | null {
