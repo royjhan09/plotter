@@ -35,7 +35,7 @@ import { showInExplorer } from './frontExplorer'
 import { pdfHandlers } from '@private/main/pdf'
 import { addIdea, readLab, removeIdea, setLabCapture, updateIdea } from '@private/main/lab'
 import { saveStackKey, setupStackPart, stackState } from '@private/main/gameStack'
-import { createPrototype, getPrototype, paintScreen, prototypesOf, savePrototype } from './prototype'
+import { createPrototype, getPrototype, paintScreen, prototypesOf, prototypeVersions, renameVersion as renameProtoVersion, restoreVersion as restoreProtoVersion, savePrototype, saveVersion as saveProtoVersion } from './prototype'
 import type { Device, Prototype } from '../shared/prototype'
 import { exportSpriteFile, listSprites, newSpritePath, openSprite, revealFile, saveSpriteBytes, watchSprite } from '@private/main/pixelFiles'
 import { estimateLab, settleLab, startLab, stopLab } from './labRun'
@@ -248,6 +248,10 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'prototype:get': (id: string) => getPrototype(String(id ?? '')),
   'prototype:save': (p: Prototype) => savePrototype({ ...p, updatedAt: Date.now() }),
   'prototype:create': (input: { chatId?: string; title?: string; device?: Device }) => createPrototype(input ?? {}),
+  'prototype:versions': (id: string) => prototypeVersions(String(id ?? '')),
+  'prototype:saveVersion': (id: string, name?: string) => saveProtoVersion(String(id ?? ''), typeof name === 'string' ? name : undefined),
+  'prototype:restore': (id: string, n: number) => restoreProtoVersion(String(id ?? ''), Number(n)),
+  'prototype:renameVersion': (id: string, n: number, name: string) => renameProtoVersion(String(id ?? ''), Number(n), String(name ?? '')),
   'prototype:paint': (id: string, screen: string, outline?: string) => paintScreen(String(id ?? ''), String(screen ?? ''), typeof outline === 'string' ? outline : undefined),
   // a game's stack: its tools, how each stands on this PC, their keys
   'stack:state': (projectId: string, preset?: string) => stackState(String(projectId ?? ''), preset ? String(preset) : undefined),

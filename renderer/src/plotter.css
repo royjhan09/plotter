@@ -16990,6 +16990,152 @@ button.todos-group-head {
 .proto-look-wrap {
   position: relative;
 }
+/* Save: solid while there is something to save, a quiet "Saved" with a tick once there is not (same size either way) */
+.proto-save {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 64px;
+  height: 30px;
+  margin: 0 2px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--surface);
+  font: inherit;
+  font-size: var(--type-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.proto-save.saved {
+  background: none;
+  color: var(--muted);
+  cursor: default;
+}
+.proto-save.saved svg {
+  color: var(--leaf);
+}
+/* the saved versions, newest first: a number, its name and when; Now on the one on screen, Go back on the others */
+.proto-versions {
+  top: calc(100% + 6px);
+  bottom: auto;
+  right: 0;
+  width: 340px;
+  max-height: 360px;
+  overflow-y: auto;
+  z-index: 30;
+  padding: 6px;
+}
+.proto-versions-head {
+  padding: 6px 8px 8px;
+  font-size: var(--role-label);
+  font-weight: var(--role-label-weight);
+  color: var(--muted);
+}
+.proto-versions-none {
+  padding: 4px 8px 10px;
+  font-size: var(--role-desc);
+  color: var(--muted);
+}
+.proto-version {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 10px;
+}
+.proto-version:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.proto-version-n {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--muted);
+  font-size: var(--type-2xs);
+  font-weight: 700;
+}
+.proto-version.here .proto-version-n {
+  background: var(--ink);
+  color: var(--surface);
+}
+.proto-version-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.proto-version-text b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+  color: var(--ink);
+}
+.proto-version-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--role-desc);
+  color: var(--muted);
+}
+.proto-version-text input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 2px 6px;
+  border: 1px solid var(--sand);
+  border-radius: 6px;
+  font: inherit;
+  font-size: var(--role-name);
+}
+.proto-version-acts {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.proto-version-tag {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--leaf) 14%, transparent);
+  color: var(--leaf);
+  font-size: var(--type-2xs);
+  font-weight: 700;
+}
+.proto-version-tag.muted {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--muted);
+}
+/* Go back shows on the row under the pointer, so the list stays quiet */
+.proto-version-back {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--sand);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.proto-version:hover .proto-version-back,
+.proto-version-back:focus-visible {
+  opacity: 1;
+}
 .proto-look {
   top: calc(100% + 6px);
   bottom: auto;

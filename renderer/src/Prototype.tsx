@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { keptPanelWidth, PanelEdge } from './SplitHandle'
-import { applyProtoOps, DEVICE_RATIO, normRot, DEVICES, type Device, type ElementKind, type Motion, type ProtoElement, type ProtoOp, type ProtoScreen, type Prototype, type Role } from '../../shared/prototype'
+import { applyProtoOps, DEVICE_RATIO, normRot, protoSum, type ProtoVersions, DEVICES, type Device, type ElementKind, type Motion, type ProtoElement, type ProtoOp, type ProtoScreen, type Prototype, type Role } from '../../shared/prototype'
 
 /**
  * A prototype beside the chat: screens that look like they work. Edit: drag, resize and retype elements, add screens,
@@ -198,6 +198,7 @@ export function PrototypePanel({ id, full, onFull, toast }: { id: string; full: 
         if (!x) return setFailed('This prototype is gone.')
         setP(x)
         setScreenId(x.start)
+        void api.prototype.versions(id).then((v) => !gone && setVersions(v))
       },
       (e: unknown) => !gone && setFailed(clean(e))
     )
@@ -224,6 +225,60 @@ export function PrototypePanel({ id, full, onFull, toast }: { id: string; full: 
     if (saveTimer.current) clearTimeout(saveTimer.current)
     saveTimer.current = setTimeout(() => void api.prototype.save(next).catch((e) => toast(clean(e))), 300)
   }
+  /** Writes what is on screen now (a change may still be waiting for its pause). */
+  const flush = async (): Promise<void> => {
+    if (saveTimer.current) clearTimeout(saveTimer.current)
+    saveTimer.current = null
+    if (pRef.current) await api.prototype.save(pRef.current)
+  }
+
+  // ── saved versions: the work on screen is kept as it goes (nothing is lost), Save keeps it as a version to come back to ──
+  const [versions, setVersions] = useState<ProtoVersions | null>(null)
+  const [versionsOpen, setVersionsOpen] = useState(false)
+  const [savingVersion, setSavingVersion] = useState(false)
+  const sum = useMemo(() => (p ? protoSum(p) : ''), [p])
+  const unsaved = !!p && sum !== versions?.head?.sum
+  const saveVersion = async (): Promise<void> => {
+    if (!unsaved || savingVersion) return
+    setSavingVersion(true)
+    try {
+      await flush()
+      setVersions(await api.prototype.saveVersion(id))
+    } catch (e) {
+      toast(clean(e))
+    } finally {
+      setSavingVersion(false)
+    }
+  }
+  const goBack = async (n: number, name: string): Promise<void> => {
+    const cur = pRef.current
+    if (!cur) return
+    try {
+      await flush()
+      const r = await api.prototype.restore(id, n)
+      setUndo((u) => [...u.slice(-49), { label: `going back to ${name}`, p: cur }])
+      setRedo([])
+      setP(r.prototype)
+      setVersions(r.versions)
+      setSel(null)
+      setScreenId((s) => (r.prototype.screens.some((x) => x.id === s) ? s : r.prototype.start))
+      setVersionsOpen(false)
+    } catch (e) {
+      toast(clean(e))
+    }
+  }
+  const closeVersions = useCallback(() => setVersionsOpen(false), [])
+  // Ctrl+S saves a version, in Edit and Play alike
+  useEffect(() => {
+    const onSave = (e: KeyboardEvent): void => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault()
+        void saveVersion()
+      }
+    }
+    window.addEventListener('keydown', onSave)
+    return () => window.removeEventListener('keydown', onSave)
+  })
   /** A change by hand: shown at once, saved after, one step to undo. */
   const change = (label: string, ops: ProtoOp[]): void => {
     const cur = pRef.current
@@ -385,6 +440,22 @@ export function PrototypePanel({ id, full, onFull, toast }: { id: string; full: 
               </div>
             )}
           </span>
+          <span className="proto-look-wrap">
+            <button className="icon-btn" title="Saved versions" aria-expanded={versionsOpen} onClick={() => setVersionsOpen(!versionsOpen)}>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6" /><path d="M3.5 4v4h4" /><path d="M12 7.5V12l3 2" /></svg>
+            </button>
+            {versionsOpen && versions && <VersionsMenu versions={versions} unsaved={unsaved} onBack={(n, name) => void goBack(n, name)} onRename={(n, name) => void api.prototype.renameVersion(id, n, name).then(setVersions, (e: unknown) => toast(clean(e)))} onClose={closeVersions} />}
+          </span>
+          <button className={`proto-save ${unsaved ? '' : 'saved'}`} disabled={!unsaved || savingVersion} title={unsaved ? 'Save as a version to come back to (Ctrl+S)' : 'No changes since the last save'} onClick={() => void saveVersion()}>
+            {unsaved ? (
+              'Save'
+            ) : (
+              <>
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
+                Saved
+              </>
+            )}
+          </button>
           <button className="btn small proto-paint" disabled={!!painting} title="Paint this screen as a finished-looking mockup with your image model (billed to your key)" onClick={() => void paint()}>
             {painting === screen.id ? 'Painting…' : 'Paint'}
           </button>
@@ -515,6 +586,72 @@ const FIELD_MARK = {
   role: null,
   link: markSvg(<path d="M4 12h15M14 6.5l5.5 5.5-5.5 5.5" />),
   motion: markSvg(<path d="M3 12c2.5-5 5.5-5 8 0s5.5 5 8 0" />)
+}
+
+/** When a version was saved, in a few words. */
+function savedWhen(at: number): string {
+  const s = (Date.now() - at) / 1000
+  if (s < 60) return 'just now'
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`
+  const d = new Date(at)
+  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return new Date().toDateString() === d.toDateString() ? time : `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${time}`
+}
+
+/**
+ * The saved versions, newest first: each with its name (double-click to rename), when and how big; the one on screen
+ * is marked Now (or Changed since, once it has been edited), and any other can be brought back. Going back keeps
+ * every version, and saves unsaved changes as one first.
+ */
+function VersionsMenu({ versions, unsaved, onBack, onRename, onClose }: { versions: ProtoVersions; unsaved: boolean; onBack: (n: number, name: string) => void; onRename: (n: number, name: string) => void; onClose: () => void }): React.JSX.Element {
+  const ref = useRef<HTMLDivElement>(null)
+  const [naming, setNaming] = useState<number | null>(null)
+  useEffect(() => {
+    const away = (e: PointerEvent): void => {
+      if (!ref.current?.parentElement?.contains(e.target as Node)) onClose()
+    }
+    const esc = (e: KeyboardEvent): void => void (e.key === 'Escape' && onClose())
+    document.addEventListener('pointerdown', away)
+    window.addEventListener('keydown', esc)
+    return () => (document.removeEventListener('pointerdown', away), window.removeEventListener('keydown', esc))
+  }, [onClose])
+  const list = [...versions.list].reverse()
+  return (
+    <div ref={ref} className="pop proto-versions" role="menu">
+      <div className="proto-versions-head">Saved versions</div>
+      {!list.length && <div className="proto-versions-none">None yet</div>}
+      {list.map((v) => {
+        const here = versions.head?.n === v.n
+        return (
+          <div key={v.n} className={`proto-version ${here ? 'here' : ''}`}>
+            <span className="proto-version-n">{v.n}</span>
+            <span className="proto-version-text">
+              {naming === v.n ? (
+                <input autoFocus defaultValue={v.name} aria-label="Version name" onBlur={(e) => (e.target.value.trim() && e.target.value !== v.name && onRename(v.n, e.target.value), setNaming(null))} onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape') && (e.stopPropagation(), (e.target as HTMLInputElement).blur())} />
+              ) : (
+                <b title="Double-click to rename" onDoubleClick={() => setNaming(v.n)}>
+                  {v.name}
+                </b>
+              )}
+              <small>
+                {savedWhen(v.at)} · {v.screens} screen{v.screens === 1 ? '' : 's'} · {v.elements} item{v.elements === 1 ? '' : 's'}
+              </small>
+            </span>
+            {here && !unsaved ? (
+              <span className="proto-version-tag">Now</span>
+            ) : (
+              <span className="proto-version-acts">
+                {here && <span className="proto-version-tag muted" title="What is on screen started from this version and has changed since">Changed</span>}
+                <button className="proto-version-back" title={unsaved ? 'Go back to this version (unsaved changes are saved as a version first)' : 'Go back to this version'} onClick={() => onBack(v.n, v.name)}>
+                  Go back
+                </button>
+              </span>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
 }
 
 /**

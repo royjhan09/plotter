@@ -1,6 +1,6 @@
 import type { Decision } from './decisions'
 import type { Board } from './board'
-import type { Device, Prototype } from './prototype'
+import type { Device, Prototype, ProtoVersions } from './prototype'
 /** What the window and the main process say to each other. */
 
 import type { Workflow, WorkflowEdit, WorkflowOp, WorkflowSummary } from './workflow'
@@ -1533,6 +1533,13 @@ export interface PlotterApi {
     create: (input: { chatId?: string; title?: string; device?: Device }) => Promise<Prototype>
     /** Paints a screen's mockup with the user's image key; outline: a picture of the screen's layout to follow. */
     paint: (id: string, screen: string, outline?: string) => Promise<Prototype>
+    /** Its saved versions, and the one the work on screen started from. */
+    versions: (id: string) => Promise<ProtoVersions>
+    /** Saves it as it is now as a new version. */
+    saveVersion: (id: string, name?: string) => Promise<ProtoVersions>
+    /** Brings version n back (unsaved changes are saved as a version first). */
+    restore: (id: string, n: number) => Promise<{ prototype: Prototype; versions: ProtoVersions }>
+    renameVersion: (id: string, n: number, name: string) => Promise<ProtoVersions>
     /** A chat drafted or changed one, or a painting finished. */
     onChanged: (listener: (e: { id: string }) => void) => () => void
   }

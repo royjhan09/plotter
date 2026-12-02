@@ -118,6 +118,10 @@ const api: PlotterApi = {
     save: (p) => ipcRenderer.invoke('prototype:save', p),
     create: (input) => ipcRenderer.invoke('prototype:create', input),
     paint: (id, screen, outline) => ipcRenderer.invoke('prototype:paint', id, screen, outline),
+    versions: (id) => ipcRenderer.invoke('prototype:versions', id),
+    saveVersion: (id, name) => ipcRenderer.invoke('prototype:saveVersion', id, name),
+    restore: (id, n) => ipcRenderer.invoke('prototype:restore', id, n),
+    renameVersion: (id, n, name) => ipcRenderer.invoke('prototype:renameVersion', id, n, name),
     onChanged: (listener) => {
       const handler = (_e: unknown, payload: { id: string }): void => listener(payload)
       ipcRenderer.on('prototype:changed', handler)

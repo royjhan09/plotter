@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyProtoOps, compactPrototype, mockPrompt, newPrototype, normRot } from './prototype'
+import { applyProtoOps, compactPrototype, mockPrompt, newPrototype, normRot, protoSum } from './prototype'
 
 /** The prototype's edits, as the AI and the panel make them. */
 
@@ -46,6 +46,11 @@ describe('prototype edits', () => {
     expect(back.screens[1]!.elements[0]!.rot).toBeUndefined()
     expect(normRot(-190)).toBe(170)
     expect(normRot(180)).toBe(180)
+  })
+  it('fingerprints what a prototype holds, not when it was saved', () => {
+    const p = draft()
+    expect(protoSum({ ...p, updatedAt: 1 })).toBe(protoSum({ ...p, updatedAt: 2 }))
+    expect(protoSum(applyProtoOps(p, [{ op: 'update', screen: 'Title', id: 'Play', label: 'Go' }]))).not.toBe(protoSum(p))
   })
   it('says what is wrong instead of guessing', () => {
     expect(() => applyProtoOps(draft(), [{ op: 'add', screen: 'Shop', elements: [] }])).toThrow(/No screen "Shop"/)

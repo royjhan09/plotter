@@ -1,11 +1,12 @@
 import { app } from 'electron'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { getChat, writeAtomic } from './store'
 import { prototypeChanged } from './appEvents'
 import type { LocalTool } from './openai'
 import { generateWithKey } from '@private/main/images'
-import { applyProtoOps, compactPrototype, mockPrompt, mockSize, newPrototype, screenOf, type Device, type ProtoOp, type Prototype } from '../shared/prototype'
+import { applyProtoOps, compactPrototype, mockPrompt, mockSize, newPrototype, protoSum, screenOf, type Device, type ProtoOp, type Prototype, type ProtoVersions } from '../shared/prototype'
 
 /**
  * Prototypes on disk (one JSON file each, under userData/prototypes): made by the user or drafted by Plotter in a
@@ -33,6 +34,81 @@ export function savePrototype(p: Prototype): Prototype {
 export function createPrototype(input: { chatId?: string; title?: string; device?: Device }): Prototype {
   const chat = input.chatId ? getChat(input.chatId) : null
   return savePrototype(newPrototype(input.title || chat?.title || 'Prototype', { ...(input.chatId ? { chatId: input.chatId } : {}), ...(chat?.projectId ? { projectId: chat.projectId } : {}), ...(input.device ? { device: input.device } : {}) }))
+}
+
+// ── saved versions: each one a file of its own (read only when it is brought back), pictures stored once by their
+// hash and shared between versions, and a small index for the menu ──
+
+const versionsDir = (id: string): string => join(dir(), `${id.replace(/[^\w-]/g, '')}.versions`)
+const versionsCache = new Map<string, ProtoVersions>()
+
+export function prototypeVersions(id: string): ProtoVersions {
+  const hit = versionsCache.get(id)
+  if (hit) return hit
+  let v: ProtoVersions = { list: [], head: null }
+  try {
+    v = JSON.parse(readFileSync(join(versionsDir(id), 'index.json'), 'utf8')) as ProtoVersions
+  } catch {
+    // none saved yet
+  }
+  versionsCache.set(id, v)
+  return v
+}
+function writeVersions(id: string, v: ProtoVersions): ProtoVersions {
+  mkdirSync(versionsDir(id), { recursive: true })
+  writeAtomic(join(versionsDir(id), 'index.json'), JSON.stringify(v))
+  versionsCache.set(id, v)
+  return v
+}
+
+/** Saves the prototype as it is now as a new version (the next number; named, or "Version n"). */
+export function saveVersion(id: string, name?: string): ProtoVersions {
+  const p = getPrototype(id)
+  if (!p) throw new Error('That prototype is gone.')
+  const v = prototypeVersions(id)
+  const n = (v.list[v.list.length - 1]?.n ?? 0) + 1
+  const pics = join(versionsDir(id), 'pictures')
+  mkdirSync(pics, { recursive: true })
+  const stored = JSON.stringify(p, (k, val) => {
+    if (k !== 'image' || typeof val !== 'string' || !val.startsWith('data:')) return val
+    const hash = createHash('sha1').update(val).digest('hex')
+    if (!existsSync(join(pics, hash))) writeAtomic(join(pics, hash), val)
+    return `picture:${hash}`
+  })
+  writeAtomic(join(versionsDir(id), `${n}.json`), stored)
+  const meta = { n, at: Date.now(), name: (name ?? '').trim().slice(0, 60) || `Version ${n}`, screens: p.screens.length, elements: p.screens.reduce((a, s) => a + s.elements.length, 0) }
+  return writeVersions(id, { list: [...v.list, meta], head: { n, sum: protoSum(p) } })
+}
+
+/**
+ * Brings a saved version back as the work on screen. Unsaved changes are saved first as a version of their own, so
+ * going back never loses anything; every version stays.
+ */
+export function restoreVersion(id: string, n: number): { prototype: Prototype; versions: ProtoVersions } {
+  const cur = getPrototype(id)
+  if (!cur) throw new Error('That prototype is gone.')
+  let v = prototypeVersions(id)
+  const meta = v.list.find((x) => x.n === n)
+  if (!meta) throw new Error('That version is gone.')
+  if (protoSum(cur) !== v.head?.sum) v = saveVersion(id, `Before going back to ${meta.name}`)
+  const pics = join(versionsDir(id), 'pictures')
+  const old = JSON.parse(readFileSync(join(versionsDir(id), `${n}.json`), 'utf8'), (k, val) => {
+    if (k !== 'image' || typeof val !== 'string' || !val.startsWith('picture:')) return val
+    try {
+      return readFileSync(join(pics, val.slice(8)), 'utf8')
+    } catch {
+      return undefined
+    }
+  }) as Prototype
+  const prototype = savePrototype({ ...old, id, chatId: cur.chatId, projectId: cur.projectId, createdAt: cur.createdAt, updatedAt: Date.now() } as Prototype)
+  return { prototype, versions: writeVersions(id, { ...v, head: { n, sum: protoSum(prototype) } }) }
+}
+
+export function renameVersion(id: string, n: number, name: string): ProtoVersions {
+  const v = prototypeVersions(id)
+  const clean = name.trim().slice(0, 60)
+  if (!clean) return v
+  return writeVersions(id, { ...v, list: v.list.map((x) => (x.n === n ? { ...x, name: clean } : x)) })
 }
 
 /** A chat's prototypes, newest first. */

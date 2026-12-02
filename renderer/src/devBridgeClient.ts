@@ -184,6 +184,10 @@ export function installDevBridge(): void {
       save: (p) => call('prototype:save', p),
       create: (input) => call('prototype:create', input),
       paint: (id, screen, outline) => call('prototype:paint', id, screen, outline),
+      versions: (id) => call('prototype:versions', id),
+      saveVersion: (id, name) => call('prototype:saveVersion', id, name),
+      restore: (id, n) => call('prototype:restore', id, n),
+      renameVersion: (id, n, name) => call('prototype:renameVersion', id, n, name),
       onChanged: (l) => {
         listeners.prototype.add(l)
         return () => listeners.prototype.delete(l)

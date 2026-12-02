@@ -74,6 +74,32 @@ export interface Prototype {
   updatedAt: number
 }
 
+/** One saved version of a prototype: its number, when, its name, and how big it was (for the versions menu). */
+export interface ProtoVersion {
+  n: number
+  at: number
+  name: string
+  screens: number
+  elements: number
+}
+/** A prototype's saved versions, oldest first, and the one the work on screen started from (with its fingerprint). */
+export interface ProtoVersions {
+  list: ProtoVersion[]
+  head: { n: number; sum: string } | null
+}
+
+/**
+ * A fingerprint of what a prototype holds (not when it was saved), to tell whether it differs from a saved version.
+ * Pictures count by their size and ends, so a change is seen at once without hashing megabytes on every edit.
+ */
+export function protoSum(p: Prototype): string {
+  const pic = (s: string): string => `${s.length}:${s.slice(30, 80)}:${s.slice(-50)}`
+  const text = JSON.stringify({ ...p, createdAt: 0, updatedAt: 0 }, (k, v) => ((k === 'image') && typeof v === 'string' && v.length > 200 ? pic(v) : v))
+  let h = 2166136261
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619)
+  return `${(h >>> 0).toString(36)}${text.length.toString(36)}`
+}
+
 export const DEFAULT_PALETTE: Prototype['palette'] = ['#f4f4f5', '#ffffff', '#e8590c', '#111113', '#8a8a94']
 
 let seq = 0
