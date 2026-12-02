@@ -13392,6 +13392,11 @@ a.pop-item {
   background: var(--sand);
   color: var(--ink);
 }
+.wf-plan-none {
+  padding: 6px 10px 8px;
+  color: var(--muted);
+  font-size: var(--type-xs);
+}
 .wf-plan-foot {
   margin-top: 4px;
   padding-top: 4px;

@@ -485,6 +485,7 @@ function PlanMenu({ wf, current, onPick, onRename, onNew, onCompare, fromName }:
           </div>
         )
       })}
+      {wf.copies.length < 2 && <div className="wf-plan-none">No plans yet. A plan is a copy of this to try changes on, measured beside it.</div>}
       <div className="wf-plan-foot">
         <button className="pop-item wf-plan-new" onClick={onNew}>
           + New plan from “{fromName}”
@@ -1475,7 +1476,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
             >
               <PlanTag wf={wf} id={copy.id} />
               <span className="wf-plan-name">{copy.name}</span>
-              {!isPlan && wf.copies.length > 1 && <span className="wf-plan-more">{wf.copies.length - 1 === 1 ? '1 plan' : `${wf.copies.length - 1} plans`}</span>}
+              {!isPlan && <span className="wf-plan-more">{wf.copies.length < 2 ? 'No plans yet' : wf.copies.length - 1 === 1 ? '1 plan' : `${wf.copies.length - 1} plans`}</span>}
               <svg className="wf-plan-caret" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="m6 9 6 6 6-6" />
               </svg>
