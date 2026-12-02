@@ -126,10 +126,11 @@ export function BoardPanel({ board, fresh, onChange, onJump, onClose }: { board:
             <path key={i} d={l.d} className={lit && (lit.has(l.a) && lit.has(l.b)) ? 'lit' : lit ? 'dim' : ''} />
           ))}
         </svg>
+        {/* empty: a faint bulb, no help text (the message box and the add box say what to do) */}
         {groups.length === 0 && (
-          <p className="board-empty">
-            Brain-dump here: type anything, jumping between topics is fine. Each idea lands as a note, grouped by theme, with lines to the ideas it relates to.
-          </p>
+          <span className="board-empty" aria-hidden="true">
+            <BoardIcon />
+          </span>
         )}
         <div className="board-clusters">
           {groups.map((g) => (

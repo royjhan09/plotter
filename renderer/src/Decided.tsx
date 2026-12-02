@@ -60,7 +60,12 @@ export function DecidedPanel({ decisions, fresh, onChange, onJump, onClose }: { 
         <input value={draft} placeholder="Add one (Topic: what was decided)" onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
       </div>
       <div className="decided-list" ref={list}>
-        {groups.length === 0 && <p className="decided-empty">Nothing decided yet. When you settle something in this chat, it lands here, grouped by topic.</p>}
+        {/* empty: a faint mark, no help text (the add box says what goes here) */}
+        {groups.length === 0 && (
+          <span className="decided-empty" aria-hidden="true">
+            <DecidedIcon />
+          </span>
+        )}
         {groups.map((g) => (
           <section key={g.topic} className="decided-group">
             <h4>
