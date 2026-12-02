@@ -3,15 +3,16 @@ import { useEffect, useRef, useState } from 'react'
 /**
  * The mascot's own little world, growing while you are away (the chat's welcome). Left alone, the soft round patch of
  * sky behind it widens, a stage at a time, in its own style: more of the same white clouds come into it, its sun moves
- * out with its edge, and its mound of earth runs out to the sides with sprouts and flowers like its own, until at the
- * end the sky fills everything above the welcome line, with tall sprouts standing at its edges like trees. Only above
- * the line: nothing is drawn under it. Anything you do (move the pointer, type, scroll) folds it back.
+ * out with its edge, and its mound of earth runs out to the sides with sprouts and flowers like its own. It stops one
+ * stage short of filling the space: a wide round sky behind the mascot, never the whole top (the top bar and the corners
+ * stay as they are). Only above the line: nothing is drawn under it. Anything you do (move, type, scroll) folds it back.
  */
 
 /** Seconds of quiet before it starts growing, and between stages. */
 const START = 30
 const STEP = 20
-export const IDLE_STAGES = 5
+// the last size (SKY[5]) filled the whole top, the top bar too: it grows only as far as the one before
+export const IDLE_STAGES = 4
 
 /** How far the world has grown: 0 while you are busy, up to IDLE_STAGES after a long quiet. */
 export function useIdleStage(on: boolean): number {
