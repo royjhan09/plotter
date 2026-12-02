@@ -12,6 +12,7 @@ import {
   edgePath,
   IDEA_KINDS,
   layoutCopy,
+  nextMove,
   minutesLabel,
   NODE_H,
   NODE_KINDS,
@@ -839,6 +840,31 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   const [hover, setHover] = useState<string | null>(null)
   // stages finished since the panel opened pop their tick once
   const stages = useMemo(() => (wf && copy ? workflowStages(wf, copy) : []), [wf, copy])
+  // the next move: a card naming it, and the steps it is about pulsing with a ring (game-like: you always see what to do)
+  const move = useMemo(() => (wf && copy ? nextMove(wf, copy) : null), [wf, copy])
+  const [moveOff, setMoveOff] = useState<string | null>(null)
+  const [moveAt, setMoveAt] = useState(0)
+  const moveKey = move ? `${move.stage}:${move.title}` : ''
+  const showMove = !!move && moveOff !== move.stage
+  // a step that stops being part of the move (measured, given ideas) pops a check once
+  const [cleared, setCleared] = useState<Set<string>>(new Set())
+  const lastMove = useRef<{ stage: string; ids: Set<string> }>({ stage: '', ids: new Set() })
+  useEffect(() => {
+    const ids = new Set((move?.steps ?? []).map((x) => x.id))
+    const was = lastMove.current
+    if (move && was.stage === move.stage && copy) {
+      const gone = [...was.ids].filter((id) => !ids.has(id) && copy.nodes.some((n) => n.id === id))
+      if (gone.length) {
+        setCleared(new Set(gone))
+        const t = window.setTimeout(() => setCleared(new Set()), 1100)
+        lastMove.current = { stage: move.stage, ids }
+        return () => window.clearTimeout(t)
+      }
+    }
+    lastMove.current = { stage: move?.stage ?? '', ids }
+    return undefined
+  }, [moveKey, move, copy])
+  useEffect(() => setMoveAt(0), [moveKey])
   const doneBefore = useRef<Set<string> | null>(null)
   const [just, setJust] = useState<Set<string>>(new Set())
   useEffect(() => {
@@ -1141,17 +1167,17 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   }
   /** From the ideas list: the view eases to the step (at a readable size), it pulses once and stays in a spotlight, a blue
    * ring with the rest faded (its card stays closed, so nothing covers it; a click on the step opens it). */
-  const goTo = (id: string, ideaId?: string): void => {
+  const goTo = (id: string, ideaId?: string, card?: 'details' | 'ideas'): void => {
     const p = layoutRef.current.get(id)
     if (!p) return
     stopFollow()
     const s = size()
     // with its card open (an idea picked), the step sits in the room left of the card, not under it: zoomed just
     // enough to fit there (the card is CARD_W wide, 12px from the edge)
-    const room = ideaId ? s.w - CARD_W - 24 : s.w
+    const room = ideaId || card ? s.w - CARD_W - 24 : s.w
     const k = Math.max(0.55, Math.min(Math.max(cam.current.k, 0.8), (room - 16) / NODE_W))
     camGoal.current = { k, x: room / 2 - (p.x + NODE_W / 2) * k, y: s.h / 2 - (p.y + NODE_H / 2) * k }
-    setSel(ideaId ? { node: id, tab: 'ideas', idea: ideaId } : null)
+    setSel(ideaId ? { node: id, tab: 'ideas', idea: ideaId } : card ? { node: id, ...(card === 'ideas' ? { tab: 'ideas' as const } : {}) } : null)
     setPicked(id)
     fresh.current.pulse.set(id, 450)
     window.setTimeout(() => (fresh.current.pulse.delete(id), setFrame((x) => x + 1)), 1300)
@@ -1372,6 +1398,24 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     })
   }
   const selEdge = sel?.edge ? copy.edges.find((x) => x.id === sel.edge) : undefined
+  const questOf = new Map(
+    showMove && !pointing && view === 'diagram'
+      ? move!.steps
+          .filter((x) => x.id !== sel?.node && x.id !== picked && !affected.has(x.id))
+          .sort((a, b) => (nums.get(a.id) ?? 999) - (nums.get(b.id) ?? 999))
+          .map((x, i) => [x.id, { tag: x.tag, i: i % 4 }] as const)
+      : []
+  )
+  const moveSteps = move ? [...move.steps].sort((a, b) => (nums.get(a.id) ?? 999) - (nums.get(b.id) ?? 999)) : []
+  /** Show me: the next step of the move (round and round), its card open where you act on it; or the Compare view. */
+  const showMe = (): void => {
+    if (!move) return
+    if (move.open === 'compare') return setView('compare')
+    if (!moveSteps.length) return
+    const at = moveAt % moveSteps.length
+    setMoveAt(at + 1)
+    goTo(moveSteps[at]!.id, undefined, move.open === 'ideas' ? 'ideas' : 'details')
+  }
   const delay = (m: Map<string, number>, id: string): number | undefined => {
     const d = m.get(id)
     return d === undefined ? undefined : d
@@ -1397,7 +1441,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
             <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
           </svg>
         </button>
-        <button className={`canvas-btn ${view === 'compare' ? 'on' : ''}`} title="Compare the copies: time, cost, quality and steps" onClick={() => setView(view === 'compare' ? 'diagram' : 'compare')} disabled={wf.copies.length < 2 && view === 'diagram'}>
+        <button className={`canvas-btn ${view === 'compare' ? 'on' : ''} ${showMove && move?.open === 'compare' && view !== 'compare' ? 'quest-btn' : ''}`} title="Compare the copies: time, cost, quality and steps" onClick={() => setView(view === 'compare' ? 'diagram' : 'compare')} disabled={wf.copies.length < 2 && view === 'diagram'}>
           Compare
         </button>
         <div className="pop-anchor">
@@ -1500,6 +1544,36 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
         </span>
       </div>
       <StageTrack stages={stages} just={just} {...(askers.has(target.id) ? { onPick: (st: WorkflowStage) => askers.get(target.id)?.ask(STAGE_ASK[st.key]) } : {})} />
+      {/* the next move, under the stages: what to do now and why, Show me (round its steps) and Ask the mapper */}
+      {showMove && view === 'diagram' && (
+        <div key={moveKey} className={`wf-quest stage-${move!.stage}`} role="status" title={move!.detail}>
+          <span className="wf-quest-dot" aria-hidden="true" />
+          <span className="wf-quest-head">Next</span>
+          <b className="wf-quest-title">{move!.title}</b>
+          <span className="wf-quest-detail">{move!.detail}</span>
+          {move!.progress && (
+            <span className="wf-quest-bar" title={`${move!.progress.done} of ${move!.progress.of} done`}>
+              <i style={{ width: `${Math.round((move!.progress.done / Math.max(1, move!.progress.of)) * 100)}%` }} />
+              <span>
+                {move!.progress.done}/{move!.progress.of}
+              </span>
+            </span>
+          )}
+          {(move!.open === 'compare' || moveSteps.length > 0) && (
+            <button className="btn small primary" onClick={showMe}>
+              {move!.open === 'compare' ? 'Compare' : moveSteps.length > 1 ? `Show me ${(moveAt % moveSteps.length) + 1}/${moveSteps.length}` : 'Show me'}
+            </button>
+          )}
+          {canAsk && (
+            <button className="btn small ghost" onClick={() => askers.get(target.id)?.ask(STAGE_ASK[move!.stage])}>
+              Ask the mapper
+            </button>
+          )}
+          <button className="wf-quest-x" title="Hide until the next stage" aria-label="Hide the next move" onClick={() => setMoveOff(move!.stage)}>
+            ×
+          </button>
+        </div>
+      )}
       {view === 'compare' ? (
         <Compare wf={wf} onOpen={(id) => (setView('diagram'), onCopy(id))} onRemove={(id) => void apply([{ op: 'removeCopy', copyId: id }]).then(() => id === copy.id && onCopy(wf.copies.find((x) => x.id !== id)!.id))} />
       ) : (
@@ -1590,7 +1664,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                 <div
                   key={n.id}
                   data-node={n.id}
-                  className={`wf-node kind-${n.kind} ${d !== undefined ? 'enter' : ''} ${pulse !== undefined && d === undefined ? 'pulse' : ''} ${sel?.node === n.id ? 'sel' : ''} ${picked === n.id ? 'picked' : ''} ${affected.has(n.id) ? `affected ${affected.get(n.id)!.gone ? 'gone' : ''}` : ''} ${n.pos ? 'pinned' : ''} ${pointedIds.has(n.id) ? 'pointed' : ''}`}
+                  className={`wf-node kind-${n.kind} ${d !== undefined ? 'enter' : ''} ${pulse !== undefined && d === undefined ? 'pulse' : ''} ${sel?.node === n.id ? 'sel' : ''} ${picked === n.id ? 'picked' : ''} ${affected.has(n.id) ? `affected ${affected.get(n.id)!.gone ? 'gone' : ''}` : ''} ${n.pos ? 'pinned' : ''} ${pointedIds.has(n.id) ? 'pointed' : ''} ${questOf.has(n.id) ? 'quest' : ''} ${cleared.has(n.id) ? 'quest-done' : ''}`}
                   style={{ transform: `translate(${p.x}px, ${p.y}px)`, ...(d !== undefined ? { ['--d' as string]: `${d}ms` } : pulse !== undefined ? { ['--d' as string]: `${pulse}ms` } : {}) }}
                   onPointerDown={(e) => onNodeDown(e, n)}
                   onPointerEnter={() => setHover(n.id)}
@@ -1598,6 +1672,17 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                   onDoubleClick={() => !pointing && setRenaming(n.id)}
                 >
                   {affected.has(n.id) && <span className="wf-affect-tag">{affected.get(n.id)!.tag}</span>}
+                  {questOf.has(n.id) && (
+                    <>
+                      <span className="wf-quest-ring" aria-hidden="true" style={{ ['--qd' as string]: `${questOf.get(n.id)!.i * 260}ms` }} />
+                      <span className="wf-quest-tag">{questOf.get(n.id)!.tag}</span>
+                    </>
+                  )}
+                  {cleared.has(n.id) && (
+                    <span className="wf-quest-check" aria-hidden="true">
+                      ✓
+                    </span>
+                  )}
                   <StepMark n={n} num={nums.get(n.id)} />
                   <div className="wf-node-body">
                     {over && <div className="wf-node-over">{over}</div>}

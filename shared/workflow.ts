@@ -456,6 +456,60 @@ export function changeNote(wf: Workflow, seen: number, copyId?: string): string 
 
 // ---------------------------------------------------------------- stages
 
+/**
+ * The user's next move, from the stage the workflow is at: what to do, why, the steps it is about (they pulse on the
+ * diagram, each with a short tag) and how to get there. Null once every stage is done.
+ */
+export interface NextMove {
+  stage: WorkflowStageKey
+  title: string
+  detail: string
+  /** Step ids, the most important first, each with its tag ("to measure", "40% of the time"). */
+  steps: { id: string; tag: string }[]
+  /** Where Show me takes the user: a step's card (Details or Ideas), or the Compare view. */
+  open: 'details' | 'ideas' | 'compare' | null
+  /** How far along this stage is (measured steps), when that is countable. */
+  progress?: { done: number; of: number }
+}
+
+export function nextMove(wf: Workflow, c: WorkflowCopy): NextMove | null {
+  const now = workflowStages(wf, c).find((x) => x.state === 'now')?.key
+  if (!now) return null
+  const middle = c.nodes.filter((n) => n.kind !== 'start' && n.kind !== 'end')
+  const s = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`
+  if (now === 'map') return { stage: now, title: 'Map the steps', detail: 'Tell the mapper how you do it now, or add steps yourself with a step’s +.', steps: [], open: null }
+  if (now === 'measure') {
+    const todo = middle.filter((n) => !measuredStep(n))
+    return { stage: now, title: `Measure ${s(todo.length, 'step')}`, detail: 'Time, cost and quality for each: on its card, or ask the mapper to estimate them.', steps: todo.map((n) => ({ id: n.id, tag: 'to measure' })), open: 'details', progress: { done: middle.length - todo.length, of: middle.length } }
+  }
+  if (now === 'improve') {
+    // the biggest time sinks (time × repeats), else the costliest: where ideas pay most
+    const t = totals(c)
+    const by = t.minutes > 0 ? 'minutes' : 'cost'
+    const total = by === 'minutes' ? t.minutes : t.cost
+    const weight = (n: WorkflowNode): number => ((by === 'minutes' ? n.measures?.minutes : n.measures?.cost) ?? 0) * Math.max(1, n.measures?.repeats ?? 1)
+    const hot = middle
+      .filter((n) => weight(n) > 0)
+      .sort((a, b) => weight(b) - weight(a))
+      .slice(0, 2)
+    const pct = (n: WorkflowNode): number => (total > 0 ? Math.round((weight(n) / total) * 100) : 0)
+    const lead = hot[0]
+    return {
+      stage: now,
+      title: hot.length ? `Find ideas for the biggest ${by === 'minutes' ? 'time sinks' : 'costs'}` : 'Find ideas to improve it',
+      detail: lead ? `"${lead.label}" is ${pct(lead)}% of the ${by === 'minutes' ? 'time' : 'cost'} of one run. Ask for ideas on its card, or talk it through with the mapper.` : 'Ask the mapper what could make the whole thing faster, cheaper or better.',
+      steps: hot.map((n) => ({ id: n.id, tag: `${pct(n)}% of the ${by === 'minutes' ? 'time' : 'cost'}` })),
+      open: hot.length ? 'ideas' : null
+    }
+  }
+  if (now === 'plan') {
+    const tried = new Set(wf.copies.flatMap((x) => (x.applied ?? []).map((a) => a.idea)))
+    const open = middle.filter((n) => (n.ideas ?? []).some((i) => !tried.has(i.id)))
+    return { stage: now, title: 'Try an idea as a plan', detail: 'Open an idea and press Try it: a plan copy with it in, measured beside yours.', steps: open.map((n) => ({ id: n.id, tag: s((n.ideas ?? []).filter((i) => !tried.has(i.id)).length, 'idea') })), open: open.length ? 'ideas' : null }
+  }
+  return { stage: now, title: 'Compare your plans', detail: 'See them side by side with yours; once you try one for real, add its numbers there.', steps: [], open: 'compare' }
+}
+
 export type WorkflowStageKey = 'map' | 'measure' | 'improve' | 'plan' | 'compare'
 export interface WorkflowStage {
   key: WorkflowStageKey
@@ -466,9 +520,12 @@ export interface WorkflowStage {
 }
 
 /** Where a workflow stands in the mapper's five stages, from what it holds (a stage is done once its work shows). */
+/** A step with at least one of time, cost or quality. */
+const measuredStep = (n: WorkflowNode): boolean => !!n.measures && (n.measures.minutes !== undefined || n.measures.cost !== undefined || !!n.measures.quality)
+
 export function workflowStages(wf: Workflow, c: WorkflowCopy): WorkflowStage[] {
   const middle = c.nodes.filter((n) => n.kind !== 'start' && n.kind !== 'end')
-  const measured = (n: WorkflowNode): boolean => !!n.measures && (n.measures.minutes !== undefined || n.measures.cost !== undefined || !!n.measures.quality)
+  const measured = measuredStep
   const done: Record<WorkflowStageKey, boolean> = {
     map: middle.length >= 2,
     measure: middle.length > 0 && middle.every(measured),
