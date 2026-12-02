@@ -25,7 +25,8 @@ import { guestOfferIn } from '../../shared/workflow'
 import { applyDecided, decidedIn, type Decision } from '../../shared/decisions'
 import { DecidedIcon, DecidedPanel } from './Decided'
 import { applyBoard, boardIn, type Board } from '../../shared/board'
-import { BuildIcon, BuildPanel, type BuildStep } from './Build'
+import { BUILD_ASK, BuildIcon, BuildPanel, type BuildStep } from './Build'
+import { BoardIcon, BoardPanel } from './Board'
 import { setPaneSlot } from './paneSlot'
 // the prototype panel loads the first time one opens (not with the app)
 
@@ -575,8 +576,9 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
 
   // The chat follows a reply to the bottom only while the user is there: scrolling up to read stops it (the reply keeps
   // coming below, with a ↓ button to go back down); back at the bottom, or on sending, it follows again
-  // the Build panel beside the chat: brainstorm › flow › prototype, one step shown at a time (null: put away). It opens
-  // by itself on a chat that has a board, and at the step Plotter just drew or changed
+  // beside the chat, one at a time: the brainstorm board (open by itself on a chat that has one), or the Build panel
+  // (flow › prototype, one step shown at a time; null: put away), which opens at the step Plotter just drew or changed
+  const [boardOpen, setBoardOpen] = useState(false)
   const [buildStep, setBuildStep] = useState<BuildStep | null>(null)
   const [buildFull, setBuildFull] = useState(false)
   const [flowIds, setFlowIds] = useState<string[]>([])
@@ -584,7 +586,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const buildChat = chat?.id
   useEffect(() => {
     setBuildFull(false)
-    setBuildStep(chatRef.current?.board ? 'brainstorm' : null)
+    setBuildStep(null)
+    setBoardOpen(!!chatRef.current?.board)
     if (!buildChat || isClaude) {
       setProtoIds([])
       setFlowIds([])
@@ -599,6 +602,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       void api.prototype.list(buildChat).then((l) => {
         if (!l.some((x) => x.id === e.id)) return
         setProtoIds(l.map((x) => x.id))
+        setBoardOpen(false)
         setBuildStep('prototype')
       })
     })
@@ -606,12 +610,13 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       if (!buildChat || e.chatId !== buildChat) return
       void api.flow.list(buildChat).then((l) => {
         setFlowIds(l.map((x) => x.id))
+        setBoardOpen(false)
         setBuildStep('flow')
       })
     })
     // a card in the chat (Prototype: …, Flow: …) opens its step
-    const openProto = (): void => setBuildStep('prototype')
-    const openFlow = (): void => setBuildStep('flow')
+    const openProto = (): void => (setBoardOpen(false), setBuildStep('prototype'))
+    const openFlow = (): void => (setBoardOpen(false), setBuildStep('flow'))
     window.addEventListener('plotter-open-prototype', openProto)
     window.addEventListener('plotter-open-flow', openFlow)
     return () => {
@@ -622,13 +627,19 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     }
   }, [buildChat])
   const buildShown = !isClaude && !p.bubble && buildStep !== null
-  /** The top bar's Build: puts the panel away, or opens it at the furthest step made (a new brainstorm when there is none). */
+  const boardShown = !isClaude && !p.bubble && !!chat?.board && boardOpen && !buildShown
+  /** The top bar's Build: puts the panel away, or opens it at the prototype when there is one, else at the flow. */
   const toggleBuild = (): void => {
     if (buildShown) return setBuildStep(null)
-    if (protoIds[0]) return setBuildStep('prototype')
-    if (flowIds[0]) return setBuildStep('flow')
-    if (chatRef.current?.board) return setBuildStep('brainstorm')
-    void startBrainstorm()
+    setBoardOpen(false)
+    setBuildStep(protoIds[0] ? 'prototype' : 'flow')
+  }
+  /** The top bar's Brainstorm: shows or hides the board (putting Build away); with none yet, starts one. */
+  const toggleBoard = (): void => {
+    if (!chatRef.current?.board) return void startBrainstorm()
+    if (boardShown) return setBoardOpen(false)
+    setBuildStep(null)
+    setBoardOpen(true)
   }
   /** A step's button: asks Plotter (as the user's message), answered by Plotter whoever was answering. */
   const askBuild = (text: string): void => {
@@ -658,7 +669,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   /** Brainstorm: the board opens beside the chat (a new chat when there is none) and the user's messages go on it. */
   const startBrainstorm = async (): Promise<void> => {
     if (isClaude) return
-    setBuildStep('brainstorm')
+    setBuildStep(null)
+    setBoardOpen(true)
     const cur = chatRef.current
     if (cur) return setBoard({ notes: cur.board?.notes ?? [], on: true })
     const now = Date.now()
@@ -669,7 +681,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     onChatId(fresh.id)
     refreshList()
   }
-  const decidedShown = !isClaude && !p.bubble && (decidedPref === 'open' || (decidedPref === 'auto' && (chat?.decisions?.length ?? 0) > 0 && !workflow.current && !buildShown))
+  const decidedShown = !isClaude && !p.bubble && (decidedPref === 'open' || (decidedPref === 'auto' && (chat?.decisions?.length ?? 0) > 0 && !workflow.current && !buildShown && !boardShown))
   /** The user changed what was decided (it is saved with the chat, and the model reads it with the next message). */
   const setDecisions = (next: Decision[]): void => {
     const cur = chatRef.current
@@ -1528,12 +1540,18 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             <MapperAvatar size={20} />
           </button>
         )}
-        {!isClaude && (!team || !!chat?.board) && (
+        {!isClaude && (!!chat?.board || !team) && (
           <button
-            className={`theme-btn topbar-icon build-toggle ${buildShown ? 'on' : ''} ${chat?.board?.on ? 'live' : ''}`}
-            title={buildShown ? 'Put Build away' : 'Build: brainstorm, then the flow, then a prototype'}
-            onClick={toggleBuild}
+            className={`theme-btn topbar-icon board-toggle ${boardShown ? 'on' : ''} ${chat?.board?.on ? 'live' : ''}`}
+            title={chat?.board ? (boardShown ? 'Hide the brainstorm board' : 'Show the brainstorm board') : 'Brainstorm: brain-dump freely; every idea lands as a note on a board beside the chat'}
+            onClick={toggleBoard}
           >
+            <BoardIcon />
+            {!!chat?.board?.notes.length && <span className="decided-badge board-badge">{chat.board.notes.length}</span>}
+          </button>
+        )}
+        {!isClaude && !team && (
+          <button className={`theme-btn topbar-icon ${buildShown ? 'on' : ''}`} title={buildShown ? 'Put Build away' : 'Build: the flow, then a prototype'} onClick={toggleBuild}>
             <BuildIcon />
           </button>
         )}
@@ -1570,7 +1588,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       </header>
       )}
 
-      <div className={`pane-row ${decidedShown ? 'with-decided' : ''} ${buildShown ? 'with-build' : ''} ${buildShown && buildFull ? 'build-full' : ''}`}>
+      <div className={`pane-row ${decidedShown ? 'with-decided' : ''} ${boardShown ? 'with-board' : ''} ${buildShown ? 'with-build' : ''} ${buildShown && buildFull ? 'build-full' : ''}`}>
       <div className="pane-col">
       <div className="scroller" ref={scroller}>
         {p.bubble ? (
@@ -1980,15 +1998,26 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       </div>
       {/* the chat's workflow diagram is drawn here (by the app), under this chat's top bar */}
       {!p.bubble && <div className="pane-slot" ref={(el) => setPaneSlot(p.side, el)} />}
+      {boardShown && chat?.board && (
+        <BoardPanel
+          board={chat.board}
+          fresh={freshNotes}
+          onChange={setBoard}
+          onJump={jumpTo}
+          next={
+            flowIds[0]
+              ? { label: 'Open the flow', onAct: () => (setBoardOpen(false), setBuildStep('flow')) }
+              : chat.board.notes.length >= 3
+                ? { label: 'Map a flow from this', onAct: () => askBuild(BUILD_ASK.flow(true)), busy: !!pending }
+                : undefined
+          }
+        />
+      )}
       {buildShown && buildStep && (
         <BuildPanel
           step={buildStep}
           onStep={setBuildStep}
-          board={chat?.board}
-          freshNotes={freshNotes}
-          onBoard={setBoard}
-          onStartBoard={() => void startBrainstorm()}
-          onJump={jumpTo}
+          hasNotes={!!chat?.board?.notes.length}
           flowId={flowIds[0] ?? null}
           protoId={protoIds[0] ?? null}
           onAsk={askBuild}

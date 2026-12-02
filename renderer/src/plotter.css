@@ -15557,9 +15557,27 @@ button.todos-group-head {
 
 /* ---------------------------------------------------------------- Brainstorm: the user's brain dump as clustered notes, beside the chat */
 .board {
+  flex: none;
   display: flex;
   flex-direction: column;
+  width: min(52%, 640px);
+  min-width: 320px;
   min-height: 0;
+  border-left: 1px solid var(--sand);
+  background: var(--paper);
+  animation: decided-in 220ms ease-out;
+}
+/* where a brainstorm about something to make can go next: a quiet link at its foot */
+.board-next {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 14px 10px;
+  border-top: 1px solid var(--sand);
+}
+.board-next .link {
+  font-size: var(--type-sm);
+  font-weight: 600;
 }
 .board-head {
   display: flex;
@@ -15814,7 +15832,18 @@ button.todos-group-head {
   font-size: var(--type-sm);
   --hue: #868e96;
 }
+/* the header button: lit while the board is taking notes */
+.board-toggle {
+  position: relative;
+}
+.board-toggle.live {
+  color: #f59f00;
+}
+.board-badge {
+  background: #f59f00;
+}
 @media (prefers-reduced-motion: reduce) {
+  .board,
   .board-note.fresh {
     animation: none;
   }
@@ -16855,7 +16884,7 @@ button.todos-group-head {
 }
 
 /* ── Prototype beside the chat: screens that look like they work (edit and play) ── */
-/* ── Build beside the chat: brainstorm › flow › prototype, one step at a time ── */
+/* ── Build beside the chat: flow › prototype, one step at a time ── */
 .build {
   flex: none;
   display: flex;
@@ -17000,11 +17029,7 @@ button.todos-group-head {
 }
 .build-empty-icon {
   display: inline-flex;
-  color: #f59f00;
-}
-/* the header button: lit while the brainstorm is taking notes */
-.build-toggle.live {
-  color: #f59f00;
+  color: var(--muted);
 }
 .proto {
   display: flex;
@@ -18131,6 +18156,7 @@ input.proto-insp-label::placeholder {
 }
 
 /* panels in a chat's area are resized by their left edge (PanelEdge) */
+.board,
 .build,
 .decided {
   position: relative;

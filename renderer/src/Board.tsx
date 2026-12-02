@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { keptPanelWidth, PanelEdge } from './SplitHandle'
 import { byTheme, nextNoteId, type Board, type BoardNote } from '../../shared/board'
 
 /** The brainstorm board's icon: a light bulb. */
@@ -22,7 +23,7 @@ type Line = { d: string; a: string; b: string }
  * related notes. Notes can be added (Theme: idea), changed (double-click), dragged to another cluster, removed, and
  * clicked to show the message they came from; a cluster is renamed by double-clicking its name.
  */
-export function BoardPanel({ board, fresh, onChange, onJump }: { board: Board; fresh: string[]; onChange: (next: Board) => void; onJump: (msgId: string) => void }): React.JSX.Element {
+export function BoardPanel({ board, fresh, onChange, onJump, next }: { board: Board; fresh: string[]; onChange: (next: Board) => void; onJump: (msgId: string) => void; next?: { label: string; onAct: () => void; busy?: boolean } }): React.JSX.Element {
   const [editing, setEditing] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
@@ -96,7 +97,8 @@ export function BoardPanel({ board, fresh, onChange, onJump }: { board: Board; f
   const lit = hover ? new Set([hover, ...(notes.find((n) => n.id === hover)?.links ?? []), ...notes.filter((n) => n.links?.includes(hover)).map((n) => n.id)]) : null
 
   return (
-    <section className="board" aria-label="Brainstorm board">
+    <aside className="board" aria-label="Brainstorm board" style={keptPanelWidth('board')}>
+      <PanelEdge kind="board" />
       <div className="board-head">
         <span className="board-icon">
           <BoardIcon />
@@ -227,6 +229,14 @@ export function BoardPanel({ board, fresh, onChange, onJump }: { board: Board; f
           )}
         </div>
       </div>
-    </section>
+      {/* where a brainstorm about something to make can go next: a quiet link, never a step it has to take */}
+      {next && (
+        <div className="board-next">
+          <button className="link" disabled={next.busy} onClick={next.onAct}>
+            {next.busy ? 'Working…' : `${next.label} ›`}
+          </button>
+        </div>
+      )}
+    </aside>
   )
 }

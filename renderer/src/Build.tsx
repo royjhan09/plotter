@@ -1,15 +1,13 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { keptPanelWidth, PanelEdge } from './SplitHandle'
-import { BoardIcon, BoardPanel } from './Board'
 import { gapSize, protoGap, type Flow } from '../../shared/flow'
-import type { Board } from '../../shared/board'
 import type { Prototype } from '../../shared/prototype'
 
 const FlowPanel = lazy(() => import('./Flow').then((m) => ({ default: m.FlowPanel })))
 const PrototypePanel = lazy(() => import('./Prototype').then((m) => ({ default: m.PrototypePanel })))
 
 const api = window.plotter
-export type BuildStep = 'brainstorm' | 'flow' | 'prototype'
+export type BuildStep = 'flow' | 'prototype'
 
 /** What each step asks Plotter for when the user presses it (sent as their message, so the chat shows it). */
 export const BUILD_ASK = {
@@ -19,20 +17,18 @@ export const BUILD_ASK = {
 }
 
 /**
- * Making something, beside the chat, in three steps that build on each other: Brainstorm (the user's ideas as notes),
- * Flow (the screens and the ways between them, drawn from the notes) and Prototype (built from both). The steps sit
- * in one row at the top (done ones ticked, the open one marked); a step that has enough in it offers the next at its
- * foot, and nothing is made until the user presses it. The prototype follows the flow: when the flow has screens or
- * ways the prototype lacks, the offer is to update it (only what is missing; the user's own work stays).
+ * Making something to try, beside the chat, in two steps: Flow (the screens and the ways between them) and Prototype
+ * (screens that look like they work, built from the flow). Either can be made first and neither needs the other; both
+ * are drawn from the brainstorm when the chat has one. The steps sit in one row at the top (made ones ticked, the open
+ * one marked); the flow offers the prototype at its foot, and nothing is made until the user presses it. The prototype
+ * follows the flow: when the flow has screens or ways the prototype lacks, the offer is to update it (only what is
+ * missing; the user's own work stays).
  */
 export function BuildPanel(props: {
   step: BuildStep
   onStep: (s: BuildStep) => void
-  board: Board | undefined
-  freshNotes: string[]
-  onBoard: (next: Board) => void
-  onStartBoard: () => void
-  onJump: (msgId: string) => void
+  /** the chat has a brainstorm to draw from */
+  hasNotes: boolean
   flowId: string | null
   protoId: string | null
   /** asks Plotter (as the user's message); busy while a reply is coming */
@@ -43,7 +39,7 @@ export function BuildPanel(props: {
   onFull: (on: boolean) => void
   toast: (m: string) => void
 }): React.JSX.Element {
-  const { step, board, flowId, protoId, busy } = props
+  const { step, flowId, protoId, busy } = props
   // the flow and the prototype as they stand, for the steps' state and the update offer
   const [flow, setFlow] = useState<Flow | null>(null)
   const [proto, setProto] = useState<Prototype | null>(null)
@@ -68,21 +64,17 @@ export function BuildPanel(props: {
     }
   }, [protoId, step])
 
-  const notes = board?.notes.length ?? 0
   const screens = flow?.screens.length ?? 0
   const gap = useMemo(() => (flow && proto && flow.screens.length ? gapSize(protoGap(flow, proto)) : 0), [flow, proto])
-  const has: Record<BuildStep, number> = { brainstorm: notes, flow: screens, prototype: proto?.screens.length ?? 0 }
+  const has: Record<BuildStep, number> = { flow: screens, prototype: proto?.screens.length ?? 0 }
   const STEPS: { id: BuildStep; name: string }[] = [
-    { id: 'brainstorm', name: 'Brainstorm' },
     { id: 'flow', name: 'Flow' },
     { id: 'prototype', name: 'Prototype' }
   ]
 
   // the next move, offered at the foot of a step that has enough in it
   const offer: { label: string; ask: () => void } | null =
-    step === 'brainstorm' && notes >= 3 && !flowId
-      ? { label: 'Map the flow', ask: () => props.onAsk(BUILD_ASK.flow(true)) }
-      : step === 'flow' && screens >= 2 && !protoId
+    step === 'flow' && screens >= 2 && !protoId
         ? { label: 'Make the prototype', ask: () => props.onAsk(BUILD_ASK.prototype(true)) }
         : (step === 'flow' || step === 'prototype') && gap > 0
           ? { label: `Update the prototype · ${gap} change${gap === 1 ? '' : 's'}`, ask: () => props.onAsk(BUILD_ASK.update) }
@@ -106,19 +98,13 @@ export function BuildPanel(props: {
         ))}
       </nav>
       <div className="build-body">
-        {step === 'brainstorm' &&
-          (board ? (
-            <BoardPanel board={board} fresh={props.freshNotes} onChange={props.onBoard} onJump={props.onJump} />
-          ) : (
-            <Empty icon={<BoardIcon />} title="Brainstorm" action="Start brainstorming" onAct={props.onStartBoard} />
-          ))}
         {step === 'flow' &&
           (flowId ? (
             <Suspense fallback={<div className="flow" />}>
               <FlowPanel key={flowId} id={flowId} proto={proto} full={props.full} onFull={props.onFull} toast={props.toast} onChange={setFlow} />
             </Suspense>
           ) : (
-            <Empty icon={<FlowIcon />} title="Flow" action={notes ? 'Map the flow from the brainstorm' : 'Map the flow from the chat'} busy={busy} onAct={() => props.onAsk(BUILD_ASK.flow(notes > 0))} />
+            <Empty icon={<FlowIcon />} title="Flow" action={props.hasNotes ? 'Map the flow from the brainstorm' : 'Map the flow from the chat'} busy={busy} onAct={() => props.onAsk(BUILD_ASK.flow(props.hasNotes))} />
           ))}
         {step === 'prototype' &&
           (protoId ? (
@@ -126,7 +112,7 @@ export function BuildPanel(props: {
               <PrototypePanel key={protoId} id={protoId} full={props.full} onFull={props.onFull} toast={props.toast} onChange={setProto} />
             </Suspense>
           ) : (
-            <Empty title="Prototype" action={screens ? 'Make it from the brainstorm and the flow' : 'Make it from the chat'} busy={busy} onAct={() => props.onAsk(BUILD_ASK.prototype(screens > 0))} more={{ label: 'Start blank', onAct: props.onBlankPrototype }} />
+            <Empty title="Prototype" action={screens ? 'Make it from the flow' : props.hasNotes ? 'Make it from the brainstorm' : 'Make it from the chat'} busy={busy} onAct={() => props.onAsk(BUILD_ASK.prototype(screens > 0))} more={{ label: 'Start blank', onAct: props.onBlankPrototype }} />
           ))}
       </div>
       {offer && (
