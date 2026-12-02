@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { keptPanelWidth, PanelEdge } from './SplitHandle'
-import { applyProtoOps, DEVICE_RATIO, normRot, protoSum, type ProtoVersions, DEVICES, type Device, type ElementKind, type Motion, type ProtoElement, type ProtoOp, type ProtoScreen, type Prototype, type Role } from '../../shared/prototype'
+import { makeGame, resizeGame, settled, stepGame, type Game } from '../../shared/protoGame'
+import { applyProtoOps, DEVICE_RATIO, JOBS, normRot, type Job, protoSum, type ProtoVersions, DEVICES, type Device, type ElementKind, type Motion, type ProtoElement, type ProtoOp, type ProtoScreen, type Prototype, type Role } from '../../shared/prototype'
 
 /**
  * A prototype beside the chat: screens that look like they work. Edit: drag, resize and retype elements, add screens,
@@ -32,6 +33,11 @@ function look(e: ProtoElement, pal: Prototype['palette']): React.CSSProperties {
   return { color: text }
 }
 
+/** How many pickups a screen has (a counter of pickups shows "3 / 8"). */
+const pickupsOf = (s: ProtoScreen): number => s.elements.filter((e) => e.job === 'pickup').length
+/** A game job's name and the small mark that shows it on the element while editing. */
+const JOB_NAME: Record<Job, string> = { solid: 'Solid: stood on, bumped into', pickup: 'Pickup: collected when touched', hazard: 'Hazard: hurts when touched', goal: 'Goal: touched to win' }
+const JOB_MARK: Record<Job, string> = { solid: '▦', pickup: '●', hazard: '✕', goal: '⚑' }
 const fontFor = (e: ProtoElement): string => `${Math.max(1.4, Math.min(e.h * (e.kind === 'text' ? 0.55 : 0.38), e.kind === 'text' ? 9 : 4.6))}cqh`
 
 /** What a drag holds: the element itself (move), a side or corner (hx, hy: −1, 0 or 1 from the centre), or the knob (turn). */
@@ -107,17 +113,20 @@ function dragTo(el: ProtoElement, how: Handle, from: { x: number; y: number }, t
   return { ...at, x: pct(ncx - w / 2, W), y: pct(ncy - h / 2, H), w: pct(w, W), h: pct(h, H) }
 }
 
-/** One element as drawn, in edit and play alike. value: a counter's number now; fill: a bar's level now. */
-function Shape({ e, pal, value, playing }: { e: ProtoElement; pal: Prototype['palette']; value?: number; playing: boolean }): React.JSX.Element {
+/** One element as drawn, in edit and play alike. value: a counter's number now, or a health bar's level now. */
+function Shape({ e, pal, value, playing, of }: { e: ProtoElement; pal: Prototype['palette']; value?: number; playing: boolean; of?: number }): React.JSX.Element {
   const inner =
     e.kind === 'bar' ? (
-      <span className="pt-fill" style={{ width: `${e.fill ?? 100}%`, background: pal[2], ...(playing && e.drain ? { animation: 'pt-drain 15s linear forwards' } : {}) }} />
+      <span className="pt-fill" style={{ width: `${value ?? e.fill ?? 100}%`, background: pal[2], ...(playing && e.drain === 'time' ? { animation: 'pt-drain 15s linear forwards' } : {}) }} />
     ) : e.image ? (
       <img src={e.image} alt="" draggable={false} />
     ) : e.kind === 'counter' ? (
       <span className="pt-label">
         {e.label ? `${e.label} ` : ''}
-        <b>{value ?? e.count?.from ?? 0}</b>
+        <b>
+          {value ?? e.count?.from ?? 0}
+          {e.count?.on === 'pickup' && of ? ` / ${(e.count.from ?? 0) + e.count.step * of}` : ''}
+        </b>
       </span>
     ) : (
       <span className="pt-label">{e.label}</span>
@@ -497,6 +506,9 @@ export function PrototypePanel({ id, full, onFull, toast }: { id: string; full: 
               <button className="kind-chip" disabled={screen.id === p.start} onClick={() => setScreenId(p.start)}>
                 ↺ Start over
               </button>
+              {screen.elements.some((e) => e.kind === 'player') && (
+                <span className="proto-keys">{screen.elements.find((e) => e.kind === 'player')?.controls === 'topdown' ? '← ↑ → ↓ walk' : '← → run · Space or ↑ jump'}</span>
+              )}
             </div>
           )}
           {mode === 'edit' && selected && <Inspector el={selected} screen={screen} p={p} onChange={(patch, label) => change(label, [{ op: 'update', screen: screen.id, id: selected.id, ...patch }])} onDelete={() => (change('Delete', [{ op: 'remove', screen: screen.id, ids: [selected.id] }]), setSel(null))} onDone={() => setSel(null)} />}
@@ -541,7 +553,12 @@ export function PrototypePanel({ id, full, onFull, toast }: { id: string; full: 
                           onKeyDown={(ev) => (ev.key === 'Enter' || ev.key === 'Escape') && (ev.target as HTMLInputElement).blur()}
                         />
                       ) : (
-                        <Shape e={e} pal={p.palette} playing={false} />
+                        <Shape e={e} pal={p.palette} playing={false} of={pickupsOf(screen)} />
+                      )}
+                      {screen.kind === 'game' && e.job && (
+                        <span className={`proto-job j-${e.job}`} title={JOB_NAME[e.job]}>
+                          {JOB_MARK[e.job]}
+                        </span>
                       )}
                       {e.link && <span className="proto-link-dot" />}
                     </div>
@@ -585,7 +602,23 @@ const FIELD_MARK = {
   ),
   role: null,
   link: markSvg(<path d="M4 12h15M14 6.5l5.5 5.5-5.5 5.5" />),
-  motion: markSvg(<path d="M3 12c2.5-5 5.5-5 8 0s5.5 5 8 0" />)
+  motion: markSvg(<path d="M3 12c2.5-5 5.5-5 8 0s5.5 5 8 0" />),
+  job: markSvg(
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  controls: markSvg(
+    <>
+      <rect x="2.5" y="7" width="19" height="10" rx="5" />
+      <path d="M7.5 10v4M5.5 12h4" />
+      <circle cx="16" cy="11" r=".8" />
+      <circle cx="18" cy="13" r=".8" />
+    </>
+  ),
+  counts: markSvg(<path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16" />),
+  drain: markSvg(<path d="M12 20s-7-4.4-7-9.5A3.9 3.9 0 0 1 12 8a3.9 3.9 0 0 1 7 2.5C19 15.6 12 20 12 20Z" />)
 }
 
 /** When a version was saved, in a few words. */
@@ -673,11 +706,12 @@ function Inspector({ el, screen, p, onChange, onDelete, onDone }: { el: ProtoEle
     input.click()
   }
   const tone = look(el, p.palette)
+  const game = screen.kind === 'game'
   // each field is named by a small mark (its name on hover), so all of them fit on the bar's one row
-  const select = (name: string, value: string, label: string, key: keyof typeof FIELD_MARK, options: [string, string][]): React.JSX.Element => (
+  const select = (name: string, value: string, label: string, key: keyof typeof FIELD_MARK, options: [string, string][], patch: (v: string) => Record<string, unknown> = (v) => ({ [key]: v })): React.JSX.Element => (
     <label className="proto-field" title={name}>
       {key === 'role' ? <i className="proto-swatch" style={{ background: String(tone.background ?? tone.color ?? 'transparent') }} /> : FIELD_MARK[key]}
-      <select aria-label={name} value={value} onChange={(e) => onChange({ [key]: e.target.value }, label)}>
+      <select aria-label={name} value={value} onChange={(e) => onChange(patch(e.target.value), label)}>
         {options.map(([v, n]) => (
           <option key={v} value={v}>
             {n}
@@ -698,22 +732,22 @@ function Inspector({ el, screen, p, onChange, onDelete, onDone }: { el: ProtoEle
       <input className="proto-field proto-insp-label" value={el.label} placeholder="Label" aria-label="Label" onChange={(e) => onChange({ label: e.target.value }, 'Retype')} />
       {select('Kind', el.kind, 'Kind', 'kind', (Object.keys(KIND_NAME) as ElementKind[]).map((k) => [k, KIND_NAME[k]]))}
       {select('Colour', el.role ?? DEFAULT_ROLE[el.kind], 'Colour', 'role', (Object.keys(ROLE_NAME) as Role[]).map((r) => [r, ROLE_NAME[r]]))}
-      {select('Goes to', el.link ?? '', 'Link', 'link', [['', 'Nowhere'], ...p.screens.filter((s) => s.id !== screen.id).map((s): [string, string] => [s.id, s.name])])}
+      {game && el.kind === 'player' && select('Controls', el.controls ?? 'platformer', 'Controls', 'controls', [['platformer', 'Run and jump'], ['topdown', 'Walk (from above)']])}
+      {game && el.kind !== 'player' && el.kind !== 'counter' && el.kind !== 'bar' && select('In the game', el.job ?? '', 'Game job', 'job', [['', 'Scenery'], ...JOBS.map((j): [string, string] => [j, JOB_NAME[j].split(':')[0]!])], (v) => ({ job: v || null }))}
+      {select(game && el.kind === 'player' ? 'When it loses, goes to' : 'Goes to', el.link ?? '', 'Link', 'link', [['', game && el.kind === 'player' ? 'Starts over' : 'Nowhere'], ...p.screens.filter((s) => s.id !== screen.id).map((s): [string, string] => [s.id, s.name])])}
       {select('Moves', el.motion ?? 'none', 'Motion', 'motion', (Object.keys(MOTION_NAME) as Motion[]).map((m) => [m, MOTION_NAME[m]]))}
       {el.kind === 'counter' && (
         <>
+          {select('Counts', el.count?.on ?? 'time', 'Counter', 'counts', [['time', 'Over time'], ['pickup', 'Pickups']], (v) => ({ count: { ...el.count, on: v === 'pickup' ? 'pickup' : undefined } }))}
           {number('From', el.count?.from ?? 0, (n) => ({ count: { ...el.count, from: n } }), 'Counter')}
           {number('Step', el.count?.step ?? 1, (n) => ({ count: { ...el.count, step: n } }), 'Counter')}
-          {number('Every ms', el.count?.every ?? 1000, (n) => ({ count: { ...el.count, every: n } }), 'Counter')}
+          {el.count?.on !== 'pickup' && number('Every ms', el.count?.every ?? 1000, (n) => ({ count: { ...el.count, every: n } }), 'Counter')}
         </>
       )}
       {el.kind === 'bar' && (
         <>
           {number('Full %', el.fill ?? 100, (n) => ({ fill: Math.max(0, Math.min(100, n)) }), 'Bar')}
-          <label className="proto-field">
-            <span>Drains</span>
-            <input type="checkbox" checked={!!el.drain} onChange={(e) => onChange({ drain: e.target.checked }, 'Bar')} />
-          </label>
+          {select('Empties', el.drain ?? '', 'Bar', 'drain', [['', 'Never'], ['time', 'Over time'], ['hit', 'When hit (health)']], (v) => ({ drain: v || null }))}
         </>
       )}
       </div>
@@ -738,92 +772,153 @@ function Inspector({ el, screen, p, onChange, onDelete, onDone }: { el: ProtoEle
 }
 
 /**
- * Play: the screen as if it worked. Buttons go to their screens; the player moves with the arrow keys (or WASD) while a
- * key is held, and nothing runs at rest; counters tick only on the screen showing; bars drain; motions loop.
+ * Play: the screen as if it worked. Buttons go to their screens; counters tick (or count pickups); bars drain (or are
+ * health); motions loop. A game screen with a player is played for real (shared/protoGame.ts): run and jump, solids to
+ * stand on, pickups, hazards and a goal. Its loop draws with transforms only and sleeps when nothing moves and no key
+ * is held.
  */
 function PlayStage({ p, screenId, ratio, onGo }: { p: Prototype; screenId: string; ratio: number; onGo: (id: string) => void }): React.JSX.Element {
   const screen = p.screens.find((s) => s.id === screenId) ?? p.screens[0]!
   const [values, setValues] = useState<Record<string, number>>({})
-  const players = useMemo(() => screen.elements.filter((e) => e.kind === 'player'), [screen])
-  const pos = useRef<Record<string, { x: number; y: number }>>({})
+  const [run, setRun] = useState(0)
+  const [ended, setEnded] = useState<null | 'won' | 'lost'>(null)
+  const [gone, setGone] = useState<Set<string>>(() => new Set())
+  const stageRef = useRef<HTMLDivElement>(null)
   const nodes = useRef<Record<string, HTMLDivElement | null>>({})
-  const keys = useRef(new Set<string>())
-  const frame = useRef(0)
   const mock = screen.mock && screen.showMock !== false ? screen.mock.image : null
+  const player = screen.elements.find((e) => e.kind === 'player')
+  // patrols on a played screen are moved by the game (so they collide where they are seen), not by the CSS loop
+  const played = !!player
+  const pickups = pickupsOf(screen)
 
-  // counters: a timer per counter, only while this screen shows
+  // counters that tick with time, only while this screen shows; the rest start where they start
   useEffect(() => {
     setValues({})
-    pos.current = Object.fromEntries(players.map((e) => [e.id, { x: e.x, y: e.y }]))
+    setGone(new Set())
+    setEnded(null)
     const timers = screen.elements
-      .filter((e) => e.kind === 'counter' && e.count && e.count.step)
+      .filter((e) => e.kind === 'counter' && e.count && e.count.step && e.count.on !== 'pickup')
       .map((e) => setInterval(() => setValues((v) => ({ ...v, [e.id]: (v[e.id] ?? e.count!.from) + e.count!.step })), e.count!.every))
     return () => timers.forEach(clearInterval)
-  }, [screen, players])
+  }, [screen, run])
 
-  // the player: a frame loop that runs only while a direction key is held (it sleeps at rest)
-  const tick = useCallback(
-    (last: number) => (now: number): void => {
-      const dt = Math.min(0.05, (now - last) / 1000)
-      const k = keys.current
-      const dx = (k.has('right') ? 1 : 0) - (k.has('left') ? 1 : 0)
-      const dy = (k.has('down') ? 1 : 0) - (k.has('up') ? 1 : 0)
-      for (const e of players) {
-        const at = pos.current[e.id]!
-        at.x = Math.max(0, Math.min(100 - e.w, at.x + dx * 45 * dt))
-        at.y = Math.max(0, Math.min(100 - e.h, at.y + dy * 45 * dt * ratio))
-        const n = nodes.current[e.id]
-        if (n) {
-          n.style.left = `${at.x}%`
-          n.style.top = `${at.y}%`
-          n.classList.toggle('facing-left', dx < 0 ? true : dx > 0 ? false : n.classList.contains('facing-left'))
+  // the game: keys in, one step a frame, drawn by moving the player and patrols with transforms
+  useEffect(() => {
+    const stage = stageRef.current
+    if (!player || !stage) return
+    let g: Game | null = null
+    let frame = 0
+    let last = 0
+    const held = new Set<string>()
+    let jumped = false
+    const draw = (game: Game): void => {
+      const pl = game.player
+      const n = nodes.current[pl.id]
+      if (n) {
+        n.style.translate = `${pl.x - pl.home.x}px ${pl.y - pl.home.y}px`
+        n.classList.toggle('facing-left', pl.facing < 0)
+        n.classList.toggle('hurt', pl.hurtFor > 0)
+      }
+      for (const b of game.bodies) if (b.patrol) nodes.current[b.id]?.style.setProperty('translate', `${b.dx}px 0px`)
+    }
+    const tick = (now: number): void => {
+      frame = 0
+      if (!g) return
+      const dt = last ? (now - last) / 1000 : 1 / 60
+      last = now
+      const input = { left: held.has('left'), right: held.has('right'), up: held.has('up'), down: held.has('down'), jump: held.has('jump') || (g.controls === 'platformer' && held.has('up')), jumped }
+      jumped = false
+      for (const ev of stepGame(g, input, dt)) {
+        if (ev.type === 'pickup') {
+          setGone((s) => new Set(s).add(ev.id))
+          const game = g
+          setValues((v) => {
+            const next = { ...v }
+            for (const c of screen.elements) if (c.kind === 'counter' && c.count?.on === 'pickup') next[c.id] = c.count.from + c.count.step * game.picked
+            return next
+          })
+        } else if (ev.type === 'hurt' && g.health !== null) {
+          const h = g.health
+          setValues((v) => ({ ...v, ...Object.fromEntries(screen.elements.filter((e) => e.kind === 'bar' && e.drain === 'hit').map((e) => [e.id, h])) }))
+        } else if (ev.type === 'won' || ev.type === 'lost') {
+          draw(g)
+          if (ev.link) onGo(ev.link)
+          else if (ev.type === 'lost') setRun((r) => r + 1)
+          else setEnded('won')
+          return
         }
       }
-      frame.current = k.size ? requestAnimationFrame(tick(now)) : 0
-    },
-    [players, ratio]
-  )
-  useEffect(() => {
-    if (!players.length) return
-    const dir: Record<string, string> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', a: 'left', d: 'right', w: 'up', s: 'down', A: 'left', D: 'right', W: 'up', S: 'down' }
+      draw(g)
+      if (!settled(g) || held.size) wake()
+      else last = 0
+    }
+    const wake = (): void => {
+      if (!frame) frame = requestAnimationFrame(tick)
+    }
+    const start = (): void => {
+      const r = stage.getBoundingClientRect()
+      if (!r.width || !r.height) return
+      if (g) resizeGame(g, r.width, r.height)
+      else g = makeGame(screen, r.width, r.height)
+      if (g) draw(g)
+      wake()
+    }
+    const ro = new ResizeObserver(start)
+    ro.observe(stage)
+    const KEY: Record<string, string> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', a: 'left', d: 'right', w: 'up', s: 'down', ' ': 'jump', z: 'jump', x: 'jump' }
     const onKey = (e: KeyboardEvent): void => {
       const tag = (e.target as HTMLElement | null)?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return
-      const d = dir[e.key]
-      if (!d) return
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return
+      const k = KEY[e.key.length === 1 ? e.key.toLowerCase() : e.key]
+      if (!k) return
       e.preventDefault()
       if (e.type === 'keydown') {
-        keys.current.add(d)
-        if (!frame.current) frame.current = requestAnimationFrame(tick(performance.now()))
-      } else keys.current.delete(d)
+        if (!e.repeat && (k === 'jump' || k === 'up')) jumped = true
+        held.add(k)
+        wake()
+      } else held.delete(k)
     }
-    const blur = (): void => keys.current.clear()
+    const blur = (): void => held.clear()
     window.addEventListener('keydown', onKey)
     window.addEventListener('keyup', onKey)
     window.addEventListener('blur', blur)
     return () => {
+      ro.disconnect()
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('keyup', onKey)
       window.removeEventListener('blur', blur)
-      if (frame.current) cancelAnimationFrame(frame.current)
-      frame.current = 0
-      keys.current.clear()
+      if (frame) cancelAnimationFrame(frame)
+      frame = 0
+      for (const n of Object.values(nodes.current)) n?.style.removeProperty('translate')
     }
-  }, [players, tick])
+  }, [screen, player, run, onGo])
 
   return (
-    <div key={screen.id} className={`proto-stage playing ${mock ? 'mocked' : ''}`} style={{ aspectRatio: String(ratio), width: `min(100cqw, calc(100cqh * ${ratio}))`, background: screen.background ?? p.palette[0], ...(mock ? { backgroundImage: `url(${mock})` } : {}) }}>
-      {screen.elements.map((e) => (
-        <div
-          key={e.id}
-          ref={(n) => void (nodes.current[e.id] = n)}
-          className={`proto-el ${e.motion ? MOTION_CLASS[e.motion] : ''} ${e.link ? 'linked' : ''} ${e.kind === 'player' ? 'player' : ''}`}
-          style={{ left: `${e.x}%`, top: `${e.y}%`, width: `${e.w}%`, height: `${e.h}%`, ...(e.rot ? { rotate: `${e.rot}deg` } : {}) }}
-          onClick={() => e.link && onGo(e.link)}
-        >
-          <Shape e={e} pal={p.palette} playing value={values[e.id]} />
+    <div ref={stageRef} key={`${screen.id}-${run}`} className={`proto-stage playing ${mock ? 'mocked' : ''}`} style={{ aspectRatio: String(ratio), width: `min(100cqw, calc(100cqh * ${ratio}))`, background: screen.background ?? p.palette[0], ...(mock ? { backgroundImage: `url(${mock})` } : {}) }}>
+      {screen.elements.map((e) => {
+        // on a played screen the player and what has a job act in the game, not as buttons
+        const clicks = !!e.link && !(played && (e.kind === 'player' || e.job))
+        const motion = e.motion && !(played && e.motion === 'patrol' && e.job) ? MOTION_CLASS[e.motion] : ''
+        return (
+          <div
+            key={e.id}
+            ref={(n) => void (nodes.current[e.id] = n)}
+            className={`proto-el ${motion} ${clicks ? 'linked' : ''} ${e.kind === 'player' ? 'player' : ''} ${gone.has(e.id) ? 'got' : ''}`}
+            style={{ left: `${e.x}%`, top: `${e.y}%`, width: `${e.w}%`, height: `${e.h}%`, ...(e.rot ? { rotate: `${e.rot}deg` } : {}) }}
+            onClick={() => clicks && onGo(e.link!)}
+          >
+            <Shape e={e} pal={p.palette} playing value={values[e.id]} of={pickups} />
+          </div>
+        )
+      })}
+      {ended === 'won' && (
+        <div className="proto-clear">
+          <b>Cleared!</b>
+          <button className="proto-done" onClick={() => setRun((r) => r + 1)}>
+            Play again
+          </button>
         </div>
-      ))}
+      )}
     </div>
   )
 }

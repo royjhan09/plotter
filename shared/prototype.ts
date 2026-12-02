@@ -21,6 +21,11 @@ export type ElementKind = 'box' | 'text' | 'button' | 'image' | 'player' | 'coun
 export type Role = 'hero' | 'card' | 'cta' | 'text' | 'muted' | 'danger'
 /** How an element moves while playing: a loop, an entrance, or (patrol) back and forth across the screen. */
 export type Motion = 'none' | 'pulse' | 'float' | 'spin' | 'blink' | 'shake' | 'slide-in' | 'fade-in' | 'patrol'
+/** What an element does in a game screen's play: the player stands on and bumps into solids, collects pickups, is hurt
+ *  by hazards and wins at a goal (none: scenery, passed through). */
+export type Job = 'solid' | 'pickup' | 'hazard' | 'goal'
+/** How the player is steered: run and jump under gravity, or walk in four directions (seen from above). */
+export type Controls = 'platformer' | 'topdown'
 
 export interface ProtoElement {
   id: string
@@ -39,11 +44,16 @@ export interface ProtoElement {
   motion?: Motion
   /** a picture (data URL): a sprite, a logo, a painted piece */
   image?: string
-  /** counter: where it starts, what it adds and how often (ms): a score that climbs, a timer that runs down */
-  count?: { from: number; step: number; every: number }
-  /** bar: how full (0–100), and whether it drains while playing */
+  /** a game screen: what it does when the player meets it */
+  job?: Job
+  /** the player: how it is steered (platformer when not set); its link is where it goes when it loses */
+  controls?: Controls
+  /** counter: where it starts and what it adds, every so many ms (a score that climbs, a timer that runs down) or for
+   *  each pickup collected (on: 'pickup') */
+  count?: { from: number; step: number; every: number; on?: 'pickup' }
+  /** bar: how full (0–100), and whether it empties over time or a piece at a time when the player is hurt (health) */
   fill?: number
-  drain?: boolean
+  drain?: 'time' | 'hit'
 }
 
 export interface ProtoScreen {
@@ -119,6 +129,7 @@ const clampPct = (n: unknown, d: number): number => {
 const KINDS: ElementKind[] = ['box', 'text', 'button', 'image', 'player', 'counter', 'bar']
 const ROLES: Role[] = ['hero', 'card', 'cta', 'text', 'muted', 'danger']
 const MOTIONS: Motion[] = ['none', 'pulse', 'float', 'spin', 'blink', 'shake', 'slide-in', 'fade-in', 'patrol']
+export const JOBS: Job[] = ['solid', 'pickup', 'hazard', 'goal']
 const isColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)
 
 export function newPrototype(title: string, opts: { chatId?: string; projectId?: string; device?: Device } = {}): Prototype {
@@ -150,12 +161,18 @@ export function cleanElement(a: Record<string, unknown>, old?: ProtoElement): Pr
   const image = a['image'] !== undefined ? a['image'] : old?.image
   if (typeof image === 'string' && /^data:image\//.test(image) && image.length < 2_000_000) el.image = image
   const c = (a['count'] ?? old?.count) as Record<string, unknown> | undefined
-  if (kind === 'counter') el.count = { from: Number(c?.['from'] ?? 0) || 0, step: Number(c?.['step'] ?? 1) || 0, every: Math.max(100, Number(c?.['every'] ?? 1000) || 1000) }
+  if (kind === 'counter') el.count = { from: Number(c?.['from'] ?? 0) || 0, step: Number(c?.['step'] ?? 1) || 0, every: Math.max(100, Number(c?.['every'] ?? 1000) || 1000), ...(c?.['on'] === 'pickup' ? { on: 'pickup' as const } : {}) }
   if (kind === 'bar') {
     el.fill = clampPct(a['fill'], old?.fill ?? 100)
-    const drain = a['drain'] !== undefined ? !!a['drain'] : old?.drain
-    if (drain) el.drain = true
+    // drain: true was "empties over time" before a bar could also be health
+    const drain = a['drain'] !== undefined ? a['drain'] : old?.drain
+    if (drain === 'hit') el.drain = 'hit'
+    else if (drain === 'time' || drain === true) el.drain = 'time'
   }
+  const job = a['job'] !== undefined ? a['job'] : old?.job
+  if (kind !== 'player' && JOBS.includes(job as Job)) el.job = job as Job
+  const controls = a['controls'] !== undefined ? a['controls'] : old?.controls
+  if (kind === 'player' && controls === 'topdown') el.controls = 'topdown'
   return el
 }
 
@@ -241,7 +258,7 @@ export function compactPrototype(p: Prototype): string {
         `Screen ${s.name} (${s.id}, ${s.kind}${s.background ? `, bg ${s.background}` : ''}${s.mock ? ', painted' : ''}):`,
         ...s.elements.map(
           (e) =>
-            `  - ${e.id} ${e.kind} "${e.label}" at ${e.x},${e.y} size ${e.w}×${e.h}${e.rot ? ` turned ${e.rot}°` : ''}${e.role ? ` ${e.role}` : ''}${e.link ? ` → ${name(e.link)}` : ''}${e.motion ? ` moves:${e.motion}` : ''}${e.image ? ' [picture]' : ''}${e.count ? ` counts ${e.count.from}+${e.count.step}/${e.count.every}ms` : ''}${e.fill !== undefined ? ` ${e.fill}%${e.drain ? ' draining' : ''}` : ''}`
+            `  - ${e.id} ${e.kind} "${e.label}" at ${e.x},${e.y} size ${e.w}×${e.h}${e.rot ? ` turned ${e.rot}°` : ''}${e.role ? ` ${e.role}` : ''}${e.link ? ` → ${name(e.link)}` : ''}${e.motion ? ` moves:${e.motion}` : ''}${e.image ? ' [picture]' : ''}${e.job ? ` job:${e.job}` : ''}${e.controls ? ` controls:${e.controls}` : ''}${e.count ? (e.count.on === 'pickup' ? ` counts ${e.count.from}+${e.count.step} per pickup` : ` counts ${e.count.from}+${e.count.step}/${e.count.every}ms`) : ''}${e.fill !== undefined ? ` ${e.fill}%${e.drain === 'hit' ? ' health' : e.drain ? ' draining' : ''}` : ''}`
         )
       ].join('\n')
     )

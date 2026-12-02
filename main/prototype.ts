@@ -18,7 +18,8 @@ const fileOf = (id: string): string => join(dir(), `${id.replace(/[^\w-]/g, '')}
 
 export function getPrototype(id: string): Prototype | null {
   try {
-    return JSON.parse(readFileSync(fileOf(id), 'utf8')) as Prototype
+    // a bar saved with drain: true (before a bar could be health) empties over time
+    return JSON.parse(readFileSync(fileOf(id), 'utf8'), (k, v) => (k === 'drain' && v === true ? 'time' : v)) as Prototype
   } catch {
     return null
   }
@@ -137,9 +138,10 @@ export async function paintScreen(id: string, screen: string, outline?: string):
   return next
 }
 
-const GUIDE = `A prototype is screens that look like they work, with no real logic: buttons that click through to other screens, a player that moves with the arrow keys on a game screen, counters that tick, bars that drain, things that pulse or float. The user edits it by hand beside the chat; you draft it and change it with prototype_edit.
+const GUIDE = `A prototype is screens that look like they work: buttons that click through to other screens, counters that tick, bars that drain, things that pulse or float. A game screen with a player is played for real: the player runs and jumps under gravity (or walks, seen from above), stands on solids, collects pickups, is hurt by hazards and wins at a goal. The user edits it by hand beside the chat; you draft it and change it with prototype_edit.
 - Positions and sizes are % of the screen (x, y from the top left); rot turns an element clockwise in degrees (a tilted sign, a falling leaf). Keep elements inside 0–100 and leave margins; buttons at least 8 high on a phone.
-- Kinds: box (a panel or a placeholder area), text (a heading or line), button (give it link: the screen it goes to), image (a picture; leave image empty for a placeholder), player (a game screen's character: the arrow keys move it), counter (count: {from, step, every} in ms: a score that climbs, a timer that runs down with a negative step), bar (fill 0–100, drain: true to empty while playing).
+- Kinds: box (a panel or a placeholder area), text (a heading or line), button (give it link: the screen it goes to), image (a picture; leave image empty for a placeholder), player (a game screen's character), counter (count: {from, step, every} in ms: a score that climbs, a timer that runs down with a negative step; or count.on: "pickup" to add step for each pickup, shown as "3 / 8"), bar (fill 0–100; drain: "time" to empty while playing, or "hit" for health that drops a third per hit).
+- Game screens: give everything the player meets a job: solid (ground, ledges and walls it stands on and bumps into; give the floor and each ledge one), pickup (coins, gems), hazard (spikes, enemies; with motion patrol it walks back and forth), goal (the flag or door; link: the screen it leads to). Text and boxes without a job are scenery. The player's controls: "platformer" (run, jump with Space or ↑; a jump clears about a fifth of the screen's height, so keep ledges within that, and make a gap meant to be fallen into wider than the player) or "topdown"; its link is where it goes when it loses (falls off the bottom, or a hazard with no health left), else the screen starts over. Put the player standing on a solid.
 - Roles colour an element from the palette: hero, card, cta (the main action), text, muted, danger.
 - Motion while playing: pulse, float, spin, blink, shake, slide-in, fade-in, or patrol (back and forth: enemies, clouds).
 - A first draft: 3–6 screens that tell the core loop (for a game: title, the play scene with the player, a HUD of counters and bars, pause, game over; for an app: its main screens and the buttons between them), every button linked, a palette and a style in a few words. Then say in a line or two what to try in Play and ask what to change.
@@ -159,9 +161,11 @@ const ELEMENT = {
     role: { type: 'string', enum: ['hero', 'card', 'cta', 'text', 'muted', 'danger'] },
     link: { type: 'string', description: 'The screen (name or id) a click goes to.' },
     motion: { type: 'string', enum: ['none', 'pulse', 'float', 'spin', 'blink', 'shake', 'slide-in', 'fade-in', 'patrol'] },
-    count: { type: 'object', properties: { from: { type: 'number' }, step: { type: 'number' }, every: { type: 'number' } } },
+    count: { type: 'object', properties: { from: { type: 'number' }, step: { type: 'number' }, every: { type: 'number' }, on: { type: 'string', enum: ['pickup'] } } },
     fill: { type: 'number' },
-    drain: { type: 'boolean' }
+    drain: { type: 'string', enum: ['time', 'hit'] },
+    job: { type: 'string', enum: ['solid', 'pickup', 'hazard', 'goal'], description: 'Game screens: what it does when the player meets it (none: scenery).' },
+    controls: { type: 'string', enum: ['platformer', 'topdown'], description: 'The player: how it is steered.' }
   }
 }
 
@@ -199,6 +203,11 @@ export function prototypeTools(chatId: string): LocalTool[] {
                 w: { type: 'number' },
                 h: { type: 'number' },
                 rot: { type: 'number' },
+                job: { type: 'string', description: 'solid, pickup, hazard or goal; empty for scenery.' },
+                controls: { type: 'string' },
+                count: { type: 'object' },
+                fill: { type: 'number' },
+                drain: { type: 'string' },
                 role: { type: 'string' },
                 link: { type: 'string' },
                 motion: { type: 'string' }

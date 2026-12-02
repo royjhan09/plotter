@@ -17268,6 +17268,14 @@ button.todos-group-head {
 .proto-add .kind-chip {
   flex: none;
 }
+/* how to play a game screen, quiet at the end of the row */
+.proto-keys {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--type-xs);
+  color: var(--muted);
+  white-space: nowrap;
+}
 .proto-add .kind-chip {
   padding: 3px 9px;
   font-size: var(--type-xs);
@@ -17468,6 +17476,83 @@ button.todos-group-head {
 }
 .player.facing-left .pt-shape img {
   transform: scaleX(-1);
+}
+/* played for real: a pickup pops and fades when collected; the player blinks while safe after a hit */
+.playing .proto-el.got {
+  pointer-events: none;
+  opacity: 0;
+  scale: 1.6;
+  transition: opacity 0.25s ease-out, scale 0.25s ease-out;
+}
+.playing .proto-el.player.hurt {
+  animation: pt-hurt 0.18s steps(2, start) infinite;
+}
+@keyframes pt-hurt {
+  to {
+    opacity: 0.35;
+  }
+}
+/* the goal reached with nowhere to go: a banner over the screen, and play it again */
+.proto-clear {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  background: rgba(0, 0, 0, 0.45);
+  animation: pm-fade-in 0.3s ease-out both;
+}
+.proto-clear b {
+  color: #fff;
+  font-size: var(--type-display);
+  font-weight: 800;
+  animation: pt-pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+@keyframes pt-pop {
+  from {
+    scale: 0.4;
+  }
+}
+.proto-clear .proto-done {
+  height: 34px;
+  padding: 0 16px;
+  background: #fff;
+  color: var(--ink);
+}
+/* while editing a game screen: a small mark in the corner of anything with a game job (its name on hover) */
+.proto-job {
+  position: absolute;
+  left: -6px;
+  top: -6px;
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 5px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 9px;
+  line-height: 1;
+  box-shadow: 0 0 0 1.5px #fff;
+  pointer-events: auto;
+}
+.proto-job.j-pickup {
+  background: #e0a100;
+}
+.proto-job.j-hazard {
+  background: var(--bad);
+}
+.proto-job.j-goal {
+  background: var(--leaf);
+}
+@media (prefers-reduced-motion: reduce) {
+  .playing .proto-el.player.hurt,
+  .proto-clear,
+  .proto-clear b {
+    animation: none;
+  }
 }
 /* the picked element's settings: in the bar over the screen, in place of the + row; one row of small fields at the
    bar's fixed height, so picking or unpicking never moves the screen (a narrow panel scrolls the row sideways) */
