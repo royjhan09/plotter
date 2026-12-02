@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { SproutBot } from './SproutBot'
 import { PageAgent } from './PageAgent'
@@ -5,6 +6,7 @@ import type { PageKind, AuthState, CanvasDoc, ChatKind, ChatMetaPatch, ChatSumma
 import { useThemeSetting } from './theme'
 import { CanvasContext, CanvasPanel } from './Canvas'
 import { WorkflowContext, WorkflowPanel, type WorkflowTarget } from './Workflow'
+import { usePaneSlot } from './paneSlot'
 import { keptSideWidth } from './SplitHandle'
 import { CustomizePanel, Settings, type Tab as SettingsTab } from './Settings'
 import { PDF_EXPORT, PdfPreview } from '@private/renderer/PdfPreview'
@@ -274,6 +276,8 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   const setWorkflowCopy = useCallback((copyId: string) => setWorkflow((w) => (w ? { ...w, copyId } : w)), [])
 
   const refreshList = useCallback(() => void api.chats.list().then(setChats), [])
+  // the pane the diagram is drawn in (a panel opening keeps one chat: the left pane)
+  const diagramSlot = usePaneSlot(split ? (focus === 'right' ? 'right' : 'left') : 'left')
   const openProject = projectOpen ? projects.find((p) => p.id === projectOpen) : undefined
   // the page on screen (the one in front, as the pages are drawn), for the chat beside it
   const pageOn: PageKind | null = settingsOpen
@@ -677,7 +681,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     <RolesContext.Provider value={roles}>
     <CanvasContext.Provider value={canvasApi}>
     <WorkflowContext.Provider value={workflowApi}>
-    <div className={`shell ${(canvas || workflow) && !pageOpen ? 'with-canvas' : ''} ${workflow && !pageOpen ? 'with-workflow' : ''} ${pinned ? 'pinned' : ''} ${workflow && sideFull && !pageOpen ? 'side-full' : ''}`} style={sideWidth}>
+    <div className={`shell ${canvas && !workflow && !pageOpen ? 'with-canvas' : ''} ${workflow && !pageOpen ? 'with-workflow' : ''} ${pinned ? 'pinned' : ''} ${workflow && sideFull && !pageOpen ? 'side-full' : ''}`} style={sideWidth}>
       {/* The rail: always there. Hovering an icon slides its panel out (Chats, Customize); a docked panel stays. */}
       <nav className="rail">
         <div className="rail-top">
@@ -1120,7 +1124,8 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
       </div>
 
       {canvas && !workflow && !pageOpen && <CanvasPanel doc={canvas} onChange={setCanvas} onClose={() => setCanvas(null)} />}
-      {workflow && !pageOpen && <WorkflowPanel target={workflow} full={sideFull} onFull={setSideFull} onCopy={setWorkflowCopy} onClose={() => setWorkflow(null)} />}
+      {/* the diagram belongs to its chat: drawn in that chat's pane, under its top bar (whose mapper button opens and closes it) */}
+      {workflow && !pageOpen && diagramSlot && createPortal(<WorkflowPanel target={workflow} full={sideFull} onFull={setSideFull} onCopy={setWorkflowCopy} onClose={() => setWorkflow(null)} />, diagramSlot)}
       {dropZones && (
         <div
           className="drop-layer"

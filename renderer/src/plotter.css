@@ -1662,8 +1662,26 @@ body,
 .shell.with-canvas.side-full.pinned {
   grid-template-columns: 56px 264px 1fr;
 }
-.shell.side-full > .panes {
+/* the diagram in full screen: the chat column steps aside inside its pane, the chat's top bar stays */
+.shell.side-full .pane-col {
   display: none;
+}
+.shell.side-full .pane-slot {
+  flex: 1 1 auto;
+}
+/* where a chat's diagram is drawn: on the right of the chat, under its top bar (empty, it takes no room) */
+.pane-slot {
+  display: flex;
+  flex: 0 0 clamp(320px, var(--side-w, 50%), calc(100% - 340px));
+  min-width: 0;
+  min-height: 0;
+}
+.pane-slot:empty {
+  display: none;
+}
+.pane-slot > .wf-panel {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 /* the line between the chat and the panel: drag to resize, double-click for the usual size */
 .split-handle {
@@ -15305,6 +15323,17 @@ a.pop-item {
   right: 0;
   left: auto;
   min-width: 250px;
+}
+/* its formats open from the version list (Download “Yours”…), under the bar and over the diagram */
+.wf-bar {
+  position: relative;
+  z-index: 12;
+}
+.wf-bar > .wf-download {
+  top: calc(100% + 4px);
+  bottom: auto;
+  left: 12px;
+  right: auto;
 }
 .wf-download .pop-item {
   display: flex;

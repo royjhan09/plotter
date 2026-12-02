@@ -510,7 +510,7 @@ function PlanTag({ wf, id }: { wf: Workflow; id: string }): React.JSX.Element {
  * whole name, what it is about, its totals over one run and (a plan) what it changes against the Original, so two
  * plans with like names still read apart. Then: a new plan from the one on show, and Compare.
  */
-function PlanMenu({ wf, current, onPick, onRename, onNew, onCompare, fromName }: { wf: Workflow; current: string; onPick: (id: string) => void; onRename: (c: WorkflowCopy) => void; onNew: () => void; onCompare: () => void; fromName: string }): React.JSX.Element {
+function PlanMenu({ wf, current, onPick, onRename, onNew, onCompare, onDownload, fromName }: { wf: Workflow; current: string; onPick: (id: string) => void; onRename: (c: WorkflowCopy) => void; onNew: () => void; onCompare: () => void; onDownload: () => void; fromName: string }): React.JSX.Element {
   const base = totals(wf.copies[0]!)
   const delta = (d: number, label: (n: number) => string, unit: string): React.JSX.Element | null =>
     Math.abs(d) < (unit === 'm' ? 0.5 : 0.005) ? null : <span className={`wf-gain ${d < 0 ? 'save' : 'add'}`}>{`${d < 0 ? '−' : '+'}${label(Math.abs(d))}`}</span>
@@ -556,6 +556,9 @@ function PlanMenu({ wf, current, onPick, onRename, onNew, onCompare, fromName }:
             Compare them all
           </button>
         )}
+        <button className="pop-item" onClick={onDownload}>
+          Download “{wf.copies.find((c) => c.id === current)?.name ?? fromName}”…
+        </button>
       </div>
     </div>
   )
@@ -1066,6 +1069,8 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
       busyUntil.current = now + base + maxWave * WAVE_MS + (added.size ? FORM_MS : 200)
       // the view follows: each wave's new steps and the steps their lines grow from
       // (not for your own edits: the view stays where you are working)
+      // the mapper drawing: the view follows it again (the user's own pan or zoom only paused it)
+      if (ops.some((o) => o.by === 'role') && !followRef.current) (followRef.current = true), setFollow(true)
       if (followRef.current && copyRef.current === cid && ops.some((o) => o.by === 'role')) {
         const s = size()
         for (let w = 1; w <= maxWave; w++) {
@@ -1237,6 +1242,18 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
       setRenaming(id)
     })
   }
+  /** Up and down only as far as the diagram goes: a little empty room above its top and below its bottom, no more. */
+  const clampY = (cv: Cam): Cam => {
+    const el = viewRef.current
+    const b = boxOf([...layoutRef.current.values()])
+    if (!el || !b) return cv
+    const pad = 80
+    const hi = pad - b.y1 * cv.k
+    const lo = el.clientHeight - pad - b.y2 * cv.k
+    // taller than the view: its top and bottom bound the scroll; shorter: it stays wholly in view
+    const y = lo <= hi ? Math.min(hi, Math.max(lo, cv.y)) : Math.min(lo, Math.max(hi, cv.y))
+    return y === cv.y ? cv : { ...cv, y }
+  }
   const stopFollow = (): void => {
     camGoal.current = null
     setFollow(false)
@@ -1257,7 +1274,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
       if (!panned) stopFollow()
       panned = true
       // up and down only: the diagram never slides sideways under the hand
-      cam.current = { ...cam.current, y: start.cy + ev.clientY - start.y }
+      cam.current = clampY({ ...cam.current, y: start.cy + ev.clientY - start.y })
       setFrame((x) => x + 1)
     }
     const up = (): void => {
@@ -1334,7 +1351,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     const cx = el.clientWidth / 2
     const cy = el.clientHeight / 2
     camGoal.current = null
-    cam.current = { k: next, x: cx - ((cx - c.x) / c.k) * next, y: cy - ((cy - c.y) / c.k) * next }
+    cam.current = clampY({ k: next, x: cx - ((cx - c.x) / c.k) * next, y: cy - ((cy - c.y) / c.k) * next })
     setFrame((x) => x + 1)
   }
   useEffect(() => {
@@ -1353,11 +1370,11 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
         const k = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, c.k * Math.exp(-e.deltaY * 0.01)))
         const px = e.clientX - r.left
         const py = e.clientY - r.top
-        cam.current = { k, x: px - ((px - c.x) / c.k) * k, y: py - ((py - c.y) / c.k) * k }
+        cam.current = clampY({ k, x: px - ((px - c.x) / c.k) * k, y: py - ((py - c.y) / c.k) * k })
       } else {
         // the wheel scrolls the diagram up and down (lines or pages turned into pixels)
         const dy = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaMode === 2 ? e.deltaY * el.clientHeight : e.deltaY
-        cam.current = { ...c, y: c.y - dy }
+        cam.current = clampY({ ...c, y: c.y - dy })
       }
       setFrame((x) => x + 1)
     }
@@ -1581,39 +1598,6 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
             <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
           </svg>
         </button>
-        <button className={`canvas-btn ${view === 'compare' ? 'on' : ''} ${showMove && move?.open === 'compare' && view !== 'compare' ? 'quest-btn' : ''}`} title="Compare the copies: time, cost, quality and steps" onClick={() => setView(view === 'compare' ? 'diagram' : 'compare')} disabled={wf.copies.length < 2 && view === 'diagram'}>
-          Compare
-        </button>
-        <div className="pop-anchor">
-          <button
-            className="canvas-btn"
-            title="Download"
-            onClick={(e) => {
-              e.stopPropagation()
-              setPlans(false)
-              setMenu(!menu)
-            }}
-          >
-            Download
-          </button>
-          {menu && (
-            <div className="pop wf-download" onClick={(e) => e.stopPropagation()}>
-              {WORKFLOW_FORMATS.map((x) => (
-                <button
-                  key={x.format}
-                  className="pop-item"
-                  onClick={() => {
-                    setMenu(false)
-                    void downloadWorkflow(wf, copy, x.format)
-                  }}
-                >
-                  <b>{x.label}</b>
-                  <span>{x.desc}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
         {onFull && (
           <button className={`canvas-btn wf-full ${full ? 'on' : ''}`} title={full ? 'Exit full screen (Esc)' : 'Full screen'} aria-label={full ? 'Exit full screen' : 'Full screen'} onClick={() => onFull(!full)}>
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1621,9 +1605,6 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
             </svg>
           </button>
         )}
-        <button className="canvas-btn close" title="Close the workflow (it stays in this chat and its project)" onClick={onClose}>
-          ×
-        </button>
       </header>
       <div className="wf-bar">
         {/* which version is on show: one picker naming it (Original, or Plan N with its name); its list has every version with its totals */}
@@ -1673,15 +1654,29 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                 onRename={(x) => (setPlans(false), onCopy(x.id), setCopyName({ id: x.id, name: x.name }))}
                 onNew={() => (setPlans(false), void apply([{ op: 'copy', copyId: '', from: copy.id, name: `Plan ${wf.copies.length}` }]).then((ops) => ops[0]?.op === 'copy' && onCopy(ops[0].copyId)))}
                 onCompare={() => (setPlans(false), setView('compare'))}
+                onDownload={() => (setPlans(false), setMenu(true))}
                 fromName={copy.name}
               />
             )}
           </div>
         )}
-        <span className="wf-bar-gap" />
-        <span className="wf-totals" title={t.measured ? `The whole path: time, cost and average quality (★ out of 5); ${t.measured} of ${t.steps} steps measured. Numbers: ${origins.yours} yours, ${origins.web} from the web, ${origins.estimate} estimates` : 'Not measured yet'}>
-          {t.steps} steps{t.measured ? ` · ${minutesLabel(t.minutes)} · ${costLabel(t.cost)}${t.quality ? ` · ★${t.quality}` : ''}` : ''}
-        </span>
+        {menu && (
+          <div className="pop wf-download" onClick={(e) => e.stopPropagation()}>
+            {WORKFLOW_FORMATS.map((x) => (
+              <button
+                key={x.format}
+                className="pop-item"
+                onClick={() => {
+                  setMenu(false)
+                  void downloadWorkflow(wf, copy, x.format)
+                }}
+              >
+                <b>{x.label}</b>
+                <span>{x.desc}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       <StageTrack stages={stages} just={just} {...(askers.has(target.id) ? { onPick: (st: WorkflowStage) => askers.get(target.id)?.ask(STAGE_ASK[st.key]) } : {})} />
       {/* the next move shows on the diagram itself (a ring on the step to act on, tags on the rest), not as a strip above it */}
@@ -1957,16 +1952,6 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                 Point
               </button>
             )}
-            <button
-              className={`canvas-btn ${follow ? 'on' : ''}`}
-              title={follow ? 'The view follows what changes (move or zoom it yourself to stop)' : 'Follow what changes'}
-              onClick={() => {
-                setFollow(!follow)
-                if (!follow) fitAll()
-              }}
-            >
-              {follow ? 'Following' : 'Follow'}
-            </button>
             <button className="canvas-btn" title="Show the whole workflow" onClick={() => fitAll()}>
               Fit all
             </button>

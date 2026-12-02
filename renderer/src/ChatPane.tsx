@@ -26,6 +26,7 @@ import { applyDecided, decidedIn, type Decision } from '../../shared/decisions'
 import { DecidedIcon, DecidedPanel } from './Decided'
 import { applyBoard, boardIn, type Board } from '../../shared/board'
 import { BoardIcon, BoardPanel } from './Board'
+import { setPaneSlot } from './paneSlot'
 
 const api = window.plotter
 const newId = (): string => crypto.randomUUID().replace(/-/g, '')
@@ -1759,6 +1760,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         </div>
       </div>
       </div>
+      {/* the chat's workflow diagram is drawn here (by the app), under this chat's top bar */}
+      {!p.bubble && <div className="pane-slot" ref={(el) => setPaneSlot(p.side, el)} />}
       {boardShown && chat?.board && <BoardPanel board={chat.board} fresh={freshNotes} onChange={setBoard} onJump={jumpTo} onClose={() => setBoardHidden(true)} />}
       {decidedShown && (
         <DecidedPanel
