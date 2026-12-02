@@ -2,6 +2,7 @@ import { app } from 'electron'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PROJECT_MEMORY_LIMIT, type Chat, type Project, type RoleDeployment } from '../shared/api'
+import { isProjectKind, type ProjectKind } from '../shared/api'
 import { getChat, listChats, writeAtomic } from './store'
 
 /**
@@ -97,6 +98,15 @@ export function setProjectBrand(id: string, brandId: string | null): Project {
   return update(id, (p) => {
     const { brandId: _old, ...rest } = p
     return brandId ? { ...rest, brandId } : rest
+  })
+}
+
+/** What the project is, chosen by the user (null: back to the guess). */
+export function setProjectKinds(id: string, kinds: ProjectKind[] | null): Project {
+  return update(id, (p) => {
+    const { kinds: _old, ...rest } = p
+    const clean = [...new Set((kinds ?? []).filter(isProjectKind))]
+    return clean.length ? { ...rest, kinds: clean } : rest
   })
 }
 

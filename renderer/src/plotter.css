@@ -15891,3 +15891,82 @@ button.todos-group-head {
     transition: none;
   }
 }
+
+/* what a project is: chips that pick which rules its chats build with; a quiet tag when it is Plotter's guess */
+.kind-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.kind-chip {
+  padding: 5px 12px;
+  border: 1px solid var(--sand);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--type-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s,
+    border-color 0.15s;
+}
+.kind-chip:hover {
+  color: var(--ink);
+}
+.kind-chip.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  color: var(--ink);
+}
+.kind-chip:active {
+  scale: 0.96;
+}
+.kind-guessed {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--cream);
+  color: var(--muted);
+  font-size: var(--type-2xs);
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+/* a rule's kinds of project: a quiet pill on its row (Every project, or the kinds); a click opens the kinds to toggle */
+.kit-rule-kinds {
+  position: relative;
+  flex: none;
+}
+.kit-rule-kind {
+  padding: 1px 8px;
+  border: 1px solid var(--sand);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--type-2xs);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.kit-rule-kind.some {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--sand));
+  color: var(--ink);
+}
+.kit-kind-pop {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  bottom: auto;
+  left: auto;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 260px;
+  padding: 10px;
+}

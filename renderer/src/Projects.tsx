@@ -1,6 +1,6 @@
 import { useContext, useEffect, useState } from 'react'
 import { TodoList } from './Todos'
-import { PROJECT_MEMORY_LIMIT, ROLE_TOOL_INFO, type ChatKind, type ChatSummary, type KitSummary, type BrandSummary, type Project, type RecruitPick, type RoleDeployment, type RoleEntity, type RoleKit, type RoleTool } from '../../shared/api'
+import { PROJECT_KINDS, PROJECT_MEMORY_LIMIT, ROLE_TOOL_INFO, type ProjectKind, type ChatKind, type ChatSummary, type KitSummary, type BrandSummary, type Project, type RecruitPick, type RoleDeployment, type RoleEntity, type RoleKit, type RoleTool } from '../../shared/api'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { ROLES } from '@private/renderer/Roles'
 import { RolesContext } from './roles'
@@ -68,6 +68,15 @@ export function ProjectPage({
   const [draft, setDraft] = useState('')
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  // what the project is (chosen, or Plotter's guess from its files and name): its chats build with the rules that fit
+  const [kinds, setKinds] = useState<{ kinds: ProjectKind[]; guessed: boolean } | null>(null)
+  useEffect(() => void api.projects.kinds(project.id).then(setKinds, () => setKinds(null)), [project.id, project.updatedAt])
+  const toggleKind = (k: ProjectKind): void => {
+    const now = kinds?.kinds ?? []
+    const next = now.includes(k) ? now.filter((x) => x !== k) : [...now, k]
+    setKinds({ kinds: next, guessed: false })
+    void api.projects.setKinds(project.id, next.length ? next : null).catch(fail)
+  }
   const [kits, setKits] = useState<KitSummary[]>([])
   useEffect(() => void api.kits.list().then(setKits, () => setKits([])), [])
   const [brands, setBrands] = useState<BrandSummary[]>([])
@@ -273,6 +282,34 @@ export function ProjectPage({
             <p className="project-lead">The colours, type and logo this project’s apps use.</p>
           </section>
         )}
+
+        <section className="project-section">
+          <div className="project-section-head">
+            <h3>
+              What it is
+              {kinds?.guessed && kinds.kinds.length > 0 && (
+                <span className="kind-guessed" title="Plotter’s guess from the project’s files and name: pick to set it yourself">
+                  Guessed
+                </span>
+              )}
+            </h3>
+            {kinds && !kinds.guessed && (
+              <button className="link muted" title="Let Plotter guess from the project’s files and name again" onClick={() => void api.projects.setKinds(project.id, null).then(() => api.projects.kinds(project.id)).then(setKinds, fail)}>
+                Guess again
+              </button>
+            )}
+          </div>
+          <div className="kind-chips" role="group" aria-label="What this project is">
+            {PROJECT_KINDS.map((k) => {
+              const on = !!kinds?.kinds.includes(k.id)
+              return (
+                <button key={k.id} className={`kind-chip ${on ? 'on' : ''}`} aria-pressed={on} title={`${k.hint}. Its chats build with the rules for this kind of project`} onClick={() => toggleKind(k.id)}>
+                  {k.label}
+                </button>
+              )
+            })}
+          </div>
+        </section>
 
         <section className="project-section danger-zone">
           {confirmDelete ? (

@@ -90,6 +90,8 @@ export function installDevBridge(): void {
       addNote: (id, text) => call('projects:addNote', id, text),
       setKit: (id, kitId) => call('projects:setKit', id, kitId),
       setBrand: (id, brandId) => call('projects:setBrand', id, brandId),
+      setKinds: (id, kinds) => call('projects:setKinds', id, kinds),
+      kinds: (id) => call('projects:kinds', id),
       setRole: (id, deployment) => call('projects:setRole', id, deployment),
       recruit: (id) => call('projects:recruit', id),
       hire: (id, pick) => call('projects:hire', id, pick),

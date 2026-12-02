@@ -323,6 +323,8 @@ export interface Project {
   companyId?: string
   /** The Recruiter's suggested team for this project (made when the project is made, or asked again). */
   recruit?: RecruitSuggestion
+  /** What it is (chosen by the user; unset: guessed from its files and name), so its rules fit it. */
+  kinds?: ProjectKind[]
   createdAt: number
   updatedAt: number
 }
@@ -563,7 +565,21 @@ export interface KitRule {
   /** Copy, Layout, Icons, Buttons… (a brand's: Colour, Type, Logo, Imagery, Voice) */
   category: string
   text: string
+  /** The kinds of project it is for (unset: every project). Only projects of a matching kind get it. */
+  appliesTo?: ProjectKind[]
 }
+
+/** What a project is, so the rules it builds with are only the ones that fit (a game gets no chat-list rules). */
+export type ProjectKind = 'app' | 'ai' | 'canvas' | 'game' | 'mobile' | 'site'
+export const PROJECT_KINDS: { id: ProjectKind; label: string; hint: string }[] = [
+  { id: 'app', label: 'App', hint: 'Pages, lists, menus and settings (desktop or web)' },
+  { id: 'ai', label: 'Chat & AI', hint: 'Chats, assistants and model calls' },
+  { id: 'canvas', label: 'Diagrams', hint: 'Diagrams, boards and canvases you drag on' },
+  { id: 'game', label: 'Game', hint: 'Play, levels, characters' },
+  { id: 'mobile', label: 'Mobile', hint: 'A phone or tablet app' },
+  { id: 'site', label: 'Website', hint: 'Pages people read: a landing page, a blog, docs' }
+]
+export const isProjectKind = (x: unknown): x is ProjectKind => PROJECT_KINDS.some((k) => k.id === x)
 
 export interface KitComponent {
   id: string
@@ -1405,6 +1421,10 @@ export interface PlotterApi {
     setKit: (id: string, kitId: string | null) => Promise<Project>
     /** A brand's id, 'none' (no brand), or null for the default brand. */
     setBrand: (id: string, brandId: string | null) => Promise<Project>
+    /** What the project is, chosen (null: back to the guess). */
+    setKinds: (id: string, kinds: ProjectKind[] | null) => Promise<Project>
+    /** What the project is: chosen, or guessed from its folders and name. */
+    kinds: (id: string) => Promise<{ kinds: ProjectKind[]; guessed: boolean }>
     editNote: (id: string, noteId: string, text: string) => Promise<Project>
     removeNote: (id: string, noteId: string) => Promise<Project>
     /** The Recruiter suggests the team this project needs (again). */
