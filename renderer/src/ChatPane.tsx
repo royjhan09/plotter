@@ -528,9 +528,42 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     [refreshList, nameChat]
   )
 
+  // The chat follows a reply to the bottom only while the user is there: scrolling up to read stops it (the reply keeps
+  // coming below, with a ↓ button to go back down); back at the bottom, or on sending, it follows again
+  const follow = useRef(true)
+  const [away, setAway] = useState(false)
+  const toBottom = (smooth = false): void => {
+    const el = scroller.current
+    if (!el) return
+    follow.current = true
+    setAway(false)
+    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
+  }
   useEffect(() => {
     const el = scroller.current
-    if (el) el.scrollTop = el.scrollHeight
+    if (!el) return
+    const onScroll = (): void => {
+      const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+      follow.current = near
+      setAway(!near)
+    }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    // what grows after it is drawn (a chart, a picture, a diagram) stays in view while following
+    const grow = new ResizeObserver(() => follow.current && (el.scrollTop = el.scrollHeight))
+    if (el.firstElementChild) grow.observe(el.firstElementChild)
+    return () => {
+      el.removeEventListener('scroll', onScroll)
+      grow.disconnect()
+    }
+  }, [chat?.id, !!chat?.messages.length])
+  // another chat opened: start at its bottom
+  useEffect(() => toBottom(), [chat?.id])
+  const sentCount = chat?.messages.filter((m) => m.role === 'user' && !m.event).length ?? 0
+  // the user sent something: follow its reply
+  useEffect(() => toBottom(), [sentCount])
+  useEffect(() => {
+    const el = scroller.current
+    if (el && follow.current) el.scrollTop = el.scrollHeight
   }, [chat?.messages])
 
   /** The pencil's menu: a new ChatGPT chat, or a new Claude Code chat (in this chat's folder if it has one). */
@@ -1400,6 +1433,15 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                 </div>
               </div>
             )}
+          </div>
+        )}
+        {away && (
+          <div className="scroll-latest">
+            <button className={pending ? 'live' : ''} title={pending ? 'The reply is still coming: go down to it' : 'Go to the latest message'} aria-label="Go to the latest message" onClick={() => toBottom(true)}>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 5v14M6 13l6 6 6-6" />
+              </svg>
+            </button>
           </div>
         )}
       </div>

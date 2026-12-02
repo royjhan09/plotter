@@ -16074,3 +16074,65 @@ button.todos-group-head {
   color: var(--ink);
   font-size: var(--type-sm);
 }
+
+/* scrolled up while a reply comes in: the chat stays put, and a round ↓ at the foot goes back down (it breathes while the reply is still coming) */
+.scroll-latest {
+  position: sticky;
+  bottom: 14px;
+  z-index: 5;
+  display: flex;
+  justify-content: center;
+  height: 0;
+  pointer-events: none;
+}
+.scroll-latest button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--sand-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  transform: translateY(-100%);
+  pointer-events: auto;
+  cursor: pointer;
+  animation: scroll-latest-in 180ms ease-out;
+}
+.scroll-latest button:hover {
+  background: var(--cream);
+}
+.scroll-latest button.live::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 2px solid var(--leaf);
+  border-radius: 50%;
+  animation: ring-breathe 1.6s ease-out infinite;
+}
+@keyframes scroll-latest-in {
+  from {
+    opacity: 0;
+    transform: translateY(-60%);
+  }
+}
+@keyframes ring-breathe {
+  0% {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scroll-latest button,
+  .scroll-latest button.live::after {
+    animation: none;
+  }
+}
