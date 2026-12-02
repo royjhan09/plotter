@@ -55,7 +55,8 @@ export function TodoList({
   projectId,
   companyId,
   projects,
-  onStart
+  onStart,
+  onCount
 }: {
   filter: TodoFilter
   /** New to-dos go to this project (a project page) … */
@@ -66,6 +67,8 @@ export function TodoList({
   projects?: Project[]
   /** Start on a role's to-do: a chat with that role, the task typed in. */
   onStart?: (roleId: string, text: string, projectId?: string) => void
+  /** How many are open, whenever that changes (a tab's count). */
+  onCount?: (open: number) => void
 }): React.JSX.Element {
   const roles = useContext(RolesContext)
   const [todos, setTodos] = useState<Todo[] | null>(null)
@@ -115,6 +118,9 @@ export function TodoList({
 
   const list = todos ?? []
   const openCount = list.filter((t) => !t.doneAt).length
+  useEffect(() => {
+    if (todos) onCount?.(openCount)
+  }, [openCount, todos !== null])
   const overdue = list.filter((t) => !t.doneAt && t.due && t.due < today).length
   const groups = useMemo(() => {
     const m = new Map<Group, Todo[]>()

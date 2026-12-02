@@ -15826,3 +15826,32 @@ button.todos-group-head {
 .todo.done .todo-title {
   transition: color 0.3s;
 }
+/* a company's page in tabs (To-do, Projects, Workflows, Team chats, Team): one thing at a time */
+.co-tabs {
+  margin-top: 18px;
+}
+.co-tabs > button:not(.btn) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.co-tab-n {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--sand);
+  color: var(--muted);
+  font-size: var(--type-2xs);
+  font-weight: 600;
+  line-height: 17px;
+}
+.co-tabs > button.on .co-tab-n {
+  background: var(--ink);
+  color: var(--surface);
+}
+/* in a tab, a section does not repeat the tab's name: only its actions stay, on the right */
+.co-tabs ~ .company-section > .company-section-head > h3 {
+  display: none;
+}
+.co-tabs ~ .company-section > .company-section-head {
+  justify-content: flex-end;
+}
