@@ -888,8 +888,16 @@ Use it as background, quietly.` })
   return { parts, tools, webSearch: web, afterReply: [], team: '', ...(chat ? { chat } : {}) }
 }
 
+/**
+ * Set-up parts that change between messages: sent after the history (as a note for this reply), not in the
+ * instructions, so the fixed instructions and the history stay one cached prefix. Each is still measured by name.
+ */
+const CHANGING_PARTS = new Set(['memory', 'project', 'side', 'team', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page', 'research'])
+
 export async function reply(req: SendRequest, handlers: ConversationHandlers, signal: AbortSignal, lab?: LabReply): Promise<void> {
   const { parts, tools, webSearch, afterReply, role, team, chat } = await buildSetup(req, lab)
+  const fixed = parts.filter((x) => !CHANGING_PARTS.has(x.name))
+  const changing = parts.filter((x) => CHANGING_PARTS.has(x.name))
   let text = ''
   // what this reply costs, from the calls it makes (kept with the role, for the trade-off of combining roles)
   const firstCall = nextUsageSeq()
@@ -897,9 +905,10 @@ export async function reply(req: SendRequest, handlers: ConversationHandlers, si
     {
       model: req.model,
       effort: req.research ? 'high' : req.effort,
-      instructions: parts.map((x) => x.text).join('\n\n'),
+      instructions: fixed.map((x) => x.text).join('\n\n'),
       // in a team chat, the other members' messages are theirs, not this member's own
       history: team ? teamHistory(req.history, role!.id, req, chat?.team?.mode === 'tag') : req.history,
+      ...(changing.length ? { context: `For this reply (what is current now; it follows the conversation):\n\n${changing.map((x) => x.text).join('\n\n')}` } : {}),
       // calls that share a prefix go to the same cache: a team member's turns, and each chat's own replies (its history
       // is the long part; without a key, rounds of one reply were often served from a cold cache)
       cacheKey: team ? `team:${chat!.id}:${role!.id}` : req.guest ? `mapper:${req.chatId}` : `chat:${req.chatId}`,

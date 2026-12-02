@@ -12,7 +12,8 @@ keeps no conversation on the server). So:
   `open_capability` the first time a reply needs it; its guide and tools then arrive for the rest of that reply
   (`Capability` in `main/assistant.ts`; a tool may return `addTools`).
 - **What changes goes last:** memories, project notes, the chat beside, this turn's ask. Anything that changes
-  between calls must not sit before text that could otherwise be cached.
+  between calls must not sit before text that could otherwise be cached: Plotter sends such parts after the history,
+  as a note for the reply (`CHANGING_PARTS` in `main/assistant.ts`), never inside the instructions.
 - **Lists that grow get a cap** (memories: newest up to `MEMORY_CAP`; project memory: `PROJECT_MEMORY_LIMIT`).
 - **Send once, then only changes,** where a session keeps context (Claude Code: the kit, project and pictures notes
   go once per session and again only when they change).

@@ -392,11 +392,15 @@ const MAX_TOOL_ROUNDS = 12
  * results to the input and stream again → … until it answers without calling a tool (or MAX_TOOL_ROUNDS).
  */
 export async function runConversation(
-  opts: { model: string; effort: string; instructions: string; history: HistoryItem[]; webSearch: boolean; tools: LocalTool[]; verbosity?: 'low' | 'medium' | 'high'; tag?: string; cacheKey?: string },
+  opts: { model: string; effort: string; instructions: string; history: HistoryItem[]; webSearch: boolean; tools: LocalTool[]; verbosity?: 'low' | 'medium' | 'high'; tag?: string; cacheKey?: string; context?: string },
   handlers: ConversationHandlers,
   signal: AbortSignal
 ): Promise<void> {
   const input: unknown[] = opts.history.map(toInput)
+  // what changes between messages (memories, notes, lists, this message's modes) comes after the history, so the fixed
+  // instructions stay the same, and cached, when it changes (measured: the plan's service caches the instructions,
+  // about 4k tokens, and not the history, whatever the key; anything changing inside them lost even that)
+  if (opts.context) input.push({ type: 'message', role: 'developer', content: [{ type: 'input_text', text: opts.context }] })
   const byName = new Map(opts.tools.map((t) => [t.name, t]))
   const tools: unknown[] = [
     ...(opts.webSearch ? [{ type: 'web_search' }] : []),
