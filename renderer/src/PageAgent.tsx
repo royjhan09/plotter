@@ -76,6 +76,10 @@ function Sprout({ s }: { s: Shoot }): React.JSX.Element {
 /** The sky behind it: a soft round patch of blue with a sun and drifting clouds, fading out at its edges (no tile). */
 const SKY_W = 104
 const SKY_H = 100
+/** The sky is a round patch inside its box: centre and radius, a few px clear of every edge. */
+const SKY_CX = SKY_W / 2
+const SKY_CY = SKY_H * 0.54
+const SKY_R = Math.min(SKY_W / 2, SKY_H * 0.46) - 3
 
 function Sky({ patch, inline }: { patch: Patch; inline?: boolean }): React.JSX.Element {
   const id = `agent-sky-${patch.id}`
@@ -95,16 +99,18 @@ function Sky({ patch, inline }: { patch: Patch; inline?: boolean }): React.JSX.E
         </linearGradient>
         {/* a true circle wholly inside the box, fading to nothing well before any edge: a fade that meets the box (or
             is cut by a straight band) shows as a square on a dark page, though on white it looked fine */}
-        <radialGradient id={`${id}-fade`} gradientUnits="userSpaceOnUse" cx={SKY_W / 2} cy={SKY_H * 0.54} r={Math.min(SKY_W / 2, SKY_H * 0.46) - 2}>
+        <radialGradient id={`${id}-fade`} gradientUnits="userSpaceOnUse" cx={SKY_CX} cy={SKY_CY} r={SKY_R}>
           <stop offset="0.42" stopColor="#fff" />
           <stop offset="1" stopColor="#fff" stopOpacity="0" />
         </radialGradient>
         <mask id={`${id}-mask`}>
-          <rect width={SKY_W} height={SKY_H} fill={`url(#${id}-fade)`} />
+          <circle cx={SKY_CX} cy={SKY_CY} r={SKY_R} fill={`url(#${id}-fade)`} />
         </mask>
       </defs>
+      {/* nothing is drawn near the box's edges, not even under the mask: while the sky grows or shrinks (scaled), a
+          fill that reached the edges showed through there as a thin line on a dark page */}
       <g mask={`url(#${id}-mask)`}>
-        <rect width={SKY_W} height={SKY_H} fill={`url(#${id}-blue)`} />
+        <circle cx={SKY_CX} cy={SKY_CY} r={SKY_R} fill={`url(#${id}-blue)`} />
         <circle className="agent-sun" cx={SKY_W - 26} cy="26" r="8" fill="#ffe066" />
         <g className="agent-cloud" style={{ ['--drift' as string]: '14s' }}>
           <path d="M16 40 a5 5 0 0 1 9 -3 a6 6 0 0 1 11 1 a4 4 0 0 1 1 8 h-20 a3.2 3.2 0 0 1 -1 -6 z" fill="#fff" />

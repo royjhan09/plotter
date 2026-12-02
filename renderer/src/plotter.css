@@ -17148,10 +17148,20 @@ button.todos-group-head {
   box-sizing: border-box;
   cursor: grab;
 }
-.proto-el.sel {
+/* the picked element stays where it is in the order; its outline is drawn over everything (.proto-sel) */
+.proto-el.typing {
+  z-index: 3;
+}
+.proto-sel {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
   outline: 2px solid var(--orange);
   outline-offset: 1px;
-  z-index: 2;
+  pointer-events: none;
+}
+.proto-sel .proto-size {
+  pointer-events: auto;
 }
 .proto-el-edit {
   position: absolute;

@@ -197,6 +197,7 @@ export function PrototypePanel({ id, full, onFull, toast }: { id: string; full: 
   const stageRef = useRef<HTMLDivElement>(null)
   const drag = useRef<{ id: string; mode: 'move' | 'size'; sx: number; sy: number; el: ProtoElement; before: Prototype } | null>(null)
   const [live, setLive] = useState<{ id: string; x: number; y: number; w: number; h: number } | null>(null)
+  const selAt = selected && (live?.id === selected.id ? live : selected)
   const down = (e: React.PointerEvent, el: ProtoElement, how: 'move' | 'size'): void => {
     if (mode !== 'edit' || !p) return
     e.stopPropagation()
@@ -378,7 +379,7 @@ export function PrototypePanel({ id, full, onFull, toast }: { id: string; full: 
                   return (
                     <div
                       key={e.id}
-                      className={`proto-el ${sel === e.id ? 'sel' : ''}`}
+                      className={`proto-el ${sel === e.id ? 'sel' : ''} ${typing === e.id ? 'typing' : ''}`}
                       style={{ left: `${at.x}%`, top: `${at.y}%`, width: `${at.w}%`, height: `${at.h}%` }}
                       onPointerDown={(ev) => down(ev, e, 'move')}
                       onDoubleClick={() => setTyping(e.id)}
@@ -398,10 +399,16 @@ export function PrototypePanel({ id, full, onFull, toast }: { id: string; full: 
                         <Shape e={e} pal={p.palette} playing={false} />
                       )}
                       {e.link && <span className="proto-link-dot" />}
-                      {sel === e.id && <span className="proto-size" onPointerDown={(ev) => down(ev, e, 'size')} />}
                     </div>
                   )
                 })}
+                {/* picking an element never brings it forward (a big panel would cover what sits on it): its outline
+                    and resize handle are drawn over everything instead, and the order stays as it is */}
+                {selAt && (
+                  <div className="proto-sel" style={{ left: `${selAt.x}%`, top: `${selAt.y}%`, width: `${selAt.w}%`, height: `${selAt.h}%` }}>
+                    <span className="proto-size" onPointerDown={(ev) => selected && down(ev, selected, 'size')} />
+                  </div>
+                )}
               </div>
             )}
           </div>
