@@ -392,6 +392,35 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     [refreshList]
   )
 
+  // A mapper session is named after its workflow: when the workflow gets a name (the mapper's set_goal, or the user in the
+  // panel), the session takes it too, unless the user gave the session a name of their own
+  const followName = useCallback(
+    (title: string, old?: string): void => {
+      const cur = chatRef.current
+      if (!cur?.guest?.own || !title.trim() || cur.title === title) return
+      const auto = cur.title === 'Workflow' || cur.title.startsWith('Workflow · ') || (old !== undefined && cur.title === old.slice(0, 60))
+      if (!auto) return
+      chatRef.current = { ...cur, title, titled: true }
+      setChat(chatRef.current)
+      void api.chats.update(cur.id, { title }).then(() => refreshList())
+    },
+    [refreshList]
+  )
+  useEffect(
+    () =>
+      api.workflow.onOps((e) => {
+        if (chatRef.current?.guest?.workflowId !== e.workflowId) return
+        for (const o of e.ops) if (o.op === 'goal' && o.title) followName(o.title, o.before?.label)
+      }),
+    [followName]
+  )
+  // a session opened that still has its first name, while its workflow has been named since
+  const sessionWf = chat?.guest?.own ? chat.guest.workflowId : undefined
+  useEffect(() => {
+    if (!sessionWf) return
+    void api.workflow.get(sessionWf).then((wf) => wf?.title && followName(wf.title))
+  }, [sessionWf, followName])
+
   // The mapper drew in this chat's workflow: open the diagram beside it (if the user closed it, its next drawing reopens it)
   useEffect(
     () =>

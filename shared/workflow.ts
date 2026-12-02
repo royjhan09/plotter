@@ -206,9 +206,11 @@ export function applyEdit(wf: Workflow, e: WorkflowEdit): WorkflowOp['before'] |
   // an undo is not an edit: Plotter puts the saved state back itself (main/workflow.ts)
   if (e.op === 'restore') return null
   if (e.op === 'goal') {
+    // the old name is kept (a mapper session named after its workflow follows a new name only if it still had the old one)
+    const was = wf.title
     if (typeof e.title === 'string' && e.title.trim()) wf.title = e.title.trim().slice(0, 120)
     if (typeof e.goal === 'string') wf.goal = e.goal.trim().slice(0, 600)
-    return {}
+    return wf.title !== was ? { label: was } : {}
   }
   if (e.op === 'copy') {
     if (wf.copies.some((c) => c.id === e.copyId)) return null
