@@ -108,6 +108,12 @@ export function saveChat(chat: Chat): void {
     // A Claude Code chat's session id is written by the main process; keep it.
     // (A new folder starts a new session, so then it is not carried over.)
     if (before.cc?.sessionId && chat.cc && !chat.cc.sessionId && chat.cc.folder === before.cc.folder) chat = { ...chat, cc: { ...chat.cc, sessionId: before.cc.sessionId } }
+    // what a Claude Code log was last given of its Plotter chat is written by the main process too
+    if (before.cc?.sharedSeenAt && chat.cc && !chat.cc.sharedSeenAt) chat = { ...chat, cc: { ...chat.cc, sharedSeenAt: before.cc.sharedSeenAt } }
+    // Claude Code's answer in a Plotter chat is written by the main process: a window still holding the waiting
+    // placeholder must not undo it
+    const done = new Map(before.messages.filter((m) => m.speaker === 'claude' && !m.partial).map((m) => [m.id, m]))
+    if (done.size) chat = { ...chat, messages: chat.messages.map((m) => (m.partial && done.has(m.id) ? done.get(m.id)! : m)) }
   }
   writeAtomic(join(chatsDir(), `${safeId(chat.id)}.json`), JSON.stringify(chat, null, 2))
 }

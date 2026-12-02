@@ -761,6 +761,8 @@ ${method}` : WORKFLOW_GUIDE)
       tools: todoTools(project.project.id, req.chatId)
     })
   }
+  // Claude Code is in this chat too (it builds; Plotter talks it through): one line, with this turn only
+  if (req.coder) add('coder', `Claude Code is in this chat too (the user switches who answers; its replies are marked [Claude Code]; never put such a label in your own reply). It builds in the project folder ${req.coder.folder}: it writes and runs the code, and its replies say what it did. You think things through with the user and never say you changed files. When they want something built, help them settle what, then say they can switch to Claude Code or press Build this under your reply.`)
   // the Workflow mapper is in this chat too (the user switches who answers): its diagram, read when a reply needs it
   const diagram = req.diagram && !req.guest ? getWorkflow(req.diagram.workflowId) : null
   if (diagram) {
@@ -885,6 +887,7 @@ Use it as background, quietly.` })
   // what the session settled so far (it changes: last)
   const decided = decidedNote(chat?.decisions)
   if (decided) parts.push({ name: 'decided-now', text: decided })
+  if (req.coder) parts.push({ name: 'coder', text: `Claude Code is in this chat too and builds in ${req.coder.folder}; its replies are marked [Claude Code]. You change only the diagram, never files.` })
   return { parts, tools, webSearch: web, afterReply: [], team: '', ...(chat ? { chat } : {}) }
 }
 
@@ -892,7 +895,7 @@ Use it as background, quietly.` })
  * Set-up parts that change between messages: sent after the history (as a note for this reply), not in the
  * instructions, so the fixed instructions and the history stay one cached prefix. Each is still measured by name.
  */
-const CHANGING_PARTS = new Set(['memory', 'project', 'side', 'team', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page', 'research'])
+const CHANGING_PARTS = new Set(['memory', 'project', 'side', 'team', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page', 'research', 'coder'])
 
 export async function reply(req: SendRequest, handlers: ConversationHandlers, signal: AbortSignal, lab?: LabReply): Promise<void> {
   const { parts, tools, webSearch, afterReply, role, team, chat } = await buildSetup(req, lab)

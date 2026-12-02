@@ -1,4 +1,4 @@
-import type { BesideChat, Chat, ClaudeCodeUpdate } from '../../shared/api'
+import type { BesideChat, Chat, ChatMessage, ClaudeCodeUpdate } from '../../shared/api'
 
 /** Public stand-in for Claude Code chats, which live in Plotter's private folder: switched off in this build. */
 export const CLAUDE_CODE = false
@@ -12,6 +12,10 @@ export const recentFolders = (): string[] => []
 export const settleStale = (chat: Chat): Chat => chat
 
 export async function sendToClaude(_chatId: string, _messageId: string, _emit: (u: ClaudeCodeUpdate) => void, _beside?: BesideChat): Promise<void> {
+  throw new Error('Claude Code chats are not part of this build.')
+}
+
+export async function sendShared(_chatId: string, _messageId: string, _emit: (u: ClaudeCodeUpdate) => void, _emitShared: (e: { chatId: string; message: ChatMessage }) => void): Promise<void> {
   throw new Error('Claude Code chats are not part of this build.')
 }
 

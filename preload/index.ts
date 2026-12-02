@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { ClaudeCodeUpdate, PlotterApi, PythonStatus, ReplyEvent, SideDelivery, SpeechStatus } from '../shared/api'
+import type { ChatMessage, ClaudeCodeUpdate, PlotterApi, PythonStatus, ReplyEvent, SideDelivery, SpeechStatus } from '../shared/api'
 
 const fromBase64 = (b64: string): Uint8Array => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
 
@@ -232,7 +232,6 @@ const api: PlotterApi = {
     update: (id, patch) => ipcRenderer.invoke('chats:update', id, patch),
     title: (userText, replyText) => ipcRenderer.invoke('chats:title', userText, replyText),
     suggest: (kind, userText, replyText) => ipcRenderer.invoke('chats:suggest', kind, userText, replyText),
-    brief: (chatId) => ipcRenderer.invoke('chats:brief', chatId)
   },
   workflow: {
     list: (filter) => ipcRenderer.invoke('workflow:list', filter),
@@ -337,6 +336,12 @@ const api: PlotterApi = {
     folders: () => ipcRenderer.invoke('claudeCode:folders'),
     pickFolder: () => ipcRenderer.invoke('claudeCode:pickFolder'),
     send: (chatId, messageId, beside) => ipcRenderer.invoke('claudeCode:send', chatId, messageId, beside),
+    sendShared: (chatId, messageId) => ipcRenderer.invoke('claudeCode:sendShared', chatId, messageId),
+    onShared: (listener) => {
+      const handler = (_e: unknown, payload: { chatId: string; message: ChatMessage }): void => listener(payload)
+      ipcRenderer.on('claudeCode:shared', handler)
+      return () => ipcRenderer.removeListener('claudeCode:shared', handler)
+    },
     sendMember: (chatId, messageId, roleId, by) => ipcRenderer.invoke('claudeCode:sendMember', chatId, messageId, roleId, by),
     stop: (chatId) => ipcRenderer.invoke('claudeCode:stop', chatId),
     openFolder: (folder) => ipcRenderer.invoke('claudeCode:openFolder', folder),

@@ -42,6 +42,8 @@ function withHandOff(m: ChatMessage): string {
 /** A message as a ChatGPT reply reads it: a guest joining or leaving as a note, the mapper's replies marked as its
  * own (when ChatGPT answers), and, for the mapper, the diagram changes that went with each message. */
 function messageText(m: ChatMessage, guestOn: boolean): string {
+  if (m.event?.guest === 'claude') return m.event.kind === 'joined' ? '[Plotter] The user called Claude Code into this chat.' : '[Plotter] The user removed Claude Code from this chat.'
+  if (m.role === 'assistant' && m.speaker === 'claude') return `[Claude Code] ${m.text}`
   const t = m.event
     ? m.event.kind === 'joined'
       ? '[Plotter] The user called Workflow mapper into this chat.'
@@ -125,9 +127,8 @@ export interface ChatPaneProps {
   browserOpen?: boolean
   onToggleBrowser?: () => void
   /** "Send to Claude Code" from a reply or the + menu: starts a Claude Code chat (opened beside this one). */
-  onSendToClaude: (task: string, from?: HandOff, projectId?: string) => void
   /** What this side's new chat is, text to start it with and a reply handed to it; a new n means "start a new chat now". */
-  newChat: { kind: ChatKind; seed?: string; from?: HandOff; projectId?: string; roleId?: string; team?: TeamSetup; n: number }
+  newChat: { kind: ChatKind; seed?: string; projectId?: string; roleId?: string; team?: TeamSetup; n: number }
   /** The chat open on the other side (side by side), so this chat can send something to it. */
   beside?: BesideChat
   /** Something the chat beside sent here; a new n means "it just arrived": this chat answers it right away. */
@@ -231,26 +232,6 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const lastSave = useRef<Promise<unknown>>(Promise.resolve())
   const roles = useContext(RolesContext)
   handOffRef.current = handOff
-  // a project brief's suggested new folder (Create project), and whether it was made
-  const [suggested, setSuggested] = useState<{ path: string; made: boolean } | null>(null)
-  useEffect(() => {
-    setSuggested(null)
-    if (!handOff?.folder || chat) return
-    void api.claudeCode.suggestFolder(handOff.folder).then((path) => setSuggested({ path, made: false })).catch(() => undefined)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [handOff])
-  const makeSuggested = async (): Promise<void> => {
-    if (!suggested) return
-    try {
-      const path = await api.claudeCode.makeFolder(suggested.path)
-      setSuggested({ path, made: true })
-      setCcNew((c) => (c ? { ...c, folder: path } : { folder: path, mode: 'edit', effort: localStorage.getItem(CC_EFFORT_KEY) ?? 'xhigh' }))
-    } catch (e) {
-      toast(cleanError(e))
-    }
-  }
-  // "Create project": ChatGPT sums up this chat into a brief, then a Claude Code chat opens beside it with the brief attached
-  const [briefBusy, setBriefBusy] = useState(false)
   const isClaude = chat ? chat.kind === 'claude' : newKind === 'claude'
   const { onKind } = p
   useEffect(() => onKind(isClaude ? 'claude' : 'chatgpt'), [isClaude, onKind])
@@ -339,19 +320,18 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     setNewKind(p.newChat.kind)
     if (p.newChat.kind === 'claude') setCcNew(null)
     setDraft(p.newChat.seed ?? '')
-    setHandOff(p.newChat.from ?? null)
+    setHandOff(null)
     setNewProject(p.newChat.projectId)
     setNewRole(p.newChat.roleId)
     setNewTeam(p.newChat.kind === 'chatgpt' ? p.newChat.team : undefined)
     setTeamDone(null)
-    if (p.newChat.from) setAttachments([])
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.newChat.n])
 
   // A new Claude Code chat starts in the folder used last (and checks Claude Code is installed).
   useEffect(() => {
     if (chat || newKind !== 'claude' || ccNew) return
-    void api.claudeCode.folders().then((list) => setCcNew((c) => c ?? { folder: handOffRef.current?.folder ? '' : (list[0] ?? ''), mode: 'edit', effort: localStorage.getItem(CC_EFFORT_KEY) ?? 'xhigh' }))
+    void api.claudeCode.folders().then((list) => setCcNew((c) => c ?? { folder: list[0] ?? '', mode: 'edit', effort: localStorage.getItem(CC_EFFORT_KEY) ?? 'xhigh' }))
     void api.claudeCode.available().then((a) => setCcMissing(a.ok ? null : (a.error ?? 'Claude Code is not available.')))
   }, [chat, newKind, ccNew])
 
@@ -379,6 +359,20 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     window.addEventListener('plotter-chat-renamed', on)
     return () => window.removeEventListener('plotter-chat-renamed', on)
   }, [])
+
+  // Claude Code's answer in this Plotter chat (its steps went to its log)
+  useEffect(
+    () =>
+      api.claudeCode.onShared((e) => {
+        const current = chatRef.current
+        if (!current || e.chatId !== current.id) return
+        const has = current.messages.some((m) => m.id === e.message.id)
+        chatRef.current = { ...current, messages: has ? current.messages.map((m) => (m.id === e.message.id ? e.message : m)) : [...current.messages, e.message] }
+        setChat(chatRef.current)
+        refreshList()
+      }),
+    [refreshList]
+  )
 
   // Claude Code's progress in this pane's chat.
   useEffect(
@@ -549,7 +543,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         if (/```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer|decided|board)/i.test(last.text)) msgs[msgs.length - 1] = { ...last, text: last.text.replace(/\n*```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer|decided|board)[ \t]*\n[\s\S]*?```/gi, '').replace(/\n*```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer|decided|board)[ \t]*\n[\s\S]*$/i, '') }
         if (offer) msgs[msgs.length - 1] = { ...msgs[msgs.length - 1]!, offer }
         // the speaker labels each reads the other's replies with are not part of a reply (a model sometimes copies one)
-        if (/^\[(Workflow mapper|Plotter)\][ \t]*/m.test(msgs[msgs.length - 1]!.text)) msgs[msgs.length - 1] = { ...msgs[msgs.length - 1]!, text: msgs[msgs.length - 1]!.text.replace(/^\[(Workflow mapper|Plotter)\][ \t]*\n?/gm, '') }
+        if (/^\[(Workflow mapper|Plotter|Claude Code)\][ \t]*/m.test(msgs[msgs.length - 1]!.text)) msgs[msgs.length - 1] = { ...msgs[msgs.length - 1]!, text: msgs[msgs.length - 1]!.text.replace(/^\[(Workflow mapper|Plotter|Claude Code)\][ \t]*\n?/gm, '') }
         // finished (or stopped, or failed with a reason): no longer being written
         {
           const { partial: _p, ...whole } = msgs[msgs.length - 1]!
@@ -678,33 +672,6 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     onChatId(null)
   }
 
-  /** A Claude Code chat: the message goes to Claude Code, which keeps working in its own session. */
-  const createProject = async (): Promise<void> => {
-    const current = chatRef.current
-    if (!current || briefBusy) return
-    setBriefBusy(true)
-    try {
-      const b = await api.chats.brief(current.id)
-      // the ChatGPT chat and the new Claude Code chat share a Plotter project (this chat's, or a new one)
-      let projectId = current.projectId
-      if (!projectId) {
-        const project = await api.projects.create(b.title || current.title)
-        projectId = project.id
-        await api.chats.update(current.id, { projectId })
-        chatRef.current = { ...current, projectId }
-        setChat(chatRef.current)
-        const goal = /##\s*Goal\s*\n+([^\n]+)/i.exec(b.brief)?.[1]?.trim()
-        if (goal) await api.projects.addNote(projectId, goal.length > 380 ? `${goal.slice(0, 379)}…` : goal).catch(() => undefined)
-        refreshList()
-      }
-      p.onSendToClaude('', { chat: b.title || current.title, text: b.brief, kind: 'brief', folder: b.folder }, projectId)
-    } catch (e) {
-      toast(`Could not make the project brief: ${cleanError(e)}`)
-    } finally {
-      setBriefBusy(false)
-    }
-  }
-
   /** "Start in a project" from the + menu: this new chat (or a new one, if this chat has begun) starts in the project. */
   const startInProject = async (id: string): Promise<void> => {
     let projectId = id
@@ -776,6 +743,12 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     if (typed && /^@workflow\b/i.test(text) && !chatRef.current?.guest && !isClaude && !(chatRef.current ? chatRef.current.team : newTeam)) {
       setDraft('')
       void callIn(text.replace(/^@workflow\b[:,]?\s*/i, ''))
+      return ''
+    }
+    // Claude Code answers when the switch is on it, or for one message that starts with @Claude Code
+    const here = chatRef.current
+    if (typed && here?.coder && !isClaude && !here.team && (/^@claude(\s*code)?\b/i.test(text) || (here.coder.on && !/^@(chatgpt|plotter|workflow|mapper)\b/i.test(text)))) {
+      await coderTurn(text)
       return ''
     }
     if (typed) setHandOff(null)
@@ -856,6 +829,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         ...(p.page ? { page: p.page } : {}),
         ...(guest ? { guest: { id: 'workflow' as const, workflowId: guest.workflowId, ...(guestCopy ? { copyId: guestCopy } : {}), ...(guest.own ? { own: true } : {}) } } : {}),
         ...(diagram ? { diagram } : {}),
+        ...(base.coder ? { coder: { folder: base.coder.folder } } : {}),
         // only a message the user typed or spoke may send something to the chat beside (no ping-pong)
         ...(p.beside && typed ? { beside: p.beside, ...(toSide ? { toSide: true } : {}) } : {})
       })
@@ -937,12 +911,18 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     void sendRef.current('Update the map with what Plotter and I just discussed.').catch(() => undefined)
   }
 
-  /** The switch above the message box: who answers next (both read the whole chat). */
-  const setWho = (who: 'main' | 'mapper'): void => {
+  /** The switch above the message box: who answers next (all read the whole chat). */
+  const setWho = (who: 'main' | 'mapper' | 'coder'): void => {
     const cur = chatRef.current
-    if (!cur?.guest || !!cur.guest.away === (who === 'main')) return
-    const { away: _a, ...g } = cur.guest
-    const next: Chat = { ...cur, guest: who === 'main' ? { ...g, away: true } : g }
+    if (!cur?.guest && !cur?.coder) return
+    if (who === 'mapper' && !cur.guest) return
+    if (who === 'coder' && !cur.coder) return
+    let next: Chat = cur
+    if (cur.coder) next = { ...next, coder: { ...cur.coder, on: who === 'coder' } }
+    if (cur.guest && who !== 'coder') {
+      const { away: _a, ...g } = cur.guest
+      next = { ...next, guest: who === 'main' ? { ...g, away: true } : g }
+    }
     chatRef.current = next
     setChat(next)
     if (!pendingRef.current) void api.chats.save(next)
@@ -958,6 +938,109 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     chatRef.current = next
     setChat(next)
     await api.chats.save(next)
+  }
+
+  // Claude Code's log is named after the chat it works in, and follows it when the chat is renamed
+  const coderLogId = chat?.coder?.chatId
+  const chatTitle = chat?.title
+  useEffect(() => {
+    if (coderLogId && chatTitle) void api.chats.update(coderLogId, { title: `Claude Code · ${chatTitle}`.slice(0, 80) }).then(refreshList, () => undefined)
+  }, [coderLogId, chatTitle, refreshList])
+
+  /** Claude Code at work in this chat (its answer is still to come). */
+  const coderBusy = !!chat?.messages.some((m) => m.speaker === 'claude' && m.partial)
+
+  /** Claude Code's turn: the message goes in the chat, and Claude Code works on it in its log; its answer comes back here. */
+  const coderTurn = async (text: string): Promise<void> => {
+    const cur = chatRef.current
+    if (!cur?.coder) return
+    if (cur.messages.some((m) => m.speaker === 'claude' && m.partial)) return void toast('Claude Code is still working: wait for its answer, or stop it.')
+    const now = Date.now()
+    const user: ChatMessage = { id: newId(), role: 'user', text, at: now }
+    const reply: ChatMessage = { id: newId(), role: 'assistant', speaker: 'claude', text: '', at: now + 1, partial: true }
+    const next: Chat = { ...cur, messages: [...cur.messages, user, reply], updatedAt: now }
+    chatRef.current = next
+    setChat(next)
+    setDraft('')
+    setAttachments([])
+    await api.chats.save(next)
+    refreshList()
+    try {
+      await api.claudeCode.sendShared(next.id, reply.id)
+    } catch (e) {
+      const c = chatRef.current
+      if (!c) return
+      const failed: Chat = { ...c, messages: c.messages.map((m) => (m.id === reply.id ? (({ partial: _p, ...r }) => ({ ...r, error: cleanError(e) }))(m) : m)) }
+      chatRef.current = failed
+      setChat(failed)
+      void api.chats.save(failed)
+    }
+  }
+
+  // calling Claude Code in: the folder it will build in (the project's, or a new one named after the chat)
+  const [coderJoin, setCoderJoin] = useState<{ folder: string; isNew: boolean; first?: string } | null>(null)
+  const callCoder = async (first?: string): Promise<void> => {
+    if (isClaude || !CLAUDE_CODE) return
+    const cur = chatRef.current
+    if (cur?.team) return toast('Claude Code joins a one-on-one chat; a team chat has Claude Code members of its own.')
+    if (cur?.coder) {
+      setWho('coder')
+      if (first) await coderTurn(first)
+      return
+    }
+    const projectId = cur?.projectId ?? newProject ?? undefined
+    const own = projectId ? (await api.stack.state(projectId).catch(() => null))?.folder : null
+    if (own) return setCoderJoin({ folder: own, isNew: false, ...(first ? { first } : {}) })
+    const name = (cur?.title || first || 'new project').replace(/[^\w\s-]/g, '').trim() || 'new project'
+    const folder = await api.claudeCode.suggestFolder(name).catch(() => '')
+    setCoderJoin({ folder, isNew: true, ...(first ? { first } : {}) })
+  }
+  const joinCoder = async (folder: string, isNew: boolean, first?: string): Promise<void> => {
+    setCoderJoin(null)
+    if (!folder || !p.model) return
+    try {
+      const path = isNew ? await api.claudeCode.makeFolder(folder) : folder
+      const now = Date.now()
+      // the chat the user is in (a new one when there is none yet)
+      const base: Chat = chatRef.current ?? { id: newId(), title: (first ? titleFrom(first, []) : 'Build').slice(0, 60), model: p.model.slug, messages: [], createdAt: now, updatedAt: now, ...(newProject ? { projectId: newProject } : {}) }
+      // its log: a Claude Code chat in the folder, nested under this one, where every step of every turn is kept
+      const log: Chat = { id: newId(), kind: 'claude', title: `Claude Code · ${base.title}`.slice(0, 80), titled: true, model: 'claude-code', cc: { folder: path, mode: 'edit' }, parentId: base.id, ...(base.projectId ? { projectId: base.projectId } : {}), messages: [], createdAt: now, updatedAt: now }
+      await api.chats.save(log)
+      const next: Chat = { ...base, coder: { chatId: log.id, folder: path, joinedAt: now, on: true }, messages: [...base.messages, { id: newId(), role: 'user', text: '', at: now, event: { guest: 'claude', kind: 'joined' } }], updatedAt: now }
+      chatRef.current = next
+      setChat(next)
+      await api.chats.save(next)
+      if (!chat) onChatId(next.id)
+      refreshList()
+      if (first) await coderTurn(first)
+    } catch (e) {
+      toast(`Could not bring in Claude Code: ${cleanError(e)}`)
+    }
+  }
+  /** Removes Claude Code from the chat: Plotter answers again. Its log stays (nested under the chat), and the folder. */
+  const dismissCoder = async (): Promise<void> => {
+    const cur = chatRef.current
+    if (!cur?.coder || coderBusy) return
+    const { coder: _c, ...rest } = cur
+    const next: Chat = { ...rest, messages: [...cur.messages, { id: newId(), role: 'user', text: '', at: Date.now(), event: { guest: 'claude', kind: 'left' } }], updatedAt: Date.now() }
+    chatRef.current = next
+    setChat(next)
+    await api.chats.save(next)
+  }
+  /** Plotter's latest reply in a chat Claude Code is in (it gets "Build this"), unless Claude Code answered since. */
+  const lastForCoder = (() => {
+    if (!chat?.coder) return -1
+    for (let i = chat.messages.length - 1; i >= 0; i--) {
+      const m = chat.messages[i]!
+      if (m.role !== 'assistant' || !m.text) continue
+      return m.speaker ? -1 : i
+    }
+    return -1
+  })()
+  /** Hands what was just discussed with Plotter to Claude Code to build. */
+  const buildThis = (): void => {
+    setWho('coder')
+    void coderTurn('Build what Plotter and I just discussed.')
   }
 
   /** "Not now" on ChatGPT's offer to call in the mapper. */
@@ -1247,7 +1330,6 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     const list = t.members.map((id) => roleById(id)).filter((r): r is RoleEntity => !!r && r.name.toLowerCase().startsWith(q.trimStart()) && r.name.toLowerCase() !== q.trim())
     return list.length ? list : null
   })()
-  const lastReply = messages.reduce((at, m, i) => (m.role === 'assistant' && m.text && !m.cc ? i : at), -1)
   const kitScope = useMemo(() => ({ projectId: chat?.projectId ?? newProject ?? null, chatTitle: chat?.title }), [chat?.projectId, chat?.title, newProject])
   // left alone on the welcome, the mascot's world grows around it, stage by stage; anything you do folds it back
   const welcomeWorld = !p.bubble && messages.length === 0 && !team && !role && !isClaude
@@ -1325,15 +1407,14 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           </button>
         )}
         {/* the chat's tools are always in its top bar, so they can be found: each starts its feature, or says what it needs */}
-        {/* Create project: the whole chat summed up into a brief for Claude Code (once there is a reply to build from) */}
+        {/* Claude Code: brought into this chat to build (it answers when switched to; its steps go to its log) */}
         {!isClaude && !team && CLAUDE_CODE && (
           <button
-            className="theme-btn topbar-icon project-top"
-            title={lastReply >= 0 ? 'Create project: sum up this chat into a brief and start building it with Claude Code' : 'Create project with Claude Code: talk it through here first, then this sums the chat up into a brief'}
-            onClick={() => void createProject()}
-            disabled={!!pending || briefBusy || lastReply < 0}
+            className={`theme-btn topbar-icon project-top ${chat?.coder?.on ? 'on' : ''}`}
+            title={chat?.coder ? (chat.coder.on ? 'Claude Code answers your next message' : 'Talk to Claude Code') : 'Bring Claude Code into this chat to build what you discuss'}
+            onClick={() => void callCoder(chat?.coder ? undefined : draft.trim() || undefined)}
           >
-            <ClaudeBuddy size={20} working={briefBusy} />
+            <ClaudeBuddy size={20} working={coderBusy} />
           </button>
         )}
         {!isClaude && (!!chat?.workflows?.length || !team) && (
@@ -1459,8 +1540,6 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                   <>
                     Claude Code works in <b title={cc.folder}>{folderName(cc.folder)}</b>. Change it with the folder button below the message box.
                   </>
-                ) : handOff?.kind === 'brief' ? (
-                  'Your project brief is attached. Create the suggested new folder for it (or choose another below), then press send: Claude Code starts building right away.'
                 ) : (
                   'Select a folder below the message box, then tell Claude Code what to do.'
                 )}
@@ -1484,7 +1563,14 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
               </div>
             </div>
             {messages.map((m, i) =>
-              m.event ? (
+              m.event?.guest === 'claude' ? (
+                <div key={m.id} className="chat-event">
+                  <ClaudeBuddy size={18} />
+                  <span>
+                    <b>Claude Code</b> {m.event.kind === 'joined' ? 'joined the chat' : 'left the chat'}
+                  </span>
+                </div>
+              ) : m.event ? (
                 <div key={m.id} className="chat-event">
                   {guestFace(18)}
                   <span>
@@ -1520,6 +1606,9 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                 m={m}
                 chatId={chat?.id}
                 {...(i === lastPlotter && !pending ? { onMap: mapThis } : {})}
+                {...(i === lastForCoder && !pending && !coderBusy ? { onBuild: buildThis } : {})}
+                {...(m.speaker === 'claude' && chat?.coder ? { onStop: () => void api.claudeCode.stop(chat.coder!.chatId) } : {})}
+                onLog={onChatId}
                 typing={!!pending && i === messages.length - 1 && m.role === 'assistant'}
                 activity={activity}
                 thought={thought}
@@ -1614,29 +1703,72 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             </button>
           </div>
         )}
-        {chat?.guest && (
-          <div className="guest-bar who-bar" title="Who answers your next message. Both read the whole chat. Start a message with @Plotter or @mapper to ask the other once.">
+        {(chat?.guest || chat?.coder) && (
+          <div className="guest-bar who-bar" title="Who answers your next message. All of them read the whole chat. Start a message with @Plotter, @mapper or @Claude Code to ask another once.">
             <span className="who-label">Talking to</span>
             <span className="who-switch" role="radiogroup" aria-label="Who answers">
-              <button role="radio" aria-checked={!!chat.guest.away} className={chat.guest.away ? 'on' : ''} onClick={() => setWho('main')}>
-                {role ? <RoleBot identity={role.identity} replies={role.replies} size={18} /> : <SproutBot size={18} />}
-                {role ? role.name : 'Plotter'}
-              </button>
-              <button role="radio" aria-checked={!chat.guest.away} className={!chat.guest.away ? 'on mapper' : ''} onClick={() => setWho('mapper')}>
-                {guestFace(18, !!pending && !chat.guest.away)}
-                Workflow mapper
-              </button>
+              {(() => {
+                const now = chat.coder?.on ? 'coder' : chat.guest && !chat.guest.away ? 'mapper' : 'main'
+                return (
+                  <>
+                    <button role="radio" aria-checked={now === 'main'} className={now === 'main' ? 'on' : ''} onClick={() => setWho('main')}>
+                      {role ? <RoleBot identity={role.identity} replies={role.replies} size={18} /> : <SproutBot size={18} />}
+                      {role ? role.name : 'Plotter'}
+                    </button>
+                    {chat.guest && (
+                      <button role="radio" aria-checked={now === 'mapper'} className={now === 'mapper' ? 'on mapper' : ''} onClick={() => setWho('mapper')}>
+                        {guestFace(18, !!pending && now === 'mapper')}
+                        Workflow mapper
+                      </button>
+                    )}
+                    {chat.coder && (
+                      <button role="radio" aria-checked={now === 'coder'} className={now === 'coder' ? 'on coder' : ''} onClick={() => setWho('coder')}>
+                        <ClaudeBuddy size={18} working={coderBusy} />
+                        Claude Code
+                      </button>
+                    )}
+                  </>
+                )
+              })()}
             </span>
             <span className="guest-bar-acts">
-              {workflow.current?.id !== chat.guest.workflowId && (
+              {chat.guest && !chat.coder?.on && workflow.current?.id !== chat.guest.workflowId && (
                 <button className="btn small" onClick={() => workflow.open(chat.guest!.workflowId, undefined, paneSide)}>
                   Open diagram
                 </button>
               )}
-              <button className="who-x" title="Remove the Workflow mapper from this chat (the diagram stays)" aria-label="Remove the Workflow mapper from this chat" onClick={() => void dismissGuest()} disabled={!!pending}>
-                ×
-              </button>
+              {chat.coder?.on ? (
+                <button className="who-x" title="Remove Claude Code from this chat (its log and the folder stay)" aria-label="Remove Claude Code from this chat" onClick={() => void dismissCoder()} disabled={coderBusy}>
+                  ×
+                </button>
+              ) : (
+                chat.guest &&
+                !chat.guest.away && (
+                  <button className="who-x" title="Remove the Workflow mapper from this chat (the diagram stays)" aria-label="Remove the Workflow mapper from this chat" onClick={() => void dismissGuest()} disabled={!!pending}>
+                    ×
+                  </button>
+                )
+              )}
             </span>
+          </div>
+        )}
+        {coderJoin && (
+          <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && setCoderJoin(null)}>
+            <div className="modal coder-join">
+              <ClaudeBuddy size={40} />
+              <h2>Bring in Claude Code</h2>
+              <div className="coder-join-folder">
+                <FolderPicker folder={coderJoin.folder} onPick={(f) => setCoderJoin({ ...coderJoin, folder: f, isNew: false })} />
+              </div>
+              <div className="modal-actions">
+                <button className="btn small" onClick={() => setCoderJoin(null)}>
+                  Cancel
+                </button>
+                <button className="btn small primary" disabled={!coderJoin.folder} onClick={() => void joinCoder(coderJoin.folder, coderJoin.isNew, coderJoin.first)}>
+                  {coderJoin.isNew ? 'Make the folder and join' : 'Join'}
+                </button>
+              </div>
+            </div>
           </div>
         )}
         {mention && (
@@ -1708,34 +1840,14 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           setModes={setModes}
           projects={p.projects}
           onStartInProject={isClaude ? undefined : (id) => void startInProject(id)}
-          onClaudeCode={isClaude || !CLAUDE_CODE ? undefined : () => p.onSendToClaude(draft)}
+          onClaudeCode={isClaude || !CLAUDE_CODE || team ? undefined : () => void callCoder(draft.trim() || undefined)}
           onWorkflow={isClaude || team || p.bubble || chat?.guest ? undefined : () => void callIn(draft.trim() || undefined).then(() => setDraft(''))}
           onBrainstorm={isClaude || team || p.bubble || chat?.board?.on ? undefined : () => void startBrainstorm()}
           variant={isClaude ? 'claude' : 'chatgpt'}
           suggestion={handOff ? undefined : suggestion}
           topSlot={
             handOff ? (
-              <>
-                <HandOffCard from={handOff} onRemove={() => setHandOff(null)} />
-                {suggested && !chat && (
-                  <div className="folder-suggest">
-                    {cc?.folder === suggested.path && suggested.made ? (
-                      <span>
-                        Created <b>{folderName(suggested.path)}</b>. Claude Code will build the project there.
-                      </span>
-                    ) : (
-                      <>
-                        <span className="folder-suggest-text">
-                          New folder <b>{folderName(suggested.path)}</b> in {suggested.path.slice(0, suggested.path.length - folderName(suggested.path).length).replace(/[\\/]$/, '')}
-                        </span>
-                        <button className="btn small primary" onClick={() => void makeSuggested()}>
-                          Create folder
-                        </button>
-                      </>
-                    )}
-                  </div>
-                )}
-              </>
+              <HandOffCard from={handOff} onRemove={() => setHandOff(null)} />
             ) : pointed ? (
               <PointedChip steps={pointed.steps.map((x) => (x.num !== undefined ? `${x.num}. ${x.label}` : x.label))} copy={pointed.copyName} onRemove={() => setPointed(pointed.workflowId, null)} />
             ) : undefined
@@ -1744,7 +1856,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         />
         <div className="composer-below">
           {isClaude ? (
-            <FolderPicker folder={cc?.folder ?? ''} onPick={(folder) => setCc({ folder })} autoOpen={!chat && !!cc && !cc.folder && !handOff?.folder} />
+            <FolderPicker folder={cc?.folder ?? ''} onPick={(folder) => setCc({ folder })} autoOpen={!chat && !!cc && !cc.folder} />
           ) : !p.planUsage ? (
             <button className="link plan-warn" onClick={() => void api.openUsage()} title="Plotter can’t use your ChatGPT plan until you allow it at sign-in">
               Plan usage not granted

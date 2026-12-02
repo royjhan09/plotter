@@ -114,11 +114,11 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   const side = split ? focus : 'left'
   const setSideId = (s: 'left' | 'right', id: string | null): void => (s === 'left' ? setLeftId(id) : setRightId(id))
   // What a side's *new* chat is (a ChatGPT chat, or a Claude Code chat), and text to start its message box with.
-  type NewChat = { kind: ChatKind; seed?: string; from?: HandOff; projectId?: string; roleId?: string; team?: TeamSetup; n: number }
+  type NewChat = { kind: ChatKind; seed?: string; projectId?: string; roleId?: string; team?: TeamSetup; n: number }
   const [leftNew, setLeftNew] = useState<NewChat>({ kind: 'chatgpt', n: 0 })
   const [rightNew, setRightNew] = useState<NewChat>({ kind: 'chatgpt', n: 0 })
-  const setSideNew = (s: 'left' | 'right', kind: ChatKind, seed?: string, from?: HandOff, projectId?: string, roleId?: string, team?: TeamSetup): void =>
-    (s === 'left' ? setLeftNew : setRightNew)((prev) => ({ kind, seed, from, projectId, roleId, team, n: prev.n + 1 }))
+  const setSideNew = (s: 'left' | 'right', kind: ChatKind, seed?: string, projectId?: string, roleId?: string, team?: TeamSetup): void =>
+    (s === 'left' ? setLeftNew : setRightNew)((prev) => ({ kind, seed, projectId, roleId, team, n: prev.n + 1 }))
   // Which kind of chat each side shows (a side's new chat may have been switched from its own menu).
   const [paneKind, setPaneKind] = useState<Record<'left' | 'right', ChatKind>>({ left: 'chatgpt', right: 'chatgpt' })
   const onLeftKind = useCallback((k: ChatKind) => setPaneKind((p) => (p.left === k ? p : { ...p, left: k })), [])
@@ -392,8 +392,8 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setSideId(side, null)
   }
 
-  /** Opens a new Claude Code chat right away (on this side, or beside it), optionally with its first message typed in. */
-  const newClaudeChat = (beside: boolean, seed?: string, from?: HandOff, projectId?: string): void => {
+  /** Opens a new Claude Code chat right away (on this side, or beside it). */
+  const newClaudeChat = (beside: boolean): void => {
     setSettingsOpen(false)
     setMarketOpen(false)
     setKitsOpen(false)
@@ -404,7 +404,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setProjectOpen(null)
     const where: 'left' | 'right' = beside ? (side === 'left' ? 'right' : 'left') : side
     if (where === 'right') setSplit(true)
-    setSideNew(where, 'claude', seed, from, projectId)
+    setSideNew(where, 'claude')
     setSideId(where, null)
     setFocus(where)
   }
@@ -485,7 +485,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setCompanyOpen(false)
     setLabOpen(false)
     setPixelOpen(false)
-    setSideNew(side, 'chatgpt', team.purpose, undefined, undefined, undefined, team)
+    setSideNew(side, 'chatgpt', team.purpose, undefined, undefined, team)
     setSideId(side, null)
   }
   /** A new chat with a role, on the focused side. */
@@ -500,7 +500,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setPixelOpen(false)
     // a Claude Code role works in a Claude Code chat (in a project folder); the others in a ChatGPT chat
     const engine = roles.find((r) => r.id === roleId)?.engine === 'claude' && CLAUDE_CODE ? 'claude' : 'chatgpt'
-    setSideNew(side, engine, seed, undefined, projectId, roleId)
+    setSideNew(side, engine, seed, projectId, roleId)
     setSideId(side, null)
   }
   /** A new chat of a kind inside a project, on the focused side. */
@@ -513,7 +513,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setCompanyOpen(false)
     setLabOpen(false)
     setPixelOpen(false)
-    setSideNew(side, kind, undefined, undefined, projectId)
+    setSideNew(side, kind, undefined, projectId)
     setSideId(side, null)
   }
   const sideInfo = (s: 'left' | 'right'): BesideChat => {
@@ -685,7 +685,6 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
             onFocus={() => setFocus('right')}
             onClose={closeRight}
             newChat={rightNew}
-            onSendToClaude={(task, from, projectId) => newClaudeChat(true, task, from, projectId)}
             beside={sideInfo('left')}
             incoming={rightIn}
             projects={projects}
@@ -1146,7 +1145,6 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
               focused
               onFocus={() => undefined}
               newChat={pageChatNew}
-              onSendToClaude={(task, from, projectId) => newClaudeChat(true, task, from, projectId)}
               projects={projects}
               onOpenProject={setProjectOpen}
               onKind={() => undefined}
@@ -1163,7 +1161,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
         }}
         onDrop={onPanesDrop}
       >
-        <ChatPane {...paneProps} chatId={leftId} onChatId={onLeftId} side="left" split={split} focused={!split || focus === 'left'} onFocus={() => setFocus('left')} newChat={leftNew} onSendToClaude={(task, from, projectId) => newClaudeChat(true, task, from, projectId)} beside={split ? sideInfo('right') : undefined} incoming={leftIn} projects={projects} onOpenProject={setProjectOpen} onKind={onLeftKind} sendBeside={split ? (from) => setRightIn((prev) => ({ from, attach: true, n: (prev?.n ?? 0) + 1 })) : undefined} />
+        <ChatPane {...paneProps} chatId={leftId} onChatId={onLeftId} side="left" split={split} focused={!split || focus === 'left'} onFocus={() => setFocus('left')} newChat={leftNew} beside={split ? sideInfo('right') : undefined} incoming={leftIn} projects={projects} onOpenProject={setProjectOpen} onKind={onLeftKind} sendBeside={split ? (from) => setRightIn((prev) => ({ from, attach: true, n: (prev?.n ?? 0) + 1 })) : undefined} />
         {split && rightPane}
         {BROWSER && browserOpen && <BrowserPane onClose={() => setBrowserOpen(false)} />}
         {dropSide && !dropZones && dropSide !== 'side' && (

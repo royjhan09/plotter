@@ -75,7 +75,9 @@ export interface ChatMessage {
    * A line in the chat, not a message: a guest joined or left; a mapper session was started from this chat
    * (session, with its chat id and title), or this session was started from a chat (started, with that chat's).
    */
-  event?: { guest: 'workflow'; kind: 'joined' | 'left' | 'started' | 'session'; chatId?: string; title?: string }
+  event?: { guest: 'workflow' | 'claude'; kind: 'joined' | 'left' | 'started' | 'session'; chatId?: string; title?: string }
+  /** A Claude Code reply in a Plotter chat: the chat that keeps its steps (its log). */
+  log?: { chatId: string }
   at: number
 }
 
@@ -85,21 +87,10 @@ export interface HandOff {
   chat: string
   /** The reply's full text, or the brief (Markdown, visuals included). */
   text: string
-  /** brief: a project brief made from the whole chat ("Create project"). side: sent by the chat beside it. */
+  /** brief: a project brief made from a whole chat (older chats, from the retired Create project). side: sent by the chat beside it. */
   kind?: 'reply' | 'brief' | 'side'
   /** For side: which kind of chat sent it. */
   sender?: ChatKind
-  /** A brief's suggested name for the project's new folder (kebab-case). */
-  folder?: string
-}
-
-/** A chat summarised into a brief Claude Code can start building from. */
-export interface ProjectBrief {
-  title: string
-  /** Suggested folder name (kebab-case). */
-  folder: string
-  /** The brief, in Markdown. */
-  brief: string
 }
 
 export interface Chat {
@@ -135,6 +126,19 @@ export interface Chat {
   board?: Board
   /** The chat this one was started from (a Workflow mapper session nests under it in the list). */
   parentId?: string
+  /** Claude Code working in this chat: its replies come here, its steps go to its log chat (nested under this one). */
+  coder?: ChatCoder
+}
+
+/** Claude Code as a member of a Plotter chat. */
+export interface ChatCoder {
+  /** Its log: a Claude Code chat (in the folder it works in) holding every step of every turn. */
+  chatId: string
+  /** The folder it builds in. */
+  folder: string
+  joinedAt: number
+  /** It answers the next message (the "Talking to" switch). */
+  on?: boolean
 }
 
 /** What a team chat is for, and which roles are in it. */
@@ -937,6 +941,8 @@ export interface ClaudeChatConfig {
   projectSeenAt?: number
   /** When the design kit was last sent to this session (sent again only after it changes). */
   kitSeenAt?: number
+  /** For the log of Claude Code in a Plotter chat: the time of the last message of that chat it was given. */
+  sharedSeenAt?: number
 }
 
 /** "Send to Claude Code": edit = may change files; plan = reads and answers only. */
@@ -1291,6 +1297,8 @@ export interface SendRequest {
   guest?: { id: 'workflow'; workflowId: string; copyId?: string; own?: boolean }
   /** Plotter answers in a chat the Workflow mapper is in: the diagram it can read (opened on demand). */
   diagram?: { workflowId: string; copyId?: string }
+  /** Plotter answers in a chat Claude Code is in (it builds in this folder). */
+  coder?: { folder: string }
 }
 
 /** The pages the chat beside a page can be opened on. */
@@ -1692,8 +1700,6 @@ export interface PlotterApi {
     title: (userText: string, replyText: string) => Promise<string>
     /** A one-line guess at the user's next message, shown greyed out in an empty message box (Tab fills it in). */
     suggest: (kind: ChatKind, userText: string, replyText: string) => Promise<string>
-    /** "Create project": the whole chat summarised by ChatGPT into a brief for Claude Code. */
-    brief: (chatId: string) => Promise<ProjectBrief>
   }
   /** Workflow diagrams (the Workflow mapper's, or made by hand). */
   workflow: {
@@ -1809,6 +1815,10 @@ export interface PlotterApi {
     /** Runs the chat's last user message; the reply is the message with this id (already saved, cc.state running). */
     /** beside: the chat open on the other side, when the user typed the message (so Claude Code may send to it). */
     send: (chatId: string, messageId: string, beside?: BesideChat) => Promise<void>
+    /** Claude Code's turn in a Plotter chat: it is told what was said since its last turn; its reply fills the message with this id. */
+    sendShared: (chatId: string, messageId: string) => Promise<void>
+    /** Claude Code's reply in a Plotter chat arrived (its steps are in its log). */
+    onShared: (listener: (e: { chatId: string; message: ChatMessage }) => void) => () => void
     /** A Claude Code member's turn in a group chat: the reply is the message with this id. by: who tagged it. */
     sendMember: (chatId: string, messageId: string, roleId: string, by: string) => Promise<void>
     /** Stops a chat's run (for a group member: memberKey(chatId, roleId)). */

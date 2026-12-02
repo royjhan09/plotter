@@ -4609,42 +4609,8 @@ body.resizing-side webview {
   flex-basis: 100%;
   margin-top: 2px;
 }
-.msg-actions .project-btn {
-  font-weight: 600;
-  color: var(--ink);
-}
 
 /* Create project: the suggested new folder, under the brief card */
-.folder-suggest {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: -2px 4px 8px;
-  padding: 8px 10px;
-  border-radius: 12px;
-  background: rgba(169, 139, 255, 0.1);
-  border: 1px dashed var(--cc-accent-soft, var(--sand));
-  font-size: var(--type-sm);
-  color: var(--muted);
-}
-.folder-suggest b {
-  color: var(--ink);
-  font-weight: 600;
-}
-.folder-suggest-text {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.folder-suggest .btn {
-  flex: none;
-}
-.pane.claude .folder-suggest .btn.primary {
-  background: var(--cc-accent);
-  color: #fff;
-}
 
 /* ======================================================================
    Projects: chats grouped with a shared memory
@@ -16858,4 +16824,55 @@ button.todos-group-head {
 }
 .stack-row .key-guide {
   margin: 8px 0 4px 42px;
+}
+
+/* ── Claude Code in a Plotter chat: its answers only (steps in its log), in Claude Code's purple ── */
+.coder-msg .msg-speaker.coder b {
+  color: #7048e8;
+}
+.coder-working {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.coder-working .coder-stop {
+  font-size: var(--type-sm);
+}
+.coder-msg .msg-actions .coder-log {
+  color: var(--muted);
+}
+.who-switch button.on.coder {
+  color: #7048e8;
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.12),
+    inset 0 0 0 1.5px color-mix(in srgb, #7048e8 45%, transparent);
+}
+.msg-actions .map-this-btn.build-this-btn {
+  border-color: color-mix(in srgb, #7048e8 40%, var(--sand));
+  background: color-mix(in srgb, #7048e8 7%, var(--surface));
+  color: #7048e8;
+}
+.msg-actions .map-this-btn.build-this-btn:hover {
+  background: color-mix(in srgb, #7048e8 14%, var(--surface));
+}
+.coder-join {
+  width: 440px;
+  max-width: calc(100vw - 40px);
+  box-sizing: border-box;
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+}
+.coder-join h2 {
+  margin: 0;
+  font-size: var(--role-section);
+  font-weight: var(--role-section-weight);
+}
+.coder-join-folder {
+  justify-self: stretch;
+  display: flex;
+  justify-content: center;
+}
+.coder-join .modal-actions {
+  justify-self: stretch;
 }

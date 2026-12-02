@@ -212,7 +212,7 @@ export function PlusMenu(p: {
         {p.canSketch && item(<MenuIcon name="sketch" />, 'Sketch', 'Draw a picture and attach it', run(p.onSketch))}
         {p.onWorkflow && item(<MenuIcon name="workflow" />, 'Workflow mapper', 'Map how it’s made, then make it faster, cheaper, better', run(p.onWorkflow))}
         {p.onBrainstorm && item(<MenuIcon name="brainstorm" />, 'Brainstorm', 'Brain-dump freely: every idea lands as a note on a board beside the chat', run(p.onBrainstorm))}
-        {p.onClaudeCode && item(<MenuIcon name="claude" />, 'Send to Claude Code', 'Hand a coding task to Claude Code', run(p.onClaudeCode))}
+        {p.onClaudeCode && item(<MenuIcon name="claude" />, 'Claude Code', 'Build what you discuss, in this chat', run(p.onClaudeCode))}
         {tools.length > 0 && <div className="plus-sep" />}
         {tools.map((t) =>
           item(

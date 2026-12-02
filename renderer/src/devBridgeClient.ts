@@ -1,5 +1,5 @@
 import type { WorkflowOp } from '../../shared/workflow'
-import type { ApprovalAsk, ClaudeCodeUpdate, PlotterApi, PythonStatus, ReplyEvent, SideDelivery, SpeechStatus } from '../../shared/api'
+import type { ApprovalAsk, ChatMessage, ClaudeCodeUpdate, PlotterApi, PythonStatus, ReplyEvent, SideDelivery, SpeechStatus } from '../../shared/api'
 
 /**
  * Development only: when the UI is opened in an ordinary browser (no Electron preload), stand in for
@@ -35,6 +35,7 @@ const listeners = {
   speech: new Set<(s: SpeechStatus) => void>(),
   python: new Set<(s: PythonStatus) => void>(),
   claudeCode: new Set<(u: ClaudeCodeUpdate) => void>(),
+  claudeShared: new Set<(e: { chatId: string; message: ChatMessage }) => void>(),
   side: new Set<(d: SideDelivery) => void>(),
   projects: new Set<() => void>(),
   kits: new Set<(kitId: string) => void>(),
@@ -58,6 +59,7 @@ export function installDevBridge(): void {
   events.addEventListener('reply:event', (e) => listeners.reply.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('python:status', (e) => listeners.python.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('claudeCode:update', (e) => listeners.claudeCode.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
+  events.addEventListener('claudeCode:shared', (e) => listeners.claudeShared.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('side:deliver', (e) => listeners.side.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('projects:changed', () => listeners.projects.forEach((l) => l()))
   events.addEventListener('company:changed', () => listeners.company.forEach((l) => l()))
@@ -289,7 +291,6 @@ export function installDevBridge(): void {
       update: (id, patch) => call('chats:update', id, patch),
       title: (userText, replyText) => call('chats:title', userText, replyText),
       suggest: (kind, userText, replyText) => call('chats:suggest', kind, userText, replyText),
-      brief: (chatId) => call('chats:brief', chatId)
     },
     workflow: {
       list: (filter) => call('workflow:list', filter),
@@ -396,6 +397,11 @@ export function installDevBridge(): void {
       folders: () => call('claudeCode:folders'),
       pickFolder: () => call('claudeCode:pickFolder'),
       send: (chatId, messageId, beside) => call('claudeCode:send', chatId, messageId, beside),
+      sendShared: (chatId, messageId) => call('claudeCode:sendShared', chatId, messageId),
+      onShared: (l) => {
+        listeners.claudeShared.add(l)
+        return () => listeners.claudeShared.delete(l)
+      },
       sendMember: (chatId, messageId, roleId, by) => call('claudeCode:sendMember', chatId, messageId, roleId, by),
       stop: (chatId) => call('claudeCode:stop', chatId),
       openFolder: (folder) => call('claudeCode:openFolder', folder),

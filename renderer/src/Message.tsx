@@ -27,6 +27,26 @@ const secondsLabel = (ms: number): string => {
   return sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m ${String(sec % 60).padStart(2, '0')}s`
 }
 
+/** Claude Code at work in a Plotter chat: how long so far, and Stop. Its steps are in its log, not here. */
+function Working({ since, onStop }: { since: number; onStop?: (() => void) | undefined }): React.JSX.Element {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  return (
+    <div className="thinking coder-working" role="status">
+      <span className="thinking-dot" aria-hidden="true" />
+      <span className="thinking-time">Building {secondsLabel(Math.max(0, now - since))}</span>
+      {onStop && (
+        <button className="link muted coder-stop" onClick={onStop}>
+          Stop
+        </button>
+      )}
+    </div>
+  )
+}
+
 /** A reply still thinking: a live count of how long so far, and the heading of what it is thinking about now. */
 function Thinking({ since, thought }: { since: number; thought?: string | null }): React.JSX.Element {
   const [now, setNow] = useState(Date.now())
@@ -55,9 +75,10 @@ export function Message({
   activity,
   thought,
   chatId,
-  onProject,
   onMap,
-  projectBusy = false,
+  onBuild,
+  onStop,
+  onLog,
   side,
   role,
   teamFirst
@@ -69,11 +90,14 @@ export function Message({
   thought?: string | null
   /** The chat it is in (a Claude Code reply's Stop button needs it). */
   chatId?: string
-  /** "Create project" (on a chat's last reply): sums the chat up into a brief and hands it to Claude Code. */
-  onProject?: () => void
   /** Plotter's reply in a chat the mapper is in: hand what was discussed to the mapper to draw. */
   onMap?: () => void
-  projectBusy?: boolean
+  /** Plotter's reply in a chat Claude Code is in: hand what was discussed to Claude Code to build. */
+  onBuild?: () => void
+  /** Claude Code at work in a Plotter chat: stop it. */
+  onStop?: () => void
+  /** Claude Code's reply in a Plotter chat: open its log (every step it took). */
+  onLog?: (chatId: string) => void
   /** In split view: sends this reply to the chat beside (which answers it). */
   side?: SideAction
   /** The role this chat talks as: its own look replaces the plain sprout. */
@@ -124,6 +148,41 @@ export function Message({
         {m.from && <HandOffCard from={m.from} />}
         {m.pointed && <PointedChip steps={m.pointed.steps} copy={m.pointed.copy} />}
         {m.text && <div className="bubble">{m.text}</div>}
+      </div>
+    )
+  // Claude Code in a Plotter chat: only its answer, in plain words (its steps are in its log)
+  if (m.speaker === 'claude')
+    return (
+      <div className="msg assistant coder-msg" data-msg-id={m.id}>
+        <span className="sprout buddy-avatar">
+          <ClaudeBuddy size={30} working={!!m.partial} />
+        </span>
+        <div className="body">
+          <div className="msg-speaker coder">
+            <b>Claude Code</b>
+          </div>
+          {m.partial ? (
+            <Working since={m.at} onStop={onStop} />
+          ) : (
+            <>
+              {m.text ? <Markdown text={m.text} streaming={false} /> : null}
+              {m.error && m.error !== 'Stopped.' && <div className="error">{m.error}</div>}
+              {m.error === 'Stopped.' && <div className="stopped">Stopped</div>}
+              <div className="msg-actions">
+                {m.text && (
+                  <button title="Copy Claude Code’s answer" onClick={() => void navigator.clipboard.writeText(m.text)}>
+                    Copy
+                  </button>
+                )}
+                {m.log && onLog && (
+                  <button className="coder-log" title="Every step Claude Code took (files, commands, checks)" onClick={() => onLog(m.log!.chatId)}>
+                    Log
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+        </div>
       </div>
     )
   if (m.cc && !(m.speaker && role))
@@ -183,7 +242,7 @@ export function Message({
         {m.error && m.error !== 'Stopped.' && <div className="error">{m.error}</div>}
         {m.error === 'Stopped.' && <div className="stopped">Stopped</div>}
         {m.partial && !typing && !m.error && <div className="stopped cut">Cut off before it finished (the app closed or lost the reply). Send your message again to get the rest.</div>}
-        {!typing && m.text && ((m.sources?.length ?? 0) > 0 || onProject || onMap || side) && (
+        {!typing && m.text && ((m.sources?.length ?? 0) > 0 || onBuild || onMap || side) && (
           <div className="msg-actions">
             {m.sources && m.sources.length > 0 && <Sources sources={m.sources} />}
             {side && <SendBeside side={side} m={m} />}
@@ -193,15 +252,10 @@ export function Message({
                 Update the map with this
               </button>
             )}
-            {onProject && (
-              <button
-                className="project-btn"
-                title="Sum up this whole chat into a brief and start building it with Claude Code"
-                disabled={projectBusy}
-                onClick={onProject}
-              >
-                <ClaudeBuddy size={20} working={projectBusy} />
-                {projectBusy ? 'Preparing the project…' : 'Create project'}
+            {onBuild && (
+              <button className="map-this-btn build-this-btn" title="Switch to Claude Code and have it build what you discussed" onClick={onBuild}>
+                <ClaudeBuddy size={18} />
+                Build this
               </button>
             )}
           </div>

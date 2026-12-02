@@ -19,7 +19,7 @@ import { addUseWhen, forgetProjectInKits, createBrand, createKit, getBrand, getK
 import { alsoIn, groupOf, nextSpeaker, routeIn, suggestMembers } from './team'
 import { runRouteTests } from './routeTests'
 import { usageLog } from './openai'
-import { draftCombinedRole, draftRole, forgetModel, roleInterview, suggestRoleKit, suggestRoleTools, generateProjectBrief, generateSuggestion, generateTitle, primaryModel, ReplyError } from './openai'
+import { draftCombinedRole, draftRole, forgetModel, roleInterview, suggestRoleKit, suggestRoleTools, generateSuggestion, generateTitle, primaryModel, ReplyError } from './openai'
 import { buildSetup, reply } from './assistant'
 import { forgetProjectTodos, listTodos, removeTodo, saveTodo } from './todos'
 import { createWorkflow, editWorkflow, getWorkflow, importWorkflow, listWorkflows, removeWorkflow, undoInfo, undoWorkflow, workflowNote } from './workflow'
@@ -41,7 +41,7 @@ import { checkMarketTool, closeAllMarket, listMarket, removeMarketTool, saveMark
 import { getSkill, listSkills, readSkillFile, removeSkill, saveSkill, setSkillEnabled, uploadSkills, downloadSkill, skillCheck } from '@private/main/skills'
 import { addFromCatalog, addPopular, catalog, listPlugins, popular, popularIcons, editPlugin, removePlugin, serverDetails, serverSkill, savePlugin, setPluginIcon, uploadPlugin } from '@private/main/plugins'
 import { answerApproval, builtinApprovals, setBuiltinApproval } from '@private/main/approvals'
-import { claudeCodeAvailable, makeProjectFolder, recentFolders, suggestProjectFolder, sendMember, sendToClaude, forgetGroup, settleStale, stopAllClaude, stopClaude } from '@private/main/claudeCode'
+import { claudeCodeAvailable, makeProjectFolder, recentFolders, suggestProjectFolder, sendMember, sendShared, sendToClaude, forgetGroup, settleStale, stopAllClaude, stopClaude } from '@private/main/claudeCode'
 import { keepRepoRules } from '@private/main/kitRules'
 import { USAGE_URL, type LabTest, type PixelExport, type GameStack, type BesideChat, type Chat, type KitComponent, type KitPatch, type BrandPatch, type PluginDetailsPatch, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest } from '../shared/api'
 
@@ -474,11 +474,6 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   },
   'chats:title': (userText: string, replyText: string) => generateTitle(userText, replyText),
   'chats:suggest': (kind: string, userText: string, replyText: string) => generateSuggestion(kind === 'claude' ? 'claude' : 'chatgpt', String(userText ?? ''), String(replyText ?? '')),
-  'chats:brief': (id: string) => {
-    const chat = getChat(String(id))
-    if (!chat) throw new Error('That chat no longer exists.')
-    return generateProjectBrief(chat)
-  },
   'ui:put': (html: string, dark: boolean, live?: boolean) => putUiFrame(String(html), !!dark, !!live),
 
   'features:get': () => readFeatures(),
@@ -537,6 +532,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     return r.canceled ? null : (r.filePaths[0] ?? null)
   },
   'claudeCode:send': (chatId: string, messageId: string, beside?: BesideChat) => sendToClaude(String(chatId), String(messageId), (u) => emit('claudeCode:update', u), beside),
+  'claudeCode:sendShared': (chatId: string, messageId: string) => sendShared(String(chatId), String(messageId), (u) => emit('claudeCode:update', u), (e) => emit('claudeCode:shared', e)),
   'claudeCode:sendMember': (chatId: string, messageId: string, roleId: string, by: string) => sendMember(String(chatId), String(messageId), String(roleId), String(by || 'you'), (u) => emit('claudeCode:update', u)),
   'claudeCode:suggestFolder': (name: string) => suggestProjectFolder(String(name ?? '')),
   'claudeCode:makeFolder': (path: string) => makeProjectFolder(String(path ?? '')),
