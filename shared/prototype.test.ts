@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyProtoOps, compactPrototype, mockPrompt, newPrototype } from './prototype'
+import { applyProtoOps, compactPrototype, mockPrompt, newPrototype, normRot } from './prototype'
 
 /** The prototype's edits, as the AI and the panel make them. */
 
@@ -37,6 +37,15 @@ describe('prototype edits', () => {
     const p = applyProtoOps(draft(), [{ op: 'remove_screen', screen: 'Level 1' }])
     expect(p.screens[0]!.elements[1]!.link).toBeUndefined()
     expect(() => applyProtoOps(p, [{ op: 'remove_screen', screen: 'Title' }])).toThrow(/at least one/)
+  })
+  it('keeps a turn as whole degrees from −180 to 180, and none when upright', () => {
+    const p = applyProtoOps(draft(), [{ op: 'update', screen: 'Level 1', id: 'hero', rot: 370.4 }])
+    expect(p.screens[1]!.elements[0]!.rot).toBe(10)
+    expect(compactPrototype(p)).toContain('turned 10°')
+    const back = applyProtoOps(p, [{ op: 'update', screen: 'Level 1', id: 'hero', rot: -360 }])
+    expect(back.screens[1]!.elements[0]!.rot).toBeUndefined()
+    expect(normRot(-190)).toBe(170)
+    expect(normRot(180)).toBe(180)
   })
   it('says what is wrong instead of guessing', () => {
     expect(() => applyProtoOps(draft(), [{ op: 'add', screen: 'Shop', elements: [] }])).toThrow(/No screen "Shop"/)

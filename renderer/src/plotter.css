@@ -17170,8 +17170,13 @@ button.todos-group-head {
   outline-offset: 1px;
   pointer-events: none;
 }
-.proto-sel .proto-size {
+.proto-sel .proto-size,
+.proto-sel .proto-rot {
   pointer-events: auto;
+}
+/* while editing, the picked element's handles may reach past the screen's edge: nothing is clipped */
+.proto-stage:not(.playing) {
+  overflow: visible;
 }
 .proto-el-edit {
   position: absolute;
@@ -17184,16 +17189,68 @@ button.todos-group-head {
   font-family: inherit;
   border-radius: 6px;
 }
+/* eight handles to stretch it: corners square, sides a short bar along the side (the cursor turns with the element) */
 .proto-size {
   position: absolute;
-  right: -5px;
-  bottom: -5px;
+  box-sizing: border-box;
   width: 10px;
   height: 10px;
+  translate: -50% -50%;
   border-radius: 3px;
   background: #fff;
   border: 2px solid var(--orange);
-  cursor: nwse-resize;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+.proto-size.side {
+  width: 8px;
+  height: 16px;
+  border-radius: 4px;
+}
+.proto-size.end {
+  width: 16px;
+  height: 8px;
+  border-radius: 4px;
+}
+/* the knob to turn it, on a short stem above its top side */
+.proto-rot {
+  position: absolute;
+  left: 50%;
+  top: -26px;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  translate: -50% 0;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid var(--orange);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  cursor: grab;
+}
+.proto-rot:active {
+  cursor: grabbing;
+}
+.proto-rot::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 12px;
+  width: 2px;
+  height: 11px;
+  translate: -50% 0;
+  background: var(--orange);
+}
+/* the angle while turning, beside the knob */
+.proto-rot b {
+  position: absolute;
+  left: 18px;
+  top: -4px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: #fff;
+  font-size: var(--type-2xs);
+  font-weight: 600;
+  white-space: nowrap;
 }
 .proto-link-dot {
   position: absolute;

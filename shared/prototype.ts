@@ -31,6 +31,8 @@ export interface ProtoElement {
   y: number
   w: number
   h: number
+  /** turned about its centre, in degrees (clockwise, −180 to 180); none when upright */
+  rot?: number
   role?: Role
   /** a click (while playing) goes to this screen */
   link?: string
@@ -77,6 +79,13 @@ export const DEFAULT_PALETTE: Prototype['palette'] = ['#f4f4f5', '#ffffff', '#e8
 let seq = 0
 export const protoId = (p: string): string => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`
 
+/** An angle in whole degrees, −180 to 180 (0: upright). */
+export const normRot = (n: unknown): number => {
+  const v = Math.round(Number(n))
+  if (!Number.isFinite(v)) return 0
+  const r = ((((v + 180) % 360) + 360) % 360) - 180
+  return r === -180 ? 180 : r
+}
 const clampPct = (n: unknown, d: number): number => {
   const v = Number(n)
   return Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v * 10) / 10)) : d
@@ -104,6 +113,8 @@ export function cleanElement(a: Record<string, unknown>, old?: ProtoElement): Pr
     w: clampPct(a['w'], old?.w ?? (kind === 'player' ? 8 : 30)),
     h: clampPct(a['h'], old?.h ?? (kind === 'player' ? 8 : kind === 'text' || kind === 'counter' ? 6 : 10))
   }
+  const rot = normRot(a['rot'] !== undefined ? a['rot'] : old?.rot)
+  if (rot) el.rot = rot
   const role = a['role'] !== undefined ? a['role'] : old?.role
   if (ROLES.includes(role as Role)) el.role = role as Role
   const link = a['link'] !== undefined ? a['link'] : old?.link
@@ -204,7 +215,7 @@ export function compactPrototype(p: Prototype): string {
         `Screen ${s.name} (${s.id}, ${s.kind}${s.background ? `, bg ${s.background}` : ''}${s.mock ? ', painted' : ''}):`,
         ...s.elements.map(
           (e) =>
-            `  - ${e.id} ${e.kind} "${e.label}" at ${e.x},${e.y} size ${e.w}×${e.h}${e.role ? ` ${e.role}` : ''}${e.link ? ` → ${name(e.link)}` : ''}${e.motion ? ` moves:${e.motion}` : ''}${e.image ? ' [picture]' : ''}${e.count ? ` counts ${e.count.from}+${e.count.step}/${e.count.every}ms` : ''}${e.fill !== undefined ? ` ${e.fill}%${e.drain ? ' draining' : ''}` : ''}`
+            `  - ${e.id} ${e.kind} "${e.label}" at ${e.x},${e.y} size ${e.w}×${e.h}${e.rot ? ` turned ${e.rot}°` : ''}${e.role ? ` ${e.role}` : ''}${e.link ? ` → ${name(e.link)}` : ''}${e.motion ? ` moves:${e.motion}` : ''}${e.image ? ' [picture]' : ''}${e.count ? ` counts ${e.count.from}+${e.count.step}/${e.count.every}ms` : ''}${e.fill !== undefined ? ` ${e.fill}%${e.drain ? ' draining' : ''}` : ''}`
         )
       ].join('\n')
     )
@@ -223,7 +234,7 @@ export function mockPrompt(p: Prototype, s: ProtoScreen): string {
     `A finished-looking ${s.kind === 'game' ? 'video game screen' : 'app screen'} mockup for "${p.title}", screen "${s.name}", ${p.device === 'phone' ? 'portrait phone' : p.device === 'tablet' ? 'portrait tablet' : 'landscape'} layout.`,
     p.style ? `Style: ${p.style}.` : '',
     `Colours: background ${p.palette[0]}, surfaces ${p.palette[1]}, accent ${p.palette[2]}, text ${p.palette[3]}.`,
-    `Layout (follow the attached outline exactly where it gives one): ${s.elements.map((e) => `${what[e.kind]} "${e.label}" at the ${where(e)}`).join('; ') || 'an empty screen'}.`,
+    `Layout (follow the attached outline exactly where it gives one): ${s.elements.map((e) => `${what[e.kind]} "${e.label}" at the ${where(e)}${e.rot ? `, tilted ${Math.abs(e.rot)}° ${e.rot > 0 ? 'clockwise' : 'anticlockwise'}` : ''}`).join('; ') || 'an empty screen'}.`,
     'No device frame, no hands, no watermark. Keep lettering to the few labels named; leave other text out.'
   ]
     .filter(Boolean)

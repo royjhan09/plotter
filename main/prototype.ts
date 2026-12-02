@@ -62,7 +62,7 @@ export async function paintScreen(id: string, screen: string, outline?: string):
 }
 
 const GUIDE = `A prototype is screens that look like they work, with no real logic: buttons that click through to other screens, a player that moves with the arrow keys on a game screen, counters that tick, bars that drain, things that pulse or float. The user edits it by hand beside the chat; you draft it and change it with prototype_edit.
-- Positions and sizes are % of the screen (x, y from the top left). Keep elements inside 0–100 and leave margins; buttons at least 8 high on a phone.
+- Positions and sizes are % of the screen (x, y from the top left); rot turns an element clockwise in degrees (a tilted sign, a falling leaf). Keep elements inside 0–100 and leave margins; buttons at least 8 high on a phone.
 - Kinds: box (a panel or a placeholder area), text (a heading or line), button (give it link: the screen it goes to), image (a picture; leave image empty for a placeholder), player (a game screen's character: the arrow keys move it), counter (count: {from, step, every} in ms: a score that climbs, a timer that runs down with a negative step), bar (fill 0–100, drain: true to empty while playing).
 - Roles colour an element from the palette: hero, card, cta (the main action), text, muted, danger.
 - Motion while playing: pulse, float, spin, blink, shake, slide-in, fade-in, or patrol (back and forth: enemies, clouds).
@@ -79,6 +79,7 @@ const ELEMENT = {
     y: { type: 'number' },
     w: { type: 'number' },
     h: { type: 'number' },
+    rot: { type: 'number', description: 'Turned clockwise in degrees (−180 to 180).' },
     role: { type: 'string', enum: ['hero', 'card', 'cta', 'text', 'muted', 'danger'] },
     link: { type: 'string', description: 'The screen (name or id) a click goes to.' },
     motion: { type: 'string', enum: ['none', 'pulse', 'float', 'spin', 'blink', 'shake', 'slide-in', 'fade-in', 'patrol'] },
@@ -121,6 +122,7 @@ export function prototypeTools(chatId: string): LocalTool[] {
                 y: { type: 'number' },
                 w: { type: 'number' },
                 h: { type: 'number' },
+                rot: { type: 'number' },
                 role: { type: 'string' },
                 link: { type: 'string' },
                 motion: { type: 'string' }

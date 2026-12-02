@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { keptPanelWidth, PanelEdge } from './SplitHandle'
-import { applyProtoOps, DEVICE_RATIO, DEVICES, type Device, type ElementKind, type Motion, type ProtoElement, type ProtoOp, type ProtoScreen, type Prototype, type Role } from '../../shared/prototype'
+import { applyProtoOps, DEVICE_RATIO, normRot, DEVICES, type Device, type ElementKind, type Motion, type ProtoElement, type ProtoOp, type ProtoScreen, type Prototype, type Role } from '../../shared/prototype'
 
 /**
  * A prototype beside the chat: screens that look like they work. Edit: drag, resize and retype elements, add screens,
@@ -33,6 +33,79 @@ function look(e: ProtoElement, pal: Prototype['palette']): React.CSSProperties {
 }
 
 const fontFor = (e: ProtoElement): string => `${Math.max(1.4, Math.min(e.h * (e.kind === 'text' ? 0.55 : 0.38), e.kind === 'text' ? 9 : 4.6))}cqh`
+
+/** What a drag holds: the element itself (move), a side or corner (hx, hy: −1, 0 or 1 from the centre), or the knob (turn). */
+type Handle = 'move' | 'rotate' | { hx: -1 | 0 | 1; hy: -1 | 0 | 1 }
+/** The element as it is while dragged (drawn at once, saved as one step when let go). */
+type Live = { id: string; x: number; y: number; w: number; h: number; rot: number; turning?: boolean }
+/** The eight handles: four corners (both sides at once) and four sides (one way only). */
+const SIZE_HANDLES: [-1 | 0 | 1, -1 | 0 | 1][] = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]]
+const CURSORS = ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize']
+/** A handle's resize cursor, turned with its element. */
+const sizeCursor = (hx: number, hy: number, rot: number): string => CURSORS[((Math.round((Math.atan2(hy, hx) * 180) / Math.PI + rot) / 45) % 4 + 4) % 4]!
+
+/**
+ * Where a drag puts the element, worked out in pixels (the screen is rarely square) and given back in %:
+ * moving keeps it on the screen; a side or corner stretches it in its own turned frame while the opposite side stays
+ * put (Shift on a corner keeps its proportions); the knob turns it about its centre, snapping to 45° when close
+ * (Shift: steps of 15°).
+ */
+function dragTo(el: ProtoElement, how: Handle, from: { x: number; y: number }, to: { x: number; y: number }, stage: DOMRect, shift: boolean): Live {
+  const W = stage.width
+  const H = stage.height
+  const rot = el.rot ?? 0
+  const at: Live = { id: el.id, x: el.x, y: el.y, w: el.w, h: el.h, rot }
+  if (how === 'move') {
+    const r = (n: number): number => Math.round(n * 10) / 10
+    return { ...at, x: r(Math.max(0, Math.min(100 - el.w, el.x + ((to.x - from.x) / W) * 100))), y: r(Math.max(0, Math.min(100 - el.h, el.y + ((to.y - from.y) / H) * 100))) }
+  }
+  const cx = ((el.x + el.w / 2) / 100) * W
+  const cy = ((el.y + el.h / 2) / 100) * H
+  if (how === 'rotate') {
+    let deg = (Math.atan2(to.y - stage.top - cy, to.x - stage.left - cx) * 180) / Math.PI + 90
+    if (shift) deg = Math.round(deg / 15) * 15
+    else if (Math.abs(deg - Math.round(deg / 45) * 45) < 4) deg = Math.round(deg / 45) * 45
+    return { ...at, rot: normRot(deg), turning: true }
+  }
+  const t = (rot * Math.PI) / 180
+  const cos = Math.cos(t)
+  const sin = Math.sin(t)
+  // the pointer's move in the element's own (turned) frame
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+  const lx = dx * cos + dy * sin
+  const ly = -dx * sin + dy * cos
+  const w0 = (el.w / 100) * W
+  const h0 = (el.h / 100) * H
+  const min = Math.min(W, H) * 0.02
+  let w = Math.max(min, w0 + how.hx * lx)
+  let h = Math.max(min, h0 + how.hy * ly)
+  if (!how.hx) w = w0
+  if (!how.hy) h = h0
+  if (shift && how.hx && how.hy) {
+    const k = Math.max(w / w0, h / h0)
+    w = w0 * k
+    h = h0 * k
+  }
+  // the opposite side stays where it was: the centre moves half the growth, along the turned axes
+  const gx = (how.hx * (w - w0)) / 2
+  const gy = (how.hy * (h - h0)) / 2
+  let ncx = cx + gx * cos - gy * sin
+  let ncy = cy + gx * sin + gy * cos
+  if (!rot) {
+    // upright: never past the screen's edges
+    const l = Math.max(0, ncx - w / 2)
+    const r = Math.min(W, ncx + w / 2)
+    const tp = Math.max(0, ncy - h / 2)
+    const b = Math.min(H, ncy + h / 2)
+    w = r - l
+    h = b - tp
+    ncx = (l + r) / 2
+    ncy = (tp + b) / 2
+  }
+  const pct = (n: number, of: number): number => Math.round((n / of) * 1000) / 10
+  return { ...at, x: pct(ncx - w / 2, W), y: pct(ncy - h / 2, H), w: pct(w, W), h: pct(h, H) }
+}
 
 /** One element as drawn, in edit and play alike. value: a counter's number now; fill: a bar's level now. */
 function Shape({ e, pal, value, playing }: { e: ProtoElement; pal: Prototype['palette']; value?: number; playing: boolean }): React.JSX.Element {
@@ -73,6 +146,12 @@ function outlinePng(p: Prototype, s: ProtoScreen): string {
     const w = (e.w / 100) * W
     const h = (e.h / 100) * H
     const role = e.role ?? DEFAULT_ROLE[e.kind]
+    g.save()
+    if (e.rot) {
+      g.translate(x + w / 2, y + h / 2)
+      g.rotate((e.rot * Math.PI) / 180)
+      g.translate(-(x + w / 2), -(y + h / 2))
+    }
     g.fillStyle = role === 'cta' || e.kind === 'player' ? p.palette[2] : role === 'text' || role === 'muted' ? 'rgba(0,0,0,0)' : p.palette[1]
     g.fillRect(x, y, w, h)
     g.strokeStyle = p.palette[4]
@@ -82,6 +161,7 @@ function outlinePng(p: Prototype, s: ProtoScreen): string {
     g.textAlign = 'center'
     g.textBaseline = 'middle'
     g.fillText(e.kind === 'player' ? `${e.label || 'player'}` : e.label, x + w / 2, y + h / 2, w - 6)
+    g.restore()
   }
   return c.toDataURL('image/png')
 }
@@ -195,35 +275,28 @@ export function PrototypePanel({ id, full, onFull, toast }: { id: string; full: 
 
   // ── dragging and resizing in edit mode (the element follows the pointer; one step when let go) ──
   const stageRef = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ id: string; mode: 'move' | 'size'; sx: number; sy: number; el: ProtoElement; before: Prototype } | null>(null)
-  const [live, setLive] = useState<{ id: string; x: number; y: number; w: number; h: number } | null>(null)
-  const selAt = selected && (live?.id === selected.id ? live : selected)
-  const down = (e: React.PointerEvent, el: ProtoElement, how: 'move' | 'size'): void => {
+  const drag = useRef<{ id: string; how: Handle; sx: number; sy: number; el: ProtoElement } | null>(null)
+  const [live, setLive] = useState<Live | null>(null)
+  const selAt = selected && (live?.id === selected.id ? live : { ...selected, rot: selected.rot ?? 0 })
+  const down = (e: React.PointerEvent, el: ProtoElement, how: Handle): void => {
     if (mode !== 'edit' || !p) return
     e.stopPropagation()
     ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
     setSel(el.id)
-    drag.current = { id: el.id, mode: how, sx: e.clientX, sy: e.clientY, el, before: p }
+    drag.current = { id: el.id, how, sx: e.clientX, sy: e.clientY, el }
   }
   const moveP = (e: React.PointerEvent): void => {
     const d = drag.current
     const r = stageRef.current?.getBoundingClientRect()
     if (!d || !r) return
-    const dx = ((e.clientX - d.sx) / r.width) * 100
-    const dy = ((e.clientY - d.sy) / r.height) * 100
-    if (Math.abs(dx) + Math.abs(dy) < 0.4 && !live) return
-    const el = d.el
-    setLive(
-      d.mode === 'move'
-        ? { id: el.id, x: Math.max(0, Math.min(100 - el.w, el.x + dx)), y: Math.max(0, Math.min(100 - el.h, el.y + dy)), w: el.w, h: el.h }
-        : { id: el.id, x: el.x, y: el.y, w: Math.max(2, Math.min(100 - el.x, el.w + dx)), h: Math.max(2, Math.min(100 - el.y, el.h + dy)) }
-    )
+    if (d.how !== 'rotate' && Math.abs(e.clientX - d.sx) + Math.abs(e.clientY - d.sy) < 3 && !live) return
+    setLive(dragTo(d.el, d.how, { x: d.sx, y: d.sy }, { x: e.clientX, y: e.clientY }, r, e.shiftKey))
   }
   const upP = (): void => {
     const d = drag.current
     drag.current = null
     if (!d || !live || !screen) return setLive(null)
-    change(d.mode === 'move' ? 'Move' : 'Resize', [{ op: 'update', screen: screen.id, id: d.id, x: live.x, y: live.y, w: live.w, h: live.h }])
+    change(d.how === 'move' ? 'Move' : d.how === 'rotate' ? 'Turn' : 'Resize', [{ op: 'update', screen: screen.id, id: d.id, x: live.x, y: live.y, w: live.w, h: live.h, rot: live.rot }])
     setLive(null)
   }
 
@@ -381,7 +454,7 @@ export function PrototypePanel({ id, full, onFull, toast }: { id: string; full: 
                     <div
                       key={e.id}
                       className={`proto-el ${sel === e.id ? 'sel' : ''} ${typing === e.id ? 'typing' : ''}`}
-                      style={{ left: `${at.x}%`, top: `${at.y}%`, width: `${at.w}%`, height: `${at.h}%` }}
+                      style={{ left: `${at.x}%`, top: `${at.y}%`, width: `${at.w}%`, height: `${at.h}%`, ...(at.rot ? { rotate: `${at.rot}deg` } : {}) }}
                       onPointerDown={(ev) => down(ev, e, 'move')}
                       onDoubleClick={() => setTyping(e.id)}
                       title={e.link ? `Goes to ${p.screens.find((s) => s.id === e.link)?.name ?? '?'}` : undefined}
@@ -406,8 +479,13 @@ export function PrototypePanel({ id, full, onFull, toast }: { id: string; full: 
                 {/* picking an element never brings it forward (a big panel would cover what sits on it): its outline
                     and resize handle are drawn over everything instead, and the order stays as it is */}
                 {selAt && (
-                  <div className="proto-sel" style={{ left: `${selAt.x}%`, top: `${selAt.y}%`, width: `${selAt.w}%`, height: `${selAt.h}%` }}>
-                    <span className="proto-size" onPointerDown={(ev) => selected && down(ev, selected, 'size')} />
+                  <div className="proto-sel" style={{ left: `${selAt.x}%`, top: `${selAt.y}%`, width: `${selAt.w}%`, height: `${selAt.h}%`, ...(selAt.rot ? { rotate: `${selAt.rot}deg` } : {}) }}>
+                    {SIZE_HANDLES.map(([hx, hy]) => (
+                      <span key={`${hx}${hy}`} className={`proto-size ${hx && hy ? 'corner' : hx ? 'side' : 'end'}`} style={{ left: `${(hx + 1) * 50}%`, top: `${(hy + 1) * 50}%`, cursor: sizeCursor(hx, hy, selAt.rot) }} onPointerDown={(ev) => selected && down(ev, selected, { hx, hy })} />
+                    ))}
+                    <span className="proto-rot" title="Drag to turn (Shift: steps of 15°) · double-click to set upright" onPointerDown={(ev) => selected && down(ev, selected, 'rotate')} onDoubleClick={() => selected && change('Turn', [{ op: 'update', screen: screen.id, id: selected.id, rot: 0 }])}>
+                      {live?.id === selAt.id && live.turning && <b>{selAt.rot}°</b>}
+                    </span>
                   </div>
                 )}
               </div>
@@ -603,7 +681,7 @@ function PlayStage({ p, screenId, ratio, onGo }: { p: Prototype; screenId: strin
           key={e.id}
           ref={(n) => void (nodes.current[e.id] = n)}
           className={`proto-el ${e.motion ? MOTION_CLASS[e.motion] : ''} ${e.link ? 'linked' : ''} ${e.kind === 'player' ? 'player' : ''}`}
-          style={{ left: `${e.x}%`, top: `${e.y}%`, width: `${e.w}%`, height: `${e.h}%` }}
+          style={{ left: `${e.x}%`, top: `${e.y}%`, width: `${e.w}%`, height: `${e.h}%`, ...(e.rot ? { rotate: `${e.rot}deg` } : {}) }}
           onClick={() => e.link && onGo(e.link)}
         >
           <Shape e={e} pal={p.palette} playing value={values[e.id]} />
