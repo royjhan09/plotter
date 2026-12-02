@@ -1199,6 +1199,8 @@ export interface Model {
 export type ReplyEvent =
   | { requestId: string; type: 'delta'; text: string }
   | { requestId: string; type: 'activity'; label: string | null }
+  /** The heading of the model's latest thinking summary, while it thinks. */
+  | { requestId: string; type: 'thought'; title: string }
   | { requestId: string; type: 'source'; url: string; title: string }
   | { requestId: string; type: 'tool'; run: ToolRun }
   | { requestId: string; type: 'done' }

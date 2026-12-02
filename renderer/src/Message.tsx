@@ -1,5 +1,5 @@
 import { MapperAvatar, PointedChip } from './Workflow'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ChatKind, ChatMessage, HandOff, RoleEntity } from '../../shared/api'
 import { Markdown } from './LazyMarkdown'
 import { badgeFor, sizeLabel } from './attachments'
@@ -21,10 +21,39 @@ function siteName(url: string): string {
 }
 
 /** One message in a chat: the user's bubble, or a reply (Plotter's sprout, or Claude Code's buddy). */
+/** 42s, or 1m 12s. */
+const secondsLabel = (ms: number): string => {
+  const sec = Math.round(ms / 1000)
+  return sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m ${String(sec % 60).padStart(2, '0')}s`
+}
+
+/** A reply still thinking: a live count of how long so far, and the heading of what it is thinking about now. */
+function Thinking({ since, thought }: { since: number; thought?: string | null }): React.JSX.Element {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    // one tick a second, only while it thinks (gone once the reply writes)
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  const ms = Math.max(0, now - since)
+  return (
+    <div className="thinking" role="status">
+      <span className="thinking-dot" aria-hidden="true" />
+      <span className="thinking-time">Thinking {secondsLabel(ms)}</span>
+      {thought && (
+        <span key={thought} className="thinking-what" title={thought}>
+          {thought}
+        </span>
+      )}
+    </div>
+  )
+}
+
 export function Message({
   m,
   typing,
   activity,
+  thought,
   chatId,
   onProject,
   projectBusy = false,
@@ -35,6 +64,8 @@ export function Message({
   m: ChatMessage
   typing: boolean
   activity?: string | null
+  /** What the model is thinking about now (its latest thinking summary's heading). */
+  thought?: string | null
   /** The chat it is in (a Claude Code reply's Stop button needs it). */
   chatId?: string
   /** "Create project" (on a chat's last reply): sums the chat up into a brief and hands it to Claude Code. */
@@ -130,8 +161,11 @@ export function Message({
             {m.speakerTo && <span> → {m.speakerTo === 'you' ? 'You' : m.speakerTo}</span>}
           </div>
         )}
-        {m.thoughtMs !== undefined && m.thoughtMs >= 2000 && m.text && (
-          <div className="thought">Thought for {Math.round(m.thoughtMs / 1000)}s</div>
+        {/* while it works: how long so far and what it is thinking about; once it writes, how long it thought */}
+        {typing && !m.text ? (
+          <Thinking since={m.at} thought={thought} />
+        ) : (
+          m.thoughtMs !== undefined && m.thoughtMs >= 2000 && m.text && <div className="thought">Thought for {secondsLabel(m.thoughtMs)}</div>
         )}
         {typing && activity && (
           <div className="activity">
@@ -142,15 +176,7 @@ export function Message({
             {activity}
           </div>
         )}
-        {m.text ? (
-          <Markdown text={m.text} streaming={typing} runs={shownRuns(m.toolRuns)} />
-        ) : typing && !activity ? (
-          <span className="dots">
-            <i />
-            <i />
-            <i />
-          </span>
-        ) : null}
+        {m.text ? <Markdown text={m.text} streaming={typing} runs={shownRuns(m.toolRuns)} /> : null}
         {m.error && m.error !== 'Stopped.' && <div className="error">{m.error}</div>}
         {m.error === 'Stopped.' && <div className="stopped">Stopped</div>}
         {!typing && m.text && ((m.sources?.length ?? 0) > 0 || onProject || side) && (

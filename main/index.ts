@@ -541,6 +541,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
       {
         onDelta: (text) => sendReply({ requestId: id, type: 'delta', text }),
         onActivity: (label) => sendReply({ requestId: id, type: 'activity', label }),
+        onThought: (title) => sendReply({ requestId: id, type: 'thought', title }),
         onSource: (s) => sendReply({ requestId: id, type: 'source', url: s.url, title: s.title }),
         onToolRun: (run) => sendReply({ requestId: id, type: 'tool', run })
       },

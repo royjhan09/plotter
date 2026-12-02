@@ -16500,3 +16500,58 @@ button.todos-group-head {
   background: var(--cream);
   color: var(--ink);
 }
+
+/* a reply still thinking: a breathing dot, how long so far (ticking), and what it is thinking about now */
+.thinking {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 24px;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: var(--type-sm);
+}
+.thinking-dot {
+  position: relative;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--leaf);
+}
+.thinking-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--leaf) 50%, transparent);
+  animation: ring-breathe 1.4s ease-out infinite;
+}
+.thinking-time {
+  flex: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.thinking-what {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: thinking-in 260ms ease-out;
+}
+.thinking-what::before {
+  content: '· ';
+}
+@keyframes thinking-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .thinking-dot::after,
+  .thinking-what {
+    animation: none;
+  }
+}

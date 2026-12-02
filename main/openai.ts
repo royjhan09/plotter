@@ -122,6 +122,8 @@ export interface StreamHandlers {
   /** What the model is doing right now (searching, running a tool), or null when it is writing again. */
   onActivity: (label: string | null) => void
   onSource: (source: { url: string; title: string }) => void
+  /** What the model is thinking about now: the heading of its latest thinking summary (a chat reply only). */
+  onThought?: (title: string) => void
 }
 
 export interface ConversationHandlers extends StreamHandlers {
@@ -189,6 +191,8 @@ interface RoundRequest {
   tag?: string
   /** Groups calls that share a long prefix (a team member's turns), so the server can reuse its cache. */
   cacheKey?: string
+  /** Ask for short summaries of the model's thinking as it goes (shown while a reply works; not sent back). */
+  summary?: boolean
 }
 
 /** Token use per call (dev: the browser-mode server keeps the last calls, to measure what features cost). */
@@ -213,6 +217,9 @@ let usageSeq = 0
 /** The running number of the next call to be logged. */
 export const nextUsageSeq = (): number => usageSeq + 1
 
+/** A reply's stream that sends nothing for this long has stalled (thinking summaries and searches keep it talking). */
+const STALL_MS = 120_000
+
 /** One streamed request. Resolves with the response's output items on response.completed; anything else throws. */
 export async function streamRound(req: RoundRequest, handlers: StreamHandlers, signal: AbortSignal): Promise<{ output: unknown[] }> {
   const started = Date.now()
@@ -224,7 +231,7 @@ export async function streamRound(req: RoundRequest, handlers: StreamHandlers, s
       instructions: req.instructions,
       input: req.input,
       tools: req.tools,
-      reasoning: { effort: req.effort },
+      reasoning: { effort: req.effort, ...(req.summary ? { summary: 'auto' } : {}) },
       text: { verbosity: req.verbosity },
       // Reasoning is handed back between tool rounds (store:false keeps nothing on OpenAI's side).
       include: ['reasoning.encrypted_content'],
@@ -251,6 +258,14 @@ export async function streamRound(req: RoundRequest, handlers: StreamHandlers, s
 
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
   let buf = ''
+  // the thinking summary being written, and the heading last shown from it
+  let thinking = ''
+  let thoughtShown = ''
+  const thought = (): void => {
+    // a summary part starts with its heading in bold (**Checking the release date**); else its first sentence
+    const head = /^\s*\*\*([^*\n]{3,90})\*\*/.exec(thinking)?.[1] ?? (thinking.length > 60 ? /^\s*([^.\n]{3,90})/.exec(thinking)?.[1] : undefined)
+    if (head && head.trim() !== thoughtShown) handlers.onThought?.((thoughtShown = head.trim()))
+  }
   let output: unknown[] | null = null
   // Finished items as they stream (the plan endpoint's response.completed can carry an empty output list).
   const items: unknown[] = []
@@ -278,6 +293,15 @@ export async function streamRound(req: RoundRequest, handlers: StreamHandlers, s
     switch (ev.type) {
       case 'response.output_text.delta':
         if (ev.delta) handlers.onDelta(ev.delta)
+        break
+      case 'response.reasoning_summary_part.added':
+        thinking = ''
+        break
+      case 'response.reasoning_summary_text.delta':
+        if (ev.delta && handlers.onThought) {
+          thinking += ev.delta
+          thought()
+        }
         break
       case 'response.output_item.added':
         if (ev.item?.type === 'web_search_call') handlers.onActivity(activityLabel(ev.item.action))
@@ -323,8 +347,24 @@ export async function streamRound(req: RoundRequest, handlers: StreamHandlers, s
     }
   }
 
+  // a stream that goes quiet for this long (nothing at all: no text, no thinking, no search) has stalled: it ends with a
+  // clear error instead of leaving the chat waiting for ever
+  const quiet = (): Promise<never> =>
+    new Promise((_, reject) => {
+      stall = setTimeout(() => {
+        void reader.cancel().catch(() => undefined)
+        reject(new ReplyError('stalled', `The reply stopped coming (nothing for ${STALL_MS / 60000} minutes). Try sending it again.`))
+      }, STALL_MS)
+    })
+  let stall: ReturnType<typeof setTimeout> | undefined
   for (;;) {
-    const { value, done } = await reader.read()
+    let next: Awaited<ReturnType<typeof reader.read>>
+    try {
+      next = await Promise.race([reader.read(), quiet()])
+    } finally {
+      clearTimeout(stall)
+    }
+    const { value, done } = next
     if (done) break
     buf += value.replace(/\r\n/g, '\n')
     let i: number
@@ -364,7 +404,7 @@ export async function runConversation(
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     const ask = (): Promise<{ output: unknown[] }> =>
       streamRound(
-        { model: opts.model, effort: opts.effort, instructions: opts.instructions, input, tools, verbosity: opts.verbosity ?? 'medium', ...(opts.tag ? { tag: opts.tag } : {}), ...(opts.cacheKey ? { cacheKey: opts.cacheKey } : {}) },
+        { model: opts.model, effort: opts.effort, instructions: opts.instructions, input, tools, verbosity: opts.verbosity ?? 'medium', ...(opts.tag ? { tag: opts.tag } : {}), ...(opts.cacheKey ? { cacheKey: opts.cacheKey } : {}), ...(handlers.onThought ? { summary: true } : {}) },
         handlers,
         signal
       )

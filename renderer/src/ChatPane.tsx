@@ -156,6 +156,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [pending, setPending] = useState<{ requestId: string; chatId: string } | null>(null)
   const [activity, setActivity] = useState<string | null>(null)
+  // what the model is thinking about now (the heading of its latest thinking summary), while a reply works
+  const [thought, setThought] = useState<string | null>(null)
   const [limitHit, setLimitHit] = useState(false)
   const [research, setResearch] = useState(false)
   // the + menu's choices for the next message: image generation, web search, $tools
@@ -473,6 +475,10 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           setActivity(ev.label)
           return
         }
+        if (ev.type === 'thought') {
+          setThought(ev.title)
+          return
+        }
         if (ev.type === 'tool') {
           msgs[msgs.length - 1] = { ...last, text: `${last.text}\n\n[[tool:${ev.run.id}]]\n\n`, toolRuns: [...(last.toolRuns ?? []), ev.run] }
           chatRef.current = { ...current, messages: msgs }
@@ -494,6 +500,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           return
         }
         setActivity(null)
+        setThought(null)
         // Plotter's notes (kit-uses, role-wish, lab-idea) were read when the reply finished: not kept in it
         // ChatGPT's offer to call in the Workflow mapper: a button under the reply (not while the mapper is here)
         const offer = !current.guest && !last.speaker ? guestOfferIn(last.text) : null
@@ -897,6 +904,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         setActivity('Deciding who speaks next…')
         const t = await api.team.next(cur.id, hist, TEAM_TURNS - turn)
         setActivity(null)
+        setThought(null)
         if (teamStop.current) break
         if (!t.speaker) {
           setTeamDone(t.done ?? 'The team is done for now.')
@@ -919,6 +927,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       setTeamDone(cleanError(e))
     } finally {
       setActivity(null)
+      setThought(null)
       setTeamBusy(false)
       const done = chatRef.current
       const users = done?.messages.filter((m) => m.role === 'user') ?? []
@@ -997,6 +1006,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           setActivity('Working out who this is for…')
           const r = await api.team.route(cur.id, groupHistory(cur))
           setActivity(null)
+          setThought(null)
           queue = r.answer.map((id) => ({ id, by: 'you' }))
           if (!queue.length) {
             setTeamDone('Nobody here seems to be the one for this. Tag a member with @ to ask them.')
@@ -1027,6 +1037,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       setTeamDone(cleanError(e))
     } finally {
       setActivity(null)
+      setThought(null)
       setTeamBusy(false)
       const done = chatRef.current
       const users = done?.messages.filter((m) => m.role === 'user') ?? []
@@ -1291,7 +1302,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             const last = [...messages].reverse().find((m) => m.role === 'assistant')
             return last ? (
               <div className="thread bubble-thread">
-                <Message key={last.id} m={last} chatId={chat?.id} typing={!!pending && messages[messages.length - 1]?.id === last.id} activity={activity} />
+                <Message key={last.id} m={last} chatId={chat?.id} typing={!!pending && messages[messages.length - 1]?.id === last.id} activity={activity} thought={thought} />
               </div>
             ) : (
               <div className="bubble-hello">Hi! Ask me about this page, or tell me what to change and I will do it.</div>
@@ -1409,6 +1420,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                 chatId={chat?.id}
                 typing={!!pending && i === messages.length - 1 && m.role === 'assistant'}
                 activity={activity}
+                thought={thought}
                 role={m.speaker === 'workflow' ? mapperRole : m.speaker ? roleById(m.speaker) : role}
                 teamFirst={!m.speaker || messages[i - 1]?.speaker !== m.speaker}
                 side={
