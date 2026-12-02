@@ -3,7 +3,7 @@ import type { MessageModes, Project, ToolPick } from '../../shared/api'
 
 const api = window.plotter
 
-type IconName = 'files' | 'library' | 'image' | 'search' | 'project' | 'research' | 'sketch' | 'claude' | 'google' | 'notion' | 'back' | 'check' | 'plus' | 'workflow'
+type IconName = 'files' | 'library' | 'image' | 'search' | 'project' | 'research' | 'sketch' | 'claude' | 'google' | 'notion' | 'back' | 'check' | 'plus' | 'workflow' | 'brainstorm'
 
 /** The + menu's icons: small and colourful, as in ChatGPT's menu. */
 export function MenuIcon({ name }: { name: IconName }): React.JSX.Element {
@@ -92,6 +92,13 @@ export function MenuIcon({ name }: { name: IconName }): React.JSX.Element {
           <path d="m5 12.5 4.5 4.5L19 7.5" />
         </svg>
       )
+    case 'brainstorm':
+      return (
+        <svg {...p} stroke="#f59f00" strokeWidth="1.8">
+          <path d="M9 18h6M10 21h4" />
+          <path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3Z" fill="#fff3bf" />
+        </svg>
+      )
     case 'workflow':
       return (
         <svg {...p} stroke="#2f9e44" strokeWidth="1.8">
@@ -129,6 +136,7 @@ export function PlusMenu(p: {
   onStartInProject?: (id: string) => void
   onClaudeCode?: () => void
   onWorkflow?: () => void
+  onBrainstorm?: () => void
 }): React.JSX.Element {
   const [view, setView] = useState<'main' | 'projects'>('main')
   const [tools, setTools] = useState<(ToolPick & { desc: string })[]>([])
@@ -203,6 +211,7 @@ export function PlusMenu(p: {
         {item(<MenuIcon name="research" />, 'Deep research', 'Get a detailed, cited report', run(() => p.onResearch(!p.research)), p.research)}
         {p.canSketch && item(<MenuIcon name="sketch" />, 'Sketch', 'Draw a picture and attach it', run(p.onSketch))}
         {p.onWorkflow && item(<MenuIcon name="workflow" />, 'Workflow mapper', 'Map how it’s made, then make it faster, cheaper, better', run(p.onWorkflow))}
+        {p.onBrainstorm && item(<MenuIcon name="brainstorm" />, 'Brainstorm', 'Brain-dump freely: every idea lands as a note on a board beside the chat', run(p.onBrainstorm))}
         {p.onClaudeCode && item(<MenuIcon name="claude" />, 'Send to Claude Code', 'Hand a coding task to Claude Code', run(p.onClaudeCode))}
         {tools.length > 0 && <div className="plus-sep" />}
         {tools.map((t) =>

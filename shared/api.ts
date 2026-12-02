@@ -1,4 +1,5 @@
 import type { Decision } from './decisions'
+import type { Board } from './board'
 /** What the window and the main process say to each other. */
 
 import type { Workflow, WorkflowEdit, WorkflowOp, WorkflowSummary } from './workflow'
@@ -130,6 +131,8 @@ export interface Chat {
   workflows?: string[]
   /** What was decided in it (shown beside it; the reply notes them, the user edits them). */
   decisions?: Decision[]
+  /** Its brainstorm board: the user's brain dump as clustered notes (captured while on). */
+  board?: Board
   /** The chat this one was started from (a Workflow mapper session nests under it in the list). */
   parentId?: string
 }

@@ -16627,3 +16627,321 @@ button.todos-group-head {
     animation: none;
   }
 }
+
+/* ---------------------------------------------------------------- Brainstorm: the user's brain dump as clustered notes, beside the chat */
+.board {
+  position: relative;
+  flex: 0 0 min(52%, 640px);
+  display: flex;
+  flex-direction: column;
+  min-width: 320px;
+  min-height: 0;
+  border-left: 1px solid var(--sand);
+  background: var(--paper);
+  animation: decided-in 220ms ease-out;
+}
+@container panerow (max-width: 760px) {
+  .board {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 6;
+    width: 88%;
+    box-shadow: -10px 0 28px rgba(0, 0, 0, 0.12);
+  }
+}
+.board-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 10px 16px;
+}
+.board-icon {
+  display: inline-flex;
+  color: #f59f00;
+}
+.board-head b {
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+}
+.board-n {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #f59f00 16%, transparent);
+  color: #a36200;
+  font-size: var(--type-2xs);
+  font-weight: 700;
+  line-height: 18px;
+}
+.board-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  padding: 4px 10px 4px 6px;
+  border: 1px solid var(--sand);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--type-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.board-switch i {
+  position: relative;
+  width: 26px;
+  height: 15px;
+  border-radius: 999px;
+  background: var(--sand-strong);
+  transition: background-color 0.15s;
+}
+.board-switch i::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.18s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.board-switch.on {
+  color: #a36200;
+  border-color: color-mix(in srgb, #f59f00 45%, var(--sand));
+}
+.board-switch.on i {
+  background: #f59f00;
+}
+.board-switch.on i::after {
+  transform: translateX(11px);
+}
+.board-x {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  font-size: var(--type-lg);
+  cursor: pointer;
+}
+.board-x:hover {
+  background: var(--cream);
+  color: var(--ink);
+}
+.board-add {
+  padding: 0 12px 10px;
+}
+.board-add input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--sand);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-sm);
+}
+.board-add input:focus {
+  outline: none;
+  border-color: #f59f00;
+}
+.board-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 12px 16px;
+  background: radial-gradient(circle, var(--sand) 1px, transparent 1px) 0 0 / 18px 18px;
+}
+.board-lines {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 1;
+}
+.board-lines path {
+  fill: none;
+  stroke: color-mix(in srgb, var(--muted) 45%, transparent);
+  stroke-width: 1.4;
+  stroke-dasharray: 4 4;
+  transition: opacity 0.15s;
+}
+.board-lines path.lit {
+  stroke: #f59f00;
+  stroke-width: 2;
+  stroke-dasharray: none;
+}
+.board-lines path.dim {
+  opacity: 0.25;
+}
+.board-empty {
+  margin: 10px 4px;
+  color: var(--muted);
+  font-size: var(--type-sm);
+  line-height: 1.5;
+}
+/* clusters flow into columns like a wall of sticky notes */
+.board-clusters {
+  columns: 210px;
+  column-gap: 12px;
+}
+.board-cluster {
+  break-inside: avoid;
+  margin: 0 0 12px;
+  padding: 8px;
+  border: 1px solid color-mix(in srgb, var(--hue) 35%, var(--sand));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--hue) 6%, var(--surface));
+  transition:
+    box-shadow 0.15s,
+    border-color 0.15s;
+}
+.board-cluster.over {
+  border-color: var(--hue);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--hue) 25%, transparent);
+}
+.board-cluster h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 4px 8px;
+  color: color-mix(in srgb, var(--hue) 75%, var(--ink));
+  font-size: var(--type-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: default;
+}
+.board-cluster h4 em {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--hue) 16%, transparent);
+  font-style: normal;
+}
+.board-rename {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0 0 8px;
+  padding: 4px 6px;
+  border: 1px solid var(--hue);
+  border-radius: 7px;
+  font: inherit;
+  font-size: var(--type-xs);
+  font-weight: 700;
+}
+.board-note {
+  position: relative;
+  z-index: 2;
+  margin: 0 0 7px;
+  padding: 8px 22px 8px 10px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--hue) 16%, var(--surface));
+  box-shadow:
+    0 1px 0 color-mix(in srgb, var(--hue) 30%, transparent),
+    0 2px 6px rgba(0, 0, 0, 0.05);
+  color: var(--ink);
+  font-size: var(--type-sm);
+  line-height: 1.4;
+  cursor: grab;
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
+}
+.board-note:nth-child(odd) {
+  rotate: -0.4deg;
+}
+.board-note:nth-child(even) {
+  rotate: 0.4deg;
+}
+.board-note:hover {
+  transform: translateY(-1px);
+}
+.board-note.dim {
+  opacity: 0.45;
+}
+.board-note.lit {
+  box-shadow:
+    0 0 0 2px #f59f00,
+    0 2px 6px rgba(0, 0, 0, 0.08);
+}
+.board-note.dragging {
+  opacity: 0.35;
+}
+.board-note.fresh {
+  animation: board-pop 520ms cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+@keyframes board-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6) translateY(8px);
+  }
+}
+.board-note textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  resize: vertical;
+  outline: none;
+}
+.board-del {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  color: var(--muted);
+  font-size: var(--type-sm);
+  line-height: 1;
+  cursor: pointer;
+}
+.board-note:hover .board-del {
+  display: block;
+}
+.board-new {
+  display: grid;
+  place-items: center;
+  min-height: 70px;
+  border: 1.6px dashed var(--sand-strong);
+  background: none;
+  color: var(--muted);
+  font-size: var(--type-sm);
+  --hue: #868e96;
+}
+/* the header button: lit while the board is taking notes */
+.board-toggle {
+  position: relative;
+}
+.board-toggle.live {
+  color: #f59f00;
+}
+.board-badge {
+  background: #f59f00;
+}
+@media (prefers-reduced-motion: reduce) {
+  .board,
+  .board-note.fresh {
+    animation: none;
+  }
+  .board-note {
+    rotate: none;
+    transition: none;
+  }
+}

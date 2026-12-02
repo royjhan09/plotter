@@ -113,6 +113,7 @@ interface Props {
   onClaudeCode?: () => void
   /** Calls the Workflow mapper into this chat (the + menu). */
   onWorkflow?: () => void
+  onBrainstorm?: () => void
   /** claude: a Claude Code chat's box (no files, deep research or voice mode). */
   variant?: 'chatgpt' | 'claude'
   /** Shown where the + button is (a Claude Code chat's folder button). */
@@ -236,6 +237,7 @@ export function Composer(p: Props): React.JSX.Element {
           onStartInProject={p.onStartInProject}
           onClaudeCode={p.onClaudeCode}
           onWorkflow={p.onWorkflow}
+          onBrainstorm={p.onBrainstorm}
         />
       )}
       {(p.research || p.modes.image || p.modes.search || (p.modes.tools?.length ?? 0) > 0) && (

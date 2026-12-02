@@ -24,6 +24,8 @@ import { MapperAvatar, PointedChip, setPointed, useWorkflow, useWorkflowAsker, u
 import { guestOfferIn } from '../../shared/workflow'
 import { applyDecided, decidedIn, type Decision } from '../../shared/decisions'
 import { DecidedIcon, DecidedPanel } from './Decided'
+import { applyBoard, boardIn, type Board } from '../../shared/board'
+import { BoardIcon, BoardPanel } from './Board'
 
 const api = window.plotter
 const newId = (): string => crypto.randomUUID().replace(/-/g, '')
@@ -182,6 +184,14 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   // the Decided panel: auto (open once the chat has decisions), or what the user last chose
   const [decidedPref, setDecidedPref] = useState<string>(() => localStorage.getItem('plotter.decided') ?? 'auto')
   const [freshDecided, setFreshDecided] = useState<string[]>([])
+  // the brainstorm board: shown unless hidden for this chat; notes that just arrived glow a moment
+  const [boardHidden, setBoardHidden] = useState(false)
+  const [freshNotes, setFreshNotes] = useState<string[]>([])
+  useEffect(() => {
+    if (!freshNotes.length) return
+    const t = setTimeout(() => setFreshNotes([]), 4000)
+    return () => clearTimeout(t)
+  }, [freshNotes])
   useEffect(() => {
     if (!freshDecided.length) return
     const t = setTimeout(() => setFreshDecided([]), 4000)
@@ -519,6 +529,14 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         // Plotter's notes (kit-uses, role-wish, lab-idea) were read when the reply finished: not kept in it
         // ChatGPT's offer to call in the Workflow mapper: a button under the reply (not while the mapper is here)
         const offer = !current.guest && !last.speaker ? guestOfferIn(last.text) : null
+        // Brainstorm on: the ideas in the user's message go on the board (from Plotter's replies, not the mapper's)
+        const noted = ev.type === 'error' || last.speaker || !current.board?.on ? [] : boardIn(last.text)
+        let board = current.board
+        if (noted.length && board) {
+          const r = applyBoard(board.notes, noted, msgs.slice(0, -1).reverse().find((m) => m.role === 'user' && !m.event)?.id, Date.now())
+          board = { ...board, notes: r.notes }
+          if (r.fresh.length) setFreshNotes(r.fresh)
+        }
         // what the reply settled goes to the Decided panel
         const decided = ev.type === 'error' ? [] : decidedIn(last.text)
         let decisions = current.decisions
@@ -527,7 +545,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           decisions = r.list
           if (r.fresh.length) setFreshDecided(r.fresh)
         }
-        if (/```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer|decided)/i.test(last.text)) msgs[msgs.length - 1] = { ...last, text: last.text.replace(/\n*```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer|decided)[ \t]*\n[\s\S]*?```/gi, '').replace(/\n*```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer|decided)[ \t]*\n[\s\S]*$/i, '') }
+        if (/```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer|decided|board)/i.test(last.text)) msgs[msgs.length - 1] = { ...last, text: last.text.replace(/\n*```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer|decided|board)[ \t]*\n[\s\S]*?```/gi, '').replace(/\n*```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer|decided|board)[ \t]*\n[\s\S]*$/i, '') }
         if (offer) msgs[msgs.length - 1] = { ...msgs[msgs.length - 1]!, offer }
         // the speaker labels each reads the other's replies with are not part of a reply (a model sometimes copies one)
         if (/^\[(Workflow mapper|Plotter)\][ \t]*/m.test(msgs[msgs.length - 1]!.text)) msgs[msgs.length - 1] = { ...msgs[msgs.length - 1]!, text: msgs[msgs.length - 1]!.text.replace(/^\[(Workflow mapper|Plotter)\][ \t]*\n?/gm, '') }
@@ -540,7 +558,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           msgs[msgs.length - 1] = { ...msgs[msgs.length - 1]!, error: ev.message }
           if (ev.usageLimit) setLimitHit(true)
         }
-        const done = { ...current, messages: msgs, ...(decisions ? { decisions } : {}), updatedAt: Date.now() }
+        const done = { ...current, messages: msgs, ...(decisions ? { decisions } : {}), ...(board ? { board } : {}), updatedAt: Date.now() }
         chatRef.current = done
         pendingRef.current = null
         setChat(done)
@@ -563,7 +581,32 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   // The chat follows a reply to the bottom only while the user is there: scrolling up to read stops it (the reply keeps
   // coming below, with a ↓ button to go back down); back at the bottom, or on sending, it follows again
   // it opens by itself once there is something, but not over a chat squeezed beside a diagram (its count shows instead)
-  const decidedShown = !isClaude && !p.bubble && (decidedPref === 'open' || (decidedPref === 'auto' && (chat?.decisions?.length ?? 0) > 0 && !workflow.current))
+  const boardShown = !isClaude && !p.bubble && !!chat?.board && !boardHidden
+  useEffect(() => setBoardHidden(false), [chat?.id])
+  /** The board changed by hand (or switched on and off): saved with the chat; the model reads it with the next message. */
+  const setBoard = (next: Board): void => {
+    const cur = chatRef.current
+    if (!cur) return
+    const updated = { ...cur, board: next }
+    chatRef.current = updated
+    setChat(updated)
+    if (!pendingRef.current) void api.chats.save(updated)
+  }
+  /** Brainstorm: the board opens beside the chat (a new chat when there is none) and the user's messages go on it. */
+  const startBrainstorm = async (): Promise<void> => {
+    if (isClaude) return
+    setBoardHidden(false)
+    const cur = chatRef.current
+    if (cur) return setBoard({ notes: cur.board?.notes ?? [], on: true })
+    const now = Date.now()
+    const fresh: Chat = { id: newId(), title: 'Brainstorm', model: p.model?.slug ?? '', messages: [], createdAt: now, updatedAt: now, board: { on: true, notes: [] }, ...(newProject ? { projectId: newProject } : {}) }
+    chatRef.current = fresh
+    setChat(fresh)
+    await api.chats.save(fresh)
+    onChatId(fresh.id)
+    refreshList()
+  }
+  const decidedShown = !isClaude && !p.bubble && (decidedPref === 'open' || (decidedPref === 'auto' && (chat?.decisions?.length ?? 0) > 0 && !workflow.current && !(!isClaude && !p.bubble && !!chat?.board && !boardHidden)))
   /** The user changed what was decided (it is saved with the chat, and the model reads it with the next message). */
   const setDecisions = (next: Decision[]): void => {
     const cur = chatRef.current
@@ -1299,6 +1342,12 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             <MapperAvatar size={20} />
           </button>
         )}
+        {!isClaude && !!chat?.board && (
+          <button className={`theme-btn topbar-icon board-toggle ${boardShown ? 'on' : ''} ${chat.board.on ? 'live' : ''}`} title={boardShown ? 'Hide the brainstorm board' : 'Show the brainstorm board'} onClick={() => setBoardHidden(boardShown)}>
+            <BoardIcon />
+            {chat.board.notes.length > 0 && <span className="decided-badge board-badge">{chat.board.notes.length}</span>}
+          </button>
+        )}
         {!isClaude && (messages.length > 0 || !!chat?.decisions?.length) && (
           <button
             className={`theme-btn topbar-icon decided-toggle ${decidedShown ? 'on' : ''} ${freshDecided.length && !decidedShown ? 'news' : ''}`}
@@ -1332,7 +1381,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       </header>
       )}
 
-      <div className={`pane-row ${decidedShown ? 'with-decided' : ''}`}>
+      <div className={`pane-row ${decidedShown ? 'with-decided' : ''} ${boardShown ? 'with-board' : ''}`}>
       <div className="pane-col">
       <div className="scroller" ref={scroller}>
         {p.bubble ? (
@@ -1625,6 +1674,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                   ? team.mode === 'tag'
                     ? 'Message the group (@ to tag someone)'
                     : 'Message the team'
+                  : chat?.board?.on && !chat.guest
+                    ? 'Dump anything: each idea goes on the board'
                   : chat?.guest
                     ? chat.guest.away
                       ? `Ask ${role ? role.name : 'Plotter'} anything (it sees the mapping too)`
@@ -1646,6 +1697,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           onStartInProject={isClaude ? undefined : (id) => void startInProject(id)}
           onClaudeCode={isClaude || !CLAUDE_CODE ? undefined : () => p.onSendToClaude(draft)}
           onWorkflow={isClaude || team || p.bubble || chat?.guest ? undefined : () => void callIn(draft.trim() || undefined).then(() => setDraft(''))}
+          onBrainstorm={isClaude || team || p.bubble || chat?.board?.on ? undefined : () => void startBrainstorm()}
           variant={isClaude ? 'claude' : 'chatgpt'}
           suggestion={handOff ? undefined : suggestion}
           topSlot={
@@ -1707,6 +1759,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         </div>
       </div>
       </div>
+      {boardShown && chat?.board && <BoardPanel board={chat.board} fresh={freshNotes} onChange={setBoard} onJump={jumpTo} onClose={() => setBoardHidden(true)} />}
       {decidedShown && (
         <DecidedPanel
           decisions={chat?.decisions ?? []}

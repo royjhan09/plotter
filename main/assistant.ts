@@ -24,6 +24,7 @@ import { GUEST_OFFER, WORKFLOW_GUIDE, WORKFLOW_ROLE, getWorkflow, workflowTools 
 import { compactWorkflow } from '../shared/workflow'
 import { pagePicturesTool } from './webPictures'
 import { decidedNote } from '../shared/decisions'
+import { BRAINSTORM_NOTE, boardNote } from '../shared/board'
 import type { Attachment, BesideChat, Chat, SendRequest } from '../shared/api'
 
 /**
@@ -831,6 +832,11 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
     add('decide', DECIDE_NOTE)
     add('decided-now', decidedNote(chat?.decisions))
   }
+  // Brainstorm on: the user's messages go on the board beside the chat (the way is fixed and cached; the board changes, so last)
+  if (!lab && !req.page && chat?.board?.on) {
+    add('brainstorm', BRAINSTORM_NOTE)
+    add('board-now', boardNote(chat.board))
+  }
   if (req.canvas) add('canvas-now', canvasContext(req))
   // the chat beside a page: where the user is, and that page's tools (only for such a chat, only that page's)
   if (req.page) {
@@ -840,7 +846,7 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
   }
   if (req.research) add('research', RESEARCH_INSTRUCTIONS)
   // shared, unchanging parts first (they are cached across messages and chats); this chat's and this turn's last
-  const ORDER = ['base', 'web', 'workflow', 'python', 'pictures', 'canvas', 'lab', 'guests', 'decide', 'capabilities', 'skills', 'research', 'role', 'memory', 'project', 'side', 'team', 'decided-now', 'picked', 'canvas-now', 'page']
+  const ORDER = ['base', 'web', 'workflow', 'python', 'pictures', 'canvas', 'lab', 'guests', 'decide', 'brainstorm', 'capabilities', 'skills', 'research', 'role', 'memory', 'project', 'side', 'team', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page']
   parts.sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name))
   return { parts, tools, webSearch, afterReply, ...(role ? { role } : {}), team, ...(chat ? { chat } : {}) }
 }

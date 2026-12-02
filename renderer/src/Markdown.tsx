@@ -129,7 +129,7 @@ function splitPieces(text: string): Piece[] {
       continue
     }
     // notes at the end of a reply are for Plotter (kit-uses: the kit pieces used; role-wish: a tool the role lacked; lab-idea: an untested idea for the Lab), never shown, even mid-stream
-    if (/^```[ \t]*(kit-uses|role-wish|lab-idea|decided|guest-offer)[ \t]*$/i.test(lines[i]!.trimEnd())) {
+    if (/^```[ \t]*(kit-uses|role-wish|lab-idea|decided|guest-offer|board)[ \t]*$/i.test(lines[i]!.trimEnd())) {
       let j = i + 1
       while (j < lines.length && !/^```[ \t]*$/.test(lines[j]!.trimEnd())) j++
       i = j
