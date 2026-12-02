@@ -1,0 +1,111 @@
+import { app } from 'electron'
+import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { getChat, writeAtomic } from './store'
+import { flowChanged } from './appEvents'
+import type { LocalTool } from './openai'
+import { boardNote } from '../shared/board'
+import { applyFlowOps, compactFlow, newFlow, type Flow, type FlowOp } from '../shared/flow'
+
+/**
+ * A chat's project flow on disk (one JSON file each, under userData/flows): its screens and the ways between them,
+ * drawn by Plotter from the brainstorm and changed by hand in the Build panel beside the chat. The prototype is built
+ * from it (main/prototype.ts reads it).
+ */
+
+const dir = (): string => join(app.getPath('userData'), 'flows')
+const fileOf = (id: string): string => join(dir(), `${id.replace(/[^\w-]/g, '')}.json`)
+
+export function getFlow(id: string): Flow | null {
+  try {
+    return JSON.parse(readFileSync(fileOf(id), 'utf8')) as Flow
+  } catch {
+    return null
+  }
+}
+
+export function saveFlow(f: Flow): Flow {
+  if (!f?.id || !Array.isArray(f.screens) || !Array.isArray(f.links)) throw new Error('That is not a flow.')
+  mkdirSync(dir(), { recursive: true })
+  writeAtomic(fileOf(f.id), JSON.stringify(f))
+  return f
+}
+
+/** A chat's flows, newest first (the Build panel shows the newest). */
+export function flowsOf(chatId: string): Flow[] {
+  if (!existsSync(dir())) return []
+  return readdirSync(dir())
+    .filter((n) => n.endsWith('.json'))
+    .map((n) => getFlow(n.slice(0, -5)))
+    .filter((f): f is Flow => !!f && f.chatId === chatId)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+export function createFlow(chatId: string, title?: string): Flow {
+  const chat = getChat(chatId)
+  return saveFlow(newFlow(title || chat?.title || 'Flow', { chatId, ...(chat?.projectId ? { projectId: chat.projectId } : {}) }))
+}
+
+const GUIDE = `The flow is the project's screens and what moves the user from one to the next: a game's title → click Play → level 1 → reach the flag → level 2, press Esc → pause, lose all health → game over → Try again → title; an app's sign-in → tap Continue → home. It sits beside the chat as a map; the prototype is built from it. You draw and change it with flow_edit.
+- Draw it from the brainstorm and the conversation: every screen the user will meet (kind "game" for a screen that is played, else "app"), each with a few words on what is on it, and every way between them named by what the user does or what happens (click Play, reach the flag, run out of time). Include the ways back (Resume, Try again, Back) and where the game ends or loops.
+- Keep it to the screens that matter for trying the idea (about 4–10); name screens plainly.
+- Change only what is asked; never remove the user's screens or links unless asked. Names of screens can stand in for ids.
+- After drawing it, say in a line or two what the flow is and that they can press Make the prototype when it looks right.`
+
+const SCREEN = { type: 'string', description: 'A screen (its name or id).' }
+
+/** The flow tools for a chat: draw the flow, or change the chat's newest one. */
+export function flowTools(chatId: string): LocalTool[] {
+  return [
+    {
+      name: 'flow_edit',
+      description: "Draw or change the project's flow beside this chat. ops apply in order: settings (title, start), add_screen, update_screen, remove_screen, link (from, to, action), update_link, unlink.",
+      parameters: {
+        type: 'object',
+        properties: {
+          ops: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                op: { type: 'string', enum: ['settings', 'add_screen', 'update_screen', 'remove_screen', 'link', 'update_link', 'unlink'] },
+                id: { type: 'string', description: 'add_screen: a short id; update_link and unlink: the link.' },
+                screen: SCREEN,
+                name: { type: 'string' },
+                kind: { type: 'string', enum: ['app', 'game'] },
+                note: { type: 'string', description: 'What is on the screen, in a few words.' },
+                title: { type: 'string' },
+                start: SCREEN,
+                from: SCREEN,
+                to: SCREEN,
+                action: { type: 'string', description: 'What moves the user on: click Play, reach the flag, lose all health.' }
+              },
+              required: ['op']
+            }
+          }
+        },
+        required: ['ops']
+      },
+      label: () => 'Drawing the flow…',
+      run: async (args) => {
+        try {
+          const ops = (Array.isArray(args['ops']) ? args['ops'] : []) as FlowOp[]
+          const f = flowsOf(chatId)[0] ?? createFlow(chatId)
+          const next = applyFlowOps(f, ops)
+          saveFlow(next)
+          flowChanged(next.id, chatId)
+          return { output: JSON.stringify({ saved: true, flow: next.id, screens: next.screens.length, links: next.links.length }), run: { kind: 'flow', title: `Flow: ${next.title}`, output: `${next.screens.length} screen${next.screens.length === 1 ? '' : 's'}`, code: next.id } }
+        } catch (e) {
+          return { output: JSON.stringify({ error: e instanceof Error ? e.message : String(e) }) }
+        }
+      }
+    }
+  ]
+}
+
+/** What the flow capability gives a reply: the guide, the brainstorm it is drawn from, and the flow as it stands. */
+export function flowGuide(chatId: string): string {
+  const board = getChat(chatId)?.board
+  const f = flowsOf(chatId)[0]
+  return [GUIDE, board?.notes.length ? `The brainstorm (the user's own ideas, clustered by theme):\n${boardNote(board)}` : '', f?.screens.length ? `The flow now (the user may have changed it by hand):\n${compactFlow(f)}` : ''].filter(Boolean).join('\n\n')
+}

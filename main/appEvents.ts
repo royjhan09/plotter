@@ -37,6 +37,9 @@ export const todosChanged = (): void => emitter('todos:changed', {})
 /** A prototype was drafted or changed by a chat, or painted (the panel showing it reloads). */
 export const prototypeChanged = (id: string): void => emitter('prototype:changed', { id })
 
+/** A chat's flow was drawn or changed by a reply (the Build panel showing it reloads). */
+export const flowChanged = (id: string, chatId: string): void => emitter('flow:changed', { id, chatId })
+
 /** The Lab's ideas, a test's progress or its result changed. */
 export const labChanged = (): void => emitter('lab:changed', {})
 

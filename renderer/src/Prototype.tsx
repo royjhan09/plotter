@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { keptPanelWidth, PanelEdge } from './SplitHandle'
 import { makeGame, resizeGame, settled, stepGame, type Game } from '../../shared/protoGame'
 import { applyProtoOps, DEVICE_RATIO, JOBS, normRot, type Job, protoSum, type ProtoVersions, DEVICES, type Device, type ElementKind, type Motion, type ProtoElement, type ProtoOp, type ProtoScreen, type Prototype, type Role } from '../../shared/prototype'
 
@@ -180,7 +179,7 @@ interface Step {
   p: Prototype
 }
 
-export function PrototypePanel({ id, full, onFull, toast }: { id: string; full: boolean; onFull: (on: boolean) => void; toast: (m: string) => void }): React.JSX.Element {
+export function PrototypePanel({ id, full, onFull, toast, onChange }: { id: string; full: boolean; onFull: (on: boolean) => void; toast: (m: string) => void; onChange?: (p: Prototype) => void }): React.JSX.Element {
   const [p, setP] = useState<Prototype | null>(null)
   const [screenId, setScreenId] = useState<string | null>(null)
   const [sel, setSel] = useState<string | null>(null)
@@ -194,6 +193,8 @@ export function PrototypePanel({ id, full, onFull, toast }: { id: string; full: 
   const [typing, setTyping] = useState<string | null>(null)
   const pRef = useRef<Prototype | null>(null)
   pRef.current = p
+  // the Build panel keeps its steps and its update offer current with every change
+  useEffect(() => void (p && onChange?.(p)), [p, onChange])
   // why it could not be opened (it is gone, or Plotter's back end is not answering), with a way to try again
   const [failed, setFailed] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -386,22 +387,21 @@ export function PrototypePanel({ id, full, onFull, toast }: { id: string; full: 
 
   if (failed)
     return (
-      <div className={`proto proto-failed ${full ? 'full' : ''}`}>
+      <div className="proto proto-failed">
         <span>{failed}</span>
         <button className="btn small" onClick={() => setAttempt((n) => n + 1)}>
           Try again
         </button>
       </div>
     )
-  if (!p || !screen) return <div className={`proto ${full ? 'full' : ''}`} />
+  if (!p || !screen) return <div className="proto" />
   const ratio = DEVICE_RATIO[p.device]
   const lastUndo = undo[undo.length - 1]
   const lastRedo = redo[redo.length - 1]
   const mock = screen.mock && screen.showMock !== false ? screen.mock.image : null
 
   return (
-    <div className={`proto ${full ? 'full' : ''}`} style={full ? undefined : keptPanelWidth('prototype')}>
-      {!full && <PanelEdge kind="prototype" />}
+    <div className="proto">
       <div className="proto-head">
         <input key={p.title} className="proto-title" defaultValue={p.title} onBlur={(e) => e.target.value.trim() && e.target.value !== p.title && change('Rename', [{ op: 'settings', title: e.target.value }])} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} aria-label="Prototype name" />
         <span className="proto-mode" role="radiogroup" aria-label="Edit or play">

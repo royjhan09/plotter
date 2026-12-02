@@ -1,0 +1,339 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { applyFlowOps, CARD_H, CARD_W, layoutFlow, type Flow, type FlowOp } from '../../shared/flow'
+import { DEVICE_RATIO, type Prototype, type ProtoScreen } from '../../shared/prototype'
+
+/**
+ * The project's flow beside the chat (in the Build panel): its screens as cards, top to bottom from where it starts,
+ * branches side by side, and arrows labelled with what moves the user on (click Play, reach the flag). Ways back
+ * (Resume, Try again) are small ↩ chips on the card they leave from, so they never cross the map; pointing at one
+ * draws its way and lights the screen it returns to. Drawn by Plotter from the brainstorm and changed here by hand: rename a screen or its line
+ * (double-click), drag a card's handle onto another to link them and name the way, retype or remove a way, set the
+ * start, add and delete screens. Every change is one step to undo; Plotter's changes arrive as one step too. Once the
+ * prototype exists, each card shows its screen in miniature.
+ */
+
+const api = window.plotter
+const clean = (e: unknown): string => (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+const PAD = 28
+/** how far the ways back reach out to the right of the screens they join */
+const BACK_REACH = 46
+
+interface Step {
+  label: string
+  f: Flow
+}
+
+export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: string; proto: Prototype | null; full: boolean; onFull: (on: boolean) => void; toast: (m: string) => void; onChange?: (f: Flow) => void }): React.JSX.Element {
+  const [f, setF] = useState<Flow | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  const [undo, setUndo] = useState<Step[]>([])
+  const [redo, setRedo] = useState<Step[]>([])
+  const [sel, setSel] = useState<string | null>(null)
+  const [naming, setNaming] = useState<{ id: string; what: 'name' | 'note' } | null>(null)
+  const [wording, setWording] = useState<string | null>(null)
+  const [linking, setLinking] = useState<{ from: string; x: number; y: number; over: string | null } | null>(null)
+  // the way back under the pointer (its arc is drawn while pointed at)
+  const [peek, setPeek] = useState<string | null>(null)
+  const fRef = useRef<Flow | null>(null)
+  fRef.current = f
+  // the Build panel keeps its steps and its update offer current with every change, by hand or by Plotter
+  useEffect(() => void (f && onChange?.(f)), [f, onChange])
+  const canvas = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    let gone = false
+    void api.flow.get(id).then(
+      (x) => (gone ? undefined : x ? setF(x) : setFailed('This flow is gone.')),
+      (e: unknown) => !gone && setFailed(clean(e))
+    )
+    // Plotter drew or changed it: one more step to undo
+    const off = api.flow.onChanged((e) => {
+      if (e.id !== id) return
+      void api.flow.get(id).then((x) => {
+        const cur = fRef.current
+        if (!x) return
+        if (cur) setUndo((u) => [...u.slice(-49), { label: 'Plotter’s change', f: cur }])
+        setRedo([])
+        setF(x)
+      })
+    })
+    return () => {
+      gone = true
+      off()
+    }
+  }, [id])
+
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const persist = (next: Flow): void => {
+    if (saveTimer.current) clearTimeout(saveTimer.current)
+    saveTimer.current = setTimeout(() => void api.flow.save(next).catch((e) => toast(clean(e))), 300)
+  }
+  /** A change by hand: shown at once, saved after, one step to undo. */
+  const change = (label: string, ops: FlowOp[]): Flow | null => {
+    const cur = fRef.current
+    if (!cur) return null
+    try {
+      const next = applyFlowOps(cur, ops)
+      setUndo((u) => [...u.slice(-49), { label, f: cur }])
+      setRedo([])
+      setF(next)
+      persist(next)
+      return next
+    } catch (e) {
+      toast(clean(e))
+      return null
+    }
+  }
+  const back = (from: Step[], setFrom: (s: Step[]) => void, setTo: (fn: (s: Step[]) => Step[]) => void): void => {
+    const step = from[from.length - 1]
+    const cur = fRef.current
+    if (!step || !cur) return
+    setFrom(from.slice(0, -1))
+    setTo((s) => [...s, { label: step.label, f: cur }])
+    setF(step.f)
+    persist(step.f)
+  }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      const tag = (e.target as HTMLElement | null)?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') return void (e.preventDefault(), e.shiftKey ? back(redo, setRedo, setUndo) : back(undo, setUndo, setRedo))
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') return void (e.preventDefault(), back(redo, setRedo, setUndo))
+      if ((e.key === 'Delete' || e.key === 'Backspace') && sel && fRef.current?.screens.some((s) => s.id === sel)) {
+        change('Delete screen', [{ op: 'remove_screen', screen: sel }])
+        setSel(null)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  const lay = useMemo(() => (f ? layoutFlow(f) : null), [f])
+  // the prototype's screen for each flow screen (its miniature on the card)
+  const minis = useMemo(() => {
+    const m = new Map<string, ProtoScreen>()
+    if (!f || !proto) return m
+    for (const s of f.screens) {
+      const hit = proto.screens.find((x) => x.flowId === s.id) ?? proto.screens.find((x) => !x.flowId && x.name.toLowerCase() === s.name.toLowerCase())
+      if (hit) m.set(s.id, hit)
+    }
+    return m
+  }, [f, proto])
+
+  if (failed)
+    return (
+      <div className="flow flow-failed">
+        <p>{failed}</p>
+      </div>
+    )
+  if (!f || !lay) return <div className="flow" />
+
+  const width = lay.width + PAD * 2 + (f.links.some((l) => lay.back.has(l.id)) ? BACK_REACH : 0)
+  const height = lay.height + PAD * 2
+  const at = (sid: string): { x: number; y: number } => {
+    const p = lay.at[sid] ?? { x: 0, y: 0 }
+    return { x: p.x + PAD, y: p.y + PAD }
+  }
+  // each way on as a curve with its label at the middle; a way back is drawn (round the right) only while pointed at
+  const ways = f.links.filter((l) => !lay.back.has(l.id) || l.id === peek).map((l) => {
+    const a = at(l.from)
+    const b = at(l.to)
+    const twins = f.links.filter((x) => x.from === l.from && x.to === l.to)
+    const shift = (twins.indexOf(l) - (twins.length - 1) / 2) * 26
+    if (lay.back.has(l.id)) {
+      const reach = BACK_REACH
+      const x0 = a.x + CARD_W
+      const y0 = a.y + CARD_H / 2 + shift / 3
+      const x3 = b.x + CARD_W
+      const y3 = b.y + CARD_H / 2 - shift / 3
+      const out = Math.max(x0, x3) + reach
+      return { l, back: true, d: `M ${x0} ${y0} C ${out} ${y0}, ${out} ${y3}, ${x3 + 6} ${y3}`, mid: { x: (x0 + 3 * out + 3 * out + x3) / 8, y: (y0 + 3 * y0 + 3 * y3 + y3) / 8 } }
+    }
+    const x0 = a.x + CARD_W / 2 + shift
+    const y0 = a.y + CARD_H
+    const x3 = b.x + CARD_W / 2 + shift
+    const y3 = b.y - 6
+    const bend = Math.max(30, (y3 - y0) / 2)
+    return { l, back: false, d: `M ${x0} ${y0} C ${x0} ${y0 + bend}, ${x3} ${y3 - bend}, ${x3} ${y3}`, mid: { x: (x0 + x3) / 2, y: (y0 + y3) / 2 } }
+  })
+
+  // linking: drag from a card's handle to another card, then name the way
+  const startLink = (e: React.PointerEvent, from: string): void => {
+    e.stopPropagation()
+    e.preventDefault()
+    const box = canvas.current?.getBoundingClientRect()
+    if (!box) return
+    ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
+    setLinking({ from, x: e.clientX - box.left, y: e.clientY - box.top, over: null })
+  }
+  const moveLink = (e: React.PointerEvent): void => {
+    if (!linking) return
+    const box = canvas.current?.getBoundingClientRect()
+    if (!box) return
+    const x = e.clientX - box.left
+    const y = e.clientY - box.top
+    const over = f.screens.find((s) => {
+      const p = at(s.id)
+      return x >= p.x && x <= p.x + CARD_W && y >= p.y && y <= p.y + CARD_H
+    })
+    setLinking({ ...linking, x, y, over: over?.id ?? null })
+  }
+  const endLink = (): void => {
+    const l = linking
+    setLinking(null)
+    if (!l?.over) return
+    const next = change('Link screens', [{ op: 'link', from: l.from, to: l.over, action: 'go on' }])
+    const made = next?.links.find((x) => x.from === l.from && x.to === l.over && x.action === 'go on')
+    if (made) setWording(made.id)
+  }
+  const addScreen = (): void => {
+    let n = f.screens.length + 1
+    while (f.screens.some((s) => s.name.toLowerCase() === `screen ${n}`)) n++
+    const next = change('Add screen', [{ op: 'add_screen', name: `Screen ${n}`, kind: 'app' }])
+    const made = next?.screens[next.screens.length - 1]
+    if (made) {
+      setSel(made.id)
+      setNaming({ id: made.id, what: 'name' })
+    }
+  }
+  const lastUndo = undo[undo.length - 1]
+  const lastRedo = redo[redo.length - 1]
+  const tail = linking ? at(linking.from) : null
+
+  return (
+    <div className="flow">
+      <div className="flow-head">
+        <input key={f.title} className="flow-title" defaultValue={f.title} aria-label="Flow name" onBlur={(e) => e.target.value.trim() && e.target.value !== f.title && change('Rename', [{ op: 'settings', title: e.target.value }])} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+        <span className="proto-tools">
+          <button className="icon-btn" disabled={!lastUndo} title={lastUndo ? `Undo ${lastUndo.label} (Ctrl+Z)` : 'Nothing to undo'} onClick={() => back(undo, setUndo, setRedo)}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg>
+          </button>
+          <button className="icon-btn" disabled={!lastRedo} title={lastRedo ? `Redo ${lastRedo.label} (Ctrl+Y)` : 'Nothing to redo'} onClick={() => back(redo, setRedo, setUndo)}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="m15 14 5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></svg>
+          </button>
+          <button className="kind-chip" onClick={addScreen}>
+            + Screen
+          </button>
+          <button className="icon-btn" title={full ? 'Leave full screen' : 'Full screen'} onClick={() => onFull(!full)}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">{full ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}</svg>
+          </button>
+        </span>
+      </div>
+      <div className="flow-scroll" onPointerDown={() => setSel(null)}>
+        <div ref={canvas} className={`flow-canvas ${linking ? 'linking' : ''}`} style={{ width, height }} onPointerMove={moveLink} onPointerUp={endLink}>
+          <svg className="flow-lines" width={width} height={height} aria-hidden="true">
+            <defs>
+              <marker id="flow-tip" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0 0 10 5 0 10z" fill="currentColor" />
+              </marker>
+            </defs>
+            {ways.map((w) => (
+              <path key={w.l.id} className={`flow-line ${w.back ? 'back' : ''} ${sel && !w.back && (w.l.from === sel || w.l.to === sel) ? 'lit' : ''}`} d={w.d} markerEnd="url(#flow-tip)" />
+            ))}
+            {linking && tail && <path className="flow-line drawing" d={`M ${tail.x + CARD_W / 2} ${tail.y + CARD_H} L ${linking.x} ${linking.y}`} />}
+          </svg>
+          {f.screens.map((s) => {
+            const p = at(s.id)
+            const mini = minis.get(s.id)
+            const returns = f.links.filter((l) => l.from === s.id && lay.back.has(l.id))
+            const peeked = peek ? f.links.find((l) => l.id === peek) : null
+            return (
+              <div
+                key={s.id}
+                className={`flow-card k-${s.kind} ${sel === s.id ? 'sel' : ''} ${(linking?.over === s.id && linking.from !== s.id) || peeked?.to === s.id ? 'target' : ''}`}
+                style={{ left: p.x, top: p.y, width: CARD_W, height: CARD_H }}
+                onPointerDown={(e) => (e.stopPropagation(), setSel(s.id))}
+              >
+                <div className="flow-card-top">
+                  {f.start === s.id ? (
+                    <span className="flow-start" title="Where it starts">
+                      ▶
+                    </span>
+                  ) : (
+                    <button className="flow-start set" title="Start here" onClick={() => change('Start', [{ op: 'settings', start: s.id }])}>
+                      ▶
+                    </button>
+                  )}
+                  {naming?.id === s.id && naming.what === 'name' ? (
+                    <input className="flow-edit" autoFocus defaultValue={s.name} aria-label="Screen name" onBlur={(e) => (e.target.value.trim() && e.target.value !== s.name && change('Rename screen', [{ op: 'update_screen', screen: s.id, name: e.target.value }]), setNaming(null))} onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape') && (e.target as HTMLInputElement).blur()} />
+                  ) : (
+                    <b title="Double-click to rename" onDoubleClick={() => setNaming({ id: s.id, what: 'name' })}>
+                      {s.name}
+                    </b>
+                  )}
+                  <button className="flow-kind" title={s.kind === 'game' ? 'A screen that is played: click to make it an app screen' : 'An app screen: click to make it a played game screen'} onClick={() => change('Screen kind', [{ op: 'update_screen', screen: s.id, kind: s.kind === 'game' ? 'app' : 'game' }])}>
+                    {s.kind === 'game' ? 'Game' : 'App'}
+                  </button>
+                </div>
+                {mini ? (
+                  <Mini screen={mini} proto={proto!} />
+                ) : naming?.id === s.id && naming.what === 'note' ? (
+                  <input className="flow-edit note" autoFocus defaultValue={s.note ?? ''} placeholder="What is on it" aria-label="What is on the screen" onBlur={(e) => (e.target.value !== (s.note ?? '') && change('Screen note', [{ op: 'update_screen', screen: s.id, note: e.target.value }]), setNaming(null))} onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape') && (e.target as HTMLInputElement).blur()} />
+                ) : (
+                  <p className="flow-note" title="Double-click to change" onDoubleClick={() => setNaming({ id: s.id, what: 'note' })}>
+                    {s.note || '—'}
+                  </p>
+                )}
+                {returns.length > 0 && (
+                  <div className="flow-returns">
+                    {returns.map((l) =>
+                      wording === l.id ? (
+                        <input key={l.id} className="flow-return editing" autoFocus defaultValue={l.action} aria-label="What moves the user back" onBlur={(e) => (e.target.value.trim() && e.target.value.trim() !== l.action && change('Name the way', [{ op: 'update_link', id: l.id, action: e.target.value }]), setWording(null))} onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape') && (e.target as HTMLInputElement).blur()} />
+                      ) : (
+                        <span key={l.id} className="flow-return" title={`${l.action} → back to ${f.screens.find((x) => x.id === l.to)?.name ?? '?'} (double-click to rename)`} onPointerEnter={() => setPeek(l.id)} onPointerLeave={() => setPeek(null)} onDoubleClick={() => setWording(l.id)}>
+                          ↩ {f.screens.find((x) => x.id === l.to)?.name}
+                          <button title="Remove this way" onClick={() => (change('Remove way', [{ op: 'unlink', id: l.id }]), setPeek(null))}>
+                            ×
+                          </button>
+                        </span>
+                      )
+                    )}
+                  </div>
+                )}
+                <button className="flow-x" title={`Delete ${s.name}`} onClick={() => (change('Delete screen', [{ op: 'remove_screen', screen: s.id }]), setSel(null))}>
+                  ×
+                </button>
+                <span className="flow-handle" title="Drag onto another screen to link them" onPointerDown={(e) => startLink(e, s.id)} />
+              </div>
+            )
+          })}
+          {ways.filter((w) => !w.back).map((w) =>
+            wording === w.l.id ? (
+              <input key={w.l.id} className="flow-pill editing" style={{ left: w.mid.x, top: w.mid.y }} autoFocus defaultValue={w.l.action === 'go on' ? '' : w.l.action} placeholder="click Play" aria-label="What moves the user on" onBlur={(e) => (e.target.value.trim() && e.target.value.trim() !== w.l.action && change('Name the way', [{ op: 'update_link', id: w.l.id, action: e.target.value }]), setWording(null))} onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape') && (e.target as HTMLInputElement).blur()} />
+            ) : (
+              <span key={w.l.id} className="flow-pill" style={{ left: w.mid.x, top: w.mid.y }} title="Double-click to rename" onDoubleClick={() => setWording(w.l.id)}>
+                {w.l.action}
+                <button title="Remove this way" onClick={() => change('Remove way', [{ op: 'unlink', id: w.l.id }])}>
+                  ×
+                </button>
+              </span>
+            )
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** A screen of the prototype in miniature: its pieces as blocks in the prototype's colours. */
+function Mini({ screen, proto }: { screen: ProtoScreen; proto: Prototype }): React.JSX.Element {
+  const [bg, surface, accent, text] = proto.palette
+  return (
+    <span className="flow-mini" style={{ background: screen.background ?? bg, aspectRatio: String(DEVICE_RATIO[proto.device]) }}>
+      {screen.elements.map((e) => (
+        <i
+          key={e.id}
+          style={{
+            left: `${e.x}%`,
+            top: `${e.y}%`,
+            width: `${e.w}%`,
+            height: `${e.h}%`,
+            background: e.kind === 'text' || e.kind === 'counter' ? 'transparent' : e.role === 'cta' || e.kind === 'player' || e.kind === 'button' ? accent : surface,
+            ...(e.kind === 'text' || e.kind === 'counter' ? { borderBottom: `2px solid ${text}`, opacity: 0.6 } : {}),
+            ...(e.kind === 'player' ? { borderRadius: '30%' } : {})
+          }}
+        />
+      ))}
+    </span>
+  )
+}

@@ -66,6 +66,8 @@ export interface ProtoScreen {
   /** the painted mockup of this screen (a data URL), shown behind the outline when on */
   mock?: { image: string; at: number }
   showMock?: boolean
+  /** the flow screen it was built from (shared/flow.ts), so a changed flow can be offered as an update */
+  flowId?: string
 }
 
 export interface Prototype {
@@ -178,8 +180,8 @@ export function cleanElement(a: Record<string, unknown>, old?: ProtoElement): Pr
 
 export type ProtoOp =
   | { op: 'settings'; title?: string; device?: Device; palette?: string[]; style?: string; start?: string }
-  | { op: 'add_screen'; id?: string; name: string; kind?: 'app' | 'game'; background?: string; elements?: Record<string, unknown>[]; after?: string }
-  | { op: 'update_screen'; screen: string; name?: string; kind?: 'app' | 'game'; background?: string; showMock?: boolean }
+  | { op: 'add_screen'; id?: string; name: string; kind?: 'app' | 'game'; background?: string; elements?: Record<string, unknown>[]; after?: string; flow?: string }
+  | { op: 'update_screen'; screen: string; name?: string; kind?: 'app' | 'game'; background?: string; showMock?: boolean; flow?: string }
   | { op: 'remove_screen'; screen: string }
   | { op: 'add'; screen: string; elements: Record<string, unknown>[] }
   | { op: 'update'; screen: string; id: string; [k: string]: unknown }
@@ -210,7 +212,7 @@ export function applyProtoOps(p: Prototype, ops: ProtoOp[]): Prototype {
       if (typeof o.style === 'string') next.style = o.style.slice(0, 400)
       if (o.start) start = o.start
     } else if (o.op === 'add_screen') {
-      const s: ProtoScreen = { id: o.id && !next.screens.some((x) => x.id === o.id) ? String(o.id).slice(0, 40) : protoId('s'), name: String(o.name || `Screen ${next.screens.length + 1}`).slice(0, 60), kind: o.kind === 'game' ? 'game' : 'app', elements: [], ...(isColor(o.background) ? { background: o.background } : {}) }
+      const s: ProtoScreen = { id: o.id && !next.screens.some((x) => x.id === o.id) ? String(o.id).slice(0, 40) : protoId('s'), name: String(o.name || `Screen ${next.screens.length + 1}`).slice(0, 60), kind: o.kind === 'game' ? 'game' : 'app', elements: [], ...(isColor(o.background) ? { background: o.background } : {}), ...(typeof o.flow === 'string' && o.flow ? { flowId: o.flow.slice(0, 40) } : {}) }
       s.elements = (o.elements ?? []).map((e) => cleanElement(e))
       const at = o.after ? next.screens.indexOf(screenOf(next, o.after)) + 1 : next.screens.length
       next.screens.splice(at, 0, s)
@@ -221,6 +223,7 @@ export function applyProtoOps(p: Prototype, ops: ProtoOp[]): Prototype {
       if (o.background === '') delete s.background
       else if (isColor(o.background)) s.background = o.background
       if (typeof o.showMock === 'boolean') s.showMock = o.showMock
+      if (typeof o.flow === 'string' && o.flow) s.flowId = o.flow.slice(0, 40)
     } else if (o.op === 'remove_screen') {
       if (next.screens.length <= 1) throw new Error('A prototype keeps at least one screen.')
       const s = screenOf(next, o.screen)

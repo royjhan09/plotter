@@ -5,24 +5,24 @@
  *
  * Two places a panel can be: beside the chat across the window (the document canvas: a grid column of the shell,
  * --side-frac), or inside the chat's own area under its top bar (the workflow diagram's slot, --slot-frac; the
- * prototype, the brainstorm board and Decided, each its own width).
+ * Build panel (brainstorm, flow, prototype) and Decided, each its own width).
  */
 
 export type SideKind = 'workflow' | 'canvas'
-export type PanelKind = 'prototype' | 'board' | 'decided'
+export type PanelKind = 'build' | 'decided'
 
 /** The narrowest the chat may get beside a panel, and the narrowest a panel may get. */
 const MIN_CHAT = 360
 const MIN_SIDE = 320
-const PANEL_MIN: Record<PanelKind, number> = { prototype: 420, board: 280, decided: 220 }
+const PANEL_MIN: Record<PanelKind, number> = { build: 420, decided: 220 }
 
 const sideKey = (kind: SideKind): string => `plotter.sideShare.${kind}`
 const panelKey = (kind: PanelKind): string => `plotter.panelShare.${kind}`
 /** Each kind's share variable on the shell: the canvas is a grid column, the diagram sits in the chat's slot. */
 const sideVar = (kind: SideKind): string => (kind === 'workflow' ? '--slot-frac' : '--side-frac')
 
-/** Widths kept in pixels before shares are dropped: they cannot be turned into a share without the window they were set in. */
-for (const old of ['plotter.sideWidth', 'plotter.sideWidth.workflow2', 'plotter.panelWidth.prototype', 'plotter.panelWidth.board', 'plotter.panelWidth.decided']) localStorage.removeItem(old)
+/** Widths kept in pixels before shares are dropped (they cannot be turned into a share without the window they were set in), and the shares of the prototype and the board, which now sit in the Build panel. */
+for (const old of ['plotter.sideWidth', 'plotter.sideWidth.workflow2', 'plotter.panelWidth.prototype', 'plotter.panelWidth.board', 'plotter.panelWidth.decided', 'plotter.panelShare.prototype', 'plotter.panelShare.board']) localStorage.removeItem(old)
 
 const share = (key: string): number | null => {
   const f = Number(localStorage.getItem(key))
@@ -91,7 +91,7 @@ export function SplitHandle({ kind }: { kind: SideKind }): React.JSX.Element {
   return <div className="split-handle" role="separator" aria-orientation="vertical" title="Drag to resize · double-click for the usual size" onPointerDown={down} onDoubleClick={reset} />
 }
 
-/** The left edge of a panel in a chat's area (a prototype, the brainstorm board, Decided). */
+/** The left edge of a panel in a chat's area (the Build panel, Decided). */
 export function PanelEdge({ kind }: { kind: PanelKind }): React.JSX.Element {
   const down = (e: React.PointerEvent<HTMLDivElement>): void => {
     const panel = e.currentTarget.parentElement

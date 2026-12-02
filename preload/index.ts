@@ -128,6 +128,16 @@ const api: PlotterApi = {
       return () => ipcRenderer.removeListener('prototype:changed', handler)
     }
   },
+  flow: {
+    list: (chatId) => ipcRenderer.invoke('flow:list', chatId),
+    get: (id) => ipcRenderer.invoke('flow:get', id),
+    save: (f) => ipcRenderer.invoke('flow:save', f),
+    onChanged: (listener) => {
+      const handler = (_e: unknown, payload: { id: string; chatId: string }): void => listener(payload)
+      ipcRenderer.on('flow:changed', handler)
+      return () => ipcRenderer.removeListener('flow:changed', handler)
+    }
+  },
   stack: {
     state: (projectId, preset) => ipcRenderer.invoke('stack:state', projectId, preset),
     set: (projectId, stack) => ipcRenderer.invoke('stack:set', projectId, stack),

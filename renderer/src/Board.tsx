@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { keptPanelWidth, PanelEdge } from './SplitHandle'
 import { byTheme, nextNoteId, type Board, type BoardNote } from '../../shared/board'
 
 /** The brainstorm board's icon: a light bulb. */
@@ -23,7 +22,7 @@ type Line = { d: string; a: string; b: string }
  * related notes. Notes can be added (Theme: idea), changed (double-click), dragged to another cluster, removed, and
  * clicked to show the message they came from; a cluster is renamed by double-clicking its name.
  */
-export function BoardPanel({ board, fresh, onChange, onJump, onClose }: { board: Board; fresh: string[]; onChange: (next: Board) => void; onJump: (msgId: string) => void; onClose: () => void }): React.JSX.Element {
+export function BoardPanel({ board, fresh, onChange, onJump }: { board: Board; fresh: string[]; onChange: (next: Board) => void; onJump: (msgId: string) => void }): React.JSX.Element {
   const [editing, setEditing] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
@@ -97,8 +96,7 @@ export function BoardPanel({ board, fresh, onChange, onJump, onClose }: { board:
   const lit = hover ? new Set([hover, ...(notes.find((n) => n.id === hover)?.links ?? []), ...notes.filter((n) => n.links?.includes(hover)).map((n) => n.id)]) : null
 
   return (
-    <aside className="board" aria-label="Brainstorm board" style={keptPanelWidth('board')}>
-      <PanelEdge kind="board" />
+    <section className="board" aria-label="Brainstorm board">
       <div className="board-head">
         <span className="board-icon">
           <BoardIcon />
@@ -114,9 +112,6 @@ export function BoardPanel({ board, fresh, onChange, onJump, onClose }: { board:
         >
           <i aria-hidden="true" />
           {board.on ? 'Adding my messages' : 'Paused'}
-        </button>
-        <button className="board-x" title="Hide the board (it stays with the chat)" aria-label="Hide the board" onClick={onClose}>
-          ×
         </button>
       </div>
       <div className="board-add">
@@ -232,6 +227,6 @@ export function BoardPanel({ board, fresh, onChange, onJump, onClose }: { board:
           )}
         </div>
       </div>
-    </aside>
+    </section>
   )
 }

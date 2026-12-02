@@ -7,12 +7,12 @@ import { WorkflowRunCard } from './Workflow'
 export function ToolRunCard({ run }: { run: ToolRun }): React.JSX.Element {
   const [open, setOpen] = useState(false)
   if (run.kind === 'workflow') return <WorkflowRunCard run={run} />
-  // a prototype Plotter drafted or changed: open it beside the chat
-  if (run.kind === 'prototype')
+  // a flow or a prototype Plotter drew or changed: open its step in the Build panel beside the chat
+  if (run.kind === 'prototype' || run.kind === 'flow')
     return (
-      <div className="toolrun prototype">
-        <button className="toolrun-head" onClick={() => run.code && window.dispatchEvent(new CustomEvent('plotter-open-prototype', { detail: run.code }))}>
-          <span className="toolrun-icon">▶</span>
+      <div className={`toolrun ${run.kind}`}>
+        <button className="toolrun-head" onClick={() => run.code && window.dispatchEvent(new CustomEvent(run.kind === 'flow' ? 'plotter-open-flow' : 'plotter-open-prototype', { detail: run.code }))}>
+          <span className="toolrun-icon">{run.kind === 'flow' ? '⇄' : '▶'}</span>
           <span className="toolrun-title">{run.title}</span>
           {run.output && <span className="toolrun-inline">{run.output}</span>}
           <span className="toolrun-toggle">Open</span>

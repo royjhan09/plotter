@@ -1,6 +1,7 @@
 import type { Decision } from './decisions'
 import type { Board } from './board'
 import type { Device, Prototype, ProtoVersions } from './prototype'
+import type { Flow } from './flow'
 /** What the window and the main process say to each other. */
 
 import type { Workflow, WorkflowEdit, WorkflowOp, WorkflowSummary } from './workflow'
@@ -26,7 +27,7 @@ export interface Attachment {
 /** Something Plotter did with one of its own tools while answering (shown in the reply as a card). */
 export interface ToolRun {
   id: string
-  kind: 'python' | 'memory' | 'connector' | 'market' | 'side' | 'image' | 'kit' | 'skill' | 'page' | 'workflow' | 'todo' | 'prototype'
+  kind: 'python' | 'memory' | 'connector' | 'market' | 'side' | 'image' | 'kit' | 'skill' | 'page' | 'workflow' | 'todo' | 'prototype' | 'flow'
   /** One line, e.g. "Ran Python", "Saved to memory", "Searched Gmail". */
   title: string
   /** Python: the code; connector: the request. */
@@ -1542,6 +1543,15 @@ export interface PlotterApi {
     renameVersion: (id: string, n: number, name: string) => Promise<ProtoVersions>
     /** A chat drafted or changed one, or a painting finished. */
     onChanged: (listener: (e: { id: string }) => void) => () => void
+  }
+  /** A chat's project flow: its screens and the ways between them (see shared/flow.ts), drawn from the brainstorm. */
+  flow: {
+    /** A chat's flows, newest first. */
+    list: (chatId: string) => Promise<Flow[]>
+    get: (id: string) => Promise<Flow | null>
+    save: (f: Flow) => Promise<Flow>
+    /** A reply drew or changed one. */
+    onChanged: (listener: (e: { id: string; chatId: string }) => void) => () => void
   }
   /** A game's stack (private add-on): which tools it uses, how each stands on this PC, and their keys. */
   stack: {

@@ -6,6 +6,9 @@ import { getChat, writeAtomic } from './store'
 import { prototypeChanged } from './appEvents'
 import type { LocalTool } from './openai'
 import { generateWithKey } from '@private/main/images'
+import { flowsOf } from './flow'
+import { boardNote } from '../shared/board'
+import { compactFlow, gapSize, gapText, protoGap } from '../shared/flow'
 import { applyProtoOps, compactPrototype, mockPrompt, mockSize, newPrototype, protoSum, screenOf, type Device, type ProtoOp, type Prototype, type ProtoVersions } from '../shared/prototype'
 
 /**
@@ -186,6 +189,7 @@ export function prototypeTools(chatId: string): LocalTool[] {
               properties: {
                 op: { type: 'string', enum: ['settings', 'add_screen', 'update_screen', 'remove_screen', 'add', 'update', 'remove'] },
                 screen: { type: 'string', description: 'The screen (name or id).' },
+                flow: { type: 'string', description: 'add_screen and update_screen: the flow screen it is built from (its id).' },
                 id: { type: 'string', description: 'add_screen: a short id; update: the element.' },
                 name: { type: 'string' },
                 title: { type: 'string' },
@@ -243,8 +247,22 @@ export function prototypeTools(chatId: string): LocalTool[] {
   ]
 }
 
-/** What the capability gives a reply: the guide, and the chat's prototype as it stands (when it has one). */
+/**
+ * What the capability gives a reply: the guide, what the prototype is built from (the brainstorm and the flow), the
+ * prototype as it stands, and what it still lacks from the flow.
+ */
 export function prototypeGuide(chatId: string): string {
   const p = prototypesOf(chatId)[0]
-  return p ? `${GUIDE}\n\nThe prototype now (the user may have changed it by hand):\n${compactPrototype(p)}` : GUIDE
+  const board = getChat(chatId)?.board
+  const flow = flowsOf(chatId)[0]
+  const gap = p && flow?.screens.length ? protoGap(flow, p) : null
+  return [
+    GUIDE,
+    board?.notes.length ? `The brainstorm (the user's own ideas):\n${boardNote(board)}` : '',
+    flow?.screens.length ? `The flow to build from: one prototype screen per flow screen (add_screen with flow: the flow screen's id), and every way between screens made real: a button for a click, the goal for reaching the end, the player's link for losing.\n${compactFlow(flow)}` : '',
+    p ? `The prototype now (the user may have changed it by hand):\n${compactPrototype(p)}` : '',
+    gap && gapSize(gap) ? `What it still lacks from the flow (add only this when asked to update it; keep everything else as it is):\n${gapText(gap)}` : ''
+  ]
+    .filter(Boolean)
+    .join('\n\n')
 }
