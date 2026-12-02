@@ -34,6 +34,7 @@ import { getUiFrame, putUiFrame, UI_FRAME_CSP } from './uiFrames'
 import { showInExplorer } from './frontExplorer'
 import { pdfHandlers } from '@private/main/pdf'
 import { addIdea, readLab, removeIdea, setLabCapture, updateIdea } from '@private/main/lab'
+import { exportSpriteFile, listSprites, newSpritePath, openSprite, revealFile, saveSpriteBytes, watchSprite } from '@private/main/pixelFiles'
 import { estimateLab, settleLab, startLab, stopLab } from './labRun'
 import { checkMarketTool, closeAllMarket, listMarket, removeMarketTool, saveMarketTool, setMarketApproval, setMarketConnected, signInTool, signOutTool } from '@private/main/market'
 import { getSkill, listSkills, readSkillFile, removeSkill, saveSkill, setSkillEnabled, uploadSkills, downloadSkill, skillCheck } from '@private/main/skills'
@@ -41,7 +42,7 @@ import { addFromCatalog, addPopular, catalog, listPlugins, popular, popularIcons
 import { answerApproval, builtinApprovals, setBuiltinApproval } from '@private/main/approvals'
 import { claudeCodeAvailable, makeProjectFolder, recentFolders, suggestProjectFolder, sendMember, sendToClaude, forgetGroup, settleStale, stopAllClaude, stopClaude } from '@private/main/claudeCode'
 import { keepRepoRules } from '@private/main/kitRules'
-import { USAGE_URL, type LabTest, type BesideChat, type Chat, type KitComponent, type KitPatch, type BrandPatch, type PluginDetailsPatch, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest } from '../shared/api'
+import { USAGE_URL, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type BrandPatch, type PluginDetailsPatch, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest } from '../shared/api'
 
 app.setName('Plotter')
 // Interactive previews live on their own scheme/origin (see uiFrames.ts). Must be registered before ready.
@@ -239,6 +240,19 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'company:labelLine': (roleId: string, label: string) => labelLine(String(roleId), String(label ?? '')),
   'company:link': (link: Omit<RoleLink, 'id'>) => linkRoles(link ?? ({} as Omit<RoleLink, 'id'>)),
   'company:unlink': (id: string) => unlinkRoles(String(id)),
+  // the pixel editor's files (the window reads and writes the sprites itself)
+  'pixel:list': () => listSprites(),
+  'pixel:open': (path: string) => openSprite(String(path ?? '')),
+  'pixel:save': (path: string, data: string) => saveSpriteBytes(String(path ?? ''), String(data ?? '')),
+  'pixel:newPath': (folder: string | null, name: string) => newSpritePath(folder ? String(folder) : null, String(name ?? '')),
+  'pixel:pick': async () => {
+    if (!win) return null
+    const r = await dialog.showOpenDialog(win, { title: 'Open a sprite', filters: [{ name: 'Sprites', extensions: ['aseprite', 'ase'] }], properties: ['openFile'] })
+    return r.canceled ? null : (r.filePaths[0] ?? null)
+  },
+  'pixel:export': (path: string, options: PixelExport) => exportSpriteFile(String(path ?? ''), options ?? { as: 'png' }),
+  'pixel:reveal': (path: string) => revealFile(String(path ?? '')),
+  'pixel:watch': (path: string | null) => watchSprite(path ? String(path) : null, (e) => emit('pixel:changed', e)),
   'lab:get': () => {
     settleLab()
     // the chat an idea came from, under its title now (it may have been named after the idea was noted)

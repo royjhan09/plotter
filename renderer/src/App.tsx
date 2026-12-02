@@ -16,7 +16,7 @@ import { CLAUDE_CODE } from '@private/renderer/ClaudeCode'
 import { ChatPane, announceRename, cleanError } from './ChatPane'
 import { RailIcon } from './RailIcon'
 // the Market, Company and Lab pages load the first time they open (not with the app)
-import { COMPANY, LAB, MARKET, Company, Lab, Market } from '@private/renderer/pages'
+import { COMPANY, LAB, MARKET, PIXEL, Company, Lab, Market, Pixel } from '@private/renderer/pages'
 import { ApprovalPrompt } from '@private/renderer/Approvals'
 import { BROWSER, BrowserPane, queueBrowserOpen } from '@private/renderer/Browser'
 import { KITS, Kits } from '@private/renderer/Kits'
@@ -199,6 +199,10 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   const [companyTab, setCompanyTab] = useState<'company' | 'companies'>('companies')
   // the Lab: untested ideas, and the tests you chose to run
   const [labOpen, setLabOpen] = useState(false)
+  // the pixel editor: sprites drawn by hand and by Claude Code
+  const [pixelOpen, setPixelOpen] = useState(false)
+  // a sprite to open at, when one was picked in the rail's panel (null: the list of sprites)
+  const [pixelStart, setPixelStart] = useState<{ path: string | null; n: number }>({ path: null, n: 0 })
   // the chat beside a page: open or not, the chat it shows, and its "new chat" signal
   const [pageChatOpen, setPageChatOpen] = useState(false)
   const [pageChatId, setPageChatId] = useState<string | null>(null)
@@ -241,6 +245,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setRolesOpen(false)
     setCompanyOpen(false)
     setLabOpen(false)
+    setPixelOpen(false)
     setProjectOpen(null)
     setSettingsTab(tab)
     setSettingsOpen(true)
@@ -293,7 +298,9 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
               ? 'company'
               : labOpen
                 ? 'lab'
-                : null
+                : pixelOpen
+                  ? 'pixel'
+                  : null
   /** Closes every full page and the hover panel (before opening one). */
   const closePages = (): void => {
     setSettingsOpen(false)
@@ -302,6 +309,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setRolesOpen(false)
     setCompanyOpen(false)
     setLabOpen(false)
+    setPixelOpen(false)
     setProjectOpen(null)
     setPanel(null)
   }
@@ -312,6 +320,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     project: (id) => (closePages(), setProjectOpen(id)),
     chat: (id) => (closePages(), openChat(id)),
     lab: () => (closePages(), setLabOpen(true)),
+    pixel: (path) => (closePages(), setPixelStart((s) => ({ path: path ?? null, n: s.n + 1 })), setPixelOpen(true)),
     role: (id) => (closePages(), setRoleStart(id ?? null), setRolesOpen(true)),
     kits: (open) => (closePages(), setKitsStart(open), setKitsOpen(true)),
     settings: (tab) => (setPanel(null), openSettings(tab))
@@ -355,6 +364,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setRolesOpen(false)
     setCompanyOpen(false)
     setLabOpen(false)
+    setPixelOpen(false)
     setProjectOpen(null)
     if (where === 'right') setSplit(true)
     const other = where === 'left' ? rightId : leftId
@@ -374,6 +384,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setRolesOpen(false)
     setCompanyOpen(false)
     setLabOpen(false)
+    setPixelOpen(false)
     setProjectOpen(null)
     setSideNew(side, 'chatgpt')
     setSideId(side, null)
@@ -387,6 +398,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setRolesOpen(false)
     setCompanyOpen(false)
     setLabOpen(false)
+    setPixelOpen(false)
     setProjectOpen(null)
     const where: 'left' | 'right' = beside ? (side === 'left' ? 'right' : 'left') : side
     if (where === 'right') setSplit(true)
@@ -458,6 +470,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setRolesOpen(false)
     setCompanyOpen(false)
     setLabOpen(false)
+    setPixelOpen(false)
     setProjectOpen(p.id)
   }
   /** A new team chat (roles working on one purpose together), on the focused side, its purpose typed in. */
@@ -469,6 +482,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setRolesOpen(false)
     setCompanyOpen(false)
     setLabOpen(false)
+    setPixelOpen(false)
     setSideNew(side, 'chatgpt', team.purpose, undefined, undefined, undefined, team)
     setSideId(side, null)
   }
@@ -481,6 +495,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setRolesOpen(false)
     setCompanyOpen(false)
     setLabOpen(false)
+    setPixelOpen(false)
     // a Claude Code role works in a Claude Code chat (in a project folder); the others in a ChatGPT chat
     const engine = roles.find((r) => r.id === roleId)?.engine === 'claude' && CLAUDE_CODE ? 'claude' : 'chatgpt'
     setSideNew(side, engine, seed, undefined, projectId, roleId)
@@ -495,6 +510,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setRolesOpen(false)
     setCompanyOpen(false)
     setLabOpen(false)
+    setPixelOpen(false)
     setSideNew(side, kind, undefined, undefined, projectId)
     setSideId(side, null)
   }
@@ -554,6 +570,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setRolesOpen(false)
     setCompanyOpen(false)
     setLabOpen(false)
+    setPixelOpen(false)
     if (where === 'right') setSplit(true)
     setProjectOpen(null)
     setSideNew(where, kind)
@@ -587,7 +604,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   // panel beside it (a diagram, a document), or two chats side by side. Dropped on a side, it replaces what is there.
   // A page is never beside anything: while one is open, the panel waits until the chats are back.
   type DropKey = 'left' | 'right' | 'side'
-  const pageOpen = settingsOpen || marketOpen || kitsOpen || rolesOpen || companyOpen || labOpen || !!openProject
+  const pageOpen = settingsOpen || marketOpen || kitsOpen || rolesOpen || companyOpen || labOpen || pixelOpen || !!openProject
   const [dropZones, setDropZones] = useState<{ key: DropKey; x1: number; x2: number; label: string }[] | null>(null)
   useLayoutEffect(() => {
     if (!dragging) return setDropZones(null)
@@ -721,6 +738,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
                 setRolesOpen(false)
                 setCompanyOpen(false)
                 setLabOpen(false)
+                setPixelOpen(false)
                 setMarketOpen(!marketOpen)
               }}
             >
@@ -741,6 +759,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
                 setProjectOpen(null)
                 setPanel(null)
                 setLabOpen(false)
+                setPixelOpen(false)
                 setCompanyTab('companies')
                 setCompanyOpen(!companyOpen)
               }}
@@ -762,10 +781,32 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
                 setCompanyOpen(false)
                 setProjectOpen(null)
                 setPanel(null)
+                setPixelOpen(false)
                 setLabOpen(!labOpen)
               }}
             >
               <RailIcon name="lab" />
+            </button>
+          )}
+          {PIXEL && (
+            <button
+              className={`rail-btn ${pixelOpen ? 'on' : ''}`}
+              onMouseEnter={() => hoverIn('pixel')}
+              onMouseLeave={hoverOut}
+              title="Pixel editor: sprites and their animations"
+              onClick={() => {
+                setSettingsOpen(false)
+                setMarketOpen(false)
+                setKitsOpen(false)
+                setRolesOpen(false)
+                setCompanyOpen(false)
+                setProjectOpen(null)
+                setPanel(null)
+                setLabOpen(false)
+                setPixelOpen(!pixelOpen)
+              }}
+            >
+              <RailIcon name="pixel" />
             </button>
           )}
           {ROLES && (
@@ -782,6 +823,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
                 setPanel(null)
                 setCompanyOpen(false)
                 setLabOpen(false)
+                setPixelOpen(false)
                 setRolesOpen(!rolesOpen)
               }}
             >
@@ -802,6 +844,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
                 setRolesOpen(false)
                 setCompanyOpen(false)
                 setLabOpen(false)
+                setPixelOpen(false)
                 setKitsOpen(!kitsOpen)
               }}
             >
@@ -933,6 +976,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
                 setRolesOpen(false)
                 setCompanyOpen(false)
                 setLabOpen(false)
+                setPixelOpen(false)
                 setProjectOpen(id)
                 if (!pinned) setPanel(null)
               }}
@@ -999,9 +1043,15 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
             onClose={() => setLabOpen(false)}
             onOpenChat={(id) => {
               setLabOpen(false)
+              setPixelOpen(false)
               openChat(id)
             }}
           />
+        </Suspense>
+      )}
+      {pixelOpen && !settingsOpen && !marketOpen && !kitsOpen && !rolesOpen && !companyOpen && !labOpen && !openProject && (
+        <Suspense fallback={<div className="page-loading" />}>
+          <Pixel key={pixelStart.n} {...(pixelStart.n ? { start: pixelStart.path } : {})} onClose={() => setPixelOpen(false)} />
         </Suspense>
       )}
       {rolesOpen && !settingsOpen && !marketOpen && !kitsOpen && (
@@ -1104,7 +1154,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
 
       <div
         className={`panes ${split ? 'split' : ''}`}
-        hidden={settingsOpen || marketOpen || kitsOpen || rolesOpen || companyOpen || labOpen || !!openProject}
+        hidden={settingsOpen || marketOpen || kitsOpen || rolesOpen || companyOpen || labOpen || pixelOpen || !!openProject}
         onDragOver={onPanesDragOver}
         onDragLeave={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropSide(null)

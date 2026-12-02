@@ -1275,7 +1275,7 @@ export interface SendRequest {
 }
 
 /** The pages the chat beside a page can be opened on. */
-export type PageKind = 'company' | 'roles' | 'market' | 'lab' | 'kits' | 'settings' | 'project'
+export type PageKind = 'company' | 'roles' | 'market' | 'lab' | 'pixel' | 'kits' | 'settings' | 'project'
 
 /** Settings → Features. */
 export interface Features {
@@ -1386,6 +1386,27 @@ export interface LabIdea {
   error?: string
 }
 
+/** A sprite file the pixel editor can open. */
+export interface PixelFile {
+  path: string
+  name: string
+  folder: string
+  modified: number
+}
+
+/** How a sprite is written out for a game (see the pixel editor's export). */
+export interface PixelExport {
+  as: 'png' | 'frames' | 'sheet' | 'godot'
+  out?: string
+  frame?: number
+  tag?: string
+  scale?: number
+  layout?: 'horizontal' | 'vertical' | 'grid'
+  columns?: number
+  padding?: number
+  json?: 'hash' | 'array'
+}
+
 export interface LabState {
   ideas: LabIdea[]
   capture: boolean
@@ -1474,6 +1495,23 @@ export interface PlotterApi {
     save: (todo: Partial<Todo> & { title?: string }) => Promise<Todo>
     remove: (id: string) => Promise<void>
     onChanged: (listener: () => void) => () => void
+  }
+  /** The pixel editor: .aseprite sprites, read and written by the window's own engine. */
+  pixel: {
+    /** Sprites in Plotter's folder and the Claude Code project folders, newest first. */
+    list: () => Promise<{ files: PixelFile[]; folders: string[] }>
+    /** The file's bytes (base64). */
+    open: (path: string) => Promise<{ data: string; modified: number }>
+    save: (path: string, data: string) => Promise<{ modified: number }>
+    /** A free path for a new sprite (Plotter's folder when no folder is given). */
+    newPath: (folder: string | null, name: string) => Promise<string>
+    /** Chooses a sprite with the system's dialog (null: none, or no window). */
+    pick: () => Promise<string | null>
+    export: (path: string, options: PixelExport) => Promise<string[]>
+    reveal: (path: string) => Promise<void>
+    /** Watches the open sprite for changes made outside the editor (by Claude Code); null stops. */
+    watch: (path: string | null) => Promise<void>
+    onChanged: (listener: (e: { path: string; modified: number }) => void) => () => void
   }
   lab: {
     get: () => Promise<LabState>

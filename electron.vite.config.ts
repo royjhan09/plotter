@@ -10,6 +10,8 @@ import react from '@vitejs/plugin-react'
  */
 const privateDir = existsSync(resolve('private/main')) ? resolve('private') : resolve('private-stub')
 const alias = { '@private': privateDir }
+// the pixel editor's tools for Claude Code: a process of their own (private add-on)
+const pixelTools: Record<string, string> = existsSync(resolve('private/main/pixelMcp.ts')) ? { pixelMcp: resolve('private/main/pixelMcp.ts') } : {}
 
 /** Plotter: main (Electron + sign-in + model calls), preload (the window's only door), renderer (React). */
 export default defineConfig({
@@ -17,7 +19,7 @@ export default defineConfig({
     resolve: { alias },
     build: {
       outDir: resolve('out/main'),
-      rollupOptions: { input: { index: resolve('main/index.ts') } }
+      rollupOptions: { input: { index: resolve('main/index.ts'), ...pixelTools } }
     }
   },
   preload: {

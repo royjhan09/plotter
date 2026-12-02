@@ -21,6 +21,7 @@ export const PAGE_NAMES: Record<PageKind, string> = {
   roles: 'the Roles page (the roles: ChatGPT with a job, its skills, plugins and look)',
   market: 'the Market (plugins, skills and abilities)',
   lab: 'the Lab (ideas to try and their tests)',
+  pixel: 'the Pixel editor (sprites: layers, frames, animation tags; Claude Code draws on them with its pixel tools)',
   kits: 'the Design kits page (design rules, components and brands)',
   settings: 'Settings',
   project: 'a project page (its chats, shared memory and roles)'
@@ -256,6 +257,7 @@ const PAGE_ACTIONS: Record<PageKind, Record<string, string>> = {
     'images:setOptions': '({model?: modelId, quality?: low|medium|high}) the image model and default quality',
     'images:setOn': '(on: boolean) image generation on or off'
   },
+  pixel: {},
   lab: {
     'lab:add': '({title, claim}) a new idea to test',
     'lab:update': '(ideaId, change) change an idea (title, claim, status)',
@@ -311,6 +313,7 @@ const PAGE_READS: Record<PageKind, string[]> = {
   roles: ['roles:list'],
   market: ['plugins:list', 'skills:list', 'market:list', 'plugins:popular', 'plugins:catalog', 'images:status'],
   lab: ['lab:get'],
+  pixel: ['pixel:list'],
   kits: ['kits:list', 'brands:list'],
   settings: ['features:get', 'memory:list', 'connectors:list', 'images:status'],
   project: ['projects:list', 'roles:list', 'kits:list', 'brands:list']

@@ -42,6 +42,7 @@ const listeners = {
   company: new Set<() => void>(),
   pageActed: new Set<(e: { action: string; args: unknown[] }) => void>(),
   lab: new Set<() => void>(),
+  pixel: new Set<(e: { path: string; modified: number }) => void>(),
   todos: new Set<() => void>(),
   browserOpen: new Set<(url: string) => void>(),
   browserAgent: new Set<(a: { who: string; what: string }) => void>(),
@@ -62,6 +63,7 @@ export function installDevBridge(): void {
   events.addEventListener('company:changed', () => listeners.company.forEach((l) => l()))
   events.addEventListener('page:acted', (e) => listeners.pageActed.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('lab:changed', () => listeners.lab.forEach((l) => l()))
+  events.addEventListener('pixel:changed', (e) => listeners.pixel.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('todos:changed', () => listeners.todos.forEach((l) => l()))
   events.addEventListener('browser:open', (e) => listeners.browserOpen.forEach((l) => l(JSON.parse((e as MessageEvent).data).url)))
   events.addEventListener('browser:agent', (e) => listeners.browserAgent.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
@@ -170,6 +172,20 @@ export function installDevBridge(): void {
       onChanged: (listener) => {
         listeners.todos.add(listener)
         return () => listeners.todos.delete(listener)
+      }
+    },
+    pixel: {
+      list: () => call('pixel:list'),
+      open: (path) => call('pixel:open', path),
+      save: (path, data) => call('pixel:save', path, data),
+      newPath: (folder, name) => call('pixel:newPath', folder, name),
+      pick: () => call('pixel:pick'),
+      export: (path, options) => call('pixel:export', path, options),
+      reveal: (path) => call('pixel:reveal', path),
+      watch: (path) => call('pixel:watch', path),
+      onChanged: (l) => {
+        listeners.pixel.add(l)
+        return () => listeners.pixel.delete(l)
       }
     },
     lab: {

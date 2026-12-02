@@ -112,6 +112,21 @@ const api: PlotterApi = {
       return () => ipcRenderer.removeListener('todos:changed', handler)
     }
   },
+  pixel: {
+    list: () => ipcRenderer.invoke('pixel:list'),
+    open: (path) => ipcRenderer.invoke('pixel:open', path),
+    save: (path, data) => ipcRenderer.invoke('pixel:save', path, data),
+    newPath: (folder, name) => ipcRenderer.invoke('pixel:newPath', folder, name),
+    pick: () => ipcRenderer.invoke('pixel:pick'),
+    export: (path, options) => ipcRenderer.invoke('pixel:export', path, options),
+    reveal: (path) => ipcRenderer.invoke('pixel:reveal', path),
+    watch: (path) => ipcRenderer.invoke('pixel:watch', path),
+    onChanged: (listener) => {
+      const handler = (_e: unknown, payload: { path: string; modified: number }): void => listener(payload)
+      ipcRenderer.on('pixel:changed', handler)
+      return () => ipcRenderer.removeListener('pixel:changed', handler)
+    }
+  },
   lab: {
     get: () => ipcRenderer.invoke('lab:get'),
     add: (idea) => ipcRenderer.invoke('lab:add', idea),

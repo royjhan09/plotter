@@ -3,14 +3,15 @@ import type { Tab as SettingsTab } from '../../renderer/src/Settings'
 
 /** Public stand-in for the rail's hover panels (in Plotter's private folder): the icons open their pages only. */
 export const RAIL_PANELS = false
-export type PagePanel = 'market' | 'company' | 'lab' | 'roles' | 'kits' | 'settings'
-export const PAGE_TITLE: Record<PagePanel, string> = { market: 'Market', company: 'My company', lab: 'Lab', roles: 'Roles', kits: 'Design kits', settings: 'Settings' }
+export type PagePanel = 'market' | 'company' | 'lab' | 'pixel' | 'roles' | 'kits' | 'settings'
+export const PAGE_TITLE: Record<PagePanel, string> = { market: 'Market', company: 'My company', lab: 'Lab', pixel: 'Pixel editor', roles: 'Roles', kits: 'Design kits', settings: 'Settings' }
 export interface PanelGo {
   market: (open: { page?: 'plugins' | 'skills' | 'abilities'; pluginId?: string; toolId?: string }) => void
   company: (tab?: 'company' | 'companies') => void
   project: (id: string) => void
   chat: (id: string) => void
   lab: () => void
+  pixel: (path?: string) => void
   role: (id?: string) => void
   kits: (open: { kitId?: string; brandId?: string; perf?: boolean }) => void
   settings: (tab: SettingsTab) => void

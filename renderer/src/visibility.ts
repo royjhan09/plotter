@@ -107,6 +107,13 @@ export const VISIBILITY: VisibilityGroup[] = [
         tradeoff: `${MOVED} The public stand-in has no Lab: chats are not asked to note ideas.`
       },
       {
+        name: 'The pixel editor',
+        now: 'private',
+        advice: 'keep-private',
+        why: 'Sprites as .aseprite files (layers, frames, tags), drawn by hand and by Claude Code with its pixel tools, shown live as they change; exported as PNGs, sprite sheets with JSON, or a Godot SpriteFrames.',
+        tradeoff: `${MOVED} The public stand-in has no pixel editor, and Claude Code chats get no pixel tools.`
+      },
+      {
         name: 'The browser pane',
         now: 'private',
         advice: 'keep-private',
