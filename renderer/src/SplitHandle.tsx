@@ -1,107 +1,103 @@
 /**
- * The line between the chat and a panel beside it (a canvas, a workflow): drag it to share the screen differently,
- * double-click it to go back to the usual split. The width is kept for next time, for each kind of panel (a diagram
- * and its chat half and half; a document beside the chat, a little under half).
+ * The line between the chat and a panel beside it: drag it to share the screen differently, double-click it to go
+ * back to the usual split. What is kept is the panel's SHARE of the room (not its width in pixels), for each kind of
+ * panel, so the split holds when the window is made bigger or smaller.
+ *
+ * Two places a panel can be: beside the chat across the window (the document canvas: a grid column of the shell,
+ * --side-frac), or inside the chat's own area under its top bar (the workflow diagram's slot, --slot-frac; the
+ * prototype, the brainstorm board and Decided, each its own width).
  */
 
 export type SideKind = 'workflow' | 'canvas'
-/** Where a kind of panel's width is kept (the document panel keeps the older, shared key; the diagram's starts afresh
- *  from when it went back to half and half, so a width dragged before then does not hold it off). */
-const keyOf = (kind: SideKind): string => (kind === 'workflow' ? 'plotter.sideWidth.workflow2' : 'plotter.sideWidth')
-/** The narrowest the chat and the panel may get. */
+export type PanelKind = 'prototype' | 'board' | 'decided'
+
+/** The narrowest the chat may get beside a panel, and the narrowest a panel may get. */
 const MIN_CHAT = 360
 const MIN_SIDE = 320
+const PANEL_MIN: Record<PanelKind, number> = { prototype: 420, board: 280, decided: 220 }
 
-const shellOf = (el: Element | null): HTMLElement | null => el?.closest<HTMLElement>('.shell') ?? null
+const sideKey = (kind: SideKind): string => `plotter.sideShare.${kind}`
+const panelKey = (kind: PanelKind): string => `plotter.panelShare.${kind}`
+/** Each kind's share variable on the shell: the canvas is a grid column, the diagram sits in the chat's slot. */
+const sideVar = (kind: SideKind): string => (kind === 'workflow' ? '--slot-frac' : '--side-frac')
 
-function setWidth(shell: HTMLElement, px: number | null): void {
-  if (px === null) shell.style.removeProperty('--side-w')
-  else shell.style.setProperty('--side-w', `${Math.round(px)}px`)
+/** Widths kept in pixels before shares are dropped: they cannot be turned into a share without the window they were set in. */
+for (const old of ['plotter.sideWidth', 'plotter.sideWidth.workflow2', 'plotter.panelWidth.prototype', 'plotter.panelWidth.board', 'plotter.panelWidth.decided']) localStorage.removeItem(old)
+
+const share = (key: string): number | null => {
+  const f = Number(localStorage.getItem(key))
+  return f > 0 && f < 1 ? f : null
 }
 
-/** The kept width, as the shell's style (read once; the handle changes it directly while dragging). */
+/** The kept share of a panel beside the chat, as the shell's style (none: the usual split). */
 export function keptSideWidth(kind: SideKind): React.CSSProperties {
-  const px = Number(localStorage.getItem(keyOf(kind)))
-  return px > 0 ? ({ ['--side-w' as string]: `${Math.round(px)}px` } as React.CSSProperties) : {}
+  const f = share(sideKey(kind))
+  return f ? ({ [sideVar(kind)]: f.toFixed(4) } as React.CSSProperties) : {}
 }
 
+/** The kept share of a panel in the chat's area, as its style (none: its usual width). */
+export function keptPanelWidth(kind: PanelKind): React.CSSProperties {
+  const f = share(panelKey(kind))
+  return f ? { width: `${(f * 100).toFixed(2)}%` } : {}
+}
+
+/**
+ * Drags an edge: the panel follows the pointer directly (no re-render while dragging) and the share is kept when let
+ * go. room: the width the share is of; apply: sets the share while dragging; key: where it is kept.
+ */
+function dragEdge(e: React.PointerEvent<HTMLDivElement>, panel: HTMLElement, room: { left: number; width: number }, min: number, apply: (f: number) => void, key: string): void {
+  const handle = e.currentTarget
+  e.preventDefault()
+  const right = panel.getBoundingClientRect().right
+  const max = Math.max(min, right - room.left - MIN_CHAT)
+  handle.setPointerCapture(e.pointerId)
+  document.body.classList.add('resizing-side')
+  let f = panel.getBoundingClientRect().width / room.width
+  const move = (ev: PointerEvent): void => {
+    f = Math.max(min, Math.min(max, right - ev.clientX)) / room.width
+    apply(f)
+  }
+  const up = (): void => {
+    handle.removeEventListener('pointermove', move)
+    handle.removeEventListener('pointerup', up)
+    handle.removeEventListener('pointercancel', up)
+    document.body.classList.remove('resizing-side')
+    localStorage.setItem(key, f.toFixed(4))
+  }
+  handle.addEventListener('pointermove', move)
+  handle.addEventListener('pointerup', up)
+  handle.addEventListener('pointercancel', up)
+}
+
+/** The edge of a panel beside the chat (the canvas, the workflow diagram). */
 export function SplitHandle({ kind }: { kind: SideKind }): React.JSX.Element {
   const down = (e: React.PointerEvent<HTMLDivElement>): void => {
-    const handle = e.currentTarget
-    const shell = shellOf(handle)
-    const panel = handle.parentElement
+    const shell = e.currentTarget.closest<HTMLElement>('.shell')
+    const panel = e.currentTarget.parentElement
     if (!shell || !panel) return
-    e.preventDefault()
-    const right = panel.getBoundingClientRect().right
-    // the chat keeps at least MIN_CHAT beside the rail (and the chat list, when it is docked)
+    // the room the share is of: the chat's area for the diagram (it sits in the chat's slot); for the canvas, the
+    // chat and the canvas together (the grid's room beside the rail and a docked list)
+    const row = kind === 'workflow' ? panel.closest('.pane-row')?.getBoundingClientRect() : null
     const chat = shell.querySelector('.panes')?.getBoundingClientRect()
-    const max = chat ? right - chat.left - MIN_CHAT : right - MIN_CHAT
-    handle.setPointerCapture(e.pointerId)
-    document.body.classList.add('resizing-side')
-    let px = right - e.clientX
-    const move = (ev: PointerEvent): void => {
-      px = Math.max(MIN_SIDE, Math.min(max, right - ev.clientX))
-      setWidth(shell, px)
-    }
-    const up = (): void => {
-      handle.removeEventListener('pointermove', move)
-      handle.removeEventListener('pointerup', up)
-      handle.removeEventListener('pointercancel', up)
-      document.body.classList.remove('resizing-side')
-      localStorage.setItem(keyOf(kind), String(Math.round(px)))
-    }
-    handle.addEventListener('pointermove', move)
-    handle.addEventListener('pointerup', up)
-    handle.addEventListener('pointercancel', up)
+    const right = panel.getBoundingClientRect().right
+    const room = row ? { left: row.left, width: row.width } : chat ? { left: chat.left, width: right - chat.left } : null
+    if (!room) return
+    dragEdge(e, panel, room, MIN_SIDE, (f) => shell.style.setProperty(sideVar(kind), f.toFixed(4)), sideKey(kind))
   }
   const reset = (e: React.MouseEvent<HTMLDivElement>): void => {
-    const shell = shellOf(e.currentTarget)
-    if (shell) setWidth(shell, null)
-    localStorage.removeItem(keyOf(kind))
+    e.currentTarget.closest<HTMLElement>('.shell')?.style.removeProperty(sideVar(kind))
+    localStorage.removeItem(sideKey(kind))
   }
   return <div className="split-handle" role="separator" aria-orientation="vertical" title="Drag to resize · double-click for the usual size" onPointerDown={down} onDoubleClick={reset} />
 }
 
-/** A panel inside a chat's own area (a prototype, the brainstorm board, what was decided), resized by its left edge. */
-export type PanelKind = 'prototype' | 'board' | 'decided'
-const panelKey = (kind: PanelKind): string => `plotter.panelWidth.${kind}`
-/** The narrowest each panel may get (the chat keeps at least MIN_CHAT beside it). */
-const PANEL_MIN: Record<PanelKind, number> = { prototype: 420, board: 280, decided: 220 }
-
-/** The width the user last dragged this kind of panel to, as its style (none: its usual width). */
-export function keptPanelWidth(kind: PanelKind): React.CSSProperties {
-  const px = Number(localStorage.getItem(panelKey(kind)))
-  return px > 0 ? { width: `${Math.round(px)}px` } : {}
-}
-
-/** The line between the chat and a panel in its area: drag to share the space differently, double-click for the usual size. */
+/** The left edge of a panel in a chat's area (a prototype, the brainstorm board, Decided). */
 export function PanelEdge({ kind }: { kind: PanelKind }): React.JSX.Element {
   const down = (e: React.PointerEvent<HTMLDivElement>): void => {
-    const handle = e.currentTarget
-    const panel = handle.parentElement
-    const chat = panel?.parentElement?.querySelector('.pane-col')?.getBoundingClientRect()
-    if (!panel || !chat) return
-    e.preventDefault()
-    const right = panel.getBoundingClientRect().right
-    const max = Math.max(PANEL_MIN[kind], right - chat.left - MIN_CHAT)
-    handle.setPointerCapture(e.pointerId)
-    document.body.classList.add('resizing-side')
-    let px = panel.getBoundingClientRect().width
-    // the panel follows the pointer directly (no re-render while dragging); the width is kept when let go
-    const move = (ev: PointerEvent): void => {
-      px = Math.max(PANEL_MIN[kind], Math.min(max, right - ev.clientX))
-      panel.style.width = `${Math.round(px)}px`
-    }
-    const up = (): void => {
-      handle.removeEventListener('pointermove', move)
-      handle.removeEventListener('pointerup', up)
-      handle.removeEventListener('pointercancel', up)
-      document.body.classList.remove('resizing-side')
-      localStorage.setItem(panelKey(kind), String(Math.round(px)))
-    }
-    handle.addEventListener('pointermove', move)
-    handle.addEventListener('pointerup', up)
-    handle.addEventListener('pointercancel', up)
+    const panel = e.currentTarget.parentElement
+    const row = panel?.parentElement?.getBoundingClientRect()
+    if (!panel || !row) return
+    dragEdge(e, panel, { left: row.left, width: row.width }, PANEL_MIN[kind], (f) => void (panel.style.width = `${(f * 100).toFixed(2)}%`), panelKey(kind))
   }
   const reset = (e: React.MouseEvent<HTMLDivElement>): void => {
     e.currentTarget.parentElement?.style.removeProperty('width')

@@ -1590,7 +1590,7 @@ body,
 
 /* ---------- canvas: editable document/code beside the chat ---------- */
 .shell.with-canvas {
-  grid-template-columns: 264px minmax(360px, 1fr) clamp(320px, var(--side-w, calc((100% - 264px) * var(--side-frac, 0.46))), calc(100% - 264px - 360px));
+  grid-template-columns: 264px minmax(360px, 1fr) clamp(320px, calc((100% - 264px) * var(--side-frac, 0.46)), calc(100% - 264px - 360px));
 }
 /* the panel's share of the room beside the rail (an exact size: a share left to the grid came out half and half);
    a workflow diagram and its chat share it half and half; a document a little under half */
@@ -1614,7 +1614,7 @@ body,
 /* where a chat's diagram is drawn: on the right of the chat, under its top bar (empty, it takes no room) */
 .pane-slot {
   display: flex;
-  flex: 0 0 clamp(320px, var(--side-w, 50%), calc(100% - 340px));
+  flex: 0 0 clamp(320px, calc(var(--slot-frac, 0.5) * 100%), calc(100% - 340px));
   min-width: 0;
   min-height: 0;
 }
@@ -2215,10 +2215,10 @@ body.resizing-side webview {
   grid-template-columns: 56px 264px 1fr;
 }
 .shell.with-canvas {
-  grid-template-columns: 56px minmax(360px, 1fr) clamp(320px, var(--side-w, calc((100% - 56px) * var(--side-frac, 0.46))), calc(100% - 56px - 360px));
+  grid-template-columns: 56px minmax(360px, 1fr) clamp(320px, calc((100% - 56px) * var(--side-frac, 0.46)), calc(100% - 56px - 360px));
 }
 .shell.with-canvas.pinned {
-  grid-template-columns: 56px 264px minmax(360px, 1fr) clamp(320px, var(--side-w, calc((100% - 320px) * var(--side-frac, 0.46))), calc(100% - 320px - 360px));
+  grid-template-columns: 56px 264px minmax(360px, 1fr) clamp(320px, calc((100% - 320px) * var(--side-frac, 0.46)), calc(100% - 320px - 360px));
 }
 
 .rail {
@@ -2371,7 +2371,7 @@ body.resizing-side webview {
 @media (max-width: 1150px) {
   .shell.with-canvas,
   .shell.with-canvas.pinned {
-    grid-template-columns: 56px minmax(300px, 1fr) clamp(320px, var(--side-w, calc((100% - 56px) * var(--side-frac, 0.5))), calc(100% - 56px - 300px));
+    grid-template-columns: 56px minmax(300px, 1fr) clamp(320px, calc((100% - 56px) * var(--side-frac, 0.5)), calc(100% - 56px - 300px));
   }
   .shell.with-canvas.pinned .sidebar {
     position: absolute;
@@ -17310,6 +17310,8 @@ button.todos-group-head {
 .board,
 .decided {
   position: relative;
+  /* a kept share never squeezes the chat below what can be read */
+  max-width: calc(100% - 360px);
 }
 .proto.full {
   width: auto !important;
