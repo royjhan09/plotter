@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { ToolRun } from '../../shared/api'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { MAPPER_IDENTITY, type ToolRun } from '../../shared/api'
 import { SplitHandle } from './SplitHandle'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { RolesContext } from './roles'
@@ -41,7 +41,6 @@ import {
   ideaAffects,
   ideaNet,
   fromOf,
-  measureOrigins,
   type MeasureField,
   previewMove,
   stepSlots,
@@ -77,24 +76,8 @@ export function useWorkflow(): WorkflowApi {
  */
 export function MapperAvatar({ size = 30, working = false, className = '' }: { size?: number; working?: boolean; className?: string }): React.JSX.Element {
   const role = useContext(RolesContext).find((r) => r.builtin === 'workflow-mapper')
-  // its own gradient id: a shared one breaks every copy whose first match is hidden (the chat, in full screen)
-  const g = `mapper-g${useId().replace(/:/g, '')}`
-  if (role) return <RoleBot identity={role.identity} replies={role.replies} size={size} working={working} className={className} />
-  return (
-    <svg className={`mapper-avatar ${working ? 'working' : ''} ${className}`} viewBox="0 0 32 32" width={size} height={size} aria-hidden="true">
-      <defs>
-        <linearGradient id={g} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#69db7c" />
-          <stop offset="1" stopColor="#2f9e44" />
-        </linearGradient>
-      </defs>
-      <circle cx="16" cy="16" r="15" fill={`url(#${g})`} />
-      <path className="mapper-line" d="M9 12 C13 12 13 20 17 20 M17 20 C20 20 20 12 23 12" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" />
-      <rect x="5.5" y="9.5" width="6" height="5" rx="1.6" fill="#fff" />
-      <rect className="mapper-mid" x="14" y="17.5" width="6" height="5" rx="1.6" fill="#ffe066" />
-      <rect x="21" y="9.5" width="6" height="5" rx="1.6" fill="#fff" />
-    </svg>
-  )
+  // always the role's face: its look ships with Plotter, so it is right before the roles have loaded
+  return <RoleBot identity={role?.identity ?? MAPPER_IDENTITY} replies={role?.replies ?? 0} size={size} working={working} className={className} />
 }
 
 /** The card a mapper's tool leaves in its reply: what it drew, and a way to open the diagram. */
@@ -354,7 +337,7 @@ export async function downloadWorkflow(wf: Workflow, c: WorkflowCopy, format: Wo
     const { log: _log, chatId: _c, ...rest } = wf
     return save(`${wf.title}.plotter-workflow.json`, text(JSON.stringify({ plotterWorkflow: 1, ...rest }, null, 2), 'application/json'))
   }
-  if (format === 'csv') return save(`${base}.csv`, new Blob(['﻿', toCsv(wf, c)], { type: 'text/csv;charset=utf-8' }))
+  if (format === 'csv') return save(`${base}.csv`, new Blob(['﻿', toCsv(c)], { type: 'text/csv;charset=utf-8' }))
   if (format === 'md') return save(`${base}.md`, text(toMarkdown(wf, c), 'text/markdown'))
   if (format === 'mmd') return save(`${base}.mmd`, text(toMermaid(c)))
   return save(`${base}.drawio`, text(toDrawio(wf, c), 'application/xml'))
@@ -927,10 +910,9 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   const stages = useMemo(() => (wf && copy ? workflowStages(wf, copy) : []), [wf, copy])
   // the next move: a card naming it, and the steps it is about pulsing with a ring (game-like: you always see what to do)
   const move = useMemo(() => (wf && copy ? nextMove(wf, copy) : null), [wf, copy])
-  const [moveOff, setMoveOff] = useState<string | null>(null)
   const [moveAt, setMoveAt] = useState(0)
   const moveKey = move ? `${move.stage}:${move.title}` : ''
-  const showMove = !!move && moveOff !== move.stage
+  const showMove = !!move
   // a step that stops being part of the move (measured, given ideas) pops a check once
   const [cleared, setCleared] = useState<Set<string>>(new Set())
   const lastMove = useRef<{ stage: string; ids: Set<string> }>({ stage: '', ids: new Set() })
@@ -1527,7 +1509,6 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
 
   const c = cam.current
   const t = totals(copy)
-  const origins = measureOrigins(copy)
   const now = performance.now()
   const f = fresh.current
   const pos = (id: string): Placed | undefined => {

@@ -1236,7 +1236,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const roleById = (id: string | undefined): RoleEntity | undefined => (id ? roles.find((r) => r.id === id) : undefined)
   // the Workflow mapper: Plotter's own role (its face from the Roles page; a plain badge in a build without roles)
   const mapperRole = roles.find((r) => r.builtin === 'workflow-mapper')
-  const guestFace = (size: number, working = false): React.JSX.Element => (mapperRole ? <RoleBot identity={mapperRole.identity} replies={mapperRole.replies} size={size} working={working} /> : <MapperAvatar size={size} working={working} />)
+  const guestFace = (size: number, working = false): React.JSX.Element => <MapperAvatar size={size} working={working} />
   // the @ picker in a tag-mode group: members whose name starts with what follows the last @
   const mention = (() => {
     const t = chat ? chat.team : newTeam

@@ -11,6 +11,7 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "deadcode": "node scripts/dead-code.mjs",
     "test": "vitest run",
     "postinstall": "install-electron"
   },

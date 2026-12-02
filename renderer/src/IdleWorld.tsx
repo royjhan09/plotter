@@ -3,16 +3,15 @@ import { useEffect, useRef, useState } from 'react'
 /**
  * The mascot's own little world, growing while you are away (the chat's welcome). Left alone, the soft round patch of
  * sky behind it widens, a stage at a time, in its own style: more of the same white clouds come into it, its sun moves
- * out with its edge, and its mound of earth runs out to the sides with sprouts and flowers like its own. It stops one
- * stage short of filling the space: a wide round sky behind the mascot, never the whole top (the top bar and the corners
- * stay as they are). Only above the line: nothing is drawn under it. Anything you do (move, type, scroll) folds it back.
+ * out with its edge, and its mound of earth runs out to the sides with sprouts and flowers like its own, to a round sky
+ * behind the mascot that never fills the space (the top bar and the sides stay as they are). Only above the line:
+ * nothing is drawn under it. Anything you do (move, type, scroll) folds it back.
  */
 
 /** Seconds of quiet before it starts growing, and between stages. */
 const START = 30
 const STEP = 20
-// the last size (SKY[5]) filled the whole top, the top bar too: it grows only as far as the one before
-export const IDLE_STAGES = 4
+export const IDLE_STAGES = 3
 
 /** How far the world has grown: 0 while you are busy, up to IDLE_STAGES after a long quiet. */
 export function useIdleStage(on: boolean): number {
@@ -61,8 +60,8 @@ function anchorIn(world: HTMLElement): Anchor | null {
 }
 
 /** How big the sky is at each stage (times the small one), and how far the mound runs to each side (px). */
-const SKY = [1, 2.1, 3.6, 6, 10, 26]
-const REACH = [0, 0, 150, 300, 560, 4000]
+const SKY = [1, 2.1, 3.6, 6]
+const REACH = [0, 0, 150, 300]
 
 /** More of the small sky's clouds, by stage, placed in parts of the sky's radius from its middle. */
 const CLOUDS = [
@@ -71,18 +70,12 @@ const CLOUDS = [
   { s: 2, dx: -0.3, dy: -0.62, w: 1.3 },
   { s: 2, dx: 0.72, dy: -0.5, w: 1 },
   { s: 3, dx: -0.8, dy: -0.12, w: 1.5 },
-  { s: 3, dx: 0.2, dy: -0.82, w: 1.2 },
-  { s: 4, dx: -0.55, dy: -0.75, w: 1.6 },
-  { s: 4, dx: 0.88, dy: -0.2, w: 1.3 },
-  { s: 5, dx: -0.95, dy: -0.55, w: 1.8 },
-  { s: 5, dx: 0.45, dy: -0.92, w: 1.5 }
+  { s: 3, dx: 0.2, dy: -0.82, w: 1.2 }
 ]
 
 /** Sprouts like its own along the mound, and flowers like its one, by distance from the middle (px; both sides). */
-const SHOOTS = [70, 105, 150, 200, 255, 320, 390, 470, 560, 660, 770, 890]
-const FLOWERS = [128, 230, 345, 505, 715]
-/** Tall sprouts standing like trees at the end. */
-const TALL = [{ x: 0.36, h: 1 }, { x: 0.47, h: 0.7 }]
+const SHOOTS = [70, 105, 150, 200, 255]
+const FLOWERS = [128, 230]
 
 const ink = { stem: '#2f9e44', leaf: '#69db7c', leaf2: '#40c057' }
 
@@ -165,13 +158,6 @@ export function IdleWorld({ stage }: { stage: number }): React.JSX.Element {
             [-1, 1].map((side) => (
               <div key={`f${i}${side}`} className={`iw-shoot ${reach > x + 10 ? 'on' : ''}`} style={{ left: a.cx + side * (x + side * 6), top: a.moundTop + 2, ['--delay' as string]: `${0.3 + (i % 3) * 0.2}s` }}>
                 <Flower size={14 * k} />
-              </div>
-            ))
-          )}
-          {TALL.flatMap((t, i) =>
-            [-1, 1].map((side) => (
-              <div key={`t${i}${side}`} className={`iw-shoot tall ${stage >= 5 ? 'on' : ''}`} style={{ left: `calc(${a.cx}px + ${side * t.x * 100}%)`, top: a.moundTop + 2, ['--delay' as string]: `${0.4 + i * 0.3}s` }}>
-                <Shoot size={Math.min(a.moundTop * 0.7, 110 * t.h)} lean={side * 5} />
               </div>
             ))
           )}

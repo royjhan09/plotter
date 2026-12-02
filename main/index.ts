@@ -1,4 +1,3 @@
-import { writeFile } from 'node:fs/promises'
 import { registerPageActions } from './pageChat'
 import { app, BrowserWindow, dialog, ipcMain, shell, nativeImage, nativeTheme, protocol, session } from 'electron'
 import { join } from 'node:path'

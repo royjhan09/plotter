@@ -674,6 +674,9 @@ export interface RoleIdentity {
   hand: string
 }
 
+/** The Workflow mapper's look: it ships with Plotter, so its face is right before the roles have loaded. */
+export const MAPPER_IDENTITY: RoleIdentity = { color: '#2f9e44', hat: 'none', eyes: 'square', neck: 'none', hand: 'chart' }
+
 /** A ChatGPT chat with a job: who it is, what it is responsible for, and which tools it gets. */
 export interface RoleEntity {
   id: string

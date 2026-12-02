@@ -43,14 +43,4 @@ export function ClaudeBuddy({ size = 28, working = false, tile = true }: { size?
   )
 }
 
-/** The small terminal mark used on buttons ("Send to Claude Code"). */
-export function ClaudeCodeIcon({ size = 18 }: { size?: number }): React.JSX.Element {
-  return (
-    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="3" y="4" width="18" height="16" rx="3" />
-      <path d="m7.5 10 2.5 2-2.5 2M12.5 15h4" />
-    </svg>
-  )
-}
-
 export const folderName = (f: string): string => f.split(/[\\/]/).filter(Boolean).pop() ?? f

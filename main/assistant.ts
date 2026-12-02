@@ -127,7 +127,7 @@ function todoGuide(projectId: string): string {
   ].join('\n')
 }
 
-function todoTools(projectId: string, chatId: string, chatTitle: string): LocalTool[] {
+function todoTools(projectId: string, chatId: string): LocalTool[] {
   const roleId = (name: unknown): string | undefined => {
     const n = String(name ?? '').trim().toLowerCase()
     if (!n) return undefined
@@ -758,7 +758,7 @@ ${method}` : WORKFLOW_GUIDE)
       name: 'todo_list',
       brief: `this project's to-do list: open it when the user wants to-dos added (a plan's steps, tasks agreed), dated, given to someone or ticked off, or asks what is left to do`,
       guide: todoGuide(project.project.id),
-      tools: todoTools(project.project.id, req.chatId, title)
+      tools: todoTools(project.project.id, req.chatId)
     })
   }
   // the Workflow mapper is in this chat too (the user switches who answers): its diagram, read when a reply needs it

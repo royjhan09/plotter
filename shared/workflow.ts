@@ -927,7 +927,7 @@ function originsText(m: WorkflowMeasures): string {
     .join('; ')
 }
 
-export function toCsv(wf: Workflow, c: WorkflowCopy): string {
+export function toCsv(c: WorkflowCopy): string {
   const head = ['Step', 'Name', 'Kind', 'Who', 'Tool', 'Minutes', 'Cost', 'Quality (1-5)', 'Quality why', 'Repeats', 'Total minutes', 'Total cost', 'Numbers from', 'Ideas', 'Note']
   const rows = stepsInOrder(c).map((n) => {
     const m = n.measures ?? {}

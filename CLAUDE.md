@@ -65,3 +65,20 @@ Code and ChatGPT whenever they write app code). So:
 - **Keep every lesson in the kit, unasked**: when you find and fix something slow, add the rule, budget or pattern to
   `plotterPerf.ts` in a new `perf-N` list with its own step (each step adds only its own items, never what the user
   removed or edited).
+
+## Retire, don't keep
+
+When something replaces an old piece (an icon, a layout, a flow, a prompt, a format, a setting), the old one is deleted in
+the same piece of work: its code, its styles, its fallbacks, its helpers and the constants only it used. Never keep it
+"just in case" or as a fallback: a fallback that can still draw the old look (even for a moment while something loads)
+is a bug, and kept code makes every later change harder. Old saved data is converted, or read in one place, never kept
+alive by keeping old screens.
+
+- **Make the new one complete from the first frame**: if it depends on something that loads (roles, settings), give it
+  what it needs up front (e.g. `MAPPER_IDENTITY` in `shared/api.ts`) rather than drawing the old piece meanwhile.
+- **Delete what can no longer happen**: when a limit changes (the idle world stops at stage 3), the parts past it go
+  too (its sizes, clouds and styles), not just the number.
+- **Before each commit, sweep**: `npm run deadcode` lists unused locals and imports, exports nothing uses, and
+  classes in `plotter.css` no code uses (`-- --fix` removes those rules and the animations only they used). Delete
+  what it finds, or say why it stays.
+

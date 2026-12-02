@@ -305,26 +305,6 @@ button:disabled {
   text-overflow: ellipsis;
 }
 
-.del {
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font-size: 18px;
-  line-height: 1;
-  padding: 0 4px;
-  border-radius: 6px;
-  visibility: hidden;
-}
-
-.chat-item:hover .del {
-  visibility: visible;
-}
-
-.del:hover {
-  color: var(--bad);
-  background: rgba(201, 42, 42, 0.08);
-}
-
 .account {
   display: flex;
   align-items: center;
@@ -381,20 +361,6 @@ button:disabled {
   gap: 14px;
   padding: 12px 20px;
   border-bottom: 1px solid var(--sand);
-}
-
-.topbar-name {
-  font-weight: 700;
-  font-size: var(--type-lg);
-}
-
-.topbar-model {
-  font-size: var(--type-xs);
-  font-weight: 600;
-  color: var(--leaf-text);
-  background: var(--leaf-tint);
-  border-radius: 999px;
-  padding: 2px 10px;
 }
 
 .chat-heading {
@@ -1238,13 +1204,6 @@ button:disabled {
   color: var(--paper);
 }
 
-.plan-note {
-  text-align: center;
-  font-size: var(--type-xs);
-  color: var(--muted);
-  margin-top: 8px;
-}
-
 /* ---------- modal ---------- */
 
 .modal-back {
@@ -1369,23 +1328,6 @@ body,
 /* account button + menu (Sign out lives in the menu) */
 .account {
   position: relative;
-}
-.account-btn {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  border: 0;
-  background: none;
-  text-align: left;
-  padding: 6px;
-  margin: -6px 0 -6px -6px;
-  border-radius: 12px;
-}
-.account-btn:hover,
-.account-btn.open {
-  background: var(--sand);
 }
 .account-menu {
   position: absolute;
@@ -2053,9 +1995,6 @@ body.resizing-side webview {
 .pop-item.on {
   color: #1864ab;
 }
-.pop-check {
-  margin-left: auto;
-}
 
 /* ---------- settings ---------- */
 .settings {
@@ -2102,16 +2041,6 @@ body.resizing-side webview {
   margin: 0 0 6px;
   font-size: var(--role-section);
   font-weight: var(--role-section-weight);
-}
-.settings-close {
-  position: absolute;
-  top: 12px;
-  right: 14px;
-  border: 0;
-  background: none;
-  font-size: 24px;
-  line-height: 1;
-  color: var(--muted);
 }
 .settings-lead {
   color: var(--muted);
@@ -2219,13 +2148,6 @@ body.resizing-side webview {
   border-radius: 14px;
   padding: 14px 16px;
   margin-bottom: 14px;
-}
-.connector-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 10px;
 }
 .connector-setup {
   display: flex;
@@ -2933,22 +2855,6 @@ body.resizing-side webview {
 .topbar .chat-heading {
   margin-right: auto;
 }
-.topbar-pdf {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid var(--sand);
-  border-radius: 10px;
-  background: none;
-  color: var(--ink);
-  font: inherit;
-  font-size: var(--type-sm);
-  padding: 6px 11px;
-}
-.topbar-pdf:hover:not(:disabled) {
-  background: var(--sand);
-}
 .msg-actions {
   display: flex;
   gap: 4px;
@@ -3406,23 +3312,6 @@ body.resizing-side webview {
   padding: 8px 10px 10px;
   font-weight: var(--role-section-weight);
 }
-.settings-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  align-self: flex-start;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: var(--type-sm);
-  padding: 6px 8px;
-  border-radius: 8px;
-}
-.settings-back:hover {
-  background: var(--sand);
-  color: var(--ink);
-}
 .settings-search {
   margin: 0 4px 8px;
   padding: 8px 12px;
@@ -3447,17 +3336,6 @@ body.resizing-side webview {
   font-size: var(--type-xs);
   color: var(--muted);
   padding: 8px 12px 4px;
-}
-.settings-page .settings-nav button:not(.settings-back) {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font: inherit;
-  font-size: var(--type-body);
-  color: var(--ink);
-}
-.settings-page .settings-nav button:not(.settings-back):hover:not(.on) {
-  background: var(--sand);
 }
 .settings-page .settings-body {
   overflow-y: auto;
@@ -3517,175 +3395,12 @@ body.resizing-side webview {
 }
 
 /* ---------- Send to Claude Code ---------- */
-.cc-dialog {
-  width: min(620px, 94vw);
-  max-height: 92vh;
-  overflow-y: auto;
-  background: var(--paper);
-  border-radius: 18px;
-  padding: 18px 22px 20px;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.3);
-  text-align: left;
-}
-.cc-dialog-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.cc-dialog-head h3 {
-  margin: 0;
-  font-size: var(--role-item-title);
-  flex: 1;
-  font-weight: var(--role-item-title-weight);
-}
-.cc-note {
-  font-size: var(--type-sm);
-  color: var(--muted);
-  margin: 6px 0 14px;
-}
 .cc-bad {
   color: var(--bad);
   font-weight: 600;
 }
-.cc-ver {
-  opacity: 0.8;
-}
-.cc-label {
-  display: block;
-  font-size: var(--type-sm);
-  font-weight: 600;
-  margin: 12px 0 6px;
-}
-.cc-task,
-.cc-folder {
-  width: 100%;
-  font: inherit;
-  font-size: var(--type-body);
-  color: var(--ink);
-  background: var(--paper);
-  border: 1px solid var(--sand);
-  border-radius: 10px;
-  padding: 9px 11px;
-  outline: none;
-}
-.cc-task {
-  resize: vertical;
-  min-height: 110px;
-}
-.cc-task:focus,
-.cc-folder:focus {
-  border-color: var(--orange);
-}
-.cc-folder-row {
-  display: flex;
-  gap: 8px;
-}
-.cc-folder-row .btn {
-  flex: none;
-}
-.cc-hint {
-  font-size: var(--type-sm);
-  color: var(--muted);
-  margin-top: 6px;
-}
-.cc-recent {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
-}
-.cc-chip {
-  border: 1px solid var(--sand);
-  background: none;
-  border-radius: 999px;
-  padding: 3px 11px;
-  font: inherit;
-  font-size: var(--type-sm);
-  color: var(--ink);
-}
-.cc-chip.on {
-  border-color: var(--orange);
-  background: var(--orange-tint);
-}
-.cc-modes {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin-bottom: 16px;
-}
-.cc-modes button {
-  text-align: left;
-  border: 1.5px solid var(--sand);
-  border-radius: 12px;
-  background: none;
-  padding: 10px 12px;
-  font: inherit;
-  color: var(--ink);
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.cc-modes button b {
-  font-size: var(--type-body);
-}
-.cc-modes button span {
-  font-size: var(--type-sm);
-  color: var(--muted);
-}
-.cc-modes button.on {
-  border-color: var(--orange);
-  background: var(--orange-tint);
-}
 
 /* the run card in the chat */
-.cc-card {
-  border: 1px solid #e3e3e3;
-  border-radius: 14px;
-  background: #fff;
-  overflow: hidden;
-  margin-left: 40px;
-}
-:root[data-theme='dark'] .cc-card {
-  background: #2a2a2a;
-  border-color: #3a3a3a;
-}
-.cc-card-head {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-}
-.cc-card-icon {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  display: grid;
-  place-items: center;
-  background: #f4efe9;
-  color: #c15f3c;
-  flex: none;
-}
-.cc-card-title {
-  flex: 1;
-  min-width: 0;
-  font-weight: 600;
-  font-size: var(--type-body);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.cc-card-mode {
-  font-weight: 400;
-  font-size: var(--type-xs);
-  color: var(--muted);
-  margin-left: 8px;
-}
 .cc-state {
   display: inline-flex;
   align-items: center;
@@ -3707,21 +3422,6 @@ body.resizing-side webview {
   border: 2px solid #e8d5cc;
   border-top-color: #c15f3c;
   animation: pdf-spin 0.8s linear infinite;
-}
-.cc-card-body {
-  border-top: 1px solid #ececec;
-  padding: 10px 14px 12px;
-}
-:root[data-theme='dark'] .cc-card-body {
-  border-color: #3a3a3a;
-}
-.cc-task-line {
-  font-size: var(--type-sm);
-  color: var(--muted);
-  white-space: pre-wrap;
-  max-height: 3.2em;
-  overflow: hidden;
-  margin-bottom: 8px;
 }
 .cc-steps {
   max-height: 240px;
@@ -3757,30 +3457,10 @@ body.resizing-side webview {
   align-self: flex-start;
   font-size: var(--type-sm);
 }
-.cc-result {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px dashed #e3e3e3;
-}
-.cc-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 10px;
-}
-.cc-actions .btn {
-  padding: 5px 12px;
-  font-size: var(--type-sm);
-}
 .cc-meta {
   margin-left: auto;
   font-size: var(--type-xs);
   color: var(--muted);
-}
-@media print {
-  .cc-card .cc-actions {
-    display: none;
-  }
 }
 
 /* ======================================================================
@@ -3914,27 +3594,15 @@ body.resizing-side webview {
 .side-item.claude-new svg {
   margin: -2px 0;
 }
-.rail-claude {
-  margin-top: 4px;
-}
-.rail-claude:hover .buddy-pupil {
-  transform: translateX(0.6px);
-}
 
 /* ---------- the Claude Code buddy ---------- */
 .buddy {
   overflow: visible;
   flex: none;
 }
-.buddy .buddy-pupil {
-  transition: transform 0.25s;
-}
 .buddy.working .buddy-body {
   animation: buddy-bob 1.1s ease-in-out infinite;
   transform-origin: 50% 90%;
-}
-.buddy.working .buddy-pupil {
-  animation: buddy-look 2.4s ease-in-out infinite;
 }
 @keyframes buddy-bob {
   0%,
@@ -3946,20 +3614,6 @@ body.resizing-side webview {
   }
   70% {
     transform: translateY(0.3px) scale(1.03, 0.97);
-  }
-}
-@keyframes buddy-look {
-  0%,
-  35% {
-    transform: translate(0, 0);
-  }
-  45%,
-  70% {
-    transform: translate(-1px, 0.2px);
-  }
-  80%,
-  100% {
-    transform: translate(0.6px, -0.3px);
   }
 }
 .buddy-avatar {
@@ -4053,39 +3707,10 @@ body.resizing-side webview {
   padding-left: 10px;
   padding-right: 10px;
 }
-.panes.split .topbar-pdf {
-  padding: 6px 8px;
-}
-.panes.split .cc-folder-chip {
-  max-width: 110px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 /* the buddy at work: a little hop, leaves swaying (Plotter-style, no glow) */
 .buddy-avatar .buddy,
-.pane-badge,
 .pane.claude .hello .buddy {
   filter: none;
-}
-.buddy .buddy-sprout {
-  transform-origin: 12px 11px;
-  transform-box: view-box;
-}
-.buddy.working .buddy-sprout {
-  animation: buddy-sway 1.6s ease-in-out infinite;
-}
-@keyframes buddy-sway {
-  0%,
-  100% {
-    transform: rotate(0deg);
-  }
-  30% {
-    transform: rotate(-7deg);
-  }
-  70% {
-    transform: rotate(6deg);
-  }
 }
 .buddy .buddy-body {
   transform-box: view-box;
@@ -4122,49 +3747,6 @@ body.resizing-side webview {
 }
 .folder-btn.empty {
   color: var(--orange);
-}
-.folder-pop {
-  width: 360px;
-}
-.folder-pop-item {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
-}
-.folder-pop-item span {
-  font-size: var(--type-xs);
-  color: var(--muted);
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.folder-pop-item.on {
-  background: var(--orange-tint);
-}
-.folder-pop-row {
-  display: flex;
-  gap: 6px;
-  padding: 6px 4px 2px;
-}
-.folder-pop-row input {
-  flex: 1;
-  min-width: 0;
-  font: inherit;
-  font-size: var(--type-sm);
-  color: var(--ink);
-  background: var(--paper);
-  border: 1px solid var(--sand);
-  border-radius: 8px;
-  padding: 6px 8px;
-  outline: none;
-}
-.folder-pop-row input:focus {
-  border-color: var(--orange);
-}
-.folder-pop-row .btn {
-  padding: 5px 10px;
-  font-size: var(--type-sm);
 }
 .cc-hello-note {
   color: var(--muted);
@@ -4399,10 +3981,6 @@ body.resizing-side webview {
 .composer-below {
   justify-content: space-between;
 }
-.plan-note.inline {
-  margin: 0;
-  padding: 0 6px 0 0;
-}
 
 /* the buddy blinks now and then while it works */
 .buddy.working .buddy-eye {
@@ -4490,11 +4068,6 @@ body.resizing-side webview {
   border-radius: 5px;
   object-fit: cover;
 }
-.rail-panel-dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-}
 .rail-panel-swatches {
   display: inline-flex;
 }
@@ -4536,102 +4109,16 @@ body.resizing-side webview {
   margin: 0 auto;
   padding: 18px 32px 60px;
 }
-.market-head .settings-back {
-  margin-left: -8px;
-}
-.market-title-row {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 20px;
-  margin: 10px 0 18px;
-}
-.market-title-row h2 {
-  margin: 0 0 4px;
-  font-size: var(--role-page-title);
-  font-weight: var(--role-page-title-weight);
-}
 .market-lead {
   margin: 0;
   color: var(--muted);
   font-size: var(--role-body);
   max-width: 620px;
 }
-.market-title-row .btn {
-  flex: none;
-}
-.market-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 18px;
-  flex-wrap: wrap;
-}
-.market-filters {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.market-filters button {
-  border: 1px solid var(--sand);
-  background: none;
-  border-radius: 999px;
-  padding: 5px 12px;
-  font: inherit;
-  font-size: var(--type-sm);
-  color: var(--ink);
-}
-.market-filters button span {
-  color: var(--muted);
-  margin-left: 2px;
-}
-.market-filters button.on {
-  background: var(--orange-tint);
-  border-color: var(--orange-soft);
-  font-weight: 600;
-}
-.market-search {
-  width: 240px;
-  border: 1px solid var(--sand);
-  border-radius: 999px;
-  padding: 7px 14px;
-  font: inherit;
-  font-size: var(--type-body);
-  background: var(--paper);
-  color: var(--ink);
-  outline: none;
-}
-.market-search:focus {
-  border-color: var(--orange);
-}
-.market-section-title {
-  margin: 6px 0 10px;
-  font-size: var(--type-sm);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.market-section .market-grid {
-  margin-bottom: 22px;
-}
-.img-key-saved {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: var(--type-body);
-}
 .tf-note {
   margin: 0;
   font-size: var(--type-sm);
   color: var(--muted);
-}
-.market-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
-  gap: 14px;
 }
 .tool-card {
   display: flex;
@@ -4646,11 +4133,6 @@ body.resizing-side webview {
 .tool-card.connected {
   border-color: var(--orange-soft);
 }
-.tool-card-top {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
 .tool-tile {
   width: 44px;
   height: 44px;
@@ -4661,20 +4143,6 @@ body.resizing-side webview {
   font-size: 22px;
   font-weight: 700;
   color: var(--ink);
-}
-.tool-card-name {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  line-height: 1.3;
-}
-.tool-card-name b {
-  font-size: var(--role-name);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: var(--role-name-weight);
 }
 .tool-kind {
   font-size: var(--type-xs);
@@ -4706,13 +4174,6 @@ body.resizing-side webview {
   color: var(--bad);
   background: rgba(201, 42, 42, 0.07);
 }
-.tool-card-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border-top: 1px solid var(--sand);
-  padding-top: 10px;
-}
 .tool-state {
   font-size: var(--type-sm);
   color: var(--muted);
@@ -4736,9 +4197,6 @@ body.resizing-side webview {
   max-width: 620px;
   margin: 30px auto;
 }
-.market-empty-icon {
-  font-size: 40px;
-}
 .market-empty h3 {
   margin: 8px 0 6px;
 }
@@ -4746,11 +4204,6 @@ body.resizing-side webview {
   color: var(--muted);
   font-size: var(--type-body);
   margin: 0 0 18px;
-}
-.market-none {
-  color: var(--muted);
-  font-size: var(--type-body);
-  padding: 20px 4px;
 }
 
 /* registering a tool */
@@ -4900,13 +4353,6 @@ body.resizing-side webview {
 .tf-seg {
   align-self: flex-start;
 }
-.tf-clear {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--type-sm);
-  color: var(--muted);
-}
 
 /* ---------- Claude Code chats: one bright accent so lines and buttons stand out ---------- */
 .pane.claude {
@@ -4922,10 +4368,6 @@ body.resizing-side webview {
 .pane.claude .topbar {
   border-bottom: 1px solid var(--cc-accent-soft);
 }
-.pane.claude .topbar-pdf {
-  border-color: var(--cc-accent-soft);
-}
-.pane.claude .topbar-pdf:hover:not(:disabled),
 .pane.claude .theme-btn:hover,
 .pane.claude .topbar-new:hover:not(:disabled) {
   background: rgba(169, 139, 255, 0.14);
@@ -5080,11 +4522,6 @@ body.resizing-side webview {
   background: var(--sand);
   color: var(--ink);
 }
-.vis-badge.advice-must-public {
-  border: 1px solid var(--sand-strong);
-  color: var(--muted);
-}
-.vis-badge.advice-stay-public,
 .vis-badge.advice-none {
   background: var(--orange-tint);
   color: var(--orange);
@@ -5175,14 +4612,6 @@ body.resizing-side webview {
 .msg-actions .project-btn {
   font-weight: 600;
   color: var(--ink);
-}
-.mini-spin {
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  border: 2px solid var(--sand-strong);
-  border-top-color: var(--orange);
-  animation: pdf-spin 0.8s linear infinite;
 }
 
 /* Create project: the suggested new folder, under the brief card */
@@ -7166,87 +6595,6 @@ body.resizing-side webview {
   font-size: var(--role-page-title);
   font-weight: var(--role-page-title-weight);
 }
-.roles-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 10px;
-  padding: 30px 0 10px;
-}
-.roles-empty p {
-  max-width: 460px;
-  color: var(--muted);
-  margin: 0 0 8px;
-}
-.roles-starters {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 10px;
-  width: 100%;
-  max-width: 720px;
-}
-.roles-starter {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 12px 14px;
-  border: 1px solid var(--sand);
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
-  font-size: var(--type-sm);
-  text-align: left;
-  cursor: pointer;
-}
-.roles-starter:hover {
-  border-color: var(--ink);
-}
-.roles-starter span {
-  color: var(--muted);
-}
-.roles-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 14px;
-}
-.role-card {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
-  grid-template-rows: 1fr auto;
-  border: 1px solid var(--sand);
-  border-radius: 16px;
-  background: var(--surface);
-  overflow: hidden;
-}
-.role-card-stage,
-.role-stage {
-  display: grid;
-  place-items: center;
-  background: color-mix(in srgb, var(--role, #e8590c) 12%, var(--paper));
-}
-.role-card-stage {
-  grid-row: 1 / 3;
-  padding: 10px 0;
-}
-.role-card-body {
-  padding: 12px 14px 4px;
-  min-width: 0;
-}
-.role-card-name {
-  font-weight: var(--role-name-weight);
-  font-size: var(--role-name);
-}
-.role-card-tagline {
-  font-size: var(--type-sm);
-  color: var(--ink);
-  margin-top: 2px;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
 .role-card-meta {
   font-size: var(--type-xs);
   color: var(--muted);
@@ -7266,28 +6614,7 @@ body.resizing-side webview {
   border: 1px solid var(--sand-strong);
   color: var(--muted);
 }
-.role-card-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-  padding: 8px 12px 12px;
-}
 /* the editor: the bot and its wardrobe on the left */
-.role-stage {
-  border-radius: 14px;
-  padding: 18px 0 10px;
-  gap: 6px;
-}
-.role-stage-note {
-  font-size: var(--type-xs);
-  color: var(--muted);
-}
-.role-look {
-  margin-top: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
 .role-look-row {
   display: grid;
   grid-template-columns: 92px minmax(0, 1fr);
@@ -7339,85 +6666,7 @@ body.resizing-side webview {
   font-size: var(--type-2xs);
   color: var(--muted);
 }
-.role-editor-side {
-  overflow-y: auto;
-}
 /* the role dialog: who it is on top (its look behind a click), its job in one scrolling body, the buttons always in view */
-.role-dialog {
-  width: min(720px, 94vw);
-  height: min(860px, 90vh);
-  display: flex;
-  flex-direction: column;
-  background: var(--surface);
-  border-radius: 18px;
-  box-shadow: var(--shadow-pop);
-  overflow: hidden;
-}
-.role-dialog-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--sand);
-}
-.role-dialog-bot {
-  flex: none;
-  width: 60px;
-  height: 60px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--role, #e8590c) 14%, var(--paper));
-  cursor: pointer;
-  transition: box-shadow 0.15s;
-}
-.role-dialog-bot:hover {
-  box-shadow: inset 0 0 0 1.5px var(--sand-strong);
-}
-.role-dialog-title {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.role-dialog-title .kit-editor-name {
-  margin-left: -8px;
-}
-.role-dialog-head .btn.on {
-  background: var(--sand);
-}
-.role-dialog-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 16px 20px 20px;
-}
-.role-look-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 14px;
-  margin-bottom: 6px;
-  border: 1px solid var(--sand);
-  border-radius: 14px;
-}
-.role-look-panel .role-look {
-  margin-top: 0;
-}
-.role-dialog-foot {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 20px;
-  border-top: 1px solid var(--sand);
-}
 .role-fill {
   align-self: flex-start;
 }
@@ -8197,15 +7446,6 @@ body.resizing-side webview {
   white-space: nowrap;
 }
 /* roles: tool wishes, retired roles, combining */
-.role-wants {
-  margin-top: 6px;
-  font-size: var(--type-xs);
-  font-weight: 600;
-  color: var(--orange);
-}
-.roles-retired {
-  margin-top: 18px;
-}
 .roles-retired-list {
   display: flex;
   flex-wrap: wrap;
@@ -8213,94 +7453,6 @@ body.resizing-side webview {
   margin-top: 10px;
 }
 /* a role's own skills and tools: removable chips, a picker of what you have, and what would be good to have */
-.role-kit {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding-top: 6px;
-  border-top: 1px solid var(--sand);
-}
-.role-kit-items,
-.role-kit-pick {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.role-kit-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 28px;
-  padding: 0 4px 0 10px;
-  border: 1px solid var(--sand);
-  border-radius: 999px;
-  background: var(--paper);
-  font-size: var(--type-sm);
-  color: var(--ink);
-}
-.role-kit-chip button {
-  width: 20px;
-  height: 20px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-}
-.role-kit-chip button:hover {
-  background: var(--sand);
-  color: var(--ink);
-}
-.role-kit-pick {
-  padding: 8px;
-  border-radius: 12px;
-  background: var(--cream);
-}
-.role-kit-pick button {
-  height: 28px;
-  padding: 0 10px;
-  border: 1px dashed var(--sand-strong);
-  border-radius: 999px;
-  background: var(--paper);
-  font: inherit;
-  font-size: var(--type-sm);
-  color: var(--ink);
-  cursor: pointer;
-}
-.role-kit-pick button:hover {
-  border-style: solid;
-}
-.role-kit-none {
-  font-size: var(--type-sm);
-  color: var(--muted);
-}
-.role-wish-list {
-  list-style: none;
-  margin: 4px 0 0;
-  padding: 0;
-}
-.role-wish-list li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: baseline;
-  column-gap: 8px;
-  row-gap: 2px;
-  padding: 8px 0;
-  border-top: 1px solid var(--sand);
-  font-size: var(--type-sm);
-}
-.role-wish-why {
-  grid-column: 1 / -1;
-  color: var(--ink);
-}
-.role-wish-actions {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
 .combine-dialog {
   width: min(640px, 94vw);
   max-height: 90vh;
@@ -10056,10 +9208,6 @@ webview.bp-page:not(.on) {
   place-items: center;
   color: var(--leaf-text);
 }
-.mk2-tag {
-  font-size: var(--type-xs);
-  color: var(--muted);
-}
 .mk2-none {
   color: var(--muted);
   font-size: var(--type-body);
@@ -10803,11 +9951,6 @@ a.pop-item {
   border-radius: 8px;
   padding: 8px 10px;
   white-space: pre-wrap;
-}
-.approval-note {
-  margin: 0;
-  font-size: var(--type-xs);
-  color: var(--muted);
 }
 .approval-row {
   display: flex;
@@ -12077,16 +11220,6 @@ a.pop-item {
 .co-head .company-prefer {
   margin-top: 16px;
 }
-.co-top {
-  display: grid;
-  grid-template-columns: minmax(240px, 2fr) 3fr;
-  gap: 28px;
-}
-@media (max-width: 900px) {
-  .co-top {
-    grid-template-columns: 1fr;
-  }
-}
 .company-page .company-section h3 {
   display: flex;
   align-items: center;
@@ -12590,15 +11723,6 @@ a.pop-item {
 .page-chat-btn.mood-hop .page-chat-body {
   animation: agent-hop 0.4s ease-out;
 }
-@keyframes agent-bob {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-3px);
-  }
-}
 @keyframes agent-land {
   0% {
     transform: scale(1.25, 0.72);
@@ -12739,8 +11863,7 @@ a.pop-item {
   box-shadow: none;
   border-radius: 18px;
 }
-.page-bubble .effort-below,
-.page-bubble .composer-hint {
+.page-bubble .effort-below {
   display: none;
 }
 /* Plotter's sprout-bot, glancing and blinking as on the start screen, its sprout swaying a little */
@@ -12768,19 +11891,6 @@ a.pop-item {
   border-left: 1px solid var(--sand);
   background: var(--paper);
   box-shadow: -12px 0 32px rgba(0, 0, 0, 0.1);
-}
-.page-chat-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 10px 12px 10px 16px;
-  border-bottom: 1px solid var(--sand);
-}
-.page-chat-head b {
-  flex: 1;
-  font-size: var(--role-name);
-  font-weight: var(--role-name-weight);
 }
 .page-chat .pane {
   flex: 1;
@@ -13392,9 +12502,7 @@ a.pop-item {
   transition: all 2.4s cubic-bezier(0.2, 0.8, 0.3, 1);
 }
 .stage-2 .iw-mound,
-.stage-3 .iw-mound,
-.stage-4 .iw-mound,
-.stage-5 .iw-mound {
+.stage-3 .iw-mound {
   opacity: 1;
 }
 /* sprouts and flowers like its own come up along it, nearest first */
@@ -13423,27 +12531,6 @@ a.pop-item {
   border-color: var(--leaf);
   color: var(--leaf-text);
 }
-.mapper-avatar {
-  flex: 0 0 auto;
-  display: block;
-}
-.mapper-avatar.working .mapper-mid {
-  animation: mapper-blink 1.1s ease-in-out infinite;
-}
-.mapper-avatar.working .mapper-line {
-  stroke-dasharray: 3 2;
-  animation: mapper-flow 0.9s linear infinite;
-}
-@keyframes mapper-blink {
-  50% {
-    fill: #fff;
-  }
-}
-@keyframes mapper-flow {
-  to {
-    stroke-dashoffset: -10;
-  }
-}
 .wf-panel .canvas-title {
   font-size: var(--role-name);
   font-weight: var(--role-name-weight);
@@ -13459,9 +12546,6 @@ a.pop-item {
 .wf-plans {
   min-width: 0;
   flex: 0 1 auto;
-}
-.wf-bar-gap {
-  flex: 1;
 }
 .wf-plan-btn {
   display: flex;
@@ -13624,11 +12708,6 @@ a.pop-item {
   font-size: var(--type-sm);
   background: var(--surface);
   color: var(--ink);
-}
-.wf-totals {
-  flex: 0 0 auto;
-  font-size: var(--type-xs);
-  color: var(--muted);
 }
 .wf-panel {
   --wf-gold: #f59f00;
@@ -14272,10 +13351,6 @@ a.pop-item {
   font-style: normal;
   color: var(--wf-gold);
 }
-.wf-q.q1 i,
-.wf-q.q2 i {
-  color: var(--bad);
-}
 /* without motion: no idle glow, no running beads, no burst */
 @media (prefers-reduced-motion: reduce) {
   .wf-node.kind-end,
@@ -14874,14 +13949,6 @@ a.pop-item {
   padding-top: 10px;
   border-top: 1px solid var(--sand);
 }
-.wf-ideas-head {
-  display: flex;
-  justify-content: space-between;
-  font-size: var(--role-label);
-  font-weight: 600;
-  color: var(--muted);
-  margin-bottom: 6px;
-}
 /* what an idea gains or costs: time and cost over a run, quality before → after (green saves or improves, amber adds) */
 .wf-gains {
   display: flex;
@@ -14916,14 +13983,6 @@ a.pop-item {
   align-items: flex-start;
   gap: 4px;
   margin-top: 6px;
-}
-.wf-idea-net {
-  font-size: var(--type-xs);
-  font-weight: 700;
-  color: var(--leaf-text);
-}
-.wf-idea-net.adds {
-  color: #a85d00;
 }
 .wf-idea-affects {
   margin: 0;
@@ -15067,143 +14126,12 @@ a.pop-item {
   animation: wf-pulse 700ms ease-out;
 }
 /* the next move: a strip under the stages (never over the diagram), tinted in the stage's colour */
-.wf-quest {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 6px 10px 6px 14px;
-  border-bottom: 1px solid color-mix(in srgb, var(--quest-c, #f59f00) 30%, var(--sand));
-  background: color-mix(in srgb, var(--quest-c, #f59f00) 8%, var(--surface));
-  font-size: var(--type-sm);
-  animation: wf-quest-in 0.35s cubic-bezier(0.2, 1.4, 0.4, 1);
-}
-.wf-panel:has(.wf-quest.stage-measure) {
-  --quest-c: var(--quest-measure);
-}
-.wf-panel:has(.wf-quest.stage-improve) {
-  --quest-c: var(--quest-improve);
-}
-.wf-panel:has(.wf-quest.stage-plan) {
-  --quest-c: var(--quest-plan);
-}
-@keyframes wf-quest-in {
-  from {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-}
-.wf-quest-dot {
-  flex: none;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--quest-c, #f59f00);
-  position: relative;
-}
-.wf-quest-dot::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--quest-c, #f59f00) 45%, transparent);
-  pointer-events: none;
-  animation: wf-ring-out 1.4s ease-out infinite;
-}
-.wf-quest-head {
-  flex: none;
-  color: var(--quest-c, #f59f00);
-  font-size: var(--type-2xs);
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.wf-quest-title {
-  flex: none;
-  max-width: 50%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 700;
-  color: var(--ink);
-}
-.wf-quest-detail {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--muted);
-  font-size: var(--type-xs);
-}
-.wf-quest-bar {
-  position: relative;
-  flex: none;
-  width: 64px;
-  height: 14px;
-  border-radius: 999px;
-  background: var(--sand);
-  overflow: hidden;
-}
-.wf-quest-bar i {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: 999px;
-  background: linear-gradient(90deg, var(--leaf), color-mix(in srgb, var(--leaf) 70%, #ffd43b));
-  transition: width 0.6s cubic-bezier(0.2, 1.3, 0.4, 1);
-}
-.wf-quest-bar span {
-  position: relative;
-  display: block;
-  text-align: center;
-  font-size: var(--type-2xs);
-  font-weight: 700;
-  line-height: 14px;
-  color: var(--ink);
-}
-.wf-quest .btn {
-  flex: none;
-}
-.wf-quest-x {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--muted);
-  font-size: 15px;
-  line-height: 1;
-  cursor: pointer;
-}
-.wf-quest-x:hover {
-  background: var(--sand);
-  color: var(--ink);
-}
-.canvas-btn.quest-btn {
-  position: relative;
-  border-color: var(--leaf);
-}
-.canvas-btn.quest-btn::after {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  box-shadow: 0 0 0 5px color-mix(in srgb, var(--leaf) 25%, transparent);
-  opacity: 0;
-  pointer-events: none;
-  animation: wf-fade-pulse 0.8s ease-in-out infinite alternate;
-}
 @media (prefers-reduced-motion: reduce) {
   .wf-quest-ring,
   .wf-quest-ring::after,
   .wf-quest-tag,
-  .wf-quest-dot::after,
-  .canvas-btn.quest-btn::after,
   .wf-stg.now .wf-stg-dot::after,
-  .wf-node.kind-end::before,
-  .wf-quest {
+  .wf-node.kind-end::before {
     animation: none;
   }
 }
@@ -15241,13 +14169,9 @@ a.pop-item {
   font-size: var(--type-2xs);
   color: var(--muted);
 }
-.wf-idea-why,
-.wf-idea-effect {
+.wf-idea-why {
   font-size: var(--type-xs);
   color: var(--muted);
-}
-.wf-idea-effect {
-  color: var(--leaf-text);
 }
 .wf-idea-x {
   position: absolute;
@@ -15506,11 +14430,6 @@ a.pop-item {
   font-size: var(--type-sm);
   animation: wf-rise 220ms ease-out;
 }
-.guest-bar-text {
-  flex: 1 1 220px;
-  min-width: 0;
-  color: var(--muted);
-}
 /* a narrow chat: the buttons drop under the text together, instead of squeezing it */
 .guest-bar-acts {
   display: flex;
@@ -15519,9 +14438,6 @@ a.pop-item {
 }
 .guest-bar button {
   white-space: nowrap;
-}
-.guest-bar-text b {
-  color: var(--ink);
 }
 .msg-speaker.guest b {
   color: var(--leaf-text);
