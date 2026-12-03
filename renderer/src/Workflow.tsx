@@ -150,6 +150,9 @@ const tagW = (t: string): number => Math.round(t.length * 6.7 + 18)
 
 // ---------------------------------------------------------------- motion
 
+/** how close a dragged step's middle must come to a line for it to light, and how long it rests there before the steps make room */
+const MOVE_REACH = 90
+const MOVE_REST_MS = 320
 /** One step of a batch: its line grows, then the step forms at the tip. */
 const WAVE_MS = 620
 const GROW_MS = 420
@@ -807,6 +810,8 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   const copy = wf ? (copyOf(wf, target.copyId) ?? wf.copies[0]) : undefined
   // while a step is dragged to a new place: the copy as it will be, so the others make room (null: as it is)
   const [preview, setPreview] = useState<WorkflowCopy | null>(null)
+  // the line a dragged step is over: lit at once (with a dot where it would land); the steps make room only once it rests
+  const [moveTarget, setMoveTarget] = useState<StepSlot | null>(null)
   // the step picked in the ideas list (outlined until something else is picked or the diagram is clicked)
   const [picked, setPicked] = useState<string | null>(null)
   const shown = preview ?? copy
@@ -1365,8 +1370,10 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   }, [view, wf === null])
 
   /**
-   * Dragging a step moves it to a new place in the order: the line nearest to it opens a gap and the steps below make
-   * room (a preview); dropped, it is linked in there and the steps around its old place close up, as one change.
+   * Dragging a step moves it to a new place in the order: the line nearest to it (once it is close) lights at once, and
+   * only once the step rests there a moment does that line open a gap and the steps below make room (a preview), so
+   * passing over lines never shakes the diagram; dropped, it is linked in there and the steps around its old place
+   * close up, as one change.
    * Without moving a few pixels it is a click: the step's card opens.
    */
   const onNodeDown = (e: React.PointerEvent, n: WorkflowNode): void => {
@@ -1404,6 +1411,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     }
     let dragging = false
     let slot: StepSlot | null = null
+    let rest: ReturnType<typeof setTimeout> | null = null
     const move = (ev: PointerEvent): void => {
       const w = toWorld(ev.clientX, ev.clientY)
       if (!dragging && Math.hypot(w.x - start.x, w.y - start.y) * cam.current.k < 4) return
@@ -1415,18 +1423,23 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
       const cx = pos.x + NODE_W / 2
       const cy = pos.y + NODE_H / 2
       let best: StepSlot | null = null
-      let bestD = NODE_W * 1.1
+      let bestD = MOVE_REACH
       for (const sl of slots) {
-        const d = distTo(sl, cx, cy) - (slot && sl.from === slot.from && sl.to === slot.to ? 24 : 0)
+        const d = distTo(sl, cx, cy) - (slot && sl.from === slot.from && sl.to === slot.to ? 30 : 0)
         if (d < bestD) (best = sl), (bestD = d)
       }
       if (best?.from === slot?.from && best?.to === slot?.to) return
       slot = best
-      setPreview(slot && !slot.home ? previewMove(copy, n.id, slot) : null)
+      const to = best && !best.home ? best : null
+      setMoveTarget(to)
+      if (rest) clearTimeout(rest)
+      rest = setTimeout(() => setPreview(to ? previewMove(copy, n.id, to) : null), MOVE_REST_MS)
     }
     const up = (): void => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
+      if (rest) clearTimeout(rest)
+      setMoveTarget(null)
       if (!dragging) return setSel({ node: n.id })
       const edits = slot ? moveStepEdits(copy, n.id, slot) : null
       const done = (): void => {
@@ -1742,6 +1755,22 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                 (() => {
                   const a = pos(linking.from)
                   return a ? <path className="wf-edge-draft" d={`M ${a.x + NODE_W / 2} ${a.y + NODE_H} L ${linking.x} ${linking.y}`} /> : null
+                })()}
+              {moveTarget &&
+                (() => {
+                  const a = pos(moveTarget.from)
+                  const z = pos(moveTarget.to)
+                  if (!a || !z) return null
+                  const x1 = a.x + NODE_W / 2
+                  const y1 = a.y + NODE_H
+                  const x2 = z.x + NODE_W / 2
+                  const y2 = z.y
+                  return (
+                    <g className="wf-move-target">
+                      <path d={`M ${x1} ${y1} L ${x2} ${y2}`} />
+                      <circle cx={(x1 + x2) / 2} cy={(y1 + y2) / 2} r="7" />
+                    </g>
+                  )
                 })()}
             </svg>
             {plusEdge &&

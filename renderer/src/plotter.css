@@ -17147,6 +17147,19 @@ button.todos-group-head {
 }
 /* the card being moved follows the pointer exactly, over the others */
 /* the way a moved card would go into: lit at once, with a dot where it would land (the map reflows once it rests) */
+/* the line a dragged step would go into: lit at once, with a dot where it would land (the steps make room once it rests) */
+.wf-move-target path {
+  fill: none;
+  stroke: var(--orange);
+  stroke-width: 3;
+  stroke-dasharray: 7 6;
+  stroke-linecap: round;
+}
+.wf-move-target circle {
+  fill: var(--orange);
+  stroke: var(--surface);
+  stroke-width: 2.5;
+}
 .flow-target {
   fill: none;
   stroke: var(--orange);
