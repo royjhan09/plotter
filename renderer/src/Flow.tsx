@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { applyFlowOps, CARD_H, CARD_W, deleteOps, flowSlots, isScreen, layoutFlow, moveScreenOps, type Flow, type FlowKind, type FlowScreen, type FlowOp, type FlowSlot } from '../../shared/flow'
-import { DEVICE_RATIO, type Prototype, type ProtoScreen } from '../../shared/prototype'
+import { DEVICE_RATIO, screenFacts, type Prototype, type ProtoScreen } from '../../shared/prototype'
 
 /**
  * The project's flow beside the chat (in the Build panel): its screens as cards, top to bottom from where it starts,
@@ -50,7 +50,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
   const cam = useRef({ x: 0, y: 0, k: 1 })
   const view = useRef<HTMLDivElement>(null)
   // a screen or a way open in the small editing card (double-click; or just made, to name it)
-  const [edit, setEdit] = useState<{ kind: 'screen' | 'way'; id: string } | null>(null)
+  const [edit, setEdit] = useState<{ kind: 'screen' | 'way'; id: string; fresh?: boolean } | null>(null)
   const [linking, setLinking] = useState<{ from: string; x: number; y: number; x0: number; y0: number; over: string | null } | null>(null)
   // the way back under the pointer (its arc is drawn while pointed at)
   const [peek, setPeek] = useState<string | null>(null)
@@ -180,6 +180,8 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
     const el = view.current
     if (!el) return
     const wheel = (e: WheelEvent): void => {
+      // over an open card the wheel scrolls the card, not the map
+      if ((e.target as Element | null)?.closest('.flow-editor')) return
       e.preventDefault()
       const r = el.getBoundingClientRect()
       zoomAt(cam.current.k * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX - r.left, e.clientY - r.top)
@@ -348,7 +350,8 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       if (rest) clearTimeout(rest)
-      if (!moving) return
+      // a click, not a drag: its details open beside it
+      if (!moving) return setEdit({ kind: 'screen', id: sid })
       setTarget(null)
       const ops = slot ? moveScreenOps(cur, sid, slot) : null
       const own = cur.screens.find((s) => s.id === sid)?.at
@@ -417,7 +420,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
     const next = change(from ? 'Add screen and way' : 'Add screen', [{ op: 'add_screen', id, name: `Screen ${n}`, kind: 'app', at: spot }, ...(from ? [{ op: 'link', from, to: id, action: 'go on' } as FlowOp] : [])])
     if (next?.screens.some((s) => s.id === id)) {
       setSel([id])
-      setEdit({ kind: 'screen', id })
+      setEdit({ kind: 'screen', id, fresh: true })
     }
   }
   const nameOf = (sid: string): string => f.screens.find((x) => x.id === sid)?.name ?? sid
@@ -552,19 +555,26 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
               </span>
             ))}
           {edit?.kind === 'screen' &&
+            !dragId &&
             (() => {
               const s = f.screens.find((x) => x.id === edit.id)
               if (!s) return null
               const p = at(s.id)
+              const ps = minis.get(s.id)
               return (
-                <ScreenEdit
+                <ScreenCard
                   key={s.id}
                   screen={s}
-                  at={{ x: p.x, y: p.y + CARD_H + 10 }}
-                  above={p.y - 10}
+                  facts={ps && proto ? screenFacts(ps, proto.screens) : null}
+                  out={f.links.filter((l) => l.from === s.id).map((l) => ({ id: l.id, action: l.action, other: nameOf(l.to) }))}
+                  into={f.links.filter((l) => l.to === s.id).map((l) => ({ id: l.id, action: l.action, other: nameOf(l.from) }))}
+                  card={p}
                   k={zoom}
+                  fresh={!!edit.fresh}
+                  onOpen={onOpen && isScreen(s) && ps ? () => (setEdit(null), onOpen(s)) : undefined}
+                  onWay={(id) => setEdit({ kind: 'way', id })}
                   onDone={(patch) => {
-                    setEdit(null)
+                    setEdit((e) => (e?.kind === 'screen' && e.id === s.id ? null : e))
                     if (patch) change('Edit screen', [{ op: 'update_screen', screen: s.id, ...patch }])
                   }}
                 />
@@ -618,10 +628,12 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
 }
 
 /**
- * The small card a screen is edited in (double-click it): its name, what is on it (what happens, for a step) and its
- * kind. Enter or a click away keeps the changes, Esc drops them. It keeps its size at any zoom.
+ * A screen's details, beside it on the map (a click on it): its name, what is on it and its kind, which can be changed
+ * here; what the prototype puts on it and what can happen there; the ways it leads along and the ways into it (a click
+ * opens one); and Open in the prototype. Enter or a click away keeps the changes, Esc drops them. It keeps its size at
+ * any zoom and stays wholly in view (on the card's left when there is no room on its right).
  */
-function ScreenEdit({ screen, at, above, k, onDone }: { screen: FlowScreen; at: { x: number; y: number }; above: number; k: number; onDone: (patch: { name?: string; note?: string; kind?: FlowKind } | null) => void }): React.JSX.Element {
+function ScreenCard({ screen, facts, out, into, card, k, fresh, onOpen, onWay, onDone }: { screen: FlowScreen; facts: { items: string[]; can: string[] } | null; out: { id: string; action: string; other: string }[]; into: { id: string; action: string; other: string }[]; card: { x: number; y: number }; k: number; fresh: boolean; onOpen?: () => void; onWay: (id: string) => void; onDone: (patch: { name?: string; note?: string; kind?: FlowKind } | null) => void }): React.JSX.Element {
   const [name, setName] = useState(screen.name)
   const [note, setNote] = useState(screen.note ?? '')
   const [kind, setKind] = useState<FlowKind>(screen.kind)
@@ -634,11 +646,34 @@ function ScreenEdit({ screen, at, above, k, onDone }: { screen: FlowScreen; at: 
     onDone(Object.keys(patch).length ? patch : null)
   }
   const box = useClickAway(() => done(true))
-  const first = useFocusInPlace()
-  const up = useRoomBelow(box)
+  const nameField = useRef<HTMLInputElement | null>(null)
+  // a screen just made is named at once; one opened to look at does not take the keyboard
+  useEffect(() => void (fresh && nameField.current?.focus({ preventScroll: true })), [fresh])
+  // beside the card, on its right; on its left when the view has no room there; moved up or down to stay in view
+  const [spot, setSpot] = useState({ x: card.x + CARD_W + 12, y: card.y })
+  useLayoutEffect(() => {
+    const el = box.current
+    const view = el?.closest('.flow-view')?.getBoundingClientRect()
+    if (!el || !view) return
+    // never taller than the view (its lists scroll inside)
+    el.style.maxHeight = `${Math.max(160, view.height - 16)}px`
+    const r = el.getBoundingClientRect()
+    let { x, y } = spot
+    if (r.right > view.right - 8) x = card.x - 12 - r.width / k
+    if (r.bottom > view.bottom - 8) y -= (r.bottom - view.bottom + 8) / k
+    if (r.top + (y - spot.y) * k < view.top + 8) y += (view.top + 8 - (r.top + (y - spot.y) * k)) / k
+    if (x !== spot.x || y !== spot.y) setSpot({ x, y })
+  }, [])
+  const list = (title: string, rows: React.ReactNode[]): React.ReactNode =>
+    rows.length > 0 && (
+      <section>
+        <h5>{title}</h5>
+        {rows}
+      </section>
+    )
   return (
-    <div ref={box} className={`flow-editor ${up ? 'up' : ''}`} style={{ left: at.x, top: up ? above : at.y, scale: String(1 / k) }} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onKeyDown={(e) => (e.key === 'Escape' ? done(false) : e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), done(true)))}>
-      <input ref={first} value={name} aria-label="Name" onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} />
+    <div ref={box} className="flow-editor flow-details" style={{ left: spot.x, top: spot.y, scale: String(1 / k) }} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onKeyDown={(e) => (e.key === 'Escape' ? done(false) : e.key === 'Enter' && !e.shiftKey && (e.target as HTMLElement).tagName !== 'BUTTON' && (e.preventDefault(), done(true)))}>
+      <input ref={nameField} className="flow-details-name" value={name} aria-label="Name" onChange={(e) => setName(e.target.value)} />
       <textarea rows={2} value={note} placeholder={kind === 'step' ? 'What happens' : 'What is on it'} aria-label={kind === 'step' ? 'What happens' : 'What is on the screen'} onChange={(e) => setNote(e.target.value)} />
       <span className="flow-editor-kinds" role="radiogroup" aria-label="Kind">
         {(['app', 'game', 'step'] as FlowKind[]).map((x) => (
@@ -647,6 +682,34 @@ function ScreenEdit({ screen, at, above, k, onDone }: { screen: FlowScreen; at: 
           </button>
         ))}
       </span>
+      {facts && list('On screen', facts.items.slice(0, 8).map((t) => <p key={t}>{t}</p>).concat(facts.items.length > 8 ? [<p key="more" className="more">+{facts.items.length - 8} more</p>] : []))}
+      {facts && list('Can happen', facts.can.map((t) => <p key={t}>{t}</p>))}
+      {list(
+        'Leads to',
+        out.map((w) => (
+          <button key={w.id} className="flow-details-way" title="Edit this way" onClick={() => (done(true), onWay(w.id))}>
+            <i>{w.action}</i>
+            <span>→ {w.other}</span>
+          </button>
+        ))
+      )}
+      {list(
+        'Comes from',
+        into.map((w) => (
+          <button key={w.id} className="flow-details-way" title="Edit this way" onClick={() => (done(true), onWay(w.id))}>
+            <span>{w.other} →</span>
+            <i>{w.action}</i>
+          </button>
+        ))
+      )}
+      {onOpen && (
+        <button className="flow-details-open" onClick={() => (done(true), onOpen())}>
+          Open in the prototype
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="m9 18 6-6-6-6" />
+          </svg>
+        </button>
+      )}
     </div>
   )
 }

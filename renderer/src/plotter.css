@@ -17418,6 +17418,103 @@ button.todos-group-head {
   translate: -50% 0;
   transform-origin: 50% 0;
 }
+/* a screen's details beside it: name, what is on it, kind, then what the prototype holds, what can happen and its ways */
+.flow-editor.flow-details {
+  width: 260px;
+  gap: 8px;
+  padding: 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.flow-details > * {
+  flex: none;
+}
+.flow-editor input.flow-details-name {
+  font-size: var(--role-name);
+  font-weight: 600;
+}
+.flow-details section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--sand);
+}
+.flow-details h5 {
+  margin: 0 0 2px;
+  color: var(--muted);
+  font-size: var(--type-2xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.flow-details p {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+  font-size: var(--type-xs);
+}
+.flow-details p.more {
+  color: var(--muted);
+}
+.flow-details-way {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 6px;
+  margin: 0 -6px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-xs);
+  text-align: left;
+  cursor: pointer;
+}
+.flow-details-way:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.flow-details-way i {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 7px;
+  border: 1px solid var(--sand);
+  border-radius: 99px;
+  font-style: normal;
+  font-weight: 500;
+}
+.flow-details-way span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.flow-details-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 30px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--orange);
+  color: #fff;
+  font: inherit;
+  font-size: var(--type-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.flow-details-open:hover {
+  background: var(--accent-press, #c44a08);
+}
 /* no room below: it opens above what it belongs to */
 .flow-editor.up {
   translate: 0 -100%;
