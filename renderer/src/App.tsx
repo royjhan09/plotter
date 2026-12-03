@@ -193,7 +193,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   // where the Market opens when another page sends you there (a service's page, or a search)
   // a Market page opened from somewhere else (a project's board, a chat's card): where its path leads back to
   const [marketBack, setMarketBack] = useState<{ project?: string; chat?: string } | null>(null)
-  const [marketStart, setMarketStart] = useState<{ popularId?: string; query?: string; page?: 'plugins' | 'skills' | 'abilities'; pluginId?: string; toolId?: string; gameTool?: string } | null>(null)
+  const [marketStart, setMarketStart] = useState<{ popularId?: string; query?: string; page?: 'plugins' | 'skills' | 'abilities'; pluginId?: string; toolId?: string; gameTool?: string; skill?: { id: string; kitId: string } } | null>(null)
   // a role or kit to open at, when a rail panel's item was clicked
   const [roleStart, setRoleStart] = useState<string | null>(null)
   const [kitsStart, setKitsStart] = useState<{ kitId?: string; brandId?: string; perf?: boolean; view?: 'kits' | 'brands' | 'perf' } | null>(null)
@@ -951,7 +951,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
         </Suspense>
       )}
       <ApprovalPrompt />
-      {kitsOpen && !settingsOpen && !marketOpen && <Kits key={JSON.stringify(kitsStart ?? {})} {...(kitsStart ? { start: kitsStart } : {})} onClose={() => (setKitsOpen(false), setKitsStart(null))} onLibrary={openLibrary} />}
+      {kitsOpen && !settingsOpen && !marketOpen && <Kits key={JSON.stringify(kitsStart ?? {})} {...(kitsStart ? { start: kitsStart } : {})} onClose={() => (setKitsOpen(false), setKitsStart(null))} onLibrary={openLibrary} onSkill={(skill) => (closePages(), setMarketStart({ page: 'skills', skill }), setMarketOpen(true))} />}
       {companyOpen && !settingsOpen && !marketOpen && !kitsOpen && !openProject && (
         <Suspense fallback={<div className="page-loading" />}>
         <Company

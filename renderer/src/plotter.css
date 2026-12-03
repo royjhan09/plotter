@@ -18980,3 +18980,94 @@ input.proto-insp-label::placeholder {
   width: auto !important;
   max-width: none;
 }
+
+/* When a skill loads: a small chip on its row and its page (Always, With files, When needed) */
+.loads-chip {
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid var(--sand);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: var(--type-2xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.loads-chip.always {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.loads-chip.files {
+  border-color: var(--sand-strong);
+  color: var(--ink);
+}
+/* the editor's choice of when it loads, with the files' globs under it */
+.loads-pick {
+  display: inline-flex;
+  gap: 2px;
+  align-self: flex-start;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--cream);
+}
+.loads-pick button {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--type-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.loads-pick button.on {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+/* a kit's, brand's or performance kit's guideline skills: a quiet row of chips, each opening its skill */
+.kit-skills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 16px;
+}
+.kit-skills-label {
+  color: var(--muted);
+  font-size: var(--role-label);
+  font-weight: 600;
+}
+.kit-skill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--sand);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.kit-skill-chip:hover {
+  border-color: var(--sand-strong);
+  background: var(--cream);
+}
+.kit-skill-n {
+  color: var(--muted);
+  font-weight: 500;
+}
+/* a guideline skill's page: its lines, scrolling under the header */
+.mk2-skill-lines {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 20px;
+}
