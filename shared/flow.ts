@@ -25,6 +25,8 @@ export interface FlowScreen {
    * there instead of jumping into the rows, until a way from the order leads to it.
    */
   at?: { x: number; y: number }
+  /** How far the user moved it from where the rows put it (it keeps that place as the rows change round it). */
+  nudge?: { x: number; y: number }
 }
 
 /** Whether the prototype builds it: steps happen between screens and have none of their own. */
@@ -54,7 +56,8 @@ export interface Flow {
 export type FlowOp =
   | { op: 'settings'; title?: string; start?: string }
   | { op: 'add_screen'; id?: string; name: string; kind?: FlowKind; note?: string; at?: { x: number; y: number } }
-  | { op: 'update_screen'; screen: string; name?: string; kind?: FlowKind; note?: string; at?: { x: number; y: number } | null }
+  | { op: 'update_screen'; screen: string; name?: string; kind?: FlowKind; note?: string; at?: { x: number; y: number } | null; nudge?: { x: number; y: number } | null }
+  | { op: 'arrange' }
   | { op: 'remove_screen'; screen: string }
   | { op: 'link'; from: string; to: string; action: string }
   | { op: 'update_link'; id: string; action?: string; from?: string; to?: string }
@@ -101,10 +104,15 @@ export function applyFlowOps(f: Flow, ops: FlowOp[]): Flow {
       if (kind) s.kind = kind
       if (o.at === null) delete s.at
       else if (spot(o.at)) s.at = spot(o.at)!
+      if (o.nudge === null) delete s.nudge
+      else if (spot(o.nudge)) s.nudge = spot(o.nudge)!
       if (o.note !== undefined) {
         if (o.note.trim()) s.note = o.note.trim().slice(0, 160)
         else delete s.note
       }
+    } else if (o.op === 'arrange') {
+      // back to where the rows put them: every place the user gave a card in the order is let go
+      for (const s of next.screens) delete s.nudge
     } else if (o.op === 'remove_screen') {
       const s = flowScreenOf(next, o.screen)
       next.screens = next.screens.filter((x) => x.id !== s.id)
@@ -212,7 +220,11 @@ export function layoutFlow(f: Flow): FlowLayout {
     r.forEach((id, k) => col.set(id, k - (r.length - 1) / 2))
   })
   rows.forEach((r, i) => r.forEach((id) => (at[id] = { x: (col.get(id) ?? 0) * (CARD_W + GAP_X) - CARD_W / 2, y: i * (CARD_H + GAP_Y) })))
-  for (const s of f.screens) if (s.at) at[s.id] = s.at
+  for (const s of f.screens) {
+    if (s.at) at[s.id] = s.at
+    // a card the user moved keeps that place from where the rows put it
+    else if (s.nudge && at[s.id]) at[s.id] = { x: at[s.id]!.x + s.nudge.x, y: at[s.id]!.y + s.nudge.y }
+  }
   const pts = Object.values(at)
   const x0 = Math.min(0, ...pts.map((p) => p.x))
   const y0 = Math.min(0, ...pts.map((p) => p.y))

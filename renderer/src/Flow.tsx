@@ -8,7 +8,8 @@ import { DEVICE_RATIO, screenFacts, type ElementKind, type FactKind, type Protot
  * (Resume, Try again) are small ↩ chips on the card they leave from, so they never cross the map; pointing at one
  * draws its way and lights the screen it returns to. Drawn by Plotter from the brainstorm and changed here by hand: rename a screen or its line
  * (double-click), drag a card's handle onto another to link them and name the way (onto empty space: a new screen there),
- * retype or remove a way, drag a card onto a way to move it there in the order (above the first card: it starts),
+ * retype or remove a way, drag a card anywhere to place it there (Arrange puts all back), hold it on a way until the
+ * cards make room to move it there in the order (above the first card: it starts),
  * double-click empty space for a new screen, select cards (a click, Ctrl+click, Ctrl+drag a box) and delete them with
  * Delete (only those: what came after them stays where it was). The map moves freely: the wheel zooms round the pointer, dragging empty space pans. Every change is one step to undo; Plotter's changes arrive as one step too. Once the
  * prototype exists, each card shows its screen in miniature.
@@ -355,6 +356,8 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
     let moving = false
     let slot: FlowSlot | null = null
     let rest: ReturnType<typeof setTimeout> | null = null
+    // held on a way until the cards made room: only then does a drop put it in between (else it is placed where let go)
+    let held = false
     // where on the card it was taken, so it stays under the pointer (also while the map scrolls at the edge)
     const grip = ((m) => ({ x: m.x - base.x, y: m.y - base.y }))(toMap(x0, y0))
     let px = x0
@@ -387,10 +390,14 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
       }
       if (same(best, slot)) return
       slot = best
+      held = false
       setTarget(best)
       if (rest) clearTimeout(rest)
       const ops = best ? moveScreenOps(cur, sid, best) : null
-      rest = setTimeout(() => setPreview(ops ? applyFlowOps(cur, ops) : null), REST_MS)
+      rest = setTimeout(() => {
+        held = !!ops
+        setPreview(ops ? applyFlowOps(cur, ops) : null)
+      }, REST_MS)
     }
     const up = (): void => {
       window.removeEventListener('pointermove', move)
@@ -400,16 +407,19 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
       // a click, not a drag: its details open beside it (a click on the screen they are open for closes them)
       if (!moving) return setEdit((e) => (e?.kind === 'screen' && e.id === sid ? null : { kind: 'screen', id: sid }))
       setTarget(null)
-      const ops = slot ? moveScreenOps(cur, sid, slot) : null
-      const own = cur.screens.find((s) => s.id === sid)?.at
+      const ops = held && slot ? moveScreenOps(cur, sid, slot) : null
+      const me = cur.screens.find((s) => s.id === sid)
       setPreview(null)
       setDragId(null)
-      // a screen out of the order, let go away from any way, stays where it was put
-      if (!ops && own) return void change('Move screen', [{ op: 'update_screen', screen: sid, at: last }])
-      // else it glides from where it was let go: back to its place, or to its new one
+      // let go anywhere else: it stays where it was put (out of the order, at that spot; in it, that far from its row place)
+      if (!ops) {
+        if (me?.at) return void change('Move screen', [{ op: 'update_screen', screen: sid, at: last }])
+        const n = me?.nudge ?? { x: 0, y: 0 }
+        return void change('Move screen', [{ op: 'update_screen', screen: sid, nudge: { x: n.x + last.x - base.x, y: n.y + last.y - base.y } }])
+      }
+      // put in between two screens: it glides from where it was let go to its new place in the rows
       el.style.transform = `translate(${base.x}px, ${base.y}px)`
-      if (!ops) return
-      const next = change('Move screen', ops)
+      const next = change('Move screen', [...ops, { op: 'update_screen', screen: sid, nudge: null }])
       const to = slot && !('first' in slot) ? slot.to : cur.start
       const made = next?.links.find((l) => l.from === sid && l.to === to && l.action === 'go on' && !cur.links.some((x) => x.id === l.id))
       if (made) setEdit({ kind: 'way', id: made.id })
@@ -686,6 +696,11 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
           <button className="fit" title="Show everything" onClick={() => frame(true)}>
             Fit
           </button>
+          {f.screens.some((s) => s.nudge) && (
+            <button className="fit" title="Put every card back where the automatic layout puts it" onClick={() => change('Arrange', [{ op: 'arrange' }])}>
+              Arrange
+            </button>
+          )}
         </div>
       </div>
     </div>

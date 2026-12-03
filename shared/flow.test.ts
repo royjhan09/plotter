@@ -147,3 +147,19 @@ describe('deleting screens', () => {
     expect(linked.screens.find((s) => s.id === 'x')!.at).toBeUndefined()
   })
 })
+
+describe('placing a card by hand', () => {
+  it('keeps the place it was given, from where the rows put it, until arranged again', () => {
+    const f = applyFlowOps(newFlow('Run'), [
+      { op: 'add_screen', id: 'a', name: 'Title' },
+      { op: 'add_screen', id: 'b', name: 'Level', kind: 'game' },
+      { op: 'link', from: 'a', to: 'b', action: 'click Play' }
+    ])
+    const auto = layoutFlow(f).at['b']!
+    const moved = applyFlowOps(f, [{ op: 'update_screen', screen: 'b', nudge: { x: 120, y: 30 } }])
+    expect(layoutFlow(moved).at['b']).toEqual({ x: auto.x + 120, y: auto.y + 30 })
+    expect(layoutFlow(moved).at['a']).toEqual(layoutFlow(f).at['a'])
+    const tidy = applyFlowOps(moved, [{ op: 'arrange' }])
+    expect(layoutFlow(tidy).at['b']).toEqual(auto)
+  })
+})
