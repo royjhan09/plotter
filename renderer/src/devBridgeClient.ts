@@ -209,6 +209,9 @@ export function installDevBridge(): void {
       organize: (ids) => call('assets:organize', ids),
       update: (id, patch) => call('assets:update', id, patch),
       remove: (id) => call('assets:remove', id),
+      makeStatus: () => call('assets:makeStatus'),
+      make: (kind, about, look) => call('assets:make', kind, about, look),
+      keep: (draft) => call('assets:keep', draft),
       onChanged: (l) => {
         listeners.assets.add(l)
         return () => listeners.assets.delete(l)

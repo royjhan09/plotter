@@ -153,6 +153,45 @@
   color: var(--muted);
   font-size: var(--type-2xs);
 }
+/* making: the button under the search, and what the AI made as tiles marked New, kept when kept or used */
+.assets-make {
+  justify-content: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.asset-tile.draft {
+  border-color: color-mix(in srgb, var(--orange) 45%, var(--sand));
+  background: color-mix(in srgb, var(--orange) 4%, var(--surface));
+}
+.asset-look {
+  position: relative;
+}
+.asset-new {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: var(--orange);
+  color: #fff;
+  font-style: normal;
+  font-size: var(--type-2xs);
+  font-weight: 600;
+}
+.asset-draft-acts {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 2px;
+}
+.asset-draft-acts .btn {
+  flex: 1;
+}
+.asset-draft-acts .icon-btn {
+  width: 26px;
+  height: 26px;
+}
 .assets-foot {
   display: flex;
   align-items: center;

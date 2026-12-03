@@ -3,7 +3,7 @@ import { makeGame, resizeGame, settled, stepGame, type Game } from '../../shared
 import { SaveButton, VersionsButton } from './Versions'
 import { ASSET_DRAG, AssetsPanel } from './AssetLibrary'
 import { playAsset, playMusic, playSynth } from './sfx'
-import { DEFAULT_SOUND, type Asset, type SoundOn } from '../../shared/assets'
+import { DEFAULT_SOUND, type Asset, type AssetDraft, type SoundOn } from '../../shared/assets'
 import { applyProtoOps, DEVICE_RATIO, JOBS, normRot, type Job, protoSum, type ProtoVersions, DEVICES, type Device, type ElementKind, type Motion, type ProtoElement, type ProtoOp, type ProtoScreen, type Prototype, type Role } from '../../shared/prototype'
 
 /**
@@ -350,8 +350,15 @@ export function PrototypePanel({ id, full, onFull, toast, onChange, focus }: { i
   }
   /** A library asset onto the screen: a piece where it is dropped (with what it does), a picture as a piece or as the look
    *  of the piece it lands on, a sound onto a piece (at the moment that fits it), music behind the screen. */
-  const placeAsset = async (a: Asset, x: number, y: number, target?: ProtoElement): Promise<void> => {
+  const placeAsset = async (given: Asset | AssetDraft, x: number, y: number, target?: ProtoElement): Promise<void> => {
     if (!screen) return
+    // something the AI just made is kept once it is used
+    let a: Asset
+    try {
+      a = 'draft' in given ? await api.assets.keep(given) : given
+    } catch (e) {
+      return toast(clean(e))
+    }
     const near = (v: number, size: number): number => Math.max(0, Math.min(100 - size, v - size / 2))
     if (a.kind === 'piece' && a.piece?.length) {
       const first = a.piece[0]!
@@ -397,7 +404,7 @@ export function PrototypePanel({ id, full, onFull, toast, onChange, focus }: { i
     ev.preventDefault()
     const r = stage.getBoundingClientRect()
     const onId = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest<HTMLElement>('.proto-el')?.dataset['id']
-    void placeAsset(JSON.parse(raw) as Asset, ((ev.clientX - r.left) / r.width) * 100, ((ev.clientY - r.top) / r.height) * 100, screen.elements.find((e) => e.id === onId))
+    void placeAsset(JSON.parse(raw) as Asset | AssetDraft, ((ev.clientX - r.left) / r.width) * 100, ((ev.clientY - r.top) / r.height) * 100, screen.elements.find((e) => e.id === onId))
   }
   // a card opened on the flow: its screen here (made, blank, when the prototype has none for it yet)
   const loaded = !!p

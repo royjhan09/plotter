@@ -5,7 +5,9 @@ import { join } from 'node:path'
 import { writeAtomic } from './store'
 import { assetsChanged } from './appEvents'
 import { oneJson } from './openai'
-import { BUILT_IN, kindOfFile, searchAssets, type Asset, type AssetKind } from '../shared/assets'
+import { generateWithKey, imageKeyStatus } from '@private/main/images'
+import { stackKey } from '@private/main/gameStack'
+import { BUILT_IN, kindOfFile, searchAssets, type Asset, type AssetDraft, type AssetKind, type MakeStatus } from '../shared/assets'
 
 /**
  * The asset library on disk (userData/assets): each imported or kept file once (files/<hash>.<ext>), and a small index
@@ -114,6 +116,73 @@ export async function organizeAssets(ids: string[]): Promise<void> {
       })
     )
   }
+}
+
+// ── making: the AI draws a picture or makes a sound, music or a voice line, as a draft the user keeps or uses ──
+
+const ELEVEN = 'https://api.elevenlabs.io/v1'
+/** What can be made now: pictures with the user's image key, sounds with their ElevenLabs key. */
+export const makeStatus = (): MakeStatus => ({ picture: imageKeyStatus().on, sound: !!stackKey('elevenlabs') })
+
+const shortName = (about: string): string => about.replace(/[.!?].*$/, '').trim().replace(/^./, (c) => c.toUpperCase()).slice(0, 40) || 'Made by AI'
+
+/** A voice from the user's ElevenLabs account to speak with (a ready-made one first), found once. */
+let voice: string | null = null
+async function voiceOf(key: string): Promise<string> {
+  if (voice) return voice
+  const r = await fetch(`${ELEVEN}/voices`, { headers: { 'xi-api-key': key } })
+  if (!r.ok) throw new Error(`ElevenLabs would not list your voices (${r.status}).`)
+  const list = ((await r.json()) as { voices?: { voice_id: string; category?: string }[] }).voices ?? []
+  voice = (list.find((v) => v.category === 'premade') ?? list[0])?.voice_id ?? null
+  if (!voice) throw new Error('Your ElevenLabs account has no voices to speak with.')
+  return voice
+}
+
+/**
+ * Makes one asset from a description, billed to the user's own key: a picture with their image model (one object on a
+ * clear background, in the look given), or with ElevenLabs a sound effect, a piece of music, or a voice line (the words
+ * are spoken). Not kept until the user keeps or uses it.
+ */
+export async function makeAsset(kind: AssetKind, about: string, look?: string): Promise<AssetDraft> {
+  const ask = String(about ?? '').trim().slice(0, 400)
+  if (!ask) throw new Error('Say what to make.')
+  if (kind === 'picture' || kind === 'piece') {
+    const prompt = `${ask}. One game or app asset alone on a plain transparent background, centred, whole and uncropped, with nothing else in the picture.${look?.trim() ? ` Style: ${look.trim().slice(0, 200)}.` : ''}`
+    const data = await generateWithKey({ prompt, size: '1024x1024', transparent: true })
+    return { draft: true, kind: 'picture', name: shortName(ask), about: ask, mime: 'image/png', data }
+  }
+  const key = stackKey('elevenlabs')
+  if (!key) throw new Error('Making sounds needs an ElevenLabs key: add it in a game project’s tools (Sound).')
+  const call = async (url: string, body: Record<string, unknown>): Promise<string> => {
+    const r = await fetch(url, { method: 'POST', headers: { 'xi-api-key': key, 'Content-Type': 'application/json', Accept: 'audio/mpeg' }, body: JSON.stringify(body) })
+    if (!r.ok) throw new Error(`ElevenLabs could not make it (${r.status}): ${(await r.text()).slice(0, 200)}`)
+    return `data:audio/mpeg;base64,${Buffer.from(await r.arrayBuffer()).toString('base64')}`
+  }
+  const data =
+    kind === 'music'
+      ? await call(`${ELEVEN}/music?output_format=mp3_44100_128`, { prompt: ask, music_length_ms: 30000 })
+      : kind === 'voice'
+        ? await call(`${ELEVEN}/text-to-speech/${await voiceOf(key)}?output_format=mp3_44100_128`, { text: ask, model_id: 'eleven_multilingual_v2' })
+        : await call(`${ELEVEN}/sound-generation?output_format=mp3_44100_128`, { text: ask })
+  return { draft: true, kind, name: shortName(ask), about: ask, mime: 'audio/mpeg', data }
+}
+
+/** Keeps something the AI made in the library (the user kept it, or used it), named and sorted by the AI. */
+export function keepAsset(d: AssetDraft): Asset {
+  const m = /^data:([^;,]+)?;base64,/.exec(String(d?.data ?? ''))
+  if (!m) throw new Error('That is not a picture or a sound.')
+  const bytes = Buffer.from(d.data.slice(m[0].length), 'base64')
+  const hash = createHash('sha1').update(bytes).digest('hex')
+  const list = [...stored()]
+  const have = list.find((a) => a.file?.startsWith(hash))
+  if (have) return have
+  mkdirSync(filesDir(), { recursive: true })
+  const file = `${hash}.${d.mime === 'image/png' ? 'png' : d.mime === 'audio/mpeg' ? 'mp3' : 'bin'}`
+  writeAtomic(join(filesDir(), file), bytes)
+  const a: Asset = { id: `a${hash.slice(0, 10)}`, kind: d.kind, name: String(d.name || 'Made by AI').slice(0, 60), area: DEFAULT_AREA[d.kind], tags: [], about: String(d.about ?? '').slice(0, 160), source: 'ai', file, mime: d.mime, from: `Made by AI: ${String(d.about ?? '').slice(0, 160)}`, license: 'Made with your own AI key', organized: false, addedAt: Date.now() }
+  write([...list, a])
+  void organizeAssets([a.id]).catch(() => undefined)
+  return a
 }
 
 /** Changes what an asset is called or how it is sorted (the user's word wins over the AI's). */

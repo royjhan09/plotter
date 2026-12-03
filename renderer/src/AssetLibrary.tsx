@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ASSET_KINDS, type Asset, type AssetKind } from '../../shared/assets'
+import { ASSET_KINDS, type Asset, type AssetDraft, type AssetKind, type MakeStatus } from '../../shared/assets'
 import type { Prototype } from '../../shared/prototype'
 import { playAsset } from './sfx'
 import './assetLibrary.css'
@@ -16,7 +16,7 @@ const api = window.plotter
 export const ASSET_DRAG = 'application/x-plotter-asset'
 const clean = (e: unknown): string => (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
-export function AssetsPanel({ proto, onClose, onPlace, toast }: { proto: Prototype; onClose: () => void; onPlace: (a: Asset) => void; toast: (m: string) => void }): React.JSX.Element {
+export function AssetsPanel({ proto, onClose, onPlace, toast }: { proto: Prototype; onClose: () => void; onPlace: (a: Asset | AssetDraft) => void; toast: (m: string) => void }): React.JSX.Element {
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState<AssetKind>('piece')
   const [found, setFound] = useState<Asset[]>([])
@@ -29,7 +29,39 @@ export function AssetsPanel({ proto, onClose, onPlace, toast }: { proto: Prototy
     const t = setTimeout(() => void api.assets.find(query, kind).then(setFound, (e: unknown) => toast(clean(e))), 150)
     return () => clearTimeout(t)
   }, [query, kind, tick, toast])
-  const sorting = found.some((a) => a.source === 'imported' && !a.organized)
+  const sorting = found.some((a) => a.source !== 'built-in' && !a.organized)
+
+  // making: the AI draws or makes what was typed, billed to the user's own key, as drafts kept when kept or used
+  const [can, setCan] = useState<MakeStatus | null>(null)
+  useEffect(() => void api.assets.makeStatus().then(setCan, () => undefined), [])
+  const [drafts, setDrafts] = useState<AssetDraft[]>([])
+  const [making, setMaking] = useState(false)
+  // a draft placed on the screen was kept: it is in the library now, so it is no longer shown as new
+  useEffect(() => setDrafts((x) => x.filter((d) => !found.some((a) => a.source === 'ai' && a.about === d.about))), [found])
+  const draws = kind === 'piece' || kind === 'picture'
+  const able = draws ? !!can?.picture : !!can?.sound
+  const make = async (about: string): Promise<void> => {
+    if (!about.trim() || making) return
+    setMaking(true)
+    try {
+      const d = await api.assets.make(kind, about, proto.style)
+      setDrafts((x) => [d, ...x.filter((y) => y.about !== about || y.kind !== d.kind)])
+      if (d.kind !== kind) setKind(d.kind)
+    } catch (e) {
+      toast(clean(e))
+    } finally {
+      setMaking(false)
+    }
+  }
+  const keep = async (d: AssetDraft): Promise<void> => {
+    try {
+      const a = await api.assets.keep(d)
+      setDrafts((x) => x.filter((y) => y !== d))
+      toast(`${a.name} is in your library`)
+    } catch (e) {
+      toast(clean(e))
+    }
+  }
 
   /** Files (and folders, with the folder names kept: they tell the AI what is inside) join the library. */
   const bring = async (files: { file: File; from: string }[]): Promise<void> => {
@@ -98,8 +130,23 @@ export function AssetsPanel({ proto, onClose, onPlace, toast }: { proto: Prototy
           </button>
         ))}
       </div>
+      {query.trim() && (
+        <button
+          className="btn small assets-make"
+          disabled={!able || making}
+          title={able ? (draws ? 'Draw it with your image model (billed to your image key)' : `Make it with ElevenLabs (billed to your ElevenLabs key)${kind === 'voice' ? ': the words are spoken' : ''}`) : draws ? 'Drawing needs your image key: add it in Market › Image generation' : 'Making sounds needs an ElevenLabs key: add it in a game project’s tools (Sound)'}
+          onClick={() => void make(query)}
+        >
+          {making ? (draws ? 'Drawing…' : 'Making…') : `✦ ${draws ? 'Draw' : 'Make'} “${query.trim().slice(0, 28)}”`}
+        </button>
+      )}
       <div className="assets-list">
-        {found.length === 0 && <p className="assets-none">{query ? 'Nothing matches' : 'None yet: drop files here'}</p>}
+        {drafts
+          .filter((d) => (draws ? d.kind === 'picture' : d.kind === kind))
+          .map((d) => (
+            <DraftTile key={d.data.slice(-40)} d={d} onPlace={() => onPlace(d)} onKeep={() => void keep(d)} onAgain={() => void make(d.about)} onDrop={() => setDrafts((x) => x.filter((y) => y !== d))} busy={making} />
+          ))}
+        {found.length === 0 && drafts.length === 0 && <p className="assets-none">{query ? 'Nothing matches' : 'None yet: drop files here'}</p>}
         {found.map((a) => (
           <AssetTile key={a.id} a={a} proto={proto} onPlace={() => onPlace(a)} />
         ))}
@@ -120,6 +167,47 @@ export function AssetsPanel({ proto, onClose, onPlace, toast }: { proto: Prototy
         <input ref={pickFolder} type="file" multiple hidden {...({ webkitdirectory: '' } as Record<string, string>)} onChange={(e) => (void bring([...(e.target.files ?? [])].map((file) => ({ file, from: file.webkitRelativePath || file.name }))), (e.target.value = ''))} />
       </div>
     </aside>
+  )
+}
+
+/** Something the AI just made: placed or dragged out it is kept; Keep keeps it; Again makes another; × lets it go. */
+function DraftTile({ d, onPlace, onKeep, onAgain, onDrop, busy }: { d: AssetDraft; onPlace: () => void; onKeep: () => void; onAgain: () => void; onDrop: () => void; busy: boolean }): React.JSX.Element {
+  const sound = d.kind !== 'picture'
+  return (
+    <div
+      className="asset-tile draft"
+      draggable
+      title={d.about}
+      onDragStart={(e) => {
+        e.dataTransfer.setData(ASSET_DRAG, JSON.stringify(d))
+        e.dataTransfer.effectAllowed = 'copy'
+      }}
+      onDoubleClick={onPlace}
+    >
+      <span className="asset-look">
+        {!sound && <img src={d.data} alt="" />}
+        {sound && (
+          <button className="asset-play" title="Listen" onClick={() => void new Audio(d.data).play()} onDoubleClick={(e) => e.stopPropagation()}>
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+              <path d="M8 5.5v13l10-6.5z" />
+            </svg>
+          </button>
+        )}
+        <i className="asset-new">New</i>
+      </span>
+      <b>{d.name}</b>
+      <span className="asset-draft-acts" onDoubleClick={(e) => e.stopPropagation()}>
+        <button className="btn small primary" onClick={onKeep}>
+          Keep
+        </button>
+        <button className="icon-btn" disabled={busy} title="Make another" onClick={onAgain}>
+          ↻
+        </button>
+        <button className="icon-btn" title="Let it go" onClick={onDrop}>
+          ×
+        </button>
+      </span>
+    </div>
   )
 }
 

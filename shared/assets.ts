@@ -47,6 +47,27 @@ export interface Asset {
   addedAt: number
 }
 
+/**
+ * Something the AI just made (a picture, a sound, music, a voice line), not in the library yet: kept when the user keeps
+ * it or uses it.
+ */
+export interface AssetDraft {
+  draft: true
+  kind: AssetKind
+  name: string
+  /** what was asked for, in the user's words */
+  about: string
+  mime: string
+  /** the file, as a data URL */
+  data: string
+}
+
+/** What the AI can make here, by whose key: pictures with the image key, sounds, music and voice with ElevenLabs. */
+export interface MakeStatus {
+  picture: boolean
+  sound: boolean
+}
+
 /** A sound attached to a piece, and the moment it plays. */
 export type SoundOn = 'pickup' | 'hurt' | 'click' | 'win' | 'lose' | 'jump' | 'appear'
 export const SOUND_ONS: SoundOn[] = ['pickup', 'hurt', 'click', 'win', 'lose', 'jump', 'appear']

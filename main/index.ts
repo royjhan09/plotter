@@ -38,10 +38,10 @@ import { saveStackKey, setupStackPart, stackState } from '@private/main/gameStac
 import { createPrototype, getPrototype, paintScreen, setUpPrototype, prototypesOf, prototypeVersions, renameVersion as renameProtoVersion, restoreVersion as restoreProtoVersion, savePrototype, saveVersion as saveProtoVersion } from './prototype'
 import type { Device, Prototype } from '../shared/prototype'
 import type { Flow } from '../shared/flow'
-import type { AssetKind } from '../shared/assets'
+import type { AssetDraft, AssetKind } from '../shared/assets'
 import { flowsOf, flowVersions, getFlow, renameFlowVersion, restoreFlowVersion, saveFlow, saveFlowVersion } from './flow'
 import { adoptScreensOf, buildItems, joinProject, syncPrototype } from './build'
-import { assetData, findAssets, importAssets, organizeAssets, removeAsset, updateAsset } from './assets'
+import { assetData, findAssets, importAssets, keepAsset, makeAsset, makeStatus, organizeAssets, removeAsset, updateAsset } from './assets'
 import { exportSpriteFile, listSprites, newSpritePath, openSprite, revealFile, saveSpriteBytes, watchSprite } from '@private/main/pixelFiles'
 import { estimateLab, settleLab, startLab, stopLab } from './labRun'
 import { checkMarketTool, closeAllMarket, listMarket, removeMarketTool, saveMarketTool, setMarketApproval, setMarketConnected, signInTool, signOutTool } from '@private/main/market'
@@ -272,6 +272,9 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'assets:organize': (ids: string[]) => organizeAssets(Array.isArray(ids) ? ids.map(String) : []),
   'assets:update': (id: string, patch: Record<string, unknown>) => updateAsset(String(id ?? ''), patch ?? {}),
   'assets:remove': (id: string) => removeAsset(String(id ?? '')),
+  'assets:makeStatus': () => makeStatus(),
+  'assets:make': (kind: AssetKind, about: string, look?: string) => makeAsset(kind, String(about ?? ''), typeof look === 'string' ? look : undefined),
+  'assets:keep': (draft: AssetDraft) => keepAsset(draft),
   'flow:versions': (id: string) => flowVersions(String(id ?? '')),
   'flow:saveVersion': (id: string, name?: string) => saveFlowVersion(String(id ?? ''), name),
   'flow:restore': (id: string, n: number) => {

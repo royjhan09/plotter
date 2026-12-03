@@ -2,7 +2,7 @@ import type { Decision } from './decisions'
 import type { Board } from './board'
 import type { Device, Prototype, ProtoVersions } from './prototype'
 import type { Flow, FlowVersions } from './flow'
-import type { Asset, AssetKind } from './assets'
+import type { Asset, AssetDraft, AssetKind, MakeStatus } from './assets'
 /** What the window and the main process say to each other. */
 
 import type { Workflow, WorkflowEdit, WorkflowOp, WorkflowSummary } from './workflow'
@@ -1623,6 +1623,10 @@ export interface PlotterApi {
     organize: (ids: string[]) => Promise<void>
     update: (id: string, patch: Partial<Pick<Asset, 'name' | 'area' | 'tags' | 'about' | 'does' | 'license'>>) => Promise<Asset>
     remove: (id: string) => Promise<void>
+    /** What the AI can make now (by whose key), and making one: a draft, kept when the user keeps or uses it. */
+    makeStatus: () => Promise<MakeStatus>
+    make: (kind: AssetKind, about: string, look?: string) => Promise<AssetDraft>
+    keep: (draft: AssetDraft) => Promise<Asset>
     onChanged: (listener: () => void) => () => void
   }
   /** A game's stack (private add-on): which tools it uses, how each stands on this PC, and their keys. */
