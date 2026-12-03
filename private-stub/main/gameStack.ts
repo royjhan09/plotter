@@ -1,12 +1,13 @@
-import type { StackPartState } from '../../shared/api'
+import type { GameToolState, ProjectKind, ProjectTool } from '../../shared/api'
 
-/** Public stand-in for a game's stack (private add-on): switched off. */
+/** Public stand-in for making tools (private add-on): switched off. */
 
-export const stackState = (_projectId: string, _preset?: string): { folder: string | null; parts: StackPartState[] } => ({ folder: null, parts: [] })
-export const stackKey = (_partId: string): string | null => null
-export const saveStackKey = async (_partId: string, _key: string | null): Promise<void> => {
-  throw new Error('The game stack is part of the private add-ons.')
+export const toolSet = async (_projectId: string): Promise<{ folder: string | null; kinds: ProjectKind[]; tools: ProjectTool[] }> => ({ folder: null, kinds: [], tools: [] })
+export const useTool = async (_projectId: string, _toolId: string, _on: boolean): Promise<ProjectTool[]> => {
+  throw new Error('Making tools are part of the private add-ons.')
 }
-export const setupStackPart = async (_projectId: string, _partId: string): Promise<void> => {
-  throw new Error('The game stack is part of the private add-ons.')
+export const gameTools = async (): Promise<GameToolState[]> => []
+export const toolKey = (_id: string): string | null => null
+export const saveToolKey = (_id: string, _key: string | null): void => {
+  throw new Error('Making tools are part of the private add-ons.')
 }

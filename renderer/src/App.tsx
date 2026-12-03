@@ -191,7 +191,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   const [marketOpen, setMarketOpen] = useState(false)
   const [kitsOpen, setKitsOpen] = useState(false)
   // where the Market opens when another page sends you there (a service's page, or a search)
-  const [marketStart, setMarketStart] = useState<{ popularId?: string; query?: string; page?: 'plugins' | 'skills' | 'abilities'; pluginId?: string; toolId?: string } | null>(null)
+  const [marketStart, setMarketStart] = useState<{ popularId?: string; query?: string; page?: 'plugins' | 'skills' | 'abilities'; pluginId?: string; toolId?: string; gameTool?: string } | null>(null)
   // a role or kit to open at, when a rail panel's item was clicked
   const [roleStart, setRoleStart] = useState<string | null>(null)
   const [kitsStart, setKitsStart] = useState<{ kitId?: string; brandId?: string; perf?: boolean } | null>(null)
@@ -340,6 +340,12 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     settings: (tab) => (setPanel(null), openSettings(tab))
   }
   const showToast = useCallback((m: string) => setToast(m), [])
+  // a page asks for the Market open at one of its plugins (a game project's tool to set up)
+  useEffect(() => {
+    const on = (e: Event): void => panelGo.market((e as CustomEvent<{ gameTool?: string }>).detail ?? {})
+    window.addEventListener('plotter-open-market', on)
+    return () => window.removeEventListener('plotter-open-market', on)
+  })
 
   const loadModel = useCallback(() => {
     setModelError(null)

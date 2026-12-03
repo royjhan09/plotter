@@ -343,29 +343,41 @@ export interface Project {
   recruit?: RecruitSuggestion
   /** What it is (chosen by the user; unset: guessed from its files and name), so its rules fit it. */
   kinds?: ProjectKind[]
-  /** A game's tools (its game stack), picked on its page: Claude Code gets their tools and how to use them. */
-  stack?: GameStack
+  /** Changes to the tools picked for it by its kinds (from those set up in the Market): added by the user or asked for by Claude Code, or taken out. */
+  tools?: ToolChanges
   /** Which version of a kit rule it builds with, per topic (topicKey → rule id); a topic with no pick: the builder picks by the case. */
   rulePicks?: Record<string, string>
   createdAt: number
   updatedAt: number
 }
 
-/** A game's stack: the preset it started from and the parts it uses (ids from the stack catalogue). */
-export interface GameStack {
-  preset: string
-  parts: string[]
+/** A project's changes to its automatic tool set (tool ids from the Market's making tools). */
+export interface ToolChanges {
+  add: string[]
+  remove: string[]
+}
+
+/** One making tool for a project: how it stands on this PC, whether the project uses it, and why. */
+export interface ProjectTool extends StackPartState {
+  on: boolean
+  /** kind: picked by the project's kinds; added: added for it (by the user, or asked for by Claude Code) */
+  why?: 'kind' | 'added'
 }
 
 /** How a stack part stands on this PC. */
 export interface StackPartState {
   id: string
-  /** ready: usable; missing: not installed; key: needs an API key; setup: installed, one step left (e.g. start version control) */
-  state: 'ready' | 'missing' | 'key' | 'setup'
+  /** ready: usable; missing: not installed; key: needs an API key */
+  state: 'ready' | 'missing' | 'key'
   /** what was found (a version, a path) or what is left */
   detail?: string
   /** the saved key's last characters */
   keyHint?: string
+}
+
+/** A game tool as the Market shows it: how it stands on this PC, and the projects that use it. */
+export interface GameToolState extends StackPartState {
+  usedIn: { id: string; name: string }[]
 }
 
 /** One thing to do, for a project or a whole company, with when and who. */
@@ -639,16 +651,20 @@ export const ruleArea = (r: Pick<KitRule, 'area' | 'text' | 'category'>): string
 export const topicKey = (r: Pick<KitRule, 'area' | 'topic'>): string => `${(r.area ?? '').trim().toLowerCase()}·${(r.topic ?? '').trim().toLowerCase()}`
 
 /** What a project is, so the rules it builds with are only the ones that fit (a game gets no chat-list rules). */
-export type ProjectKind = 'app' | 'ai' | 'canvas' | 'game' | 'mobile' | 'site'
+export type ProjectKind = 'app' | 'ai' | 'canvas' | 'game' | 'game2d' | 'game3d' | 'mobile' | 'site'
 export const PROJECT_KINDS: { id: ProjectKind; label: string; hint: string }[] = [
   { id: 'app', label: 'App', hint: 'Pages, lists, menus and settings (desktop or web)' },
   { id: 'ai', label: 'Chat & AI', hint: 'Chats, assistants and model calls' },
   { id: 'canvas', label: 'Diagrams', hint: 'Diagrams, boards and canvases you drag on' },
-  { id: 'game', label: 'Game', hint: 'Play, levels, characters' },
+  { id: 'game', label: 'Game', hint: 'Play, levels, characters (any game)' },
+  { id: 'game2d', label: '2D game', hint: 'Sprites, tiles, pixel art' },
+  { id: 'game3d', label: '3D game', hint: 'Models, scenes, cameras' },
   { id: 'mobile', label: 'Mobile', hint: 'A phone or tablet app' },
   { id: 'site', label: 'Website', hint: 'Pages people read: a landing page, a blog, docs' }
 ]
 export const isProjectKind = (x: unknown): x is ProjectKind => PROJECT_KINDS.some((k) => k.id === x)
+/** A 2D or a 3D game is a game too: what is said for every game fits both. */
+export const withParentKinds = (kinds: ProjectKind[]): ProjectKind[] => (kinds.some((k) => k === 'game2d' || k === 'game3d') && !kinds.includes('game') ? [...kinds, 'game'] : kinds)
 
 export interface KitComponent {
   id: string
@@ -1642,13 +1658,14 @@ export interface PlotterApi {
   }
   /** A game's stack (private add-on): which tools it uses, how each stands on this PC, and their keys. */
   stack: {
-    /** The project's folder (its Claude Code chats'), and each part of its stack (or of a preset, to preview it) as it stands. */
-    state: (projectId: string, preset?: string) => Promise<{ folder: string | null; parts: StackPartState[] }>
-    set: (projectId: string, stack: GameStack | null) => Promise<Project>
-    /** Saves (or with null removes) a service's API key, kept encrypted on this PC. */
+    /** A project's folder (its Claude Code chats'), its kinds, and every making tool: whether it uses it, and why. */
+    state: (projectId: string) => Promise<{ folder: string | null; kinds: ProjectKind[]; tools: ProjectTool[] }>
+    /** Uses a tool in a project, or stops using it (a change to its automatic set). */
+    use: (projectId: string, toolId: string, on: boolean) => Promise<ProjectTool[]>
+    /** Every game tool (a Market plugin): how it stands on this PC, and the projects that use it. */
+    tools: () => Promise<GameToolState[]>
+    /** Saves (or with null removes) a game tool's API key, from its Market page (kept encrypted on this PC). */
     saveKey: (partId: string, key: string | null) => Promise<void>
-    /** The one step left for a part (e.g. starts version control in the project folder). */
-    setup: (projectId: string, partId: string) => Promise<void>
   }
   /** The pixel editor: .aseprite sprites, read and written by the window's own engine. */
   pixel: {

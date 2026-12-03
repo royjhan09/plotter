@@ -6,7 +6,7 @@ import { authState, cancelSignIn, loadSession, signIn, signOut } from './auth'
 import { projectsChanged, setAppEmitter } from './appEvents'
 import { getLibraryItem, listLibrary } from '@private/main/library'
 import { addCustomImageProvider, clearImageKey, imageKeyStatus, imageProviderIcons, refreshImageModels, removeCustomImageProvider, setImageKey, setImageOn, setImageOptions } from '@private/main/images'
-import { addNote, createProject, editNote, listProjects, removeNote, removeProject, removeProjectRole, renameProject, setProjectBrand, setProjectKinds, setRulePick, setProjectKit, setProjectStack, setProjectRole } from './projects'
+import { addNote, createProject, editNote, listProjects, removeNote, removeProject, removeProjectRole, renameProject, setProjectBrand, setProjectKinds, setRulePick, setProjectKit, setProjectRole } from './projects'
 import { kindsOf } from './projectKinds'
 import { addWishes, cleanDraft, getRole, grantWish, listRoles, removeRole, saveCombined, saveRole, setRetired } from '@private/main/roles'
 import { addIdeas, adoptIdeas, dismissIdea, linkRole, roleKit } from '@private/main/roleKit'
@@ -35,7 +35,7 @@ import { getUiFrame, putUiFrame, UI_FRAME_CSP } from './uiFrames'
 import { showInExplorer } from './frontExplorer'
 import { pdfHandlers } from '@private/main/pdf'
 import { addIdea, readLab, removeIdea, setLabCapture, updateIdea } from '@private/main/lab'
-import { saveStackKey, setupStackPart, stackState } from '@private/main/gameStack'
+import { gameTools, saveToolKey, toolSet, useTool } from '@private/main/gameStack'
 import { createPrototype, getPrototype, paintScreen, setUpPrototype, prototypesOf, prototypeVersions, renameVersion as renameProtoVersion, restoreVersion as restoreProtoVersion, savePrototype, saveVersion as saveProtoVersion } from './prototype'
 import type { Device, Prototype } from '../shared/prototype'
 import type { Flow } from '../shared/flow'
@@ -51,7 +51,7 @@ import { addFromCatalog, addPopular, catalog, listPlugins, popular, popularIcons
 import { answerApproval, builtinApprovals, setBuiltinApproval } from '@private/main/approvals'
 import { claudeCodeAvailable, makeProjectFolder, recentFolders, suggestProjectFolder, sendMember, sendShared, sendToClaude, forgetGroup, settleStale, stopAllClaude, stopClaude } from '@private/main/claudeCode'
 import { keepRepoRules } from '@private/main/kitRules'
-import { USAGE_URL, type LabTest, type PixelExport, type GameStack, type BesideChat, type Chat, type KitComponent, type KitPatch, type BrandPatch, type PluginDetailsPatch, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest } from '../shared/api'
+import { USAGE_URL, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type BrandPatch, type PluginDetailsPatch, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest } from '../shared/api'
 
 app.setName('Plotter')
 // Interactive previews live on their own scheme/origin (see uiFrames.ts). Must be registered before ready.
@@ -302,14 +302,10 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'prototype:setUp': (id: string) => setUpPrototype(String(id ?? '')),
   'prototype:paint': (id: string, screen: string, outline?: string) => paintScreen(String(id ?? ''), String(screen ?? ''), typeof outline === 'string' ? outline : undefined),
   // a game's stack: its tools, how each stands on this PC, their keys
-  'stack:state': (projectId: string, preset?: string) => stackState(String(projectId ?? ''), preset ? String(preset) : undefined),
-  'stack:set': (projectId: string, stack: GameStack | null) => {
-    const p = setProjectStack(String(projectId ?? ''), stack && typeof stack === 'object' ? stack : null)
-    projectsChanged()
-    return p
-  },
-  'stack:saveKey': (partId: string, key: string | null) => saveStackKey(String(partId ?? ''), typeof key === 'string' ? key : null),
-  'stack:setup': (projectId: string, partId: string) => setupStackPart(String(projectId ?? ''), String(partId ?? '')),
+  'stack:state': (projectId: string) => toolSet(String(projectId ?? '')),
+  'stack:use': (projectId: string, toolId: string, on: boolean) => useTool(String(projectId ?? ''), String(toolId ?? ''), on === true),
+  'stack:tools': () => gameTools(),
+  'stack:saveKey': (partId: string, key: string | null) => saveToolKey(String(partId ?? ''), typeof key === 'string' ? key : null),
   // the pixel editor's files (the window reads and writes the sprites itself)
   'pixel:list': () => listSprites(),
   'pixel:open': (path: string) => openSprite(String(path ?? '')),

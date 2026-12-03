@@ -18,6 +18,7 @@ import { IdleWorld, useIdleStage } from './IdleWorld'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { RolesContext, useRole } from './roles'
 import { CLAUDE_CODE, FolderPicker, sendClaudeTurn, startClaudeChat } from '@private/renderer/ClaudeCode'
+import { ToolsChip } from '@private/renderer/GameTools'
 import icon from '../../assets/sprout.svg'
 import { KitScope } from './kitScope'
 import { MapperAvatar, PointedChip, setPointed, useWorkflow, useWorkflowAsker, usePointed } from './Workflow'
@@ -1989,7 +1990,10 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         />
         <div className="composer-below">
           {isClaude ? (
-            <FolderPicker folder={cc?.folder ?? ''} onPick={(folder) => setCc({ folder })} autoOpen={!chat && !!cc && !cc.folder} />
+            <span className="composer-below-left">
+              <FolderPicker folder={cc?.folder ?? ''} onPick={(folder) => setCc({ folder })} autoOpen={!chat && !!cc && !cc.folder} />
+              {chat?.projectId && <ToolsChip projectId={chat.projectId} rev={messages.length} />}
+            </span>
           ) : !p.planUsage ? (
             <button className="link plan-warn" onClick={() => void api.openUsage()} title="Plotter can’t use your ChatGPT plan until you allow it at sign-in">
               Plan usage not granted

@@ -6,7 +6,7 @@ import { writeAtomic } from './store'
 import { assetsChanged } from './appEvents'
 import { oneJson } from './openai'
 import { generateWithKey, imageKeyStatus } from '@private/main/images'
-import { stackKey } from '@private/main/gameStack'
+import { toolKey } from '@private/main/gameStack'
 import { ASSET_KINDS, BUILT_IN, GAME_MOMENTS, kindOfFile, searchAssets, type Asset, type AssetDraft, type AssetKind, type MakeStatus, type SoundOn } from '../shared/assets'
 
 /**
@@ -243,7 +243,7 @@ export async function matchSounds(pack?: string): Promise<Partial<Record<SoundOn
 
 const ELEVEN = 'https://api.elevenlabs.io/v1'
 /** What can be made now: pictures with the user's image key, sounds with their ElevenLabs key. */
-export const makeStatus = (): MakeStatus => ({ picture: imageKeyStatus().on, pixellab: !!stackKey('pixellab'), sound: !!stackKey('elevenlabs') })
+export const makeStatus = (): MakeStatus => ({ picture: imageKeyStatus().on, pixellab: !!toolKey('pixellab'), sound: !!toolKey('elevenlabs') })
 
 // ── PixelLab: pixel art drawn by the user's own PixelLab account (v2), from words, or like a picture as its style ──
 
@@ -255,7 +255,7 @@ const PIXEL_SIZE = 128
 const pixelImage = (dataUrl: string): { type: 'base64'; base64: string } => ({ type: 'base64', base64: dataUrl.replace(/^data:[^,]*,/, '') })
 
 async function drawWithPixelLab(description: string, style: { data: string } | null): Promise<string> {
-  const key = stackKey('pixellab')
+  const key = toolKey('pixellab')
   if (!key) throw new Error('Drawing with PixelLab needs its key: add it in a game project’s tools (Art).')
   const body: Record<string, unknown> = { description: description.slice(0, 1900), image_size: { width: PIXEL_SIZE, height: PIXEL_SIZE }, no_background: true }
   if (style) {
@@ -314,7 +314,7 @@ export async function makeAsset(kind: AssetKind, about: string, look?: string, s
     const data = await generateWithKey({ prompt, size: '1024x1024', transparent: true, ...(ref ? { references: [ref.data] } : {}) })
     return { draft: true, kind: 'picture', name: shortName(ask), about: ask, mime: 'image/png', data, ...(said ? { look: said } : {}), ...(ref ? { styleOf: ref.asset.id } : {}) }
   }
-  const key = stackKey('elevenlabs')
+  const key = toolKey('elevenlabs')
   if (!key) throw new Error('Making sounds needs an ElevenLabs key: add it in a game project’s tools (Sound).')
   const call = async (url: string, body: Record<string, unknown>): Promise<string> => {
     const r = await fetch(url, { method: 'POST', headers: { 'xi-api-key': key, 'Content-Type': 'application/json', Accept: 'audio/mpeg' }, body: JSON.stringify(body) })

@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { PROJECT_MEMORY_LIMIT, type Chat, type GameStack, type Project, type RoleDeployment } from '../shared/api'
+import { PROJECT_MEMORY_LIMIT, type Chat, type Project, type RoleDeployment, type ToolChanges } from '../shared/api'
 import { isProjectKind, type ProjectKind } from '../shared/api'
 import { getChat, listChats, writeAtomic } from './store'
 
@@ -122,10 +122,13 @@ export function setProjectKinds(id: string, kinds: ProjectKind[] | null): Projec
 }
 
 /** A game's stack (null: none). */
-export function setProjectStack(id: string, stack: GameStack | null): Project {
+/** A project's changes to its automatic tool set (none left: back to what its kinds pick). */
+export function setProjectTools(id: string, tools: ToolChanges): Project {
   return update(id, (p) => {
-    const { stack: _old, ...rest } = p
-    return stack && typeof stack.preset === 'string' && Array.isArray(stack.parts) ? { ...rest, stack: { preset: stack.preset, parts: [...new Set(stack.parts.map(String))] } } : rest
+    const { tools: _old, ...rest } = p
+    const add = [...new Set(tools.add.map(String))]
+    const remove = [...new Set(tools.remove.map(String))]
+    return add.length || remove.length ? { ...rest, tools: { add, remove } } : rest
   })
 }
 

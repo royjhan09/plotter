@@ -170,10 +170,10 @@ const api: PlotterApi = {
     }
   },
   stack: {
-    state: (projectId, preset) => ipcRenderer.invoke('stack:state', projectId, preset),
-    set: (projectId, stack) => ipcRenderer.invoke('stack:set', projectId, stack),
-    saveKey: (partId, key) => ipcRenderer.invoke('stack:saveKey', partId, key),
-    setup: (projectId, partId) => ipcRenderer.invoke('stack:setup', projectId, partId)
+    state: (projectId) => ipcRenderer.invoke('stack:state', projectId),
+    use: (projectId, toolId, on) => ipcRenderer.invoke('stack:use', projectId, toolId, on),
+    tools: () => ipcRenderer.invoke('stack:tools'),
+    saveKey: (partId, key) => ipcRenderer.invoke('stack:saveKey', partId, key)
   },
   pixel: {
     list: () => ipcRenderer.invoke('pixel:list'),
