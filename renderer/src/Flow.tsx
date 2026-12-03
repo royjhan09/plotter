@@ -643,7 +643,8 @@ function ScreenCard({ screen, facts, mini, out, into, card, k, fresh, onOpen, on
   const [note, setNote] = useState(screen.note ?? '')
   // a screen or not (No screen: something that happens between screens); whether a screen is played follows the prototype
   const [noScreen, setNoScreen] = useState(screen.kind === 'step')
-  // it closes only by its ×, Esc (dropping the changes), or a click on a screen; however it closes, what was typed is kept
+  // it closes by its ×, a click away (never a drag across the map), a click on a screen, or Esc (dropping the changes);
+  // however else it closes, what was typed is kept
   const typed = useRef({ name, note, noScreen })
   typed.current = { name, note, noScreen }
   const closed = useRef(false)
@@ -662,6 +663,7 @@ function ScreenCard({ screen, facts, mini, out, into, card, k, fresh, onOpen, on
   doneRef.current = done
   useEffect(() => () => doneRef.current(true), [])
   const box = useRef<HTMLDivElement | null>(null)
+  useClickNotDrag(box, () => done(true))
   const nameField = useRef<HTMLInputElement | null>(null)
   // a screen just made is named at once; one opened to look at does not take the keyboard
   useEffect(() => void (fresh && nameField.current?.focus({ preventScroll: true })), [fresh])
@@ -872,6 +874,32 @@ function useFocusInPlace(): React.RefObject<HTMLInputElement | null> {
   const ref = useRef<HTMLInputElement | null>(null)
   useEffect(() => ref.current?.focus({ preventScroll: true }), [])
   return ref
+}
+
+/**
+ * Calls back on a click outside a card: pressed and let go in place, so dragging the map to look round never counts.
+ * A click on a map card or another small card is theirs to handle (they open their own details).
+ */
+function useClickNotDrag(box: React.RefObject<HTMLDivElement | null>, onAway: () => void): void {
+  const cb = useRef(onAway)
+  cb.current = onAway
+  useEffect(() => {
+    let start: { x: number; y: number } | null = null
+    const down = (e: PointerEvent): void => {
+      const t = e.target as Element | null
+      start = box.current?.contains(t) || t?.closest?.('.flow-card, .flow-editor') ? null : { x: e.clientX, y: e.clientY }
+    }
+    const up = (e: PointerEvent): void => {
+      if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 5) cb.current()
+      start = null
+    }
+    window.addEventListener('pointerdown', down, true)
+    window.addEventListener('pointerup', up, true)
+    return () => {
+      window.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('pointerup', up, true)
+    }
+  }, [])
 }
 
 /** A ref for a floating card that calls back when the pointer goes down anywhere outside it. */
