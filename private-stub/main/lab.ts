@@ -7,7 +7,7 @@ const MOVED = 'The Lab is part of the private add-ons.'
 export const readLab = (): LabState => ({ ideas: [], capture: false })
 export const labCapture = (): boolean => false
 export const setLabCapture = (_on: boolean): LabState => readLab()
-export type IdeaNote = { title: string; claim: string } & Partial<Pick<LabIdea, 'consider' | 'source' | 'becomes' | 'how'>>
+export type IdeaNote = { title: string; claim: string } & Partial<Pick<LabIdea, 'consider' | 'source' | 'becomes' | 'how' | 'into'>>
 export const noteIdea = (_idea: IdeaNote, _from: LabIdea['from']): string | undefined => undefined
 export const markBuilt = (_id: string, _built: NonNullable<LabIdea['built']>): LabIdea | undefined => undefined
 export const addIdea = (_idea: { title: string; claim: string }): LabState => {

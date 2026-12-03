@@ -120,11 +120,11 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   const side = split ? focus : 'left'
   const setSideId = (s: 'left' | 'right', id: string | null): void => (s === 'left' ? setLeftId(id) : setRightId(id))
   // What a side's *new* chat is (a ChatGPT chat, or a Claude Code chat), and text to start its message box with.
-  type NewChat = { kind: ChatKind; seed?: string; projectId?: string; roleId?: string; team?: TeamSetup; build?: string; send?: boolean; n: number }
+  type NewChat = { kind: ChatKind; seed?: string; projectId?: string; roleId?: string; team?: TeamSetup; build?: string; send?: boolean; map?: boolean; n: number }
   const [leftNew, setLeftNew] = useState<NewChat>({ kind: 'chatgpt', n: 0 })
   const [rightNew, setRightNew] = useState<NewChat>({ kind: 'chatgpt', n: 0 })
-  const setSideNew = (s: 'left' | 'right', kind: ChatKind, seed?: string, projectId?: string, roleId?: string, team?: TeamSetup, build?: { ideaId?: string; send?: boolean }): void =>
-    (s === 'left' ? setLeftNew : setRightNew)((prev) => ({ kind, seed, projectId, roleId, team, ...(build?.ideaId ? { build: build.ideaId } : {}), ...(build?.send ? { send: true } : {}), n: prev.n + 1 }))
+  const setSideNew = (s: 'left' | 'right', kind: ChatKind, seed?: string, projectId?: string, roleId?: string, team?: TeamSetup, build?: { ideaId?: string; send?: boolean; map?: boolean }): void =>
+    (s === 'left' ? setLeftNew : setRightNew)((prev) => ({ kind, seed, projectId, roleId, team, ...(build?.ideaId ? { build: build.ideaId } : {}), ...(build?.send ? { send: true } : {}), ...(build?.map ? { map: true } : {}), n: prev.n + 1 }))
   // Which kind of chat each side shows (a side's new chat may have been switched from its own menu).
   const [paneKind, setPaneKind] = useState<Record<'left' | 'right', ChatKind>>({ left: 'chatgpt', right: 'chatgpt' })
   const onLeftKind = useCallback((k: ChatKind) => setPaneKind((p) => (p.left === k ? p : { ...p, left: k })), [])
@@ -562,20 +562,34 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setSideId(side, null)
   }
   /**
-   * Build on a Lab suggestion, as the user chose on its sheet: ChatGPT makes a skill, role, tool or plugin (its first
-   * message goes at once, and the chat carries the suggestion: its plan and tools come with each reply); Claude Code
-   * a plugin with a screen or a project change (its message waits in the box, for its folder).
+   * Build on a Lab suggestion, as the user chose on its sheet: ChatGPT adds a line or makes a skill, role, tool or
+   * plugin, or compares buying with building (its first message goes at once, and the chat carries the suggestion:
+   * its plan and tools come with each reply); Claude Code a plugin with a screen or a project change (its message
+   * waits in the box, for its folder); a workflow is mapped by the Workflow mapper in a new chat; a project is made.
    */
   const buildIdea = (idea: LabIdea): void => {
     const plan = idea.plan
     if (!plan) return
+    // a project is made at once, with the suggestion as its notes, and its page opens
+    if (plan.becomes === 'project')
+      return void api.lab.startProject(idea.id).then(async (id) => {
+        // the new project joins the list first, so its page has it
+        setProjects(await api.projects.list())
+        closePages()
+        setProjectOpen(id)
+      })
     closePages()
+    // a workflow: a new chat with the Workflow mapper called in, mapping it from the suggestion
+    if (plan.becomes === 'workflow') {
+      setSideNew(side, 'chatgpt', `${plan.name}: ${plan.how}`, plan.projectId, undefined, undefined, { ideaId: idea.id, map: true })
+      return setSideId(side, null)
+    }
     const what = `“${plan.name}” (${IDEA_BECOMES[plan.becomes].label.toLowerCase()})`
     if ((plan.becomes === 'screen' || plan.becomes === 'change') && CLAUDE_CODE) {
       setSideNew(side, 'claude', `Build ${what} from my Lab suggestion “${idea.title}” (id ${idea.id}): ${plan.how}
 
 First tell me exactly what you will make and wait for my yes; when it is done, call idea_mark_built.`, plan.projectId)
-    } else setSideNew(side, 'chatgpt', `Build ${what} from my Lab.`, plan.projectId, undefined, undefined, { ideaId: idea.id, send: true })
+    } else setSideNew(side, 'chatgpt', plan.becomes === 'decide' ? `Help me decide: ${plan.name}.` : plan.becomes === 'line' ? `Add “${plan.name}” to ${plan.into} from my Lab.` : `Build ${what} from my Lab.`, plan.projectId, undefined, undefined, { ideaId: idea.id, send: true })
     setSideId(side, null)
   }
   const sideInfo = (s: 'left' | 'right'): BesideChat => {

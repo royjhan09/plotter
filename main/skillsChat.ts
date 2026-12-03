@@ -60,8 +60,10 @@ export function buildTools(becomes: IdeaBecomes, chatId: string): LocalTool[] {
   }
   const skill = knowHowTool(SKILL_SAVE, runSkillSave, chatId, 'Saving the skill…')
   const tool = knowHowTool(MARKET_ADD, runMarketAdd, chatId, 'Adding a tool to the Market…')
-  const pieces: Record<IdeaBecomes, LocalTool[]> = { skill: [skill], role: [roleSave], tool: [tool], plugin: [skill, roleSave, tool, savePluginTool()], screen: [], change: [] }
-  return [...pieces[becomes], { ...knowHowTool(IDEA_BUILT, runIdeaBuilt, chatId, 'Marking it built…'), final: true }]
+  const pieces: Record<IdeaBecomes, LocalTool[]> = { line: [skill], skill: [skill], role: [roleSave], tool: [tool], plugin: [skill, roleSave, tool, savePluginTool()], screen: [], change: [], workflow: [], project: [], decide: [tool] }
+  // a workflow is marked built when its mapper session starts, a project when it is made: their chats save nothing
+  if (becomes === 'workflow' || becomes === 'project') return []
+  return [...pieces[becomes], { ...knowHowTool(IDEA_BUILT, runIdeaBuilt, chatId, becomes === 'decide' ? 'Keeping the decision…' : 'Marking it built…'), final: true }]
 }
 
 /** What a plugin's page still lacks, for the plugin-creator to offer (never to insist on). */

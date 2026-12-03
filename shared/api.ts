@@ -1513,16 +1513,31 @@ export interface LabResult {
 }
 
 /** What a suggestion becomes when it is built. */
-export type IdeaBecomes = 'skill' | 'role' | 'tool' | 'plugin' | 'screen' | 'change'
+export type IdeaBecomes = 'line' | 'skill' | 'role' | 'tool' | 'plugin' | 'screen' | 'change' | 'workflow' | 'project' | 'decide'
 
+/** What a suggestion can become, smallest first (the learning chat picks the smallest that does the job). */
 export const IDEA_BECOMES: Record<IdeaBecomes, { label: string; about: string }> = {
+  line: { label: 'Line in a skill', about: 'a guideline added to one you have' },
   skill: { label: 'Skill', about: 'know-how a chat follows' },
   role: { label: 'Role', about: 'a character with a job' },
   tool: { label: 'Tool', about: 'an MCP server or web API in the Market' },
   plugin: { label: 'Plugin', about: 'tools and skills bundled' },
   screen: { label: 'Plugin with a screen', about: 'a feature with its own panel' },
-  change: { label: 'Project change', about: "a change to a project's code" }
+  change: { label: 'Project change', about: "a change to a project's code" },
+  workflow: { label: 'Workflow', about: 'a process mapped step by step' },
+  project: { label: 'Project', about: 'something new to make' },
+  decide: { label: 'Buy or build', about: 'compare, then choose' }
 }
+
+/** The skills a line can go into (their lines live in the design kit, the brand and the performance kit). */
+export const GUIDELINE_SKILLS = ['design-ui', 'design-ux', 'design-copy', 'brand', 'performance'] as const
+
+/** The Build sheet's groups: how big a move each kind is. */
+export const IDEA_GROUPS: { label: string; kinds: IdeaBecomes[] }[] = [
+  { label: 'Add to what you have', kinds: ['line', 'change'] },
+  { label: 'A new piece', kinds: ['skill', 'role', 'tool', 'plugin', 'screen'] },
+  { label: 'Bigger', kinds: ['workflow', 'project', 'decide'] }
+]
 
 export const isIdeaBecomes = (v: unknown): v is IdeaBecomes => typeof v === 'string' && v in IDEA_BECOMES
 
@@ -1534,6 +1549,8 @@ export interface IdeaPlan {
   how: string
   /** A project it is for (a change, or a piece only that project uses); none: the Market, for every chat. */
   projectId?: string
+  /** A line: the guideline skill it goes into (one of GUIDELINE_SKILLS). */
+  into?: string
 }
 
 export interface LabIdea {
@@ -1552,10 +1569,12 @@ export interface LabIdea {
   /** A suggestion: what it would become, and how it would be built. */
   becomes?: IdeaBecomes
   how?: string
+  /** A line: the guideline skill it would go into. */
+  into?: string
   /** How the user chose to build it (set on Build). */
   plan?: IdeaPlan
   /** What was made from it. */
-  built?: { becomes: IdeaBecomes; name: string; at: number; chatId?: string }
+  built?: { becomes: IdeaBecomes; name: string; at: number; chatId?: string; projectId?: string; /** Buy or build: what was chosen. */ decision?: string }
   status: 'new' | 'running' | 'done' | 'failed' | 'dismissed' | 'built'
   test?: LabTest
   /** While running: what it is doing. */
@@ -1791,6 +1810,10 @@ export interface PlotterApi {
     add: (idea: { title: string; claim: string }) => Promise<LabState>
     update: (id: string, change: Partial<Pick<LabIdea, 'title' | 'claim' | 'test' | 'status' | 'plan'>>) => Promise<LabState>
     remove: (id: string) => Promise<LabState>
+    /** A suggestion that becomes a project: made at once with the suggestion as its notes; gives the project's id. */
+    startProject: (id: string) => Promise<string>
+    /** A suggestion was made outside a build chat (a workflow, once its mapper started there). */
+    built: (id: string, chatId?: string) => Promise<LabState>
     /** Whether chats note untested ideas for the Lab (a short line in their set-up). */
     setCapture: (on: boolean) => Promise<LabState>
     /** What a test would cost, from past Lab runs (or typical figures before there are any). */

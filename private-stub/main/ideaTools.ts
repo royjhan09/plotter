@@ -15,3 +15,6 @@ export const runIdeaBuilt = (_args: Record<string, unknown>, _chatId?: string): 
 export const runMarketAdd = (_args: Record<string, unknown>): Out => OFF
 export const whatTheUserHas = (): string => ''
 export const buildBrief = (_idea: LabIdea): string => ''
+export const startProject = (_id: string): string => {
+  throw new Error('The Lab is part of the private add-ons.')
+}

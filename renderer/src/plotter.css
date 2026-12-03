@@ -8115,6 +8115,22 @@ body.resizing-side webview {
 .lab-kinds.lab-kinds-3 {
   grid-template-columns: repeat(3, 1fr);
 }
+/* the Build sheet's kinds, grouped by how big a move each is */
+.lab-kind-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lab-kind-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lab-kind-head {
+  font-size: var(--role-label);
+  font-weight: var(--role-label-weight);
+  color: var(--muted);
+}
 .lab-build select.lab-task {
   resize: none;
 }

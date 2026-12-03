@@ -133,7 +133,7 @@ export interface ChatPaneProps {
   onToggleBrowser?: () => void
   /** "Send to Claude Code" from a reply or the + menu: starts a Claude Code chat (opened beside this one). */
   /** What this side's new chat is, text to start it with and a reply handed to it; a new n means "start a new chat now". */
-  newChat: { kind: ChatKind; seed?: string; projectId?: string; roleId?: string; team?: TeamSetup; build?: string; send?: boolean; n: number }
+  newChat: { kind: ChatKind; seed?: string; projectId?: string; roleId?: string; team?: TeamSetup; build?: string; send?: boolean; /** call the Workflow mapper in with the seed (a Lab suggestion that becomes a workflow) */ map?: boolean; n: number }
   /** The chat open on the other side (side by side), so this chat can send something to it. */
   beside?: BesideChat
   /** Something the chat beside sent here; a new n means "it just arrived": this chat answers it right away. */
@@ -245,6 +245,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   // a new chat that builds a Lab suggestion (its plan and tools come with each reply), and whether its seed goes at once
   const [newBuild, setNewBuild] = useState<string | undefined>(p.newChat.build)
   const sendSeed = useRef(false)
+  // a Lab suggestion mapped as a workflow: the mapper is called in with the seed, and the suggestion is then built
+  const mapSeed = useRef<string | undefined>(undefined)
   // a team at work: the roles take turns until the work is done; Stop ends the round
   const [teamBusy, setTeamBusy] = useState(false)
   const [teamDone, setTeamDone] = useState<string | null>(null)
@@ -351,7 +353,9 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     setNewRole(p.newChat.roleId)
     setNewTeam(p.newChat.kind === 'chatgpt' ? p.newChat.team : undefined)
     setNewBuild(p.newChat.kind === 'chatgpt' ? p.newChat.build : undefined)
-    sendSeed.current = !!p.newChat.send && !!p.newChat.seed && p.newChat.kind === 'chatgpt'
+    const map = !!p.newChat.map && !!p.newChat.seed && p.newChat.kind === 'chatgpt'
+    sendSeed.current = !map && !!p.newChat.send && !!p.newChat.seed && p.newChat.kind === 'chatgpt'
+    mapSeed.current = map ? (p.newChat.build ?? '') : undefined
     setTeamDone(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.newChat.n])
@@ -987,7 +991,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
    * diagram opens beside it, and the switch above the message box picks who answers from then on (Plotter or the
    * mapper, both reading everything). first: the message it was called in with (@Workflow …).
    */
-  const callIn = async (first?: string): Promise<void> => {
+  const callIn = async (first?: string, built?: string): Promise<void> => {
     if (pendingRef.current || !p.model || isClaude) return
     const from = chatRef.current
     if (from?.team) return toast('The Workflow mapper joins a one-on-one chat, not a team chat.')
@@ -1001,7 +1005,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     const now = Date.now()
     try {
       // the chat the user is in (a new one when there is none yet, named after what it maps)
-      let base: Chat = from ?? { id: newId(), title: (first ? titleFrom(first, []) : 'Workflow').slice(0, 60), titled: true, model: p.model.slug, messages: [], createdAt: now, updatedAt: now, ...(newProject ? { projectId: newProject } : {}) }
+      let base: Chat = from ?? { id: newId(), title: (first ? titleFrom(first, []) : 'Workflow').slice(0, 60), titled: true, model: p.model.slug, messages: [], createdAt: now, updatedAt: now, ...(newProject ? { projectId: newProject } : {}), ...(newBuild ? { build: newBuild } : {}) }
       // saved first, so its workflow belongs to the same project
       if (!from) await api.chats.save(base)
       // the chat's earlier diagram comes back with it; otherwise a new one
@@ -1024,11 +1028,21 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       if (!from) onChatId(base.id)
       refreshList()
       workflow.open(wf.id, undefined, paneSide)
+      if (built) void api.lab.built(built, base.id)
       await (first ? sendRef.current(first) : sendRef.current(undefined, undefined, true))
     } catch (e) {
       toast(`Could not bring in the Workflow mapper: ${cleanError(e)}`)
     }
   }
+
+  // a Lab suggestion that becomes a workflow: once the new chat is set up, the mapper is called in with its seed
+  useEffect(() => {
+    if (mapSeed.current === undefined || p.chatId || !draft || !p.model) return
+    const idea = mapSeed.current
+    mapSeed.current = undefined
+    void callIn(draft, idea || undefined)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft, newBuild, p.chatId, p.model])
 
 
   /** The switch above the message box: who answers next (all read the whole chat). */

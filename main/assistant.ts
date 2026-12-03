@@ -662,7 +662,9 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
         }
       : base
   const can = (t: RoleTool, otherwise: boolean): boolean => (role ? role.tools.includes(t) : otherwise)
-  const webSearch = can('web', f.webSearch) || !!req.research || !!req.modes?.search
+  // a chat started from a Lab suggestion's Build (its brief and tools come below); a buy or build looks up prices
+  const building = !lab && chat?.build ? getIdea(chat.build) : undefined
+  const webSearch = can('web', f.webSearch) || !!req.research || !!req.modes?.search || (building?.plan?.becomes ?? building?.becomes) === 'decide'
   const tools: (LocalTool & { pack: string })[] = []
   const parts: SetupPart[] = []
   // things to do once the reply is finished, with its text (e.g. a kit component saved from the reply's ui block)
@@ -754,7 +756,6 @@ ${method}` : WORKFLOW_GUIDE)
   const kitSkills = can('kit', true) ? { ...(chat?.projectId ? { projectId: chat.projectId } : {}) } : undefined
   // a chat started from a Lab suggestion's Build: its brief says the format and the saving tool, so the how-to skills
   // are left out (listed, it opened skill-creator first: two rounds, about 21k input tokens)
-  const building = !lab && chat?.build ? getIdea(chat.build) : undefined
   const skip = role?.skillIds?.length ? [] : [WORKFLOW_SKILL, ...(building ? ['skill-creator', 'plugin-creator'] : [])]
   const skills = skillSetup(role?.skillIds?.length ? (roleSkills ?? []) : can('skills', true) ? undefined : [], skip, kitSkills, req.chatId)
   if (skills) {

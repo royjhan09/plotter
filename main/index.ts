@@ -13,7 +13,7 @@ import { addIdeas, adoptIdeas, dismissIdea, linkRole, roleKit } from '@private/m
 import { activeCompanyId, combineSuggestions, createCompany, setCompanyAbout, dismissCombo, getCompany, listCompanies, removeCompany, switchCompany, labelLine, linkRoles, mergeTradeoff, noteHandoff, placeRole, renameCompany, replaceInChart, setPrefer, unlinkRoles } from '@private/main/company'
 import { addPieceFromReply } from '@private/main/kitOps'
 import { BROWSER, captureUrl, capturePage, saveMarkup, setupBrowser } from '@private/main/browser'
-import { runIdeaSave } from '@private/main/ideaTools'
+import { runIdeaSave, startProject } from '@private/main/ideaTools'
 import { debugBrowserTool, setBrowserEmitter, setBrowserState, type BrowserTabState } from '@private/main/browserControl'
 import { compareKitChange, dropOwnKitChange, mergeKitChangeWithAI, offerKitChange, projectKit, skipKitChange, takeKitChange } from '@private/main/kits'
 import { getPerfKit, removePerfItem, savePerfBudget, savePerfPattern, savePerfRule } from '@private/main/perfKit'
@@ -35,7 +35,7 @@ import { startDevBridge } from './devBridge'
 import { getUiFrame, pluginScreenCsp, putUiFrame, UI_FRAME_CSP } from './uiFrames'
 import { showInExplorer } from './frontExplorer'
 import { pdfHandlers } from '@private/main/pdf'
-import { addIdea, readLab, removeIdea, setLabCapture, updateIdea } from '@private/main/lab'
+import { addIdea, getIdea, markBuilt, readLab, removeIdea, setLabCapture, updateIdea } from '@private/main/lab'
 import { dismissAsk, findTools, forgetFoundTool, foundTools, gameTools, keepFoundTool, saveToolKey, toolIcons, toolSet, useTool } from '@private/main/gameStack'
 import { createPrototype, getPrototype, paintScreen, setUpPrototype, prototypesOf, prototypeVersions, renameVersion as renameProtoVersion, restoreVersion as restoreProtoVersion, savePrototype, saveVersion as saveProtoVersion } from './prototype'
 import type { Device, Prototype } from '../shared/prototype'
@@ -139,7 +139,8 @@ const planOf = (v: unknown): { plan?: IdeaPlan } => {
   const name = String(p['name'] ?? '').trim().slice(0, 80)
   const how = String(p['how'] ?? '').trim().slice(0, 2000)
   if (!isIdeaBecomes(p['becomes']) || !name || !how) return {}
-  return { plan: { becomes: p['becomes'], name, how, ...(typeof p['projectId'] === 'string' && p['projectId'] ? { projectId: p['projectId'] } : {}) } }
+  const into = p['becomes'] === 'line' && typeof p['into'] === 'string' ? p['into'].trim().slice(0, 80) : ''
+  return { plan: { becomes: p['becomes'], name, how, ...(typeof p['projectId'] === 'string' && p['projectId'] ? { projectId: p['projectId'] } : {}), ...(into ? { into } : {}) } }
 }
 
 export const handlers: Record<string, (...args: never[]) => unknown> = {
@@ -359,6 +360,14 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
       ...planOf(c['plan']),
       ...status
     })
+  },
+  // a suggestion that becomes a project is made at once (no chat); one that becomes a workflow, once its mapper starts
+  'lab:startProject': (id: string) => startProject(String(id)),
+  'lab:built': (id: string, chatId?: string) => {
+    const idea = getIdea(String(id))
+    if (!idea) return readLab()
+    markBuilt(idea.id, { becomes: idea.plan?.becomes ?? idea.becomes ?? 'workflow', name: idea.plan?.name ?? idea.title, at: Date.now(), ...(chatId ? { chatId: String(chatId) } : {}) })
+    return readLab()
   },
   'lab:remove': (id: string) => {
     stopLab(String(id))
