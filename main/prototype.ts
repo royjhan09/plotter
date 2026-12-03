@@ -230,6 +230,10 @@ export function prototypeTools(chatId: string): LocalTool[] {
         try {
           const ops = (Array.isArray(args['ops']) ? args['ops'] : []) as ProtoOp[]
           let p = args['new'] ? null : (prototypesOf(chatId)[0] ?? null)
+          // the flow comes first: a prototype is built from it (one started blank by hand needs none)
+          if (!p && !flowsOf(chatId)[0]?.screens.length) throw new Error('A prototype is built from the flow, and this chat has none yet: open the flow capability, draw the flow with flow_edit, then make the prototype from it.')
+          // a new one is named by what it is (the project it joins takes the name), never after the chat's first words
+          if (!p && !ops.some((o) => o.op === 'settings' && o.title?.trim())) throw new Error('Give the new prototype its name first: a settings op with title (what is being made, e.g. the game’s name).')
           if (!p) {
             p = createPrototype({ chatId })
             // a new draft fills the empty first screen rather than leaving it
@@ -264,7 +268,7 @@ export function prototypeGuide(chatId: string): string {
   return [
     GUIDE,
     board?.notes.length ? `The brainstorm (the user's own ideas):\n${boardNote(board)}` : '',
-    flow?.screens.length ? `The flow to build from: one prototype screen per flow screen (add_screen with flow: the flow screen's id), and every way between screens made real: a button for a click, the goal for reaching the end, the player's link for losing.\n${compactFlow(flow)}` : '',
+    flow?.screens.length ? `The flow to build from: one prototype screen per flow screen (add_screen with flow: the flow screen's id), and every way between screens made real: a button for a click, the goal for reaching the end, the player's link for losing. Steps (no screen) are not built: they happen in between, so a way into a step leads to the screen after it (for a check with two outcomes, pick the one that keeps the user playing).\n${compactFlow(flow)}` : '',
     p ? `The prototype now (the user may have changed it by hand):\n${compactPrototype(p)}` : '',
     gap && gapSize(gap) ? `What it still lacks from the flow (add only this when asked to update it; keep everything else as it is):\n${gapText(gap)}` : ''
   ]

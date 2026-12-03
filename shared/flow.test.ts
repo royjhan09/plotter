@@ -46,9 +46,31 @@ describe('a project flow', () => {
     expect(g.add.map((s) => s.name)).toEqual(['Game Over'])
     expect(g.links.map((l) => l.link.action)).toEqual(['lose all health', 'Try again'])
     expect(gapText(g)).toContain('add the app screen "Game Over" (flow screen over)')
-    const renamed = applyFlowOps(f, [{ op: 'update_screen', screen: 'Pause', name: 'Paused' }])
-    expect(protoGap(renamed, built).rename).toEqual([{ screen: built.screens[2]!.id, from: 'Pause', to: 'Paused' }])
+    // a prototype screen named its own way (Fern Hollow for the flow's Level 1) is still that screen
+    const named = applyProtoOps(built, [{ op: 'update_screen', screen: 'Level 1', name: 'Fern Hollow' }])
+    expect(protoGap(f, named).add.map((s) => s.name)).toEqual(['Game Over'])
     const whole = applyProtoOps(built, [{ op: 'add_screen', name: 'Game Over', flow: 'over', elements: [{ kind: 'button', label: 'Try again', link: 'Title' }] }])
     expect(gapSize(protoGap(f, whole))).toBe(0)
+  })
+})
+
+describe('steps with no screen', () => {
+  it('are not built, and the ways through them lead to the screen after', () => {
+    const f = applyFlowOps(newFlow('Slime run'), [
+      { op: 'add_screen', id: 'title', name: 'Title', kind: 'app' },
+      { op: 'add_screen', id: 'load', name: 'Load the level', kind: 'step', note: 'picks the next level' },
+      { op: 'add_screen', id: 'lvl', name: 'Level', kind: 'game' },
+      { op: 'add_screen', id: 'lives', name: 'Lives left?', kind: 'step' },
+      { op: 'add_screen', id: 'over', name: 'Game over', kind: 'app' },
+      { op: 'link', from: 'title', to: 'load', action: 'click Play' },
+      { op: 'link', from: 'load', to: 'lvl', action: 'loaded' },
+      { op: 'link', from: 'lvl', to: 'lives', action: 'lose all health' },
+      { op: 'link', from: 'lives', to: 'lvl', action: 'yes' },
+      { op: 'link', from: 'lives', to: 'over', action: 'no' }
+    ])
+    expect(compactFlow(f)).toContain('step (no screen) "Load the level"')
+    const g = protoGap(f, newPrototype('Slime run'))
+    expect(g.add.map((s) => s.id)).toEqual(['title', 'lvl', 'over'])
+    expect(g.links.map((l) => `${l.link.from}>${l.link.to}:${l.link.action}`)).toEqual(['title>lvl:click Play', 'lvl>over:lose all health'])
   })
 })

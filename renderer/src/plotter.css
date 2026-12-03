@@ -17161,6 +17161,12 @@ button.todos-group-head {
 .flow-card.k-game {
   border-top: 3px solid var(--leaf);
 }
+/* a step with no screen of its own (loading, saving, a check): dashed and flat, so screens stand out */
+.flow-card.k-step {
+  border: 1.5px dashed var(--sand-strong);
+  background: var(--cream);
+  box-shadow: none;
+}
 .flow-card-top {
   display: flex;
   align-items: center;

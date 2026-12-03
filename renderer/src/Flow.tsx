@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { applyFlowOps, CARD_H, CARD_W, layoutFlow, type Flow, type FlowOp } from '../../shared/flow'
+import { applyFlowOps, CARD_H, CARD_W, isScreen, layoutFlow, type Flow, type FlowKind, type FlowOp } from '../../shared/flow'
 import { DEVICE_RATIO, type Prototype, type ProtoScreen } from '../../shared/prototype'
 
 /**
@@ -113,7 +113,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: st
   const minis = useMemo(() => {
     const m = new Map<string, ProtoScreen>()
     if (!f || !proto) return m
-    for (const s of f.screens) {
+    for (const s of f.screens.filter(isScreen)) {
       const hit = proto.screens.find((x) => x.flowId === s.id) ?? proto.screens.find((x) => !x.flowId && x.name.toLowerCase() === s.name.toLowerCase())
       if (hit) m.set(s.id, hit)
     }
@@ -261,14 +261,14 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: st
                       {s.name}
                     </b>
                   )}
-                  <button className="flow-kind" title={s.kind === 'game' ? 'A screen that is played: click to make it an app screen' : 'An app screen: click to make it a played game screen'} onClick={() => change('Screen kind', [{ op: 'update_screen', screen: s.id, kind: s.kind === 'game' ? 'app' : 'game' }])}>
-                    {s.kind === 'game' ? 'Game' : 'App'}
+                  <button className="flow-kind" title={`${KIND[s.kind].what}: click to make it ${KIND[KIND[s.kind].next].what.toLowerCase()}`} onClick={() => change('Kind', [{ op: 'update_screen', screen: s.id, kind: KIND[s.kind].next }])}>
+                    {KIND[s.kind].name}
                   </button>
                 </div>
                 {mini ? (
                   <Mini screen={mini} proto={proto!} />
                 ) : naming?.id === s.id && naming.what === 'note' ? (
-                  <input className="flow-edit note" autoFocus defaultValue={s.note ?? ''} placeholder="What is on it" aria-label="What is on the screen" onBlur={(e) => (e.target.value !== (s.note ?? '') && change('Screen note', [{ op: 'update_screen', screen: s.id, note: e.target.value }]), setNaming(null))} onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape') && (e.target as HTMLInputElement).blur()} />
+                  <input className="flow-edit note" autoFocus defaultValue={s.note ?? ''} placeholder={s.kind === 'step' ? 'What happens' : 'What is on it'} aria-label={s.kind === 'step' ? 'What happens' : 'What is on the screen'} onBlur={(e) => (e.target.value !== (s.note ?? '') && change('Screen note', [{ op: 'update_screen', screen: s.id, note: e.target.value }]), setNaming(null))} onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape') && (e.target as HTMLInputElement).blur()} />
                 ) : (
                   <p className="flow-note" title="Double-click to change" onDoubleClick={() => setNaming({ id: s.id, what: 'note' })}>
                     {s.note || '—'}
@@ -316,6 +316,13 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: st
 }
 
 /** A screen of the prototype in miniature: its pieces as blocks in the prototype's colours. */
+/** A card's kind, as its chip names it; a click moves it on to the next. */
+const KIND: Record<FlowKind, { name: string; what: string; next: FlowKind }> = {
+  app: { name: 'App', what: 'An app screen', next: 'game' },
+  game: { name: 'Game', what: 'A screen that is played', next: 'step' },
+  step: { name: 'Step', what: 'A step with no screen (loading, saving, a check)', next: 'app' }
+}
+
 function Mini({ screen, proto }: { screen: ProtoScreen; proto: Prototype }): React.JSX.Element {
   const [bg, surface, accent, text] = proto.palette
   return (

@@ -1,6 +1,7 @@
 /**
  * A project's flow: its screens and what moves the user from one to the next (a game's title → click Play → level 1 →
- * reach the flag → level 2; an app's sign-in → tap Continue → home). Made from the brainstorm, it is what the
+ * reach the flag → level 2; an app's sign-in → tap Continue → home), and the steps that happen in between with no
+ * screen of their own (load the level, save, lives left?). Made from the brainstorm, it is what the
  * prototype is built from: each prototype screen remembers the flow screen it came from, and what the prototype is
  * still missing from the flow is worked out here (protoGap), so the user is offered an update when the flow changes.
  * One object feeds the flow map, the AI's tool and the tests.
@@ -8,13 +9,21 @@
 
 import type { Prototype } from './prototype'
 
+/** An app screen, a screen that is played, or a step that happens with no screen of its own (loading, saving, a check). */
+export type FlowKind = 'app' | 'game' | 'step'
+const KINDS: FlowKind[] = ['app', 'game', 'step']
+const kindOf = (k: unknown): FlowKind | undefined => (KINDS.includes(k as FlowKind) ? (k as FlowKind) : undefined)
+
 export interface FlowScreen {
   id: string
   name: string
-  kind: 'app' | 'game'
-  /** what is on it, in a few words */
+  kind: FlowKind
+  /** what is on it (or, for a step, what happens), in a few words */
   note?: string
 }
+
+/** Whether the prototype builds it: steps happen between screens and have none of their own. */
+export const isScreen = (s: FlowScreen): boolean => s.kind !== 'step'
 
 /** One way from a screen to another, named by what the user does (click Play, reach the flag, lose all health). */
 export interface FlowLink {
@@ -39,8 +48,8 @@ export interface Flow {
 
 export type FlowOp =
   | { op: 'settings'; title?: string; start?: string }
-  | { op: 'add_screen'; id?: string; name: string; kind?: 'app' | 'game'; note?: string }
-  | { op: 'update_screen'; screen: string; name?: string; kind?: 'app' | 'game'; note?: string }
+  | { op: 'add_screen'; id?: string; name: string; kind?: FlowKind; note?: string }
+  | { op: 'update_screen'; screen: string; name?: string; kind?: FlowKind; note?: string }
   | { op: 'remove_screen'; screen: string }
   | { op: 'link'; from: string; to: string; action: string }
   | { op: 'update_link'; id: string; action?: string; from?: string; to?: string }
@@ -74,11 +83,12 @@ export function applyFlowOps(f: Flow, ops: FlowOp[]): Flow {
       const name = String(o.name ?? '').trim().slice(0, 60) || `Screen ${next.screens.length + 1}`
       if (next.screens.some((s) => s.name.toLowerCase() === name.toLowerCase())) throw new Error(`There is a screen "${name}" already.`)
       const id = o.id && /^[\w-]{1,40}$/.test(o.id) && !next.screens.some((s) => s.id === o.id) ? o.id : flowId('s')
-      next.screens.push({ id, name, kind: o.kind === 'game' ? 'game' : 'app', ...(o.note?.trim() ? { note: o.note.trim().slice(0, 160) } : {}) })
+      next.screens.push({ id, name, kind: kindOf(o.kind) ?? 'app', ...(o.note?.trim() ? { note: o.note.trim().slice(0, 160) } : {}) })
     } else if (o.op === 'update_screen') {
       const s = flowScreenOf(next, o.screen)
       if (o.name?.trim()) s.name = o.name.trim().slice(0, 60)
-      if (o.kind === 'app' || o.kind === 'game') s.kind = o.kind
+      const kind = kindOf(o.kind)
+      if (kind) s.kind = kind
       if (o.note !== undefined) {
         if (o.note.trim()) s.note = o.note.trim().slice(0, 160)
         else delete s.note
@@ -116,7 +126,7 @@ export function compactFlow(f: Flow): string {
     `Flow "${f.title}" (${f.id}), starts at ${f.start ? name(f.start) : 'nothing yet'}`,
     ...f.screens.map((s) => {
       const out = f.links.filter((l) => l.from === s.id).map((l) => `${l.action} → ${name(l.to)}`)
-      return `- ${s.id} ${s.kind} "${s.name}"${s.note ? `: ${s.note}` : ''}${out.length ? ` | ${out.join('; ')}` : ''}`
+      return `- ${s.id} ${s.kind === 'step' ? 'step (no screen)' : s.kind} "${s.name}"${s.note ? `: ${s.note}` : ''}${out.length ? ` | ${out.join('; ')}` : ''}`
     })
   ].join('\n')
 }
@@ -194,44 +204,64 @@ export function layoutFlow(f: Flow): FlowLayout {
 export interface ProtoGap {
   /** flow screens with no prototype screen yet */
   add: FlowScreen[]
-  /** prototype screens whose flow screen has been renamed */
-  rename: { screen: string; from: string; to: string }[]
   /** ways between screens the prototype has no element for yet (a button, a goal, the player losing) */
   links: { link: FlowLink; from: string; to: string }[]
 }
 
 /**
+ * The ways from screen to screen, going through the steps between them (level → lose all health → lives left? → no →
+ * game over): each named by what the user did on the screen it leaves, so the prototype gets one element for it. A way
+ * that comes back to the screen it left (lives left → restart the level, saved → the next level) is that screen's own
+ * business (a played screen restarts by itself; its next levels are the prototype's own screens), so it is left out.
+ */
+export function screenWays(f: Flow): FlowLink[] {
+  const byId = new Map(f.screens.map((s) => [s.id, s]))
+  const ways: FlowLink[] = []
+  for (const l of f.links) {
+    const from = byId.get(l.from)
+    if (!from || !isScreen(from)) continue
+    const seen = new Set<string>()
+    const reach = (id: string): void => {
+      const s = byId.get(id)
+      if (!s || seen.has(id)) return
+      seen.add(id)
+      if (isScreen(s)) {
+        if (id !== l.from && !ways.some((w) => w.from === l.from && w.to === id && w.action === l.action)) ways.push({ ...l, to: id })
+      } else for (const o of f.links.filter((x) => x.from === id)) reach(o.to)
+    }
+    reach(l.to)
+  }
+  return ways
+}
+
+/**
  * What the prototype lacks from the flow: screens it does not have (matched by the flow screen each came from, else by
- * name), names that changed, and ways between screens that no element on the screen leads along. What the prototype
- * has beyond the flow (the user's own screens, decorations) never counts.
+ * name) and ways between screens that no element on the screen leads along. What the prototype has beyond the flow or
+ * names differently (a generic Level drawn as Fern Hollow, the user's own screens, decorations) never counts.
  */
 export function protoGap(f: Flow, p: Prototype): ProtoGap {
   const match = new Map<string, string>()
-  for (const s of f.screens) {
+  const screens = f.screens.filter(isScreen)
+  for (const s of screens) {
     const hit = p.screens.find((x) => x.flowId === s.id) ?? p.screens.find((x) => !x.flowId && x.name.toLowerCase() === s.name.toLowerCase())
     if (hit) match.set(s.id, hit.id)
   }
   const name = (id: string): string => f.screens.find((s) => s.id === id)?.name ?? id
-  const add = f.screens.filter((s) => !match.has(s.id))
-  const rename = f.screens.flatMap((s) => {
-    const ps = p.screens.find((x) => x.id === match.get(s.id))
-    return ps && ps.flowId === s.id && ps.name !== s.name ? [{ screen: ps.id, from: ps.name, to: s.name }] : []
-  })
-  const links = f.links.flatMap((l) => {
+  const add = screens.filter((s) => !match.has(s.id))
+  const links = screenWays(f).flatMap((l) => {
     const from = p.screens.find((x) => x.id === match.get(l.from))
     const to = match.get(l.to)
     return from && to && from.elements.some((e) => e.link === to) ? [] : [{ link: l, from: name(l.from), to: name(l.to) }]
   })
-  return { add, rename, links }
+  return { add, links }
 }
 
-export const gapSize = (g: ProtoGap): number => g.add.length + g.rename.length + g.links.length
+export const gapSize = (g: ProtoGap): number => g.add.length + g.links.length
 
 /** The gap in words, for the ask that updates the prototype. */
 export function gapText(g: ProtoGap): string {
   return [
     ...g.add.map((s) => `- add the ${s.kind} screen "${s.name}" (flow screen ${s.id})${s.note ? `: ${s.note}` : ''}`),
-    ...g.rename.map((r) => `- rename the screen "${r.from}" to "${r.to}"`),
     ...g.links.map((l) => `- on "${l.from}", a way to "${l.to}": ${l.link.action}`)
   ].join('\n')
 }

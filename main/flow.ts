@@ -49,8 +49,9 @@ export function createFlow(chatId: string, title?: string): Flow {
   return saveFlow(newFlow(title || chat?.title || 'Flow', { chatId, ...(chat?.projectId ? { projectId: chat.projectId } : {}) }))
 }
 
-const GUIDE = `The flow is the project's screens and what moves the user from one to the next: a game's title → click Play → level 1 → reach the flag → level 2, press Esc → pause, lose all health → game over → Try again → title; an app's sign-in → tap Continue → home. It sits beside the chat as a map; the prototype is built from it. You draw and change it with flow_edit.
+const GUIDE = `The flow is how the project goes: the screens the user meets, what moves them from one to the next, and what happens in between: a game's title → click Play → load the level → level 1 → reach the flag → save progress → level 2, press Esc → pause, lose all health → lives left? → yes → level 1, no → game over → Try again → title; an app's sign-in → tap Continue → check the account → home. It sits beside the chat as a map; the prototype is built from its screens. You draw and change it with flow_edit.
 - Draw it from the brainstorm and the conversation: every screen the user will meet (kind "game" for a screen that is played, else "app"), each with a few words on what is on it, and every way between them named by what the user does or what happens (click Play, reach the flag, run out of time). Include the ways back (Resume, Try again, Back) and where the game ends or loops.
+- Not everything needs a screen: what happens with none of its own (loading, saving, a check such as lives left?, a reward given, the story moving on) is kind "step", with a few words on what happens; its ways are named by the outcome (yes / no, found / not found). Use a step only where it changes where the user goes or matters to how the project works, not for every small thing.
 - Keep it to the screens that matter for trying the idea (about 4–10); name screens plainly.
 - Change only what is asked; never remove the user's screens or links unless asked. Names of screens can stand in for ids.
 - After drawing it, say in a line or two what the flow is and that they can press Make the prototype when it looks right.`
@@ -75,8 +76,8 @@ export function flowTools(chatId: string): LocalTool[] {
                 id: { type: 'string', description: 'add_screen: a short id; update_link and unlink: the link.' },
                 screen: SCREEN,
                 name: { type: 'string' },
-                kind: { type: 'string', enum: ['app', 'game'] },
-                note: { type: 'string', description: 'What is on the screen, in a few words.' },
+                kind: { type: 'string', enum: ['app', 'game', 'step'], description: 'app: a screen; game: a screen that is played; step: something that happens with no screen (loading, saving, a check).' },
+                note: { type: 'string', description: 'What is on the screen (for a step, what happens), in a few words.' },
                 title: { type: 'string' },
                 start: SCREEN,
                 from: SCREEN,
@@ -93,7 +94,10 @@ export function flowTools(chatId: string): LocalTool[] {
       run: async (args) => {
         try {
           const ops = (Array.isArray(args['ops']) ? args['ops'] : []) as FlowOp[]
-          const f = flowsOf(chatId)[0] ?? createFlow(chatId)
+          const had = flowsOf(chatId)[0]
+          // a new one is named by what it is (the project it joins takes the name), never after the chat's first words
+          if (!had && !ops.some((o) => o.op === 'settings' && o.title?.trim())) throw new Error("Give the new flow its name first: a settings op with title (what is being made, e.g. the game's name).")
+          const f = had ?? createFlow(chatId)
           const next = applyFlowOps(f, ops)
           // a chat that maps a flow is making something: it joins a project (named after it) when it is in none
           const projectId = joinProject(chatId, next.title)

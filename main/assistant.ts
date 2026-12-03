@@ -770,14 +770,14 @@ ${method}` : WORKFLOW_GUIDE)
   if (req.chatId)
     lazy.push({
       name: 'flow',
-      brief: "the project's flow beside this chat: its screens and what moves the user between them (title → click Play → level 1), drawn from the brainstorm; the prototype is built from it. Open it to draw it when the user asks to map the flow, the screens or how the game or app goes, and to read or change the one already there",
+      brief: "the project's flow beside this chat: its screens, the steps between them and what moves the user on (title → click Play → level 1), drawn from the brainstorm; the prototype is built from it, so it comes first. Open it to draw it when the user asks to map the flow, the screens or how the game or app goes, or to make a prototype when there is no flow yet, and to read or change the one already there",
       guide: flowGuide(req.chatId),
       tools: flowTools(req.chatId)
     })
   if (req.chatId)
     lazy.push({
       name: 'prototype',
-      brief: 'a prototype beside this chat, built from the brainstorm and the flow: screens that look like they work (buttons that click through, counters that tick), and game screens played for real (run, jump, coins, a goal). Open it to make one when the user asks for a prototype, a clickable mockup or to see roughly how something would look and work, to update it to the flow, and to read or change the one already there',
+      brief: 'a prototype beside this chat, built from the brainstorm and the flow: screens that look like they work (buttons that click through, counters that tick), and game screens played for real (run, jump, coins, a goal). Open it to make one when the user asks for a prototype, a clickable mockup or to see roughly how something would look and work (describing what they want to make is not asking: talk it through), to update it to the flow, and to read or change the one already there',
       guide: prototypeGuide(req.chatId),
       tools: prototypeTools(req.chatId)
     })

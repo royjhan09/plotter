@@ -12,15 +12,15 @@ export type BuildStep = 'flow' | 'prototype'
 /** What each step asks Plotter for when the user presses it (sent as their message, so the chat shows it). */
 export const BUILD_ASK = {
   flow: (fromBoard: boolean): string => (fromBoard ? 'Map the flow of this project from the brainstorm.' : 'Map the flow of this project from what we discussed.'),
-  prototype: (fromFlow: boolean): string => (fromFlow ? 'Make the prototype from the brainstorm and the flow.' : 'Make the prototype from what we discussed.'),
+  prototype: (fromFlow: boolean): string => (fromFlow ? 'Make the prototype from the flow.' : 'Map the flow of this project, then make the prototype from it.'),
   update: 'Update the prototype to match the flow.'
 }
 
 /**
  * Making something to try, beside the chat, in two steps: Flow (the screens and the ways between them) and Prototype
- * (screens that look like they work, built from the flow). Either can be made first and neither needs the other; both
- * are drawn from the brainstorm when the chat has one. The steps sit in one row at the top (made ones ticked, the open
- * one marked); the flow offers the prototype at its foot, and nothing is made until the user presses it. The prototype
+ * (screens that look like they work, built from the flow). The flow comes first: Plotter maps it before it makes a
+ * prototype (a prototype started blank by hand needs none); both are drawn from the brainstorm when the chat has one.
+ * The steps sit in one row at the top (each by its icon, filled once made, the open one marked); the flow offers the prototype at its foot, and nothing is made until the user presses it. The prototype
  * follows the flow: when the flow has screens or ways the prototype lacks, the offer is to update it (only what is
  * missing; the user's own work stays).
  */
@@ -112,7 +112,7 @@ export function BuildPanel(props: {
               <PrototypePanel key={protoId} id={protoId} full={props.full} onFull={props.onFull} toast={props.toast} onChange={setProto} />
             </Suspense>
           ) : (
-            <Empty icon={<PrototypeIcon />} title="Prototype" action={screens ? 'Make it from the flow' : props.hasNotes ? 'Make it from the brainstorm' : 'Make it from the chat'} busy={busy} onAct={() => props.onAsk(BUILD_ASK.prototype(screens > 0))} more={{ label: 'Start blank', onAct: props.onBlankPrototype }} />
+            <Empty icon={<PrototypeIcon />} title="Prototype" action={screens ? 'Make it from the flow' : 'Map the flow, then make it'} busy={busy} onAct={() => props.onAsk(BUILD_ASK.prototype(screens > 0))} more={{ label: 'Start blank', onAct: props.onBlankPrototype }} />
           ))}
       </div>
       {offer && (
