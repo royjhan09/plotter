@@ -725,7 +725,7 @@ ${method}` : WORKFLOW_GUIDE)
       tools: market.tools
     })
   // the browser pane beside the chat: opened when a reply needs it (its tools act on the user's own browser)
-  const browser = can('browser', true) ? browserToolSpecs().filter((t) => t.name !== 'browser_screenshot') : []
+  const browser = can('browser', true) ? browserToolSpecs() : []
   if (browser.length)
     lazy.push({
       name: 'browser',
@@ -739,7 +739,9 @@ ${method}` : WORKFLOW_GUIDE)
         run: async (args: Record<string, unknown>, signal: AbortSignal) => {
           // clicking and typing ask first when the browser's approval level says so (Market › Plugins › Browser)
           const ok = await approveCall(builtinApprovals()['browser'], browserRisk(t.name), { who: role?.name ?? 'ChatGPT', tool: 'Browser', what: t.label(args), args: JSON.stringify(args, null, 2).slice(0, 2000) }, signal)
-          return { output: ok ? (await t.run(args, 'ChatGPT')).text : 'The user did not allow this.' }
+          if (!ok) return { output: 'The user did not allow this.' }
+          const out = await t.run(args, 'ChatGPT')
+          return { output: out.text, ...(out.images?.length ? { images: out.images } : {}) }
         }
       }))
     })

@@ -13,7 +13,7 @@ import { addIdeas, adoptIdeas, dismissIdea, linkRole, roleKit } from '@private/m
 import { activeCompanyId, combineSuggestions, createCompany, setCompanyAbout, dismissCombo, getCompany, listCompanies, removeCompany, switchCompany, labelLine, linkRoles, mergeTradeoff, noteHandoff, placeRole, renameCompany, replaceInChart, setPrefer, unlinkRoles } from '@private/main/company'
 import { addPieceFromReply } from '@private/main/kitOps'
 import { BROWSER, captureUrl, capturePage, saveMarkup, setupBrowser } from '@private/main/browser'
-import { setBrowserEmitter, setBrowserState, type BrowserTabState } from '@private/main/browserControl'
+import { debugBrowserTool, setBrowserEmitter, setBrowserState, type BrowserTabState } from '@private/main/browserControl'
 import { compareKitChange, dropOwnKitChange, mergeKitChangeWithAI, offerKitChange, projectKit, skipKitChange, takeKitChange } from '@private/main/kits'
 import { getPerfKit, removePerfItem, savePerfBudget, savePerfPattern, savePerfRule } from '@private/main/perfKit'
 import { addUseWhen, forgetProjectInKits, createBrand, createKit, getBrand, getKit, kitFolder, listBrands, removeBrand, removeBrandRule, saveBrandRule, setDefaultBrand, updateBrand, kitFor, listKits, listUsage, removeComponent, removeKit, removeRule, restoreVersion, saveComponent, saveRule, setDefaultKit, updateKit, versionCode } from '@private/main/kits'
@@ -236,6 +236,8 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   // dev only: how well a group chat picks who answers and who else is needed (see main/routeTests.ts)
   // the asset library's tools for Claude Code, run as a builder would (dev server only)
   'debug:libraryTool': (name: string, args: Record<string, unknown>, folder?: string) => (BROWSER_ONLY ? runLibraryTool(String(name ?? ''), args ?? {}, folder ? String(folder) : undefined) : null),
+  // the browser tools on a hidden page (this mode has no pane): url opens it first
+  'debug:browserTool': (name: string, args: Record<string, unknown>, url?: string) => (BROWSER_ONLY ? debugBrowserTool(String(name ?? ''), args ?? {}, url ? String(url) : undefined) : null),
   'debug:routeTest': (times?: number) => (BROWSER_ONLY ? runRouteTests(Math.min(5, Math.max(1, Number(times) || 2))) : null),
   'debug:usageClear': () => {
     if (BROWSER_ONLY) usageLog.length = 0
