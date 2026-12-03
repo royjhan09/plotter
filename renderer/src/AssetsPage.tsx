@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ASSET_KINDS, type Asset, type AssetKind } from '../../shared/assets'
-import { AssetTile, clean, useAiFind, useAssetImport } from './AssetLibrary'
+import { AssetTile, clean, crisp, useAiFind, useAssetImport } from './AssetLibrary'
 import { playAsset } from './sfx'
 import './assetLibrary.css'
 
@@ -171,7 +171,7 @@ function AssetCard({ a, onClose, toast }: { a: Asset; onClose: () => void; toast
         </button>
       </div>
       <div className="ap-card-look">
-        {pic && <img src={pic} alt="" />}
+        {pic && <img src={pic} alt="" onLoad={crisp} />}
         {sound && (
           <button className="asset-play big" title="Listen" onClick={() => playAsset(a.id)}>
             <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">

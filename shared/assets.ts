@@ -64,6 +64,8 @@ export interface AssetDraft {
   look?: string
   /** a picture drawn like one in the library: that asset's id */
   styleOf?: string
+  /** who drew it, when not the user's image model (PixelLab) */
+  made?: string
 }
 
 /** Art styles to draw in (besides the work's own look, and the user's own words). */
@@ -78,9 +80,10 @@ export const ART_STYLES: { id: string; label: string; words: string }[] = [
   { id: 'real', label: 'Realistic', words: 'realistic, detailed, natural lighting' }
 ]
 
-/** What the AI can make here, by whose key: pictures with the image key, sounds, music and voice with ElevenLabs. */
+/** What the AI can make here, by whose key: pictures with the image key or PixelLab, sounds, music and voice with ElevenLabs. */
 export interface MakeStatus {
   picture: boolean
+  pixellab: boolean
   sound: boolean
 }
 

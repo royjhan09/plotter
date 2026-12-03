@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { makeGame, resizeGame, settled, stepGame, type Game } from '../../shared/protoGame'
 import { SaveButton, VersionsButton } from './Versions'
-import { ASSET_DRAG, AssetsPanel } from './AssetLibrary'
+import { ASSET_DRAG, AssetsPanel, crisp } from './AssetLibrary'
 import { playAsset, playMusic, playSynth } from './sfx'
 import { DEFAULT_SOUND, type Asset, type AssetDraft, type SoundOn } from '../../shared/assets'
 import { applyProtoOps, DEVICE_RATIO, JOBS, normRot, type Job, protoSum, type ProtoVersions, DEVICES, type Device, type ElementKind, type Motion, type ProtoElement, type ProtoOp, type ProtoScreen, type Prototype, type Role } from '../../shared/prototype'
@@ -124,7 +124,7 @@ function Shape({ e, pal, value, playing, of }: { e: ProtoElement; pal: Prototype
     e.kind === 'bar' ? (
       <span className="pt-fill" style={{ width: `${value ?? e.fill ?? 100}%`, background: pal[2], ...(playing && e.drain === 'time' ? { animation: 'pt-drain 15s linear forwards' } : {}) }} />
     ) : e.image ? (
-      <img src={e.image} alt="" draggable={false} />
+      <img src={e.image} alt="" draggable={false} onLoad={crisp} />
     ) : e.kind === 'counter' ? (
       <span className="pt-label">
         {e.label ? `${e.label} ` : ''}

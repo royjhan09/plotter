@@ -152,7 +152,35 @@ export async function organizeAssets(ids: string[]): Promise<void> {
 
 const ELEVEN = 'https://api.elevenlabs.io/v1'
 /** What can be made now: pictures with the user's image key, sounds with their ElevenLabs key. */
-export const makeStatus = (): MakeStatus => ({ picture: imageKeyStatus().on, sound: !!stackKey('elevenlabs') })
+export const makeStatus = (): MakeStatus => ({ picture: imageKeyStatus().on, pixellab: !!stackKey('pixellab'), sound: !!stackKey('elevenlabs') })
+
+// ── PixelLab: pixel art drawn by the user's own PixelLab account (v2), from words, or like a picture as its style ──
+
+const PIXELLAB = 'https://api.pixellab.ai/v2'
+/** The size PixelLab draws at: small enough that its background stays transparent (it does up to 200 × 200). */
+const PIXEL_SIZE = 128
+
+/** A picture as PixelLab takes it: its bytes in base64, no data: prefix. */
+const pixelImage = (dataUrl: string): { type: 'base64'; base64: string } => ({ type: 'base64', base64: dataUrl.replace(/^data:[^,]*,/, '') })
+
+async function drawWithPixelLab(description: string, style: { data: string } | null): Promise<string> {
+  const key = stackKey('pixellab')
+  if (!key) throw new Error('Drawing with PixelLab needs its key: add it in a game project’s tools (Art).')
+  const body: Record<string, unknown> = { description: description.slice(0, 1900), image_size: { width: PIXEL_SIZE, height: PIXEL_SIZE }, no_background: true }
+  if (style) {
+    body['style_image'] = pixelImage(style.data)
+    body['style_strength'] = 60
+  }
+  const r = await fetch(`${PIXELLAB}/${style ? 'create-image-bitforge' : 'create-image-pixflux'}`, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  if (r.status === 401) throw new Error('PixelLab did not accept your key: check it in a game project’s tools (Art).')
+  if (r.status === 402) throw new Error('Your PixelLab account is out of credits.')
+  if (r.status === 429 || r.status === 529) throw new Error('PixelLab is busy: try again in a moment.')
+  if (!r.ok) throw new Error(`PixelLab could not draw it (${r.status}): ${(await r.text()).slice(0, 200)}`)
+  const j = (await r.json()) as { image?: { base64?: string; format?: string } }
+  const b64 = j.image?.base64
+  if (!b64) throw new Error('PixelLab sent no picture back.')
+  return b64.startsWith('data:') ? b64 : `data:image/${j.image?.format ?? 'png'};base64,${b64}`
+}
 
 const shortName = (about: string): string => about.replace(/[.!?].*$/, '').trim().replace(/^./, (c) => c.toUpperCase()).slice(0, 40) || 'Made by AI'
 
@@ -173,21 +201,26 @@ async function voiceOf(key: string): Promise<string> {
  * clear background, in the look given), or with ElevenLabs a sound effect, a piece of music, or a voice line (the words
  * are spoken). Not kept until the user keeps or uses it.
  */
-export async function makeAsset(kind: AssetKind, about: string, look?: string, styleOf?: string): Promise<AssetDraft> {
+export async function makeAsset(kind: AssetKind, about: string, look?: string, styleOf?: string, using: 'image' | 'pixellab' = 'image'): Promise<AssetDraft> {
   const ask = String(about ?? '').trim().slice(0, 400)
   if (!ask) throw new Error('Say what to make.')
   if (kind === 'picture' || kind === 'piece') {
     // drawn like a picture in the library (a bought character, a kept drawing): it goes with the ask, small, as the model's reference
-    const ref = styleOf ? styleReference(styleOf) : null
+    const ref = styleOf ? styleReference(styleOf, using === 'pixellab' ? PIXEL_SIZE : 512) : null
     if (styleOf && !ref) throw new Error('That picture is no longer in the library: pick another to match.')
     const style = ref
       ? ` Style: match the reference picture exactly (its art style, palette, outline weight, shading and level of detail; it shows ${ref.asset.name.toLowerCase()}), but draw the new object, not a copy of it.${look?.trim() ? ` ${look.trim().slice(0, 200)}.` : ''}`
       : look?.trim()
         ? ` Style: ${look.trim().slice(0, 200)}.`
         : ''
+    const said = ref ? `like “${ref.asset.name}”` : look?.trim().slice(0, 200)
+    if (using === 'pixellab') {
+      // PixelLab takes the picture as its style and the words as what to draw (pixel art is its own look)
+      const data = await drawWithPixelLab(`${ask}, a single game asset${!ref && look?.trim() ? `, ${look.trim().slice(0, 200)}` : ''}`, ref)
+      return { draft: true, kind: 'picture', name: shortName(ask), about: ask, mime: 'image/png', data, made: 'PixelLab', ...(said ? { look: said } : {}), ...(ref ? { styleOf: ref.asset.id } : {}) }
+    }
     const prompt = `${ask}. One game or app asset alone on a plain transparent background, centred, whole and uncropped, with nothing else in the picture.${style}`
     const data = await generateWithKey({ prompt, size: '1024x1024', transparent: true, ...(ref ? { references: [ref.data] } : {}) })
-    const said = ref ? `like “${ref.asset.name}”` : look?.trim().slice(0, 200)
     return { draft: true, kind: 'picture', name: shortName(ask), about: ask, mime: 'image/png', data, ...(said ? { look: said } : {}), ...(ref ? { styleOf: ref.asset.id } : {}) }
   }
   const key = stackKey('elevenlabs')
@@ -206,8 +239,8 @@ export async function makeAsset(kind: AssetKind, about: string, look?: string, s
   return { draft: true, kind, name: shortName(ask), about: ask, mime: 'audio/mpeg', data }
 }
 
-/** A library picture as a drawing's style reference: at most 512 px (enough to show a style, and cheaper to send). */
-function styleReference(id: string): { asset: Asset; data: string } | null {
+/** A library picture as a drawing's style reference, at most `max` px (enough to show a style, and cheaper to send). */
+function styleReference(id: string, max: number): { asset: Asset; data: string } | null {
   const asset = stored().find((a) => a.id === id && a.kind === 'picture' && a.file)
   if (!asset?.file) return null
   try {
@@ -217,7 +250,7 @@ function styleReference(id: string): { asset: Asset; data: string } | null {
       return whole ? { asset, data: whole } : null
     }
     const { width, height } = img.getSize()
-    const small = width > 512 || height > 512 ? img.resize(width >= height ? { width: 512, quality: 'good' } : { height: 512, quality: 'good' }) : img
+    const small = width > max || height > max ? img.resize(width >= height ? { width: max, quality: 'good' } : { height: max, quality: 'good' }) : img
     return { asset, data: small.toDataURL() }
   } catch {
     return null
@@ -236,7 +269,7 @@ export function keepAsset(d: AssetDraft): Asset {
   mkdirSync(filesDir(), { recursive: true })
   const file = `${hash}.${d.mime === 'image/png' ? 'png' : d.mime === 'audio/mpeg' ? 'mp3' : 'bin'}`
   writeAtomic(join(filesDir(), file), bytes)
-  const a: Asset = { id: `a${hash.slice(0, 10)}`, kind: d.kind, name: String(d.name || 'Made by AI').slice(0, 60), area: DEFAULT_AREA[d.kind], tags: [], about: String(d.about ?? '').slice(0, 160), source: 'ai', file, mime: d.mime, from: `Made by AI: ${String(d.about ?? '').slice(0, 160)}${d.look ? ` (style: ${String(d.look).slice(0, 120)})` : ''}`, license: 'Made with your own AI key', organized: false, addedAt: Date.now() }
+  const a: Asset = { id: `a${hash.slice(0, 10)}`, kind: d.kind, name: String(d.name || 'Made by AI').slice(0, 60), area: DEFAULT_AREA[d.kind], tags: [], about: String(d.about ?? '').slice(0, 160), source: 'ai', file, mime: d.mime, from: `Made by AI${d.made ? ` with ${String(d.made).slice(0, 30)}` : ''}: ${String(d.about ?? '').slice(0, 160)}${d.look ? ` (style: ${String(d.look).slice(0, 120)})` : ''}`, license: 'Made with your own AI key', organized: false, addedAt: Date.now() }
   write([...list, a])
   void organizeAssets([a.id]).catch(() => undefined)
   return a

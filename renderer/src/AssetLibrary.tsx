@@ -14,6 +14,8 @@ import './assetLibrary.css'
 const api = window.plotter
 /** What a dragged asset carries to the screen. */
 export const ASSET_DRAG = 'application/x-plotter-asset'
+/** A small picture (pixel art, at most 256 px) is scaled up crisp, never blurred. */
+export const crisp = (e: React.SyntheticEvent<HTMLImageElement>): void => void e.currentTarget.classList.toggle('crisp', e.currentTarget.naturalWidth <= 256)
 export const clean = (e: unknown): string => (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
 export function AssetsPanel({ proto, onClose, onPlace, toast }: { proto: Prototype; onClose: () => void; onPlace: (a: Asset | AssetDraft) => void; toast: (m: string) => void }): React.JSX.Element {
@@ -51,12 +53,15 @@ export function AssetsPanel({ proto, onClose, onPlace, toast }: { proto: Prototy
   }, [style, draws, tick])
   const likeAsset = style === 'asset' ? pictures.find((a) => a.id === styleAsset) : undefined
   const look = style === 'match' ? proto.style : style === 'own' ? ownStyle : style === 'asset' ? '' : (ART_STYLES.find((s) => s.id === style)?.words ?? proto.style)
-  const able = (draws ? !!can?.picture : !!can?.sound) && !(draws && style === 'asset' && !likeAsset)
+  // who draws a picture: PixelLab when it is connected (pixel art is its craft), else the user's image model; the pick is kept
+  const [drawWith, setDrawWith] = useState(() => localStorage.getItem('plotter.assets.drawWith') ?? 'pixellab')
+  const using: 'image' | 'pixellab' = can?.pixellab && (drawWith === 'pixellab' || !can?.picture) ? 'pixellab' : 'image'
+  const able = (draws ? (using === 'pixellab' ? !!can?.pixellab : !!can?.picture) : !!can?.sound) && !(draws && style === 'asset' && !likeAsset)
   const make = async (about: string): Promise<void> => {
     if (!about.trim() || making) return
     setMaking(true)
     try {
-      const d = await api.assets.make(kind, about, draws ? look : undefined, draws && likeAsset ? likeAsset.id : undefined)
+      const d = await api.assets.make(kind, about, draws ? look : undefined, draws && likeAsset ? likeAsset.id : undefined, draws ? using : undefined)
       setDrafts((x) => [d, ...x.filter((y) => y.about !== about || y.kind !== d.kind)])
       if (d.kind !== kind) setKind(d.kind)
     } catch (e) {
@@ -97,6 +102,12 @@ export function AssetsPanel({ proto, onClose, onPlace, toast }: { proto: Prototy
       </div>
       {query.trim() && draws && (
         <span className="assets-style">
+          {can?.picture && can.pixellab && (
+            <select className="setting-select" value={using} aria-label="Who draws it" title="Who draws it (billed to that account)" onChange={(e) => (localStorage.setItem('plotter.assets.drawWith', e.target.value), setDrawWith(e.target.value))}>
+              <option value="pixellab">Draw with: PixelLab</option>
+              <option value="image">Draw with: your image model</option>
+            </select>
+          )}
           <select className="setting-select" value={style} aria-label="Art style" title="The art style to draw in" onChange={(e) => pickStyle(e.target.value)}>
             <option value="match">Style: like this prototype</option>
             {ART_STYLES.map((s) => (
@@ -123,7 +134,7 @@ export function AssetsPanel({ proto, onClose, onPlace, toast }: { proto: Prototy
         <button
           className="btn small assets-make"
           disabled={!able || making}
-          title={draws && style === 'asset' && !likeAsset ? 'Pick a picture to draw like' : able ? (draws ? `Draw it with your image model${likeAsset ? `, like “${likeAsset.name}”` : ''} (billed to your image key)` : `Make it with ElevenLabs (billed to your ElevenLabs key)${kind === 'voice' ? ': the words are spoken' : ''}`) : draws ? 'Drawing needs your image key: add it in Market › Image generation' : 'Making sounds needs an ElevenLabs key: add it in a game project’s tools (Sound)'}
+          title={draws && style === 'asset' && !likeAsset ? 'Pick a picture to draw like' : able ? (draws ? `Draw it with ${using === 'pixellab' ? 'PixelLab' : 'your image model'}${likeAsset ? `, like “${likeAsset.name}”` : ''} (billed to your ${using === 'pixellab' ? 'PixelLab account' : 'image key'})` : `Make it with ElevenLabs (billed to your ElevenLabs key)${kind === 'voice' ? ': the words are spoken' : ''}`) : draws ? 'Drawing needs your image key: add it in Market › Image generation' : 'Making sounds needs an ElevenLabs key: add it in a game project’s tools (Sound)'}
           onClick={() => void make(query)}
         >
           {making ? (draws ? 'Drawing…' : 'Making…') : `✦ ${draws ? 'Draw' : 'Make'} “${query.trim().slice(0, 28)}”`}
@@ -288,7 +299,7 @@ function StylePick({ a, on, onPick }: { a: Asset; on: boolean; onPick: () => voi
   useEffect(() => void api.assets.thumb(a.id).then(setPic, () => undefined), [a.id])
   return (
     <button role="option" aria-selected={on} className={`assets-style-pic ${on ? 'on' : ''}`} title={a.name} onClick={onPick}>
-      {pic && <img src={pic} alt={a.name} />}
+      {pic && <img src={pic} alt={a.name} onLoad={crisp} />}
     </button>
   )
 }
