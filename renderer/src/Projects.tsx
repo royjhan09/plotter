@@ -385,8 +385,8 @@ export function ProjectPage({
             <TechStack
               projectId={project.id}
               harness={[
-                ...(CLAUDE_CODE && inProject.some((c) => c.kind === 'claude') ? [{ key: 'claude', name: 'Claude Code', icon: <ClaudeBuddy size={30} /> }] : []),
-                ...(inProject.some((c) => c.kind !== 'claude') ? [{ key: 'chatgpt', name: 'ChatGPT', icon: <img src={icon} alt="" width={30} height={30} /> }] : [])
+                ...(CLAUDE_CODE ? [{ key: 'claude', name: 'Claude Code', does: 'Builds in the project’s folder', icon: <ClaudeBuddy size={30} />, on: inProject.some((c) => c.kind === 'claude'), onAdd: () => onNewChat('claude') }] : []),
+                { key: 'chatgpt', name: 'ChatGPT', does: 'Talks it through, plans, writes', icon: <img src={icon} alt="" width={30} height={30} />, on: inProject.some((c) => c.kind !== 'claude'), onAdd: () => onNewChat('chatgpt') }
               ]}
             />
           </section>

@@ -16921,34 +16921,6 @@ button.todos-group-head {
   font-style: normal;
   font-weight: 700;
 }
-.ts-x {
-  position: absolute;
-  top: -6px;
-  left: -2px;
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: 1px solid var(--sand);
-  border-radius: 50%;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: var(--type-2xs);
-  line-height: 1;
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.15s;
-}
-.ts-tool:hover .ts-x {
-  opacity: 1;
-}
-.ts-x:hover {
-  color: var(--bad);
-}
-.ts-add-wrap {
-  position: relative;
-}
 .ts-add {
   width: 52px;
   height: 52px;
@@ -16964,25 +16936,98 @@ button.todos-group-head {
   border-color: var(--orange);
   color: var(--orange);
 }
-.ts-add-menu {
-  top: calc(100% + 6px);
-  bottom: auto;
-  left: 0;
-  width: 280px;
+/* who works in it (a harness) is not a tool to open or take out */
+span.ts-open {
+  cursor: default;
 }
-.ts-add-item {
+span.ts-open:hover {
+  translate: none;
+}
+/* a picked tile (Delete takes it out, a double-click opens it); one dragged off the board fades and goes red */
+.ts-tool {
+  transition: transform 0.18s;
+}
+.ts-tool.picked .ts-logo,
+.ts-tool.picked .stack-tile {
+  outline: 2px solid var(--orange);
+  outline-offset: 2px;
+}
+.ts-tool.dragging {
+  z-index: 5;
+  transition: none;
+  cursor: grabbing;
+}
+.ts-tool.leaving .ts-open > span {
+  opacity: 0.4;
+  outline: 2px solid var(--bad);
+  outline-offset: 2px;
+}
+/* every tool of one job, the ones in already ticked */
+.modal.ts-dialog {
+  width: 440px;
+  padding: 20px;
+  text-align: left;
+}
+.ts-dialog h3 {
+  margin: 0 0 12px;
+  font-size: var(--role-item-title);
+  font-weight: var(--role-item-title-weight);
+}
+.ts-dialog-list {
+  display: grid;
+  gap: 4px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.ts-dialog-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
-.ts-add-item > span:last-child {
-  display: flex;
-  flex-direction: column;
+.ts-dialog-row:hover:not(:disabled) {
+  background: var(--cream);
+}
+.ts-dialog-row:disabled {
+  cursor: default;
+  color: inherit;
+  opacity: 1;
+}
+.ts-dialog-row .ts-logo,
+.ts-dialog-row .stack-tile {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  flex: none;
+}
+.ts-dialog-row > span:nth-child(2) {
+  flex: 1;
+  display: grid;
   min-width: 0;
 }
-.ts-add-item small {
+.ts-dialog-row b {
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+}
+.ts-dialog-row small {
   color: var(--muted);
-  font-size: var(--type-2xs);
+  font-size: var(--role-desc);
+}
+.ts-dialog-row em {
+  flex: none;
+  font-style: normal;
+  font-size: var(--role-label);
+  font-weight: 600;
+  color: var(--orange);
+}
+.ts-dialog-row em.on {
+  color: var(--leaf);
 }
 /* what Claude Code asked for and still needs setting up: a card above the message box, one action per tool */
 .asked-tools {
