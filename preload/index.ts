@@ -119,6 +119,7 @@ const api: PlotterApi = {
     save: (p) => ipcRenderer.invoke('prototype:save', p),
     create: (input) => ipcRenderer.invoke('prototype:create', input),
     paint: (id, screen, outline) => ipcRenderer.invoke('prototype:paint', id, screen, outline),
+    setUp: (id) => ipcRenderer.invoke('prototype:setUp', id),
     versions: (id) => ipcRenderer.invoke('prototype:versions', id),
     saveVersion: (id, name) => ipcRenderer.invoke('prototype:saveVersion', id, name),
     restore: (id, n) => ipcRenderer.invoke('prototype:restore', id, n),
@@ -131,6 +132,19 @@ const api: PlotterApi = {
   },
   build: {
     list: (filter) => ipcRenderer.invoke('build:list', filter)
+  },
+  assets: {
+    find: (query, kind) => ipcRenderer.invoke('assets:find', query, kind),
+    data: (id) => ipcRenderer.invoke('assets:data', id),
+    import: (files) => ipcRenderer.invoke('assets:import', files),
+    organize: (ids) => ipcRenderer.invoke('assets:organize', ids),
+    update: (id, patch) => ipcRenderer.invoke('assets:update', id, patch),
+    remove: (id) => ipcRenderer.invoke('assets:remove', id),
+    onChanged: (listener) => {
+      const handler = (): void => listener()
+      ipcRenderer.on('assets:changed', handler)
+      return () => ipcRenderer.removeListener('assets:changed', handler)
+    }
   },
   flow: {
     list: (chatId) => ipcRenderer.invoke('flow:list', chatId),

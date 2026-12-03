@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { makeGame, resizeGame, settled, stepGame, type Game } from '../../shared/protoGame'
 import { SaveButton, VersionsButton } from './Versions'
+import { ASSET_DRAG, AssetsPanel } from './AssetLibrary'
+import { playAsset, playMusic, playSynth } from './sfx'
+import { DEFAULT_SOUND, type Asset, type SoundOn } from '../../shared/assets'
 import { applyProtoOps, DEVICE_RATIO, JOBS, normRot, type Job, protoSum, type ProtoVersions, DEVICES, type Device, type ElementKind, type Motion, type ProtoElement, type ProtoOp, type ProtoScreen, type Prototype, type Role } from '../../shared/prototype'
 
 /**
@@ -14,6 +17,8 @@ const api = window.plotter
 const clean = (e: unknown): string => (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
 const DEFAULT_ROLE: Record<ElementKind, Role> = { box: 'card', text: 'text', button: 'cta', image: 'card', player: 'cta', counter: 'text', bar: 'cta' }
+/** When a piece's sound plays, in words. */
+const SOUND_WHEN: Record<SoundOn, string> = { pickup: 'when it is collected', hurt: 'when it hurts', click: 'when it is clicked', win: 'when the level is won', lose: 'when the level is lost', jump: 'when the player jumps', appear: 'when its screen appears' }
 const KIND_NAME: Record<ElementKind, string> = { box: 'Box', text: 'Text', button: 'Button', image: 'Picture', player: 'Player', counter: 'Counter', bar: 'Bar' }
 const MOTION_NAME: Record<Motion, string> = { none: 'Still', pulse: 'Pulse', float: 'Float', spin: 'Spin', blink: 'Blink', shake: 'Shake', 'slide-in': 'Slide in', 'fade-in': 'Fade in', patrol: 'Patrol' }
 /** Each motion's class while playing (named in full, so a sweep for unused styles finds them). */
@@ -321,6 +326,79 @@ export function PrototypePanel({ id, full, onFull, toast, onChange, focus }: { i
 
   const screen = p?.screens.find((s) => s.id === screenId) ?? p?.screens[0]
   const selected = screen?.elements.find((e) => e.id === sel)
+  // ── the asset library beside the screen, and Set up: pieces' settings read from what the user wrote they do ──
+  const [assetsOpen, setAssetsOpen] = useState(false)
+  const [settingUp, setSettingUp] = useState(false)
+  const [sound, setSound] = useState(() => localStorage.getItem('plotter.proto.sound') !== 'off')
+  const waiting = p ? p.screens.reduce((n, s) => n + s.elements.filter((e) => e.note?.trim() && e.note !== e.setUp).length, 0) : 0
+  const setUp = async (): Promise<void> => {
+    const cur = pRef.current
+    if (!cur || settingUp) return
+    setSettingUp(true)
+    try {
+      await flush()
+      const r = await api.prototype.setUp(id)
+      setUndo((u) => [...u.slice(-49), { label: 'Set up', p: cur }])
+      setRedo([])
+      setP(r.prototype)
+      toast(r.said || 'Set up: the pieces do what you wrote')
+    } catch (e) {
+      toast(clean(e))
+    } finally {
+      setSettingUp(false)
+    }
+  }
+  /** A library asset onto the screen: a piece where it is dropped (with what it does), a picture as a piece or as the look
+   *  of the piece it lands on, a sound onto a piece (at the moment that fits it), music behind the screen. */
+  const placeAsset = async (a: Asset, x: number, y: number, target?: ProtoElement): Promise<void> => {
+    if (!screen) return
+    const near = (v: number, size: number): number => Math.max(0, Math.min(100 - size, v - size / 2))
+    if (a.kind === 'piece' && a.piece?.length) {
+      const first = a.piece[0]!
+      const x0 = near(x, Number(first['w']) || 10)
+      const y0 = near(y, Number(first['h']) || 10)
+      const stamp = Date.now().toString(36)
+      const els = a.piece.map((t, i) => {
+        const { dx, dy, ...rest } = t
+        return { ...rest, id: `e${stamp}${i}`, x: x0 + (Number(dx) || 0), y: y0 + (Number(dy) || 0), asset: a.id, ...(i === 0 && a.does ? { note: a.does, setUp: a.does } : {}) }
+      })
+      change(`Add ${a.name.toLowerCase()}`, [{ op: 'add', screen: screen.id, elements: els }])
+      return setSel(`e${stamp}0`)
+    }
+    if (a.kind === 'music') {
+      change('Music', [{ op: 'update_screen', screen: screen.id, music: a.id }])
+      return toast(`${a.name} plays behind this screen`)
+    }
+    if (a.kind === 'picture') {
+      const data = await api.assets.data(a.id)
+      if (!data) return toast('That picture is missing from the library')
+      if (target) return change('Picture', [{ op: 'update', screen: screen.id, id: target.id, image: data, asset: a.id }])
+      const img = await new Promise<HTMLImageElement>((ok) => {
+        const i = new Image()
+        i.onload = () => ok(i)
+        i.onerror = () => ok(i)
+        i.src = data
+      })
+      const w = 16
+      const h = Math.min(60, (w * (img.naturalHeight || 1)) / (img.naturalWidth || 1) * ratio)
+      const id = `e${Date.now().toString(36)}`
+      change(`Add ${a.name.toLowerCase()}`, [{ op: 'add', screen: screen.id, elements: [{ id, kind: 'image', label: a.name, image: data, asset: a.id, x: near(x, w), y: near(y, h), w, h, ...(a.does ? { note: a.does } : {}) }] }])
+      return setSel(id)
+    }
+    if (!target) return toast('Drop a sound on a piece: it plays at one of its moments')
+    const on: SoundOn = target.kind === 'button' ? 'click' : target.kind === 'player' ? 'jump' : target.job === 'pickup' ? 'pickup' : target.job === 'hazard' ? 'hurt' : target.job === 'goal' ? 'win' : 'appear'
+    change('Sound', [{ op: 'update', screen: screen.id, id: target.id, sounds: [...(target.sounds ?? []).filter((s) => s.on !== on), { on, asset: a.id }] }])
+    toast(`${a.name} plays ${SOUND_WHEN[on]}`)
+  }
+  const dropAsset = (ev: React.DragEvent<HTMLDivElement>): void => {
+    const raw = ev.dataTransfer.getData(ASSET_DRAG)
+    const stage = stageRef.current
+    if (!raw || !stage || !screen) return
+    ev.preventDefault()
+    const r = stage.getBoundingClientRect()
+    const onId = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest<HTMLElement>('.proto-el')?.dataset['id']
+    void placeAsset(JSON.parse(raw) as Asset, ((ev.clientX - r.left) / r.width) * 100, ((ev.clientY - r.top) / r.height) * 100, screen.elements.find((e) => e.id === onId))
+  }
   // a card opened on the flow: its screen here (made, blank, when the prototype has none for it yet)
   const loaded = !!p
   useEffect(() => {
@@ -478,12 +556,19 @@ export function PrototypePanel({ id, full, onFull, toast, onChange, focus }: { i
       </div>
 
       <div className="proto-body">
+        {assetsOpen && mode === 'edit' && <AssetsPanel proto={p} onClose={() => setAssetsOpen(false)} onPlace={(a) => void placeAsset(a, 50, 50, selected)} toast={toast} />}
 
         <div className="proto-main">
           {mode === 'play' && (
             <div className="proto-add">
               <button className="kind-chip" disabled={screen.id === p.start} onClick={() => setScreenId(p.start)}>
                 ↺ Start over
+              </button>
+              <button className="icon-btn" title={sound ? 'Sound on' : 'Sound off'} aria-pressed={sound} onClick={() => (localStorage.setItem('plotter.proto.sound', sound ? 'off' : 'on'), setSound(!sound))}>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" />
+                  {sound ? <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /> : <path d="m16 9.5 5 5M21 9.5l-5 5" />}
+                </svg>
               </button>
               {screen.elements.some((e) => e.kind === 'player') && (
                 <span className="proto-keys">{screen.elements.find((e) => e.kind === 'player')?.controls === 'topdown' ? '← ↑ → ↓ walk' : '← → run · Space or ↑ jump'}</span>
@@ -493,6 +578,13 @@ export function PrototypePanel({ id, full, onFull, toast, onChange, focus }: { i
           {mode === 'edit' && selected && <Inspector el={selected} screen={screen} p={p} onChange={(patch, label) => change(label, [{ op: 'update', screen: screen.id, id: selected.id, ...patch }])} onDelete={() => (change('Delete', [{ op: 'remove', screen: screen.id, ids: [selected.id] }]), setSel(null))} onDone={() => setSel(null)} />}
           {mode === 'edit' && !selected && (
             <div className="proto-add">
+              <button className={`kind-chip ${assetsOpen ? 'on' : ''}`} title="Search the asset library and drag what you want onto the screen" onClick={() => setAssetsOpen(!assetsOpen)}>
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" style={{ verticalAlign: '-2px', marginRight: 4 }}>
+                  <circle cx="11" cy="11" r="6.5" />
+                  <path d="m16 16 4.5 4.5" />
+                </svg>
+                Assets
+              </button>
               {(Object.keys(KIND_NAME) as ElementKind[]).map((k) => (
                 <button key={k} className="kind-chip" onClick={() => addElement(k)}>
                   + {KIND_NAME[k]}
@@ -503,19 +595,25 @@ export function PrototypePanel({ id, full, onFull, toast, onChange, focus }: { i
                   Mockup
                 </button>
               )}
+              {waiting > 0 && (
+                <button className="btn small primary proto-setup" disabled={settingUp} title="Read what you wrote each piece does, and set them up to match" onClick={() => void setUp()}>
+                  {settingUp ? 'Setting up…' : `Set up · ${waiting}`}
+                </button>
+              )}
             </div>
           )}
           <div className="proto-stage-wrap" onPointerDown={() => mode === 'edit' && setSel(null)}>
             {mode === 'play' ? (
-              <PlayStage p={p} screenId={screen.id} ratio={ratio} onGo={setScreenId} />
+              <PlayStage p={p} screenId={screen.id} ratio={ratio} onGo={setScreenId} sound={sound} />
             ) : (
-              <div ref={stageRef} className={`proto-stage ${mock ? 'mocked' : ''}`} style={{ aspectRatio: String(ratio), width: `min(100cqw, calc(100cqh * ${ratio}))`, background: screen.background ?? p.palette[0], ...(mock ? { backgroundImage: `url(${mock})` } : {}) }} onPointerMove={moveP} onPointerUp={upP}>
+              <div ref={stageRef} className={`proto-stage ${mock ? 'mocked' : ''}`} style={{ aspectRatio: String(ratio), width: `min(100cqw, calc(100cqh * ${ratio}))`, background: screen.background ?? p.palette[0], ...(mock ? { backgroundImage: `url(${mock})` } : {}) }} onPointerMove={moveP} onPointerUp={upP} onDragOver={(ev) => ev.dataTransfer.types.includes(ASSET_DRAG) && (ev.preventDefault(), (ev.dataTransfer.dropEffect = 'copy'))} onDrop={dropAsset}>
                 {screen.elements.map((e) => {
                   const at = live?.id === e.id ? live : e
                   return (
                     <div
                       key={e.id}
-                      className={`proto-el ${sel === e.id ? 'sel' : ''} ${typing === e.id ? 'typing' : ''}`}
+                      data-id={e.id}
+                      className={`proto-el ${sel === e.id ? 'sel' : ''} ${typing === e.id ? 'typing' : ''} ${e.note?.trim() && e.note !== e.setUp ? 'pending' : ''}`}
                       style={{ left: `${at.x}%`, top: `${at.y}%`, width: `${at.w}%`, height: `${at.h}%`, ...(at.rot ? { rotate: `${at.rot}deg` } : {}) }}
                       onPointerDown={(ev) => down(ev, e, 'move')}
                       onDoubleClick={() => setTyping(e.id)}
@@ -642,6 +740,20 @@ function Inspector({ el, screen, p, onChange, onDelete, onDone }: { el: ProtoEle
   return (
     <div className="proto-insp" onPointerDown={(e) => e.stopPropagation()}>
       <div className="proto-insp-fields" onWheel={(e) => e.deltaX === 0 && (e.currentTarget.scrollLeft += e.deltaY)}>
+      <label className="proto-field proto-note" title="What it does, in your words: Set up reads it and sets the piece to match">
+        <span className="proto-mark" aria-hidden="true">
+          ✎
+        </span>
+        <input value={el.note ?? ''} placeholder="What it does, in your words" aria-label="What it does" onChange={(e) => onChange({ note: e.target.value }, 'What it does')} />
+      </label>
+      {el.sounds?.map((s) => (
+        <span key={s.on} className="proto-field" title={`Plays ${SOUND_WHEN[s.on]}`}>
+          ♪ {s.on}
+          <button className="row-btn" title="Take this sound off" onClick={() => onChange({ sounds: (el.sounds ?? []).filter((x) => x.on !== s.on) }, 'Sound')}>
+            ×
+          </button>
+        </span>
+      ))}
       <input className="proto-field proto-insp-label" value={el.label} placeholder="Label" aria-label="Label" onChange={(e) => onChange({ label: e.target.value }, 'Retype')} />
       {select('Kind', el.kind, 'Kind', 'kind', (Object.keys(KIND_NAME) as ElementKind[]).map((k) => [k, KIND_NAME[k]]))}
       {select('Colour', el.role ?? DEFAULT_ROLE[el.kind], 'Colour', 'role', (Object.keys(ROLE_NAME) as Role[]).map((r) => [r, ROLE_NAME[r]]))}
@@ -717,8 +829,24 @@ function ScreenNav({ p, at, onGo }: { p: Prototype; at: string; onGo: (id: strin
   )
 }
 
-function PlayStage({ p, screenId, ratio, onGo }: { p: Prototype; screenId: string; ratio: number; onGo: (id: string) => void }): React.JSX.Element {
+function PlayStage({ p, screenId, ratio, onGo, sound }: { p: Prototype; screenId: string; ratio: number; onGo: (id: string) => void; sound: boolean }): React.JSX.Element {
   const screen = p.screens.find((s) => s.id === screenId) ?? p.screens[0]!
+  // a piece's own sound at a moment; else, for the game's own moments, a built-in one
+  const soundOf = (e: ProtoElement | undefined, on: SoundOn): void => {
+    if (!sound) return
+    const own = e?.sounds?.find((x) => x.on === on)
+    if (own) return playAsset(own.asset)
+    const fallback = DEFAULT_SOUND[on]
+    if (fallback && on !== 'click') playSynth(fallback)
+  }
+  const soundRef = useRef(soundOf)
+  soundRef.current = soundOf
+  // the screen's music while it is on; pieces that sound when they appear
+  useEffect(() => {
+    playMusic(sound ? (screen.music ?? null) : null)
+    if (sound) for (const e of screen.elements) if (e.sounds?.some((x) => x.on === 'appear')) soundRef.current(e, 'appear')
+  }, [screen, sound])
+  useEffect(() => () => playMusic(null), [])
   const [values, setValues] = useState<Record<string, number>>({})
   const [run, setRun] = useState(0)
   const [ended, setEnded] = useState<null | 'won' | 'lost'>(null)
@@ -769,7 +897,9 @@ function PlayStage({ p, screenId, ratio, onGo }: { p: Prototype; screenId: strin
       const input = { left: held.has('left'), right: held.has('right'), up: held.has('up'), down: held.has('down'), jump: held.has('jump') || (g.controls === 'platformer' && held.has('up')), jumped }
       jumped = false
       for (const ev of stepGame(g, input, dt)) {
-        if (ev.type === 'pickup') {
+        if (ev.type === 'jump') soundRef.current(player, 'jump')
+        else if (ev.type === 'pickup') {
+          soundRef.current(screen.elements.find((e) => e.id === ev.id), 'pickup')
           setGone((s) => new Set(s).add(ev.id))
           const game = g
           setValues((v) => {
@@ -778,9 +908,13 @@ function PlayStage({ p, screenId, ratio, onGo }: { p: Prototype; screenId: strin
             return next
           })
         } else if (ev.type === 'hurt' && g.health !== null) {
+          // the hazard's own sound, else the player's, else the built-in one
+          const by = screen.elements.find((e) => e.id === ev.id)
+          soundRef.current(by?.sounds?.some((x) => x.on === 'hurt') ? by : player, 'hurt')
           const h = g.health
           setValues((v) => ({ ...v, ...Object.fromEntries(screen.elements.filter((e) => e.kind === 'bar' && e.drain === 'hit').map((e) => [e.id, h])) }))
         } else if (ev.type === 'won' || ev.type === 'lost') {
+          soundRef.current(player, ev.type === 'won' ? 'win' : 'lose')
           draw(g)
           if (ev.link) onGo(ev.link)
           else if (ev.type === 'lost') setRun((r) => r + 1)
@@ -845,7 +979,7 @@ function PlayStage({ p, screenId, ratio, onGo }: { p: Prototype; screenId: strin
             ref={(n) => void (nodes.current[e.id] = n)}
             className={`proto-el ${motion} ${clicks ? 'linked' : ''} ${e.kind === 'player' ? 'player' : ''} ${gone.has(e.id) ? 'got' : ''}`}
             style={{ left: `${e.x}%`, top: `${e.y}%`, width: `${e.w}%`, height: `${e.h}%`, ...(e.rot ? { rotate: `${e.rot}deg` } : {}) }}
-            onClick={() => clicks && onGo(e.link!)}
+            onClick={() => (soundOf(e, 'click'), clicks && onGo(e.link!))}
           >
             <Shape e={e} pal={p.palette} playing value={values[e.id]} of={pickups} />
           </div>

@@ -595,7 +595,7 @@ export async function draftRole(input: { name: string; purpose: string }): Promi
 }
 
 /** One ChatGPT call that answers with JSON (low effort, no tools). */
-async function oneJson(instructions: string, text: string, tag: string): Promise<Record<string, unknown>> {
+export async function oneJson(instructions: string, text: string, tag: string): Promise<Record<string, unknown>> {
   const model = await primaryModel()
   const effort = model.efforts.find((e) => e.effort === 'low')?.effort ?? model.defaultEffort
   let out = ''

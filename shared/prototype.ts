@@ -4,6 +4,7 @@
  * that drafts and edits it, and the mockup painter. Positions and sizes are % of the screen, so a screen keeps its
  * layout at any size.
  */
+import { SOUND_ONS, type SoundOn } from './assets'
 
 export type Device = 'phone' | 'tablet' | 'desktop' | 'wide'
 
@@ -54,6 +55,14 @@ export interface ProtoElement {
   /** bar: how full (0–100), and whether it empties over time or a piece at a time when the player is hurt (health) */
   fill?: number
   drain?: 'time' | 'hit'
+  /** what it does, in the user's words (Set up reads it and sets the settings above); a piece from the library comes with its own */
+  note?: string
+  /** the note as it was when it was last set up: a note that differs is waiting for Set up */
+  setUp?: string
+  /** sounds it plays, each at a moment (a library asset: a built-in one or the user's) */
+  sounds?: { on: SoundOn; asset: string }[]
+  /** the library asset it was placed from */
+  asset?: string
 }
 
 export interface ProtoScreen {
@@ -68,6 +77,8 @@ export interface ProtoScreen {
   showMock?: boolean
   /** the flow screen it was built from (shared/flow.ts), so a changed flow can be offered as an update */
   flowId?: string
+  /** music that plays while the screen is on (a library asset) */
+  music?: string
 }
 
 export interface Prototype {
@@ -175,13 +186,26 @@ export function cleanElement(a: Record<string, unknown>, old?: ProtoElement): Pr
   if (kind !== 'player' && JOBS.includes(job as Job)) el.job = job as Job
   const controls = a['controls'] !== undefined ? a['controls'] : old?.controls
   if (kind === 'player' && controls === 'topdown') el.controls = 'topdown'
+  const text = (k: 'note' | 'setUp'): void => {
+    const v = a[k] !== undefined ? a[k] : old?.[k]
+    if (typeof v === 'string' && v.trim()) el[k] = v.trim().slice(0, 400)
+  }
+  text('note')
+  text('setUp')
+  const sounds = a['sounds'] !== undefined ? a['sounds'] : old?.sounds
+  if (Array.isArray(sounds)) {
+    const list = (sounds as Record<string, unknown>[]).filter((x) => x && SOUND_ONS.includes(x['on'] as SoundOn) && typeof x['asset'] === 'string' && x['asset']).map((x) => ({ on: x['on'] as SoundOn, asset: String(x['asset']).slice(0, 40) }))
+    if (list.length) el.sounds = list.slice(0, 8)
+  }
+  const asset = a['asset'] !== undefined ? a['asset'] : old?.asset
+  if (typeof asset === 'string' && asset) el.asset = asset.slice(0, 40)
   return el
 }
 
 export type ProtoOp =
   | { op: 'settings'; title?: string; device?: Device; palette?: string[]; style?: string; start?: string }
   | { op: 'add_screen'; id?: string; name: string; kind?: 'app' | 'game'; background?: string; elements?: Record<string, unknown>[]; after?: string; flow?: string }
-  | { op: 'update_screen'; screen: string; name?: string; kind?: 'app' | 'game'; background?: string; showMock?: boolean; flow?: string }
+  | { op: 'update_screen'; screen: string; name?: string; kind?: 'app' | 'game'; background?: string; showMock?: boolean; flow?: string; music?: string | null }
   | { op: 'remove_screen'; screen: string }
   | { op: 'add'; screen: string; elements: Record<string, unknown>[] }
   | { op: 'update'; screen: string; id: string; [k: string]: unknown }
@@ -224,6 +248,8 @@ export function applyProtoOps(p: Prototype, ops: ProtoOp[]): Prototype {
       else if (isColor(o.background)) s.background = o.background
       if (typeof o.showMock === 'boolean') s.showMock = o.showMock
       if (typeof o.flow === 'string' && o.flow) s.flowId = o.flow.slice(0, 40)
+      if (o.music === null || o.music === '') delete s.music
+      else if (typeof o.music === 'string') s.music = o.music.slice(0, 40)
     } else if (o.op === 'remove_screen') {
       if (next.screens.length <= 1) throw new Error('A prototype keeps at least one screen.')
       const s = screenOf(next, o.screen)

@@ -56,7 +56,7 @@ export interface Input {
   jumped: boolean
 }
 
-export type GameEvent = { type: 'pickup'; id: string } | { type: 'hurt' } | { type: 'won'; link?: string } | { type: 'lost'; link?: string }
+export type GameEvent = { type: 'pickup'; id: string } | { type: 'hurt'; id: string } | { type: 'jump' } | { type: 'won'; link?: string } | { type: 'lost'; link?: string }
 
 /** How it feels, in screen heights (u) a second: tuned so a jump clears about a fifth of the screen. */
 export const FEEL = {
@@ -185,6 +185,7 @@ export function stepGame(g: Game, input: Input, dt: number): GameEvent[] {
       p.buffer = 0
       p.coyote = 0
       p.grounded = false
+      events.push({ type: 'jump' })
     }
     if (!input.jump && p.vy < -FEEL.jumpCut * u) p.vy = -FEEL.jumpCut * u
     p.vy = Math.min(FEEL.maxFall * u, p.vy + FEEL.gravity * u * dt)
@@ -239,7 +240,7 @@ export function stepGame(g: Game, input: Input, dt: number): GameEvent[] {
         p.hurtFor = FEEL.safeFor
         p.vx = -p.facing * FEEL.knock * u * 0.6
         if (g.controls === 'platformer') p.vy = -FEEL.knock * u
-        events.push({ type: 'hurt' })
+        events.push({ type: 'hurt', id: b.id })
       } else {
         if (g.health !== null) g.health = 0
         return lose(g, events)

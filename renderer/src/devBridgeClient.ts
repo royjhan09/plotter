@@ -52,7 +52,8 @@ const listeners = {
   skills: new Set<() => void>(),
   plugins: new Set<() => void>(),
   approval: new Set<(a: ApprovalAsk) => void>(),
-  workflow: new Set<(e: { workflowId: string; ops: WorkflowOp[] }) => void>()
+  workflow: new Set<(e: { workflowId: string; ops: WorkflowOp[] }) => void>(),
+  assets: new Set<() => void>()
 }
 
 export function installDevBridge(): void {
@@ -63,6 +64,7 @@ export function installDevBridge(): void {
   events.addEventListener('claudeCode:update', (e) => listeners.claudeCode.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('prototype:changed', (e) => listeners.prototype.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('flow:changed', (e) => listeners.flow.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
+  events.addEventListener('assets:changed', () => listeners.assets.forEach((l) => l()))
   events.addEventListener('claudeCode:shared', (e) => listeners.claudeShared.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('side:deliver', (e) => listeners.side.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('projects:changed', () => listeners.projects.forEach((l) => l()))
@@ -187,6 +189,7 @@ export function installDevBridge(): void {
       save: (p) => call('prototype:save', p),
       create: (input) => call('prototype:create', input),
       paint: (id, screen, outline) => call('prototype:paint', id, screen, outline),
+      setUp: (id) => call('prototype:setUp', id),
       versions: (id) => call('prototype:versions', id),
       saveVersion: (id, name) => call('prototype:saveVersion', id, name),
       restore: (id, n) => call('prototype:restore', id, n),
@@ -198,6 +201,18 @@ export function installDevBridge(): void {
     },
     build: {
       list: (filter) => call('build:list', filter)
+    },
+    assets: {
+      find: (query, kind) => call('assets:find', query, kind),
+      data: (id) => call('assets:data', id),
+      import: (files) => call('assets:import', files),
+      organize: (ids) => call('assets:organize', ids),
+      update: (id, patch) => call('assets:update', id, patch),
+      remove: (id) => call('assets:remove', id),
+      onChanged: (l) => {
+        listeners.assets.add(l)
+        return () => listeners.assets.delete(l)
+      }
     },
     flow: {
       list: (chatId) => call('flow:list', chatId),

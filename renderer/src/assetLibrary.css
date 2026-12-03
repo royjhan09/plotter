@@ -1,0 +1,196 @@
+/* The asset library beside a prototype: search, kinds, tiles to drag onto the screen, files dropped in to add */
+.assets {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 268px;
+  padding: 10px;
+  border-left: 1px solid var(--sand);
+  background: var(--surface);
+  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.06);
+}
+.assets.dropping {
+  outline: 2px dashed var(--orange);
+  outline-offset: -6px;
+  background: color-mix(in srgb, var(--orange) 5%, var(--surface));
+}
+.assets-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.assets-head b {
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+}
+.assets-search {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--sand);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-sm);
+}
+.assets-search:focus {
+  outline: none;
+  border-color: var(--orange);
+}
+.assets-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.assets-kinds button {
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--sand);
+  border-radius: 99px;
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--type-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.assets-kinds button.on {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--surface);
+}
+.assets-list {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-content: start;
+  gap: 8px;
+  overflow-y: auto;
+}
+.assets-none {
+  grid-column: 1 / -1;
+  margin: 16px 0;
+  color: var(--muted);
+  font-size: var(--type-sm);
+  text-align: center;
+}
+.asset-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid var(--sand);
+  border-radius: 12px;
+  background: var(--surface);
+  cursor: grab;
+  transition: border-color 0.15s, translate 0.15s;
+}
+.asset-tile:hover {
+  border-color: var(--orange);
+  translate: 0 -1px;
+}
+.asset-tile:active {
+  cursor: grabbing;
+}
+.asset-look {
+  display: grid;
+  place-items: center;
+  height: 64px;
+  border-radius: 8px;
+  background: var(--cream);
+  overflow: hidden;
+}
+.asset-look i {
+  display: grid;
+  place-items: center;
+  min-width: 36px;
+  max-width: 90%;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-style: normal;
+  font-size: var(--type-sm);
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.asset-look img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.asset-play {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0 0 0 2px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--orange);
+  color: #fff;
+  cursor: pointer;
+}
+.asset-tile b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--type-xs);
+  font-weight: 600;
+}
+.asset-tile small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: var(--type-2xs);
+}
+.assets-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 30px;
+  color: var(--muted);
+  font-size: var(--type-xs);
+}
+.assets-add {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+/* a piece whose words changed since Set up: a small dot until Set up reads them */
+.proto-el.pending::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--orange);
+  pointer-events: none;
+}
+.proto-setup {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  flex: none;
+}
+.proto-note {
+  flex: 1 1 220px;
+  min-width: 180px;
+}
+.proto-note input {
+  width: 100%;
+}

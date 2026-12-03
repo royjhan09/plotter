@@ -2,6 +2,7 @@ import type { Decision } from './decisions'
 import type { Board } from './board'
 import type { Device, Prototype, ProtoVersions } from './prototype'
 import type { Flow, FlowVersions } from './flow'
+import type { Asset, AssetKind } from './assets'
 /** What the window and the main process say to each other. */
 
 import type { Workflow, WorkflowEdit, WorkflowOp, WorkflowSummary } from './workflow'
@@ -1579,6 +1580,8 @@ export interface PlotterApi {
     create: (input: { chatId?: string; title?: string; device?: Device }) => Promise<Prototype>
     /** Paints a screen's mockup with the user's image key; outline: a picture of the screen's layout to follow. */
     paint: (id: string, screen: string, outline?: string) => Promise<Prototype>
+    /** Reads what the user wrote each piece does (changed notes only) and sets the pieces to match, in one AI call. */
+    setUp: (id: string) => Promise<{ prototype: Prototype; said: string }>
     /** Its saved versions, and the one the work on screen started from. */
     versions: (id: string) => Promise<ProtoVersions>
     /** Saves it as it is now as a new version. */
@@ -1608,6 +1611,19 @@ export interface PlotterApi {
     renameVersion: (id: string, n: number, name: string) => Promise<FlowVersions>
     /** A reply drew or changed one (followed: it only took in the prototype's screens). */
     onChanged: (listener: (e: { id: string; chatId: string; followed?: boolean }) => void) => () => void
+  }
+  /** The asset library: built-in pieces and sounds, and the pictures, sounds, music and voice the user imported. */
+  assets: {
+    /** The best matches for a search, of one kind or all. */
+    find: (query: string, kind?: AssetKind) => Promise<Asset[]>
+    /** A stored asset's file as a data URL (null for built-ins). */
+    data: (id: string) => Promise<string | null>
+    /** Brings files in (data URLs); the AI names and sorts them after. */
+    import: (files: { name: string; mime: string; data: string; from?: string; license?: string }[]) => Promise<Asset[]>
+    organize: (ids: string[]) => Promise<void>
+    update: (id: string, patch: Partial<Pick<Asset, 'name' | 'area' | 'tags' | 'about' | 'does' | 'license'>>) => Promise<Asset>
+    remove: (id: string) => Promise<void>
+    onChanged: (listener: () => void) => () => void
   }
   /** A game's stack (private add-on): which tools it uses, how each stands on this PC, and their keys. */
   stack: {

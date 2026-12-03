@@ -8,6 +8,9 @@ export function setAppEmitter(fn: (channel: string, payload: unknown) => void): 
   emitter = fn
 }
 
+/** The asset library changed (an import, the AI sorting it, a rename or removal). */
+export const assetsChanged = (): void => emitter('assets:changed', {})
+
 /** One chat sent something to the chat beside it. */
 export const deliverToSide = (d: SideDelivery): void => emitter('side:deliver', d)
 

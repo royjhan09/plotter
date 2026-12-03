@@ -5,7 +5,9 @@ import { join } from 'node:path'
 import { getChat, writeAtomic } from './store'
 import { prototypeChanged } from './appEvents'
 import { adoptScreens, joinProject } from './build'
-import type { LocalTool } from './openai'
+import { oneJson, type LocalTool } from './openai'
+import { listAssets } from './assets'
+import { searchAssets } from '../shared/assets'
 import { generateWithKey } from '@private/main/images'
 import { flowsOf } from './flow'
 import { boardNote } from '../shared/board'
@@ -116,6 +118,56 @@ export function renameVersion(id: string, n: number, name: string): ProtoVersion
   return writeVersions(id, { ...v, list: v.list.map((x) => (x.n === n ? { ...x, name: clean } : x)) })
 }
 
+// ── Set up: the pieces' settings read from what the user wrote each one does ──
+
+const SETUP = `You set up a prototype's pieces from what the user wrote each one does, so they never have to learn the settings. For each piece you get its screen, id, kind, label, what is set now, and the user's words. Answer with JSON only: {"changes":[{"screen":"…","id":"…","set":{…}}],"said":"…"}, one change per piece whose settings should change.
+Settings you can set (only what the words ask for; leave the rest as they are):
+- job (pieces on a played screen): "solid" (the player stands on it and bumps into it), "pickup" (collected on touch), "hazard" (hurts on touch), "goal" (reaching it wins), or null (scenery, passed through).
+- link: a screen's name. A button or box: where a click goes. A goal: where winning goes. The player: where losing all health goes.
+- motion: "none", "pulse", "float", "spin", "blink", "shake", "slide-in", "fade-in", or "patrol" (moves back and forth across the screen, carrying what stands on it).
+- controls (the player): "platformer" (run and jump) or "topdown" (walk in four directions, seen from above).
+- count (a counter): {"from":n,"step":n,"every":ms} for a score or timer, with "on":"pickup" to count what is collected.
+- fill (a bar, 0–100) and drain (a bar): "hit" (health: drops when the player is hurt) or "time" (runs down).
+- sounds: [{"on":"pickup|hurt|click|win|lose|jump|appear","asset":"an id from the sounds list"}], the moments the words ask for a sound at (a coin that dings when collected: on pickup).
+- label or role ("hero", "card", "cta", "text", "muted", "danger"): only when the words ask for a different text or look.
+If the words ask for something these cannot do, set what comes closest and say what was left out in said (one short line); otherwise said is "".`
+
+/**
+ * Reads what the user wrote each piece does (only the notes that changed since the last set-up) and sets the pieces'
+ * settings to match, in one call: the sounds it may use are the built-in ones and the library's best matches for the
+ * notes (capped), not the whole library. Every note read is marked set up, so it is not read again until it changes.
+ */
+export async function setUpPrototype(id: string): Promise<{ prototype: Prototype; said: string }> {
+  const p = getPrototype(id)
+  if (!p) throw new Error('That prototype is gone.')
+  const pending = p.screens.flatMap((s) => s.elements.filter((e) => e.note?.trim() && e.note !== e.setUp).map((e) => ({ s, e })))
+  if (!pending.length) return { prototype: p, said: '' }
+  const library = listAssets().filter((a) => a.kind === 'sound' || a.kind === 'voice')
+  const sounds = new Map(library.filter((a) => a.source === 'built-in').map((a) => [a.id, a]))
+  for (const { e } of pending) for (const a of searchAssets(library, e.note!.split(/\s+/).filter((w) => w.length > 3).slice(0, 6).join(' ')).slice(0, 4)) sounds.set(a.id, a)
+  for (const a of library.filter((x) => x.source !== 'built-in')) if (sounds.size < 30) sounds.set(a.id, a)
+  const now = (e: Prototype['screens'][number]['elements'][number]): string =>
+    [e.job && `job ${e.job}`, e.link && `link ${p.screens.find((s) => s.id === e.link)?.name ?? e.link}`, e.motion && `motion ${e.motion}`, e.controls && `controls ${e.controls}`, e.count && `count ${JSON.stringify(e.count)}`, e.drain && `drain ${e.drain}`, e.sounds?.length && `sounds ${e.sounds.map((x) => `${x.on}:${x.asset}`).join(',')}`].filter(Boolean).join(', ') || 'nothing yet'
+  const input = [
+    `Screens: ${p.screens.map((s) => `"${s.name}" (${s.kind === 'game' ? 'played' : 'app'})`).join(', ')}`,
+    `Sounds: ${[...sounds.values()].map((a) => `${a.id} = ${a.name} (${a.about})`).join('; ')}`,
+    'Pieces:',
+    ...pending.map(({ s, e }) => `- screen "${s.name}" | id ${e.id} | ${e.kind} | label "${e.label}" | now: ${now(e)} | the user wrote: ${e.note}`)
+  ].join('\n')
+  const out = await oneJson(SETUP, input, 'prototype:setup')
+  const ALLOWED = new Set(['job', 'link', 'motion', 'controls', 'count', 'fill', 'drain', 'sounds', 'label', 'role'])
+  const changes = Array.isArray(out['changes']) ? (out['changes'] as Record<string, unknown>[]) : []
+  const ops: ProtoOp[] = pending.map(({ s, e }) => {
+    const c = changes.find((x) => x['id'] === e.id)
+    const set = c && typeof c['set'] === 'object' && c['set'] ? (c['set'] as Record<string, unknown>) : {}
+    const kept = Object.fromEntries(Object.entries(set).filter(([k]) => ALLOWED.has(k)))
+    if (Array.isArray(kept['sounds'])) kept['sounds'] = (kept['sounds'] as Record<string, unknown>[]).filter((x) => sounds.has(String(x?.['asset'])))
+    return { op: 'update', screen: s.id, id: e.id, ...kept, setUp: e.note }
+  })
+  const prototype = savePrototype({ ...applyProtoOps(p, ops), updatedAt: Date.now() })
+  return { prototype, said: typeof out['said'] === 'string' ? out['said'].slice(0, 300) : '' }
+}
+
 /** Every prototype on disk. */
 export function allPrototypes(): Prototype[] {
   if (!existsSync(dir())) return []
@@ -151,6 +203,7 @@ const GUIDE = `A prototype is screens that look like they work: buttons that cli
 - Roles colour an element from the palette: hero, card, cta (the main action), text, muted, danger.
 - Motion while playing: pulse, float, spin, blink, shake, slide-in, fade-in, or patrol (back and forth: enemies, clouds).
 - A first draft: 3–6 screens that tell the core loop (for a game: title, the play scene with the player, a HUD of counters and bars, pause, game over; for an app: its main screens and the buttons between them), every button linked, a palette and a style in a few words. Then say in a line or two what to try in Play and ask what to change.
+- note is what a piece does in the user's words (their Set up reads it): keep theirs; when you make a piece, you may give it a short note of what it does. sounds play at a moment: [{"on":"pickup|hurt|click|win|lose|jump|appear","asset":"b-sfx-coin|b-sfx-jump|b-sfx-hurt|b-sfx-win|b-sfx-lose|b-sfx-click|b-sfx-power"}].
 - Change only what is asked; never remove the user's elements unless asked. Names of screens can be used in place of ids.`
 
 const ELEMENT = {
@@ -171,7 +224,9 @@ const ELEMENT = {
     fill: { type: 'number' },
     drain: { type: 'string', enum: ['time', 'hit'] },
     job: { type: 'string', enum: ['solid', 'pickup', 'hazard', 'goal'], description: 'Game screens: what it does when the player meets it (none: scenery).' },
-    controls: { type: 'string', enum: ['platformer', 'topdown'], description: 'The player: how it is steered.' }
+    controls: { type: 'string', enum: ['platformer', 'topdown'], description: 'The player: how it is steered.' },
+    note: { type: 'string', description: 'What it does, in the user’s words.' },
+    sounds: { type: 'array', items: { type: 'object', properties: { on: { type: 'string', enum: ['pickup', 'hurt', 'click', 'win', 'lose', 'jump', 'appear'] }, asset: { type: 'string' } } } }
   }
 }
 
