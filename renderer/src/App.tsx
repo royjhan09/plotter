@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom'
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { PageAgent } from './PageAgent'
-import type { PageKind, AuthState, CanvasDoc, ChatKind, ChatMetaPatch, ChatSummary, HandOff, Model, Project, BesideChat, RoleEntity, TeamSetup } from '../../shared/api'
+import { IDEA_BECOMES, type PageKind, type AuthState, type CanvasDoc, type ChatKind, type ChatMetaPatch, type ChatSummary, type HandOff, type LabIdea, type Model, type Project, type BesideChat, type RoleEntity, type TeamSetup } from '../../shared/api'
 import { useThemeSetting } from './theme'
 import { CanvasContext, CanvasPanel } from './Canvas'
 import { WorkflowContext, WorkflowPanel, type WorkflowTarget } from './Workflow'
@@ -118,11 +118,11 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   const side = split ? focus : 'left'
   const setSideId = (s: 'left' | 'right', id: string | null): void => (s === 'left' ? setLeftId(id) : setRightId(id))
   // What a side's *new* chat is (a ChatGPT chat, or a Claude Code chat), and text to start its message box with.
-  type NewChat = { kind: ChatKind; seed?: string; projectId?: string; roleId?: string; team?: TeamSetup; n: number }
+  type NewChat = { kind: ChatKind; seed?: string; projectId?: string; roleId?: string; team?: TeamSetup; build?: string; send?: boolean; n: number }
   const [leftNew, setLeftNew] = useState<NewChat>({ kind: 'chatgpt', n: 0 })
   const [rightNew, setRightNew] = useState<NewChat>({ kind: 'chatgpt', n: 0 })
-  const setSideNew = (s: 'left' | 'right', kind: ChatKind, seed?: string, projectId?: string, roleId?: string, team?: TeamSetup): void =>
-    (s === 'left' ? setLeftNew : setRightNew)((prev) => ({ kind, seed, projectId, roleId, team, n: prev.n + 1 }))
+  const setSideNew = (s: 'left' | 'right', kind: ChatKind, seed?: string, projectId?: string, roleId?: string, team?: TeamSetup, build?: { ideaId?: string; send?: boolean }): void =>
+    (s === 'left' ? setLeftNew : setRightNew)((prev) => ({ kind, seed, projectId, roleId, team, ...(build?.ideaId ? { build: build.ideaId } : {}), ...(build?.send ? { send: true } : {}), n: prev.n + 1 }))
   // Which kind of chat each side shows (a side's new chat may have been switched from its own menu).
   const [paneKind, setPaneKind] = useState<Record<'left' | 'right', ChatKind>>({ left: 'chatgpt', right: 'chatgpt' })
   const onLeftKind = useCallback((k: ChatKind) => setPaneKind((p) => (p.left === k ? p : { ...p, left: k })), [])
@@ -539,6 +539,23 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setPixelOpen(false)
     setAssetsOpen(false)
     setSideNew(side, kind, undefined, projectId)
+    setSideId(side, null)
+  }
+  /**
+   * Build on a Lab suggestion, as the user chose on its sheet: ChatGPT makes a skill, role, tool or plugin (its first
+   * message goes at once, and the chat carries the suggestion: its plan and tools come with each reply); Claude Code
+   * a plugin with a screen or a project change (its message waits in the box, for its folder).
+   */
+  const buildIdea = (idea: LabIdea): void => {
+    const plan = idea.plan
+    if (!plan) return
+    closePages()
+    const what = `“${plan.name}” (${IDEA_BECOMES[plan.becomes].label.toLowerCase()})`
+    if ((plan.becomes === 'screen' || plan.becomes === 'change') && CLAUDE_CODE) {
+      setSideNew(side, 'claude', `Build ${what} from my Lab suggestion “${idea.title}” (id ${idea.id}): ${plan.how}
+
+First tell me exactly what you will make and wait for my yes; when it is done, call idea_mark_built.`, plan.projectId)
+    } else setSideNew(side, 'chatgpt', `Build ${what} from my Lab.`, plan.projectId, undefined, undefined, { ideaId: idea.id, send: true })
     setSideId(side, null)
   }
   const sideInfo = (s: 'left' | 'right'): BesideChat => {
@@ -1046,6 +1063,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
           onOpenChat={(id) => openChat(id)}
           onUpdateChat={updateChat}
           onDeleteChat={(c) => setDeleting({ id: c.id, title: c.title })}
+          onBuild={buildIdea}
           onOpenMarket={
             MARKET
               ? () => {

@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState } from 'react'
 import { LAB, Lab } from '@private/renderer/pages'
-import type { ChatMetaPatch, ChatSummary, ConnectorStatus, Features, ImageKeyStatus, MarketTool, Memory, PythonStatus, ToolApproval } from '../../shared/api'
+import type { ChatMetaPatch, ChatSummary, ConnectorStatus, Features, ImageKeyStatus, LabIdea, MarketTool, Memory, PythonStatus, ToolApproval } from '../../shared/api'
 import type { Theme } from './theme'
 import { ADVICE_LABEL, VISIBILITY } from './visibility'
 import { GetKey, KeyField, KeyStatus } from './KeyField'
@@ -135,6 +135,8 @@ export const NAV: { group: string; items: { tab: Tab; label: string; words: stri
 
 export interface SettingsProps {
   initialTab?: Tab
+  /** Build on a Lab suggestion (a chat that builds it, beside). */
+  onBuild: (idea: LabIdea) => void
   onClose: () => void
   account: { name?: string; email?: string }
   planUsage: boolean
@@ -197,7 +199,7 @@ export function Settings(props: SettingsProps): React.JSX.Element {
           {tab === 'visibility' && <VisibilityTab />}
           {tab === 'lab' && LAB && (
             <Suspense fallback={<div className="page-loading" />}>
-              <Lab embedded onClose={onClose} onOpenChat={props.onOpenChat} />
+              <Lab embedded onClose={onClose} onOpenChat={props.onOpenChat} onBuild={props.onBuild} />
             </Suspense>
           )}
         </div>

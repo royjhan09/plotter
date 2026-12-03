@@ -8049,6 +8049,38 @@ body.resizing-side webview {
 .lab-card:hover .lab-x {
   opacity: 1;
 }
+/* a suggestion: what it becomes (a quiet pill by its name), how it would be built, and where it was learned */
+.lab-kind {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: var(--type-2xs);
+  font-weight: 600;
+  vertical-align: 2px;
+  white-space: nowrap;
+}
+.lab-how {
+  margin: 0 0 6px;
+  font-size: var(--type-sm);
+  color: var(--muted);
+  line-height: 1.5;
+  white-space: pre-line;
+}
+.lab-source {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lab-kinds.lab-kinds-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+.lab-build select.lab-task {
+  resize: none;
+}
 .lab-badge {
   flex: none;
   display: grid;

@@ -86,6 +86,7 @@ const api: PlotterApi = {
     capture: (id) => ipcRenderer.invoke('browser:capture', id),
     captureUrl: (url, width, height) => ipcRenderer.invoke('browser:captureUrl', url, width, height),
     saveMarkup: (dataUrl) => ipcRenderer.invoke('browser:saveMarkup', dataUrl),
+    show: (url) => ipcRenderer.invoke('browser:show', url),
     onOpen: (listener) => {
       const handler = (_e: unknown, p: { url: string }): void => listener(p.url)
       ipcRenderer.on('browser:open', handler)

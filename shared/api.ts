@@ -134,6 +134,8 @@ export interface Chat {
   guest?: ChatGuest
   /** The chat's workflows (kept after the mapper is dismissed). */
   workflows?: string[]
+  /** A chat started from a Lab suggestion's Build: the idea it builds (its plan and tools come with each reply). */
+  build?: string
   /** What was decided in it (shown beside it; the reply notes them, the user edits them). */
   decisions?: Decision[]
   /** Its brainstorm board: the user's brain dump as clustered notes (captured while on). */
@@ -1478,6 +1480,30 @@ export interface LabResult {
   report?: string
 }
 
+/** What a suggestion becomes when it is built. */
+export type IdeaBecomes = 'skill' | 'role' | 'tool' | 'plugin' | 'screen' | 'change'
+
+export const IDEA_BECOMES: Record<IdeaBecomes, { label: string; about: string }> = {
+  skill: { label: 'Skill', about: 'know-how a chat follows' },
+  role: { label: 'Role', about: 'a character with a job' },
+  tool: { label: 'Tool', about: 'an MCP server or web API in the Market' },
+  plugin: { label: 'Plugin', about: 'tools and skills bundled' },
+  screen: { label: 'Plugin with a screen', about: 'a feature with its own panel' },
+  change: { label: 'Project change', about: "a change to a project's code" }
+}
+
+export const isIdeaBecomes = (v: unknown): v is IdeaBecomes => typeof v === 'string' && v in IDEA_BECOMES
+
+/** How the user chose to build a suggestion (the Build sheet). */
+export interface IdeaPlan {
+  becomes: IdeaBecomes
+  name: string
+  /** What it will hold, in a few lines. */
+  how: string
+  /** A project it is for (a change, or a piece only that project uses); none: the Market, for every chat. */
+  projectId?: string
+}
+
 export interface LabIdea {
   id: string
   at: number
@@ -1489,7 +1515,16 @@ export interface LabIdea {
   from: { by: string; chatId?: string; chatTitle?: string }
   /** How many times it came up. */
   seen: number
-  status: 'new' | 'running' | 'done' | 'failed' | 'dismissed'
+  /** A suggestion learned from a source (a video, a page): where it came from, at which second. */
+  source?: { url: string; title: string; at?: number }
+  /** A suggestion: what it would become, and how it would be built. */
+  becomes?: IdeaBecomes
+  how?: string
+  /** How the user chose to build it (set on Build). */
+  plan?: IdeaPlan
+  /** What was made from it. */
+  built?: { becomes: IdeaBecomes; name: string; at: number; chatId?: string }
+  status: 'new' | 'running' | 'done' | 'failed' | 'dismissed' | 'built'
   test?: LabTest
   /** While running: what it is doing. */
   progress?: string
@@ -1722,7 +1757,7 @@ export interface PlotterApi {
     get: () => Promise<LabState>
     /** An idea of yours, to test later. */
     add: (idea: { title: string; claim: string }) => Promise<LabState>
-    update: (id: string, change: Partial<Pick<LabIdea, 'title' | 'claim' | 'test' | 'status'>>) => Promise<LabState>
+    update: (id: string, change: Partial<Pick<LabIdea, 'title' | 'claim' | 'test' | 'status' | 'plan'>>) => Promise<LabState>
     remove: (id: string) => Promise<LabState>
     /** Whether chats note untested ideas for the Lab (a short line in their set-up). */
     setCapture: (on: boolean) => Promise<LabState>
@@ -2018,6 +2053,8 @@ export interface PlotterApi {
     captureUrl: (url: string, width: number, height: number) => Promise<string>
     /** Saves a marked-up page (PNG data URL) as a file; returns its path. */
     saveMarkup: (dataUrl: string) => Promise<string>
+    /** Open an address in the pane (a new tab; the pane opens if it is closed). */
+    show: (url: string) => Promise<void>
     /** A page in the pane opened a link in a new window, or a chat opens an address: open it as a tab. */
     onOpen: (listener: (url: string) => void) => () => void
     /** The pane's tabs, for chats that use the browser (webContentsId: the tab's page). */

@@ -162,6 +162,7 @@ export function installDevBridge(): void {
       capture: (id) => call('browser:capture', id),
       captureUrl: (url, width, height) => call('browser:captureUrl', url, width, height),
       saveMarkup: (dataUrl) => call('browser:saveMarkup', dataUrl),
+      show: (url) => call('browser:show', url),
       onOpen: (l) => {
         listeners.browserOpen.add(l)
         return () => listeners.browserOpen.delete(l)

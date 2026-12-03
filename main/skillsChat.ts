@@ -1,7 +1,9 @@
-import type { PluginInfo, SkillInfo } from '../shared/api'
+import type { IdeaBecomes, PluginInfo, SkillInfo } from '../shared/api'
 import type { LocalTool } from './openai'
 import { enabledSkills, getSkill, listSkills, readSkillFile, recordSkillUse } from '@private/main/skills'
 import { SKILL_PICK, SKILL_SAVE, runSkillPick, runSkillSave } from '@private/main/skillSave'
+import { IDEA_BUILT, IDEA_SAVE, MARKET_ADD, ROLE_SAVE, runIdeaBuilt, runIdeaSave, runMarketAdd, whatTheUserHas } from '@private/main/ideaTools'
+import { makeRole } from './pageChat'
 import { listPlugins, savePlugin } from '@private/main/plugins'
 import { listMarket } from '@private/main/market'
 
@@ -22,8 +24,8 @@ ${skills
   .map((s) => `- ${s.name}: ${s.description.replace(/\s+/g, ' ').slice(0, 260)}`)
   .join('\n')}${skills.length > MAX_LISTED ? `\n(and ${skills.length - MAX_LISTED} more: open_skill works with any skill name)` : ''}`
 
-/** The know-how tools (skill_save, skill_pick), as a chat gets them when it opens a skill. */
-const knowHowTool = (spec: { name: string; description: string; parameters: Record<string, unknown> }, run: typeof runSkillSave, chatId: string | undefined, label: string): LocalTool => ({
+/** A tool that comes with a skill (skill_save, skill_pick, idea_save, market_add), as a chat gets it when it opens the skill. */
+export const knowHowTool = (spec: { name: string; description: string; parameters: Record<string, unknown> }, run: (args: Record<string, unknown>, chatId?: string) => { output: string; card?: { title: string; output: string } }, chatId: string | undefined, label: string): LocalTool => ({
   name: spec.name,
   description: spec.description,
   parameters: spec.parameters,
@@ -34,6 +36,32 @@ const knowHowTool = (spec: { name: string; description: string; parameters: Reco
     return { output: out.output, ...(out.card ? { run: { kind: 'skill' as const, title: out.card.title, output: out.card.output } } : {}) }
   }
 })
+
+/**
+ * A chat started from a Lab suggestion's Build gets only the tools what it becomes needs (a skill: skill_save; a role:
+ * role_save; a tool: market_add; a plugin: all three and save_plugin), and idea_mark_built. A plugin with a screen
+ * and a project change are built by Claude Code, which has them on its bridge.
+ */
+export function buildTools(becomes: IdeaBecomes, chatId: string): LocalTool[] {
+  const roleSave: LocalTool = {
+    name: ROLE_SAVE.name,
+    description: ROLE_SAVE.description,
+    parameters: ROLE_SAVE.parameters,
+    label: () => 'Making the role…',
+    run: async (args) => {
+      try {
+        const r = await makeRole(String(args['name'] ?? '').slice(0, 60), String(args['purpose'] ?? '').slice(0, 600))
+        return { output: JSON.stringify({ made: r.name, tagline: r.tagline, responsibilities: r.responsibilities }), run: { kind: 'skill', title: `Made the role ${r.name}`, output: r.tagline ?? '' } }
+      } catch (e) {
+        return { output: JSON.stringify({ error: e instanceof Error ? e.message : String(e) }) }
+      }
+    }
+  }
+  const skill = knowHowTool(SKILL_SAVE, runSkillSave, chatId, 'Saving the skill…')
+  const tool = knowHowTool(MARKET_ADD, runMarketAdd, chatId, 'Adding a tool to the Market…')
+  const pieces: Record<IdeaBecomes, LocalTool[]> = { skill: [skill], role: [roleSave], tool: [tool], plugin: [skill, roleSave, tool, savePluginTool()], screen: [], change: [] }
+  return [...pieces[becomes], { ...knowHowTool(IDEA_BUILT, runIdeaBuilt, chatId, 'Marking it built…'), final: true }]
+}
 
 /** What a plugin's page still lacks, for the plugin-creator to offer (never to insist on). */
 const pageGaps = (p: PluginInfo): string => {
@@ -134,8 +162,16 @@ export function skillSetup(only?: string[], skip: string[] = [], kit?: { project
         // saving know-how comes with the skill it goes in: a line into a guideline skill (or a version picked), a method from skill-creator
         if (s.source === 'kit' || s.name === 'skill-creator') addTools.push(knowHowTool(SKILL_SAVE, runSkillSave, chatId, 'Saving to a skill…'))
         if (s.source === 'kit' && s.id !== 'kit-performance' && s.id !== 'kit-brand') addTools.push(knowHowTool(SKILL_PICK, runSkillPick, chatId, 'Keeping a version…'))
+        // learning from a source: suggestions go to the Lab, compared with what the user has (handed over now: no listing round)
+        if (s.name === 'learn-from-source') {
+          addTools.push(knowHowTool(IDEA_SAVE, runIdeaSave, chatId, 'Keeping suggestions in the Lab…'))
+          extra = `
+
+What the user has now:
+${whatTheUserHas()}`
+        }
         if (s.name === 'plugin-creator') {
-          addTools.push(savePluginTool())
+          addTools.push(savePluginTool(), knowHowTool(MARKET_ADD, runMarketAdd, chatId, 'Adding a tool to the Market…'))
           const tools = listMarket()
           const plugins = listPlugins()
           extra = `\n\nWhat the user has now:\n- Market tools: ${tools.map((t) => `${t.name} (${t.description.slice(0, 100)})`).join('; ') || 'none'}\n- Skills: ${enabledSkills()

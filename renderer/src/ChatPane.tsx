@@ -132,7 +132,7 @@ export interface ChatPaneProps {
   onToggleBrowser?: () => void
   /** "Send to Claude Code" from a reply or the + menu: starts a Claude Code chat (opened beside this one). */
   /** What this side's new chat is, text to start it with and a reply handed to it; a new n means "start a new chat now". */
-  newChat: { kind: ChatKind; seed?: string; projectId?: string; roleId?: string; team?: TeamSetup; n: number }
+  newChat: { kind: ChatKind; seed?: string; projectId?: string; roleId?: string; team?: TeamSetup; build?: string; send?: boolean; n: number }
   /** The chat open on the other side (side by side), so this chat can send something to it. */
   beside?: BesideChat
   /** Something the chat beside sent here; a new n means "it just arrived": this chat answers it right away. */
@@ -222,6 +222,9 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const [newRole, setNewRole] = useState<string | undefined>(p.newChat.roleId)
   // a new team chat: its purpose and members (picked on the Company page)
   const [newTeam, setNewTeam] = useState<TeamSetup | undefined>(p.newChat.team)
+  // a new chat that builds a Lab suggestion (its plan and tools come with each reply), and whether its seed goes at once
+  const [newBuild, setNewBuild] = useState<string | undefined>(p.newChat.build)
+  const sendSeed = useRef(false)
   // a team at work: the roles take turns until the work is done; Stop ends the round
   const [teamBusy, setTeamBusy] = useState(false)
   const [teamDone, setTeamDone] = useState<string | null>(null)
@@ -327,9 +330,19 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     setNewProject(p.newChat.projectId)
     setNewRole(p.newChat.roleId)
     setNewTeam(p.newChat.kind === 'chatgpt' ? p.newChat.team : undefined)
+    setNewBuild(p.newChat.kind === 'chatgpt' ? p.newChat.build : undefined)
+    sendSeed.current = !!p.newChat.send && !!p.newChat.seed && p.newChat.kind === 'chatgpt'
     setTeamDone(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.newChat.n])
+
+  // a seed that goes at once (Build on a Lab suggestion): sent on the render after the new chat is set up
+  useEffect(() => {
+    if (!sendSeed.current || p.chatId || !draft || !p.model) return
+    sendSeed.current = false
+    void sendMessage()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft, newBuild, p.chatId, p.model])
 
   // A new Claude Code chat starts in the folder used last (and checks Claude Code is installed).
   useEffect(() => {
@@ -859,7 +872,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     const picked: MessageModes | undefined = typed && (modes.image || modes.search || modes.tools?.length) ? modes : undefined
     const user: ChatMessage | null = guestStart ? null : { id: newId(), role: 'user', text, at: now, ...(files.length ? { attachments: files } : {}), ...(asResearch ? { research: true } : {}), ...(incoming ? { from: incoming } : {}), ...(typed && toSide && p.beside ? { toSide: true } : {}), ...(picked ? { modes: picked } : {}) }
     const current = chatRef.current
-    let base: Chat = current ?? { id: newId(), title: incoming ? `From ${incoming.chat}`.slice(0, 60) : titleFrom(text, files), model: p.model.slug, messages: [], createdAt: now, updatedAt: now, ...(newProject ? { projectId: newProject } : {}), ...(newRole && !isClaude ? { roleId: newRole } : {}), ...(newTeam && !isClaude ? { team: newTeam, title: newTeam.purpose.slice(0, 60) } : {}) }
+    let base: Chat = current ?? { id: newId(), title: incoming ? `From ${incoming.chat}`.slice(0, 60) : titleFrom(text, files), model: p.model.slug, messages: [], createdAt: now, updatedAt: now, ...(newProject ? { projectId: newProject } : {}), ...(newRole && !isClaude ? { roleId: newRole } : {}), ...(newTeam && !isClaude ? { team: newTeam, title: newTeam.purpose.slice(0, 60) } : {}), ...(newBuild && !isClaude ? { build: newBuild } : {}) }
     // who answers is the switch's pick (the mapper unless the user switched to Plotter); "@Plotter …" or "@mapper …"
     // sends one message to the other. The mapper is told only what changed in its diagram since it last looked
     const toMain = /^@(chatgpt|plotter)\b/i.test(text)

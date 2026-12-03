@@ -59,7 +59,7 @@ function overview(): string {
 }
 
 /** A new role from its name and what it is for: ChatGPT drafts the rest (as on the Roles page), then it is saved. */
-async function makeRole(name: string, purpose: string): Promise<RoleEntity> {
+export async function makeRole(name: string, purpose: string): Promise<RoleEntity> {
   const draft = cleanDraft({ ...(await draftRole({ name, purpose })), name })
   const saved = saveRole(draft)
   // the skills and tools its job needs: linked when the user has them, the rest shown as good to have

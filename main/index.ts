@@ -13,6 +13,7 @@ import { addIdeas, adoptIdeas, dismissIdea, linkRole, roleKit } from '@private/m
 import { activeCompanyId, combineSuggestions, createCompany, setCompanyAbout, dismissCombo, getCompany, listCompanies, removeCompany, switchCompany, labelLine, linkRoles, mergeTradeoff, noteHandoff, placeRole, renameCompany, replaceInChart, setPrefer, unlinkRoles } from '@private/main/company'
 import { addPieceFromReply } from '@private/main/kitOps'
 import { BROWSER, captureUrl, capturePage, saveMarkup, setupBrowser } from '@private/main/browser'
+import { runIdeaSave } from '@private/main/ideaTools'
 import { debugBrowserTool, setBrowserEmitter, setBrowserState, type BrowserTabState } from '@private/main/browserControl'
 import { compareKitChange, dropOwnKitChange, mergeKitChangeWithAI, offerKitChange, projectKit, skipKitChange, takeKitChange } from '@private/main/kits'
 import { getPerfKit, removePerfItem, savePerfBudget, savePerfPattern, savePerfRule } from '@private/main/perfKit'
@@ -51,7 +52,7 @@ import { addFromCatalog, addPopular, catalog, listPlugins, popular, popularIcons
 import { answerApproval, builtinApprovals, setBuiltinApproval } from '@private/main/approvals'
 import { claudeCodeAvailable, makeProjectFolder, recentFolders, suggestProjectFolder, sendMember, sendShared, sendToClaude, forgetGroup, settleStale, stopAllClaude, stopClaude } from '@private/main/claudeCode'
 import { keepRepoRules } from '@private/main/kitRules'
-import { USAGE_URL, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type BrandPatch, type PluginDetailsPatch, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool } from '../shared/api'
+import { isIdeaBecomes, USAGE_URL, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type BrandPatch, type PluginDetailsPatch, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool } from '../shared/api'
 
 app.setName('Plotter')
 // Interactive previews live on their own scheme/origin (see uiFrames.ts). Must be registered before ready.
@@ -131,6 +132,15 @@ const running = new Map<string, AbortController>()
 const sendReply = (event: ReplyEvent): void => emit('reply:event', event)
 
 /** Every call the window can make. The preload reaches them over IPC; the dev bridge over HTTP. */
+/** How the user chose to build a suggestion (its Build sheet), checked. */
+const planOf = (v: unknown): { plan?: IdeaPlan } => {
+  const p = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>
+  const name = String(p['name'] ?? '').trim().slice(0, 80)
+  const how = String(p['how'] ?? '').trim().slice(0, 2000)
+  if (!isIdeaBecomes(p['becomes']) || !name || !how) return {}
+  return { plan: { becomes: p['becomes'], name, how, ...(typeof p['projectId'] === 'string' && p['projectId'] ? { projectId: p['projectId'] } : {}) } }
+}
+
 export const handlers: Record<string, (...args: never[]) => unknown> = {
   'auth:state': () => authState(),
   'auth:signIn': async () => {
@@ -238,6 +248,8 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'debug:libraryTool': (name: string, args: Record<string, unknown>, folder?: string) => (BROWSER_ONLY ? runLibraryTool(String(name ?? ''), args ?? {}, folder ? String(folder) : undefined) : null),
   // the browser tools on a hidden page (this mode has no pane): url opens it first
   'debug:browserTool': (name: string, args: Record<string, unknown>, url?: string) => (BROWSER_ONLY ? debugBrowserTool(String(name ?? ''), args ?? {}, url ? String(url) : undefined) : null),
+  // keeps suggestions in the Lab as a chat's idea_save would (to check the Lab and Build without a model call)
+  'debug:ideaSave': (args: Record<string, unknown>) => (BROWSER_ONLY ? runIdeaSave(args ?? {}, undefined, 'debug').output : null),
   'debug:routeTest': (times?: number) => (BROWSER_ONLY ? runRouteTests(Math.min(5, Math.max(1, Number(times) || 2))) : null),
   'debug:usageClear': () => {
     if (BROWSER_ONLY) usageLog.length = 0
@@ -343,6 +355,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
       ...(typeof c['title'] === 'string' && c['title'].trim() ? { title: c['title'].trim().slice(0, 120) } : {}),
       ...(typeof c['claim'] === 'string' && c['claim'].trim() ? { claim: c['claim'].trim().slice(0, 600) } : {}),
       ...(c['test'] && typeof c['test'] === 'object' ? { test: c['test'] as LabTest } : {}),
+      ...planOf(c['plan']),
       ...status
     })
   },
@@ -477,6 +490,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'browser:capture': (webContentsId: number) => capturePage(Number(webContentsId)),
   'browser:captureUrl': (url: string, width: number, height: number) => captureUrl(String(url), Number(width), Number(height)),
   'browser:saveMarkup': (dataUrl: string) => saveMarkup(String(dataUrl)),
+  'browser:show': (url: string) => void (/^https?:\/\//.test(String(url)) && emit('browser:open', { url: String(url) })),
   'browser:state': (s: { open: boolean; active: number | null; tabs: BrowserTabState[] }) => setBrowserState(s),
   'kits:addFromReply': (projectId: string | null, piece: KitPieceOffer, chatTitle?: string) => {
     const kit = kitFor(listProjects().find((p) => p.id === projectId)?.kitId, projectId ?? undefined)
