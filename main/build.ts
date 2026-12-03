@@ -38,7 +38,11 @@ export function buildItems(filter: { projectId?: string }): BuildItem[] {
 }
 
 /** Prototype screens taken out with their flow screen, kept so that undoing the delete on the flow brings them back. */
-const putAway = new Map<string, ProtoScreen>()
+/**
+ * Prototype screens taken out with their flow screen, kept so that undoing the delete on the flow brings them back as they
+ * were: in their place in the order, as the start if they were, and with the links other pieces had to them.
+ */
+const putAway = new Map<string, { screen: ProtoScreen; index: number; start: boolean; links: { screen: string; id: string }[] }>()
 
 /**
  * The flow and its prototype stay one: a screen added on the flow by hand gets a screen in the prototype (blank, named
@@ -53,13 +57,19 @@ export function syncPrototype(before: Flow | null, after: Flow): void {
   const now = new Map(after.screens.map((s) => [s.id, s]))
   const linked = (fid: string): ProtoScreen | undefined => p.screens.find((x) => x.flowId === fid)
   const ops: ProtoOp[] = []
+  const back: NonNullable<ReturnType<typeof putAway.get>>[] = []
   let left = p.screens.length
   for (const [fid, s] of was) {
     const n = now.get(fid)
     if (!isScreen(s) || (n && isScreen(n))) continue
     const ps = linked(fid)
     if (!ps || left <= 1) continue
-    putAway.set(`${p.id}:${fid}`, ps)
+    putAway.set(`${p.id}:${fid}`, {
+      screen: ps,
+      index: p.screens.indexOf(ps),
+      start: p.start === ps.id,
+      links: p.screens.flatMap((x) => x.elements.filter((e) => e.link === ps.id).map((e) => ({ screen: x.id, id: e.id })))
+    })
     ops.push({ op: 'remove_screen', screen: ps.id })
     left--
   }
@@ -74,15 +84,29 @@ export function syncPrototype(before: Flow | null, after: Flow): void {
     if (ps) continue
     const kept = putAway.get(`${p.id}:${fid}`)
     putAway.delete(`${p.id}:${fid}`)
+    if (kept) back.push(kept)
     ops.push(
       kept
-        ? { op: 'add_screen', id: kept.id, name: s.name, kind: kept.kind, ...(kept.background ? { background: kept.background } : {}), elements: kept.elements as unknown as Record<string, unknown>[], flow: fid }
+        ? { op: 'add_screen', id: kept.screen.id, name: s.name, kind: kept.screen.kind, ...(kept.screen.background ? { background: kept.screen.background } : {}), elements: kept.screen.elements as unknown as Record<string, unknown>[], flow: fid }
         : { op: 'add_screen', name: s.name, kind: s.kind === 'game' ? 'game' : 'app', flow: fid }
     )
   }
   if (!ops.length) return
   try {
-    savePrototype({ ...applyProtoOps(p, ops), updatedAt: Date.now() })
+    const next = applyProtoOps(p, ops)
+    // what came back stands where it stood, starts if it did, and the pieces that led to it lead to it again
+    for (const k of back) {
+      const at = next.screens.findIndex((x) => x.id === k.screen.id)
+      if (at < 0) continue
+      const [screen] = next.screens.splice(at, 1)
+      next.screens.splice(Math.min(k.index, next.screens.length), 0, screen!)
+      if (k.start) next.start = screen!.id
+      for (const l of k.links) {
+        const e = next.screens.find((x) => x.id === l.screen)?.elements.find((x) => x.id === l.id)
+        if (e && !e.link) e.link = screen!.id
+      }
+    }
+    savePrototype({ ...next, updatedAt: Date.now() })
     prototypeChanged(p.id, true)
   } catch {
     // a prototype the edit cannot apply to stays as it was; the Build panel's update offer still shows what differs
