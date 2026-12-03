@@ -1348,7 +1348,7 @@ export interface SendRequest {
 }
 
 /** The pages the chat beside a page can be opened on. */
-export type PageKind = 'company' | 'roles' | 'market' | 'lab' | 'pixel' | 'kits' | 'settings' | 'project'
+export type PageKind = 'company' | 'roles' | 'market' | 'lab' | 'pixel' | 'assets' | 'kits' | 'settings' | 'project'
 
 /** Settings → Features. */
 export interface Features {
@@ -1616,8 +1616,14 @@ export interface PlotterApi {
   assets: {
     /** The best matches for a search, of one kind or all. */
     find: (query: string, kind?: AssetKind) => Promise<Asset[]>
+    /** What the AI picks for a search that plain search found little for (one call). */
+    aiFind: (query: string, kind?: AssetKind) => Promise<Asset[]>
+    /** How many of each kind the library holds. */
+    counts: () => Promise<Record<AssetKind, number>>
     /** A stored asset's file as a data URL (null for built-ins). */
     data: (id: string) => Promise<string | null>
+    /** A picture's thumbnail as a data URL, the size lists show it (null: not a stored picture). */
+    thumb: (id: string) => Promise<string | null>
     /** Brings files in (data URLs); the AI names and sorts them after. */
     import: (files: { name: string; mime: string; data: string; from?: string; license?: string }[]) => Promise<Asset[]>
     organize: (ids: string[]) => Promise<void>

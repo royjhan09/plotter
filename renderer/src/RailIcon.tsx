@@ -1,7 +1,7 @@
 import type { Theme } from './theme'
 
 /** The rail's and top bar's line icons. */
-export function RailIcon({ name }: { name: 'new' | 'chats' | 'home' | 'customize' | 'search' | 'settings' | 'pin' | 'unpin' | 'market' | 'kits' | 'roles' | 'company' | 'lab' | 'pixel' }): React.JSX.Element {
+export function RailIcon({ name }: { name: 'new' | 'chats' | 'home' | 'customize' | 'search' | 'settings' | 'pin' | 'unpin' | 'market' | 'kits' | 'roles' | 'company' | 'lab' | 'pixel' | 'assets' }): React.JSX.Element {
   const common = { viewBox: '0 0 24 24', width: 20, height: 20, fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
   if (name === 'new')
     return (
@@ -37,6 +37,14 @@ export function RailIcon({ name }: { name: 'new' | 'chats' | 'home' | 'customize
       <svg {...common}>
         <path d="M4.5 4.5h6v6h-6zM13.5 13.5h6v6h-6zM13.5 4.5h6v6h-6" />
         <path d="M4.5 13.5h6v6h-6z" strokeDasharray="2 2" />
+      </svg>
+    )
+  if (name === 'assets')
+    return (
+      <svg {...common}>
+        <path d="M3.5 5.5h17v4h-17z" />
+        <path d="M5 9.5v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9" />
+        <path d="M10 13h4" />
       </svg>
     )
   if (name === 'company')

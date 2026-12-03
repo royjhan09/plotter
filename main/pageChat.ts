@@ -22,6 +22,7 @@ export const PAGE_NAMES: Record<PageKind, string> = {
   market: 'the Market (plugins, skills and abilities)',
   lab: 'the Lab (ideas to try and their tests)',
   pixel: 'the Pixel editor (sprites: layers, frames, animation tags; Claude Code draws on them with its pixel tools)',
+  assets: 'the Assets page (the asset library: built-in pieces and sounds, and the pictures, sounds, music and voice the user brought in or kept from the AI, each with its area, tags, words and licence)',
   kits: 'the Design kits page (design rules, components and brands)',
   settings: 'Settings',
   project: 'a project page (its chats, shared memory and roles)'
@@ -258,6 +259,11 @@ const PAGE_ACTIONS: Record<PageKind, Record<string, string>> = {
     'images:setOn': '(on: boolean) image generation on or off'
   },
   pixel: {},
+  assets: {
+    'assets:update': '(assetId, {name?, area?, tags?: [], about?, does?, license?}) rename, re-sort or retag an asset, or record its licence (not built-in ones)',
+    'assets:remove': '(assetId) take an asset out of the library, with its file (pieces already placed keep their copy)',
+    'assets:organize': '(assetIds) have the AI name and sort them again'
+  },
   lab: {
     'lab:add': '({title, claim}) a new idea to test',
     'lab:update': '(ideaId, change) change an idea (title, claim, status)',
@@ -314,6 +320,7 @@ const PAGE_READS: Record<PageKind, string[]> = {
   market: ['plugins:list', 'skills:list', 'market:list', 'plugins:popular', 'plugins:catalog', 'images:status'],
   lab: ['lab:get'],
   pixel: ['pixel:list'],
+  assets: ['assets:counts', 'assets:find'],
   kits: ['kits:list', 'brands:list'],
   settings: ['features:get', 'memory:list', 'connectors:list', 'images:status'],
   project: ['projects:list', 'roles:list', 'kits:list', 'brands:list']
@@ -384,7 +391,7 @@ function pageTools(page: PageKind): LocalTool[] {
 const PAGE_ACTION_TITLE = (name: string): string => {
   const [area, verb] = name.split(':') as [string, string]
   const words = verb.replace(/([A-Z])/g, ' $1').toLowerCase()
-  const where: Record<string, string> = { company: 'company', roles: 'role', plugins: 'Market', skills: 'skill', market: 'Market tool', images: 'images', lab: 'Lab', kits: 'design kit', brands: 'brand', features: 'features', memory: 'memory', connectors: 'connection', theme: 'look', projects: 'project' }
+  const where: Record<string, string> = { company: 'company', roles: 'role', plugins: 'Market', skills: 'skill', market: 'Market tool', images: 'images', lab: 'Lab', assets: 'asset', kits: 'design kit', brands: 'brand', features: 'features', memory: 'memory', connectors: 'connection', theme: 'look', projects: 'project' }
   return `${words.charAt(0).toUpperCase()}${words.slice(1)} (${where[area] ?? area})`
 }
 

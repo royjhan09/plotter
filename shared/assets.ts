@@ -170,3 +170,30 @@ export function kindOfFile(mime: string, name: string): AssetKind | null {
   if (/^audio\//.test(mime) || /\.(mp3|wav|ogg|m4a|flac|aac)$/i.test(name)) return /(music|bgm|theme|song|loop|track|ambien)/i.test(name) ? 'music' : /(voice|vo_|dialog|line|speech|narrat)/i.test(name) ? 'voice' : 'sound'
   return null
 }
+
+/** A file in a bought pack that says on what terms it comes (LICENSE.txt, readme.md, credits…). */
+export const isLicenceFile = (name: string): boolean => /(^|\/)(licen[cs]e|copying|readme|credits?|attribution|terms)[^/]*(\.(txt|md))?$/i.test(name) && !/\.(png|jpe?g|gif|webp|svg|mp3|wav|ogg|m4a|flac|aac)$/i.test(name)
+
+/**
+ * What a pack's licence file says, short enough to keep on each asset: the licence's name when it is a known one, else
+ * its first words; null when it says nothing about terms (a readme about something else).
+ */
+export function licenceFrom(text: string, file: string): string | null {
+  const t = text.replace(/\s+/g, ' ').trim()
+  if (!t) return null
+  const named: [RegExp, string][] = [
+    [/\bCC0\b|public domain|creative commons zero/i, 'CC0 (public domain)'],
+    [/CC[- ]BY[- ]NC[- ]SA|Attribution[- ]NonCommercial[- ]ShareAlike/i, 'CC BY-NC-SA'],
+    [/CC[- ]BY[- ]NC|Attribution[- ]NonCommercial/i, 'CC BY-NC'],
+    [/CC[- ]BY[- ]SA|Attribution[- ]ShareAlike/i, 'CC BY-SA'],
+    [/CC[- ]BY\b|Creative Commons Attribution/i, 'CC BY'],
+    [/\bMIT License\b/i, 'MIT'],
+    [/royalty[- ]free/i, 'Royalty-free']
+  ]
+  const base = file.split('/').pop() ?? file
+  const hit = named.find(([re]) => re.test(t))
+  if (hit) return `${hit[1]} (${base})`
+  // a readme counts only when it speaks of terms
+  if (/readme/i.test(base) && !/licen[cs]|credit|attribut|commercial|permission|terms/i.test(t)) return null
+  return `${t.slice(0, 150)}${t.length > 150 ? '…' : ''} (${base})`
+}

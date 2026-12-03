@@ -154,7 +154,8 @@
   font-size: var(--type-2xs);
 }
 /* making: the button under the search, and what the AI made as tiles marked New, kept when kept or used */
-.assets-make {
+.assets-make,
+.assets-ai {
   justify-content: center;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -252,4 +253,269 @@
 }
 .proto-note input {
   width: 100%;
+}
+
+/* The Assets page: the whole library by kind and area, a picked asset's card beside the grid */
+.assets-page.dropping {
+  outline: 2px dashed var(--orange);
+  outline-offset: -10px;
+}
+.ap-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin: 10px 0 14px;
+}
+.ap-head h2 {
+  margin: 0;
+  font-size: var(--role-page-title);
+  font-weight: var(--role-page-title-weight);
+}
+.ap-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ap-tools .assets-search {
+  width: 240px;
+}
+.ap-add {
+  position: relative;
+}
+.ap-add .btn {
+  white-space: nowrap;
+}
+.ap-add .pop.right {
+  top: calc(100% + 6px);
+  bottom: auto;
+  width: 180px;
+  min-width: 0;
+}
+.ap-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 18px;
+}
+.ap-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--sand);
+  border-radius: 99px;
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--type-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.ap-chip i {
+  font-style: normal;
+  font-weight: 500;
+  opacity: 0.75;
+}
+.ap-chip:hover {
+  border-color: var(--muted);
+}
+.ap-chip.on {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--surface);
+}
+.ap-chip.warn:not(.on) {
+  color: #b35c00;
+}
+.ap-filters .assets-ai {
+  height: 28px;
+  margin-left: auto;
+}
+.ap-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.ap-body.with-card {
+  grid-template-columns: minmax(0, 1fr) 300px;
+}
+.ap-group {
+  margin-bottom: 24px;
+}
+.ap-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: var(--role-section);
+  font-weight: var(--role-section-weight);
+}
+.ap-group h3 i {
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: var(--cream);
+  color: var(--muted);
+  font-style: normal;
+  font-size: var(--type-2xs);
+  font-weight: 600;
+}
+.ap-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 10px;
+}
+.ap-grid .asset-tile {
+  cursor: pointer;
+}
+.ap-grid .asset-look {
+  height: 96px;
+}
+.asset-tile.on {
+  border-color: var(--orange);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--orange) 25%, transparent);
+}
+.ap-card {
+  position: sticky;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: calc(100vh - 120px);
+  overflow-y: auto;
+  padding: 12px;
+  border: 1px solid var(--sand);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+}
+.ap-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ap-source {
+  padding: 2px 9px;
+  border-radius: 99px;
+  background: var(--cream);
+  color: var(--muted);
+  font-size: var(--type-2xs);
+  font-weight: 600;
+}
+.ap-source.s-ai {
+  background: color-mix(in srgb, var(--orange) 12%, var(--surface));
+  color: var(--orange);
+}
+.ap-card-look {
+  display: grid;
+  place-items: center;
+  min-height: 150px;
+  border-radius: 12px;
+  background: var(--cream);
+  overflow: hidden;
+}
+.ap-card-look img {
+  max-width: 100%;
+  max-height: 220px;
+  object-fit: contain;
+}
+.ap-card-look .asset-tile {
+  width: 160px;
+  pointer-events: none;
+}
+.asset-play.big {
+  width: 52px;
+  height: 52px;
+}
+.ap-card-name {
+  font-size: var(--role-item-title);
+  font-weight: var(--role-item-title-weight);
+}
+.ap-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ap-field span {
+  color: var(--muted);
+  font-size: var(--role-label);
+  font-weight: var(--role-label-weight);
+}
+.ap-field input,
+.ap-field textarea {
+  padding: 6px 9px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--cream);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-sm);
+  resize: vertical;
+  transition: border-color 0.15s, background 0.15s;
+}
+.ap-field input:hover,
+.ap-field textarea:hover,
+.ap-field input:focus,
+.ap-field textarea:focus {
+  border-color: var(--sand);
+  background: var(--surface);
+  outline: none;
+}
+.ap-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 10px;
+  margin: 0;
+  font-size: var(--type-xs);
+}
+.ap-facts dt {
+  color: var(--muted);
+}
+.ap-facts dd {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ap-remove {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--type-xs);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+.ap-remove:hover {
+  background: color-mix(in srgb, var(--bad) 8%, transparent);
+  color: var(--bad);
+}
+.ap-sure {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--cream);
+  font-size: var(--type-sm);
+}
+.ap-sure-keep {
+  color: var(--leaf);
+  font-size: var(--type-xs);
+}
+.ap-sure-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
 }

@@ -204,7 +204,10 @@ export function installDevBridge(): void {
     },
     assets: {
       find: (query, kind) => call('assets:find', query, kind),
+      aiFind: (query, kind) => call('assets:aiFind', query, kind),
+      counts: () => call('assets:counts'),
       data: (id) => call('assets:data', id),
+      thumb: (id) => call('assets:thumb', id),
       import: (files) => call('assets:import', files),
       organize: (ids) => call('assets:organize', ids),
       update: (id, patch) => call('assets:update', id, patch),

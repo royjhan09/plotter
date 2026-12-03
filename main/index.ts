@@ -1,4 +1,5 @@
 import { registerPageActions } from './pageChat'
+import { runLibraryTool } from './libraryTools'
 import { app, BrowserWindow, dialog, ipcMain, shell, nativeImage, nativeTheme, protocol, session } from 'electron'
 import { join } from 'node:path'
 import { authState, cancelSignIn, loadSession, signIn, signOut } from './auth'
@@ -41,7 +42,7 @@ import type { Flow } from '../shared/flow'
 import type { AssetDraft, AssetKind } from '../shared/assets'
 import { flowsOf, flowVersions, getFlow, renameFlowVersion, restoreFlowVersion, saveFlow, saveFlowVersion } from './flow'
 import { adoptScreensOf, buildItems, joinProject, syncPrototype } from './build'
-import { assetData, findAssets, importAssets, keepAsset, makeAsset, makeStatus, organizeAssets, removeAsset, updateAsset } from './assets'
+import { aiFindAssets, assetCounts, assetData, assetThumb, findAssets, importAssets, keepAsset, makeAsset, makeStatus, organizeAssets, removeAsset, updateAsset } from './assets'
 import { exportSpriteFile, listSprites, newSpritePath, openSprite, revealFile, saveSpriteBytes, watchSprite } from '@private/main/pixelFiles'
 import { estimateLab, settleLab, startLab, stopLab } from './labRun'
 import { checkMarketTool, closeAllMarket, listMarket, removeMarketTool, saveMarketTool, setMarketApproval, setMarketConnected, signInTool, signOutTool } from '@private/main/market'
@@ -233,6 +234,8 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     return { instructions: Object.fromEntries(text), tools: Object.fromEntries(byPack) }
   },
   // dev only: how well a group chat picks who answers and who else is needed (see main/routeTests.ts)
+  // the asset library's tools for Claude Code, run as a builder would (dev server only)
+  'debug:libraryTool': (name: string, args: Record<string, unknown>, folder?: string) => (BROWSER_ONLY ? runLibraryTool(String(name ?? ''), args ?? {}, folder ? String(folder) : undefined) : null),
   'debug:routeTest': (times?: number) => (BROWSER_ONLY ? runRouteTests(Math.min(5, Math.max(1, Number(times) || 2))) : null),
   'debug:usageClear': () => {
     if (BROWSER_ONLY) usageLog.length = 0
@@ -267,7 +270,10 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'flow:get': (id: string) => getFlow(String(id ?? '')),
   'flow:adopt': (protoId: string) => adoptScreensOf(String(protoId ?? '')),
   'assets:find': (query: string, kind?: AssetKind) => findAssets(String(query ?? ''), kind),
+  'assets:aiFind': (query: string, kind?: AssetKind) => aiFindAssets(String(query ?? ''), kind),
+  'assets:counts': () => assetCounts(),
   'assets:data': (id: string) => assetData(String(id ?? '')),
+  'assets:thumb': (id: string) => assetThumb(String(id ?? '')),
   'assets:import': (files: { name: string; mime: string; data: string; from?: string; license?: string }[]) => importAssets(Array.isArray(files) ? files : []),
   'assets:organize': (ids: string[]) => organizeAssets(Array.isArray(ids) ? ids.map(String) : []),
   'assets:update': (id: string, patch: Record<string, unknown>) => updateAsset(String(id ?? ''), patch ?? {}),

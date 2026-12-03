@@ -1,13 +1,13 @@
-import { app } from 'electron'
+import { app, nativeImage } from 'electron'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { isAbsolute, join, relative, resolve } from 'node:path'
 import { writeAtomic } from './store'
 import { assetsChanged } from './appEvents'
 import { oneJson } from './openai'
 import { generateWithKey, imageKeyStatus } from '@private/main/images'
 import { stackKey } from '@private/main/gameStack'
-import { BUILT_IN, kindOfFile, searchAssets, type Asset, type AssetDraft, type AssetKind, type MakeStatus } from '../shared/assets'
+import { ASSET_KINDS, BUILT_IN, kindOfFile, searchAssets, type Asset, type AssetDraft, type AssetKind, type MakeStatus } from '../shared/assets'
 
 /**
  * The asset library on disk (userData/assets): each imported or kept file once (files/<hash>.<ext>), and a small index
@@ -39,6 +39,35 @@ export const listAssets = (): Asset[] => [...BUILT_IN, ...stored()]
 
 /** The best matches for a search, of one kind or all (capped: a list, not the library). */
 export const findAssets = (query: string, kind?: AssetKind): Asset[] => searchAssets(listAssets(), String(query ?? ''), kind).slice(0, 120)
+
+/** How many of each kind the library holds. */
+export function assetCounts(): Record<AssetKind, number> {
+  const out = Object.fromEntries(ASSET_KINDS.map((k) => [k.id, 0])) as Record<AssetKind, number>
+  for (const a of listAssets()) out[a.kind]++
+  return out
+}
+
+/**
+ * A picture's thumbnail (the size it is shown in lists), made once and kept beside the files; a picture the thumbnailer
+ * cannot read (an SVG) is small already and comes whole.
+ */
+export function assetThumb(id: string): string | null {
+  const a = stored().find((x) => x.id === id)
+  if (!a?.file || a.kind !== 'picture') return null
+  const thumb = join(dir(), 'thumbs', a.file.replace(/\.[^.]+$/, '.png'))
+  try {
+    if (existsSync(thumb)) return `data:image/png;base64,${readFileSync(thumb).toString('base64')}`
+    const img = nativeImage.createFromPath(join(filesDir(), a.file))
+    if (img.isEmpty()) return assetData(id)
+    const { width, height } = img.getSize()
+    const png = (width > 240 || height > 240 ? img.resize(width >= height ? { width: 240, quality: 'good' } : { height: 240, quality: 'good' }) : img).toPNG()
+    mkdirSync(join(dir(), 'thumbs'), { recursive: true })
+    writeAtomic(thumb, png)
+    return `data:image/png;base64,${png.toString('base64')}`
+  } catch {
+    return null
+  }
+}
 
 /** An asset's file as a data URL (a picture to place, a sound to play); null for built-ins and missing files. */
 export function assetData(id: string): string | null {
@@ -191,7 +220,16 @@ export function updateAsset(id: string, patch: Partial<Pick<Asset, 'name' | 'are
   const list = stored()
   const i = list.findIndex((a) => a.id === id)
   if (i < 0) throw new Error('That asset is not in the library (built-in ones cannot be changed).')
-  const a = { ...list[i]!, ...patch, organized: true }
+  // only what can be edited, and only as text (the file and where it came from stay as they are)
+  const s = (v: unknown, n: number): string => String(v ?? '').trim().slice(0, n)
+  const clean: Partial<Asset> = {}
+  if (patch.name !== undefined) clean.name = s(patch.name, 60) || list[i]!.name
+  if (patch.area !== undefined) clean.area = s(patch.area, 40) || list[i]!.area
+  if (patch.tags !== undefined) clean.tags = (Array.isArray(patch.tags) ? patch.tags : String(patch.tags).split(',')).map((t) => s(t, 30)).filter(Boolean).slice(0, 12)
+  if (patch.about !== undefined) clean.about = s(patch.about, 160)
+  if (patch.does !== undefined) clean.does = s(patch.does, 300)
+  if (patch.license !== undefined) clean.license = s(patch.license, 300)
+  const a = { ...list[i]!, ...clean, organized: true }
   write(list.map((x, k) => (k === i ? a : x)))
   return a
 }
@@ -201,5 +239,74 @@ export function removeAsset(id: string): void {
   const a = stored().find((x) => x.id === id)
   if (!a) return
   write(stored().filter((x) => x.id !== id))
-  if (a.file) rmSync(join(filesDir(), a.file), { force: true })
+  if (a.file) {
+    rmSync(join(filesDir(), a.file), { force: true })
+    rmSync(join(dir(), 'thumbs', a.file.replace(/\.[^.]+$/, '.png')), { force: true })
+  }
+}
+
+// ── finding with the AI: when plain search finds little, the AI reads a one-line index and picks what fits ──
+
+const FIND = `You find assets in a library for making games and apps. You get a search, then the library, one asset per line: id | kind | name | area | tags | what it is. Answer with JSON only: {"ids":["…"]}: the assets that fit the search best, best first, at most 8. Count an asset that would do the job or look right even when its words differ (a "treasure" search fits a gem or a coin; "boss music" fits an intense battle theme). Leave out what does not really fit; none fits: {"ids":[]}.`
+
+/** The AI picks what fits a search that plain search found little for (one call over the kind's newest 300). */
+export async function aiFindAssets(query: string, kind?: AssetKind): Promise<Asset[]> {
+  const q = String(query ?? '').trim().slice(0, 200)
+  if (!q) return []
+  const pool = listAssets()
+    .filter((a) => !kind || a.kind === kind)
+    .sort((x, y) => y.addedAt - x.addedAt)
+    .slice(0, 300)
+  if (!pool.length) return []
+  const lines = pool.map((a) => `${a.id} | ${a.kind} | ${a.name} | ${a.area} | ${a.tags.join(', ')} | ${a.about.slice(0, 80)}`)
+  const out = await oneJson(FIND, `Search: ${q}\n\n${lines.join('\n')}`, 'assets:find')
+  const ids = Array.isArray(out['ids']) ? (out['ids'] as unknown[]).map(String) : []
+  return ids.map((id) => pool.find((a) => a.id === id)).filter((a): a is Asset => !!a).slice(0, 8)
+}
+
+// ── for an AI builder (Claude Code): the library's files, found and copied into the project it builds ──
+
+/** The files in the library (pictures, sounds, music, voice) matching a search, as a builder reads them. */
+export function libraryFiles(query: string, kind?: AssetKind): { id: string; kind: AssetKind; name: string; area: string; tags: string[]; about: string; type: string; license: string }[] {
+  const files = stored().filter((a) => a.file && (!kind || a.kind === kind))
+  return searchAssets(files, String(query ?? ''), kind)
+    .slice(0, 40)
+    .map((a) => ({ id: a.id, kind: a.kind, name: a.name, area: a.area, tags: a.tags, about: a.about, type: (a.file ?? '').split('.').pop() ?? '', license: a.license ?? 'not recorded' }))
+}
+
+/** Whether the library has any files a builder could use (no files: it gets no library tools). */
+export const hasLibraryFiles = (): boolean => stored().some((a) => !!a.file)
+
+const fileSlug = (name: string): string =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40) || 'asset'
+
+/**
+ * Copies library files into a project folder (into `to`, inside the folder, default assets/), named after each asset
+ * and never over a file already there; each comes with its licence, to credit.
+ */
+export function copyAssets(ids: string[], folder: string, to = 'assets'): { id: string; path: string; license: string }[] {
+  const root = resolve(folder)
+  const into = resolve(root, String(to || 'assets'))
+  const rel = relative(root, into)
+  if (rel.startsWith('..') || isAbsolute(rel)) throw new Error('Copy into a folder inside the project.')
+  // every id checked first, so a wrong one copies nothing
+  const picked = ids.slice(0, 50).map((id) => stored().find((x) => x.id === id && x.file) ?? id)
+  const missing = picked.filter((a): a is string => typeof a === 'string')
+  if (missing.length) throw new Error(`No file in the library with id ${missing.join(', ')} (built-in pieces and sounds have no files).`)
+  mkdirSync(into, { recursive: true })
+  const out: { id: string; path: string; license: string }[] = []
+  for (const a of picked as Asset[]) {
+    const id = a.id
+    if (!a.file) continue
+    const ext = a.file.split('.').pop() ?? 'bin'
+    let name = `${fileSlug(a.name)}.${ext}`
+    for (let n = 2; existsSync(join(into, name)); n++) name = `${fileSlug(a.name)}-${n}.${ext}`
+    copyFileSync(join(filesDir(), a.file), join(into, name))
+    out.push({ id, path: relative(root, join(into, name)).replace(/\\/g, '/'), license: a.license ?? 'not recorded' })
+  }
+  return out
 }

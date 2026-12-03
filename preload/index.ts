@@ -135,7 +135,10 @@ const api: PlotterApi = {
   },
   assets: {
     find: (query, kind) => ipcRenderer.invoke('assets:find', query, kind),
+    aiFind: (query, kind) => ipcRenderer.invoke('assets:aiFind', query, kind),
+    counts: () => ipcRenderer.invoke('assets:counts'),
     data: (id) => ipcRenderer.invoke('assets:data', id),
+    thumb: (id) => ipcRenderer.invoke('assets:thumb', id),
     import: (files) => ipcRenderer.invoke('assets:import', files),
     organize: (ids) => ipcRenderer.invoke('assets:organize', ids),
     update: (id, patch) => ipcRenderer.invoke('assets:update', id, patch),
