@@ -1,7 +1,7 @@
 import type { Decision } from './decisions'
 import type { Board } from './board'
 import type { Device, Prototype, ProtoVersions } from './prototype'
-import type { Flow } from './flow'
+import type { Flow, FlowVersions } from './flow'
 /** What the window and the main process say to each other. */
 
 import type { Workflow, WorkflowEdit, WorkflowOp, WorkflowSummary } from './workflow'
@@ -1567,6 +1567,11 @@ export interface PlotterApi {
     save: (f: Flow) => Promise<Flow>
     /** Gives every screen of the prototype that has no card on its flow one (with the ways it leads along); true if any. */
     adopt: (protoId: string) => Promise<boolean>
+    /** Its saved versions; Save keeps one, Go back brings one back (unsaved changes saved first). */
+    versions: (id: string) => Promise<FlowVersions>
+    saveVersion: (id: string, name?: string) => Promise<FlowVersions>
+    restore: (id: string, n: number) => Promise<{ flow: Flow; versions: FlowVersions }>
+    renameVersion: (id: string, n: number, name: string) => Promise<FlowVersions>
     /** A reply drew or changed one (followed: it only took in the prototype's screens). */
     onChanged: (listener: (e: { id: string; chatId: string; followed?: boolean }) => void) => () => void
   }

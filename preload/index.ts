@@ -136,6 +136,10 @@ const api: PlotterApi = {
     get: (id) => ipcRenderer.invoke('flow:get', id),
     save: (f) => ipcRenderer.invoke('flow:save', f),
     adopt: (protoId) => ipcRenderer.invoke('flow:adopt', protoId),
+    versions: (id) => ipcRenderer.invoke('flow:versions', id),
+    saveVersion: (id, name) => ipcRenderer.invoke('flow:saveVersion', id, name),
+    restore: (id, n) => ipcRenderer.invoke('flow:restore', id, n),
+    renameVersion: (id, n, name) => ipcRenderer.invoke('flow:renameVersion', id, n, name),
     onChanged: (listener) => {
       const handler = (_e: unknown, payload: { id: string; chatId: string }): void => listener(payload)
       ipcRenderer.on('flow:changed', handler)

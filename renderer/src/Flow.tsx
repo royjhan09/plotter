@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { applyFlowOps, CARD_H, CARD_W, deleteOps, flowSlots, isScreen, layoutFlow, moveScreenOps, type Flow, type FlowKind, type FlowScreen, type FlowOp, type FlowSlot } from '../../shared/flow'
+import { applyFlowOps, CARD_H, CARD_W, deleteOps, flowSlots, flowSum, isScreen, layoutFlow, moveScreenOps, type Flow, type FlowVersions, type FlowKind, type FlowScreen, type FlowOp, type FlowSlot } from '../../shared/flow'
+import { SaveButton, VersionsButton } from './Versions'
 import { DEVICE_RATIO, screenFacts, type ElementKind, type FactKind, type Prototype, type ProtoScreen, type ScreenFacts } from '../../shared/prototype'
 
 /**
@@ -100,6 +101,61 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
     if (saveTimer.current) clearTimeout(saveTimer.current)
     saveTimer.current = setTimeout(() => void api.flow.save(next).catch((e) => toast(clean(e))), 300)
   }
+  /** What is waiting to be written, written now (before a version is saved or one is brought back). */
+  const flush = async (): Promise<void> => {
+    if (!saveTimer.current) return
+    clearTimeout(saveTimer.current)
+    saveTimer.current = null
+    if (fRef.current) await api.flow.save(fRef.current)
+  }
+
+  // ── saved versions: the flow is kept as it goes (nothing is lost), Save keeps it as a version to come back to ──
+  const [versions, setVersions] = useState<FlowVersions | null>(null)
+  const [savingVersion, setSavingVersion] = useState(false)
+  useEffect(() => void api.flow.versions(id).then(setVersions, () => undefined), [id])
+  const sum = useMemo(() => (f ? flowSum(f) : ''), [f])
+  const unsaved = !!f && sum !== versions?.head?.sum
+  const saveVersion = async (): Promise<void> => {
+    if (!unsaved || savingVersion) return
+    setSavingVersion(true)
+    try {
+      await flush()
+      setVersions(await api.flow.saveVersion(id))
+    } catch (e) {
+      toast(clean(e))
+    } finally {
+      setSavingVersion(false)
+    }
+  }
+  const goBack = async (n: number, name: string): Promise<void> => {
+    const cur = fRef.current
+    if (!cur) return
+    try {
+      await flush()
+      const r = await api.flow.restore(id, n)
+      setUndo((u) => [...u.slice(-49), { label: `going back to ${name}`, f: cur }])
+      setRedo([])
+      setF(r.flow)
+      setVersions(r.versions)
+      setSel([])
+      setEdit(null)
+    } catch (e) {
+      toast(clean(e))
+    }
+  }
+  // Ctrl+S saves a version
+  const saveRef = useRef(saveVersion)
+  saveRef.current = saveVersion
+  useEffect(() => {
+    const onSave = (e: KeyboardEvent): void => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault()
+        void saveRef.current()
+      }
+    }
+    window.addEventListener('keydown', onSave)
+    return () => window.removeEventListener('keydown', onSave)
+  }, [])
   /** A change by hand: shown at once, saved after, one step to undo. */
   const change = (label: string, ops: FlowOp[]): Flow | null => {
     const cur = fRef.current
@@ -550,6 +606,8 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
           <button className="icon-btn" disabled={!lastRedo} title={lastRedo ? `Redo ${lastRedo.label} (Ctrl+Y)` : 'Nothing to redo'} onClick={() => back(redo, setRedo, setUndo)}>
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="m15 14 5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></svg>
           </button>
+          <VersionsButton versions={versions} unsaved={unsaved} detail={(v) => `${v.screens} screen${v.screens === 1 ? '' : 's'} · ${v.ways} way${v.ways === 1 ? '' : 's'}`} onBack={(n, name) => void goBack(n, name)} onRename={(n, name) => void api.flow.renameVersion(id, n, name).then(setVersions, (e: unknown) => toast(clean(e)))} />
+          <SaveButton unsaved={unsaved} busy={savingVersion} onSave={() => void saveVersion()} />
           <button className="kind-chip" onClick={() => addScreen()}>
             + Screen
           </button>

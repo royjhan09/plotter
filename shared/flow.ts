@@ -382,3 +382,25 @@ export function gapText(g: ProtoGap): string {
     ...g.links.map((l) => `- on "${l.from}", a way to "${l.to}": ${l.link.action}`)
   ].join('\n')
 }
+
+// ── saved versions of a flow (each a file of its own, with a small index for the menu) ──
+
+export interface FlowVersion {
+  n: number
+  at: number
+  name: string
+  screens: number
+  ways: number
+}
+export interface FlowVersions {
+  list: FlowVersion[]
+  head: { n: number; sum: string } | null
+}
+
+/** A fingerprint of what a flow holds (not when it was saved), to tell whether it differs from a saved version. */
+export function flowSum(f: Flow): string {
+  const text = JSON.stringify({ ...f, createdAt: 0, updatedAt: 0 })
+  let h = 2166136261
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619)
+  return `${(h >>> 0).toString(36)}${text.length.toString(36)}`
+}

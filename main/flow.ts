@@ -6,7 +6,7 @@ import { flowChanged } from './appEvents'
 import { joinProject } from './build'
 import type { LocalTool } from './openai'
 import { boardNote } from '../shared/board'
-import { applyFlowOps, compactFlow, newFlow, type Flow, type FlowOp } from '../shared/flow'
+import { applyFlowOps, compactFlow, flowSum, newFlow, type Flow, type FlowOp, type FlowVersions } from '../shared/flow'
 
 /**
  * A chat's project flow on disk (one JSON file each, under userData/flows): its screens and the ways between them,
@@ -30,6 +30,65 @@ export function saveFlow(f: Flow): Flow {
   mkdirSync(dir(), { recursive: true })
   writeAtomic(fileOf(f.id), JSON.stringify(f))
   return f
+}
+
+// ── saved versions: each a file of its own (read only when it is brought back), and a small index for the menu ──
+
+const versionsDir = (id: string): string => join(dir(), `${id.replace(/[^\w-]/g, '')}.versions`)
+const versionsCache = new Map<string, FlowVersions>()
+
+export function flowVersions(id: string): FlowVersions {
+  const hit = versionsCache.get(id)
+  if (hit) return hit
+  let v: FlowVersions = { list: [], head: null }
+  try {
+    v = JSON.parse(readFileSync(join(versionsDir(id), 'index.json'), 'utf8')) as FlowVersions
+  } catch {
+    // none saved yet
+  }
+  versionsCache.set(id, v)
+  return v
+}
+function writeVersions(id: string, v: FlowVersions): FlowVersions {
+  mkdirSync(versionsDir(id), { recursive: true })
+  writeAtomic(join(versionsDir(id), 'index.json'), JSON.stringify(v))
+  versionsCache.set(id, v)
+  return v
+}
+
+/** Saves the flow as it is now as a new version (the next number; named, or "Version n"). */
+export function saveFlowVersion(id: string, name?: string): FlowVersions {
+  const f = getFlow(id)
+  if (!f) throw new Error('That flow is gone.')
+  const v = flowVersions(id)
+  const n = (v.list[v.list.length - 1]?.n ?? 0) + 1
+  mkdirSync(versionsDir(id), { recursive: true })
+  writeAtomic(join(versionsDir(id), `${n}.json`), JSON.stringify(f))
+  const meta = { n, at: Date.now(), name: (name ?? '').trim().slice(0, 60) || `Version ${n}`, screens: f.screens.length, ways: f.links.length }
+  return writeVersions(id, { list: [...v.list, meta], head: { n, sum: flowSum(f) } })
+}
+
+/**
+ * Brings a saved version back as the flow on screen. Unsaved changes are saved first as a version of their own, so
+ * going back never loses anything; every version stays. Says what it was before, so the prototype can follow.
+ */
+export function restoreFlowVersion(id: string, n: number): { flow: Flow; before: Flow; versions: FlowVersions } {
+  const cur = getFlow(id)
+  if (!cur) throw new Error('That flow is gone.')
+  let v = flowVersions(id)
+  const meta = v.list.find((x) => x.n === n)
+  if (!meta) throw new Error('That version is gone.')
+  if (flowSum(cur) !== v.head?.sum) v = saveFlowVersion(id, `Before going back to ${meta.name}`)
+  const old = JSON.parse(readFileSync(join(versionsDir(id), `${n}.json`), 'utf8')) as Flow
+  const flow = saveFlow({ ...old, id, chatId: cur.chatId, projectId: cur.projectId, createdAt: cur.createdAt, updatedAt: Date.now() } as Flow)
+  return { flow, before: cur, versions: writeVersions(id, { ...v, head: { n, sum: flowSum(flow) } }) }
+}
+
+export function renameFlowVersion(id: string, n: number, name: string): FlowVersions {
+  const v = flowVersions(id)
+  const clean = name.trim().slice(0, 60)
+  if (!clean) return v
+  return writeVersions(id, { ...v, list: v.list.map((x) => (x.n === n ? { ...x, name: clean } : x)) })
 }
 
 /** Every flow on disk. */

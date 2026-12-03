@@ -38,7 +38,7 @@ import { saveStackKey, setupStackPart, stackState } from '@private/main/gameStac
 import { createPrototype, getPrototype, paintScreen, prototypesOf, prototypeVersions, renameVersion as renameProtoVersion, restoreVersion as restoreProtoVersion, savePrototype, saveVersion as saveProtoVersion } from './prototype'
 import type { Device, Prototype } from '../shared/prototype'
 import type { Flow } from '../shared/flow'
-import { flowsOf, getFlow, saveFlow } from './flow'
+import { flowsOf, flowVersions, getFlow, renameFlowVersion, restoreFlowVersion, saveFlow, saveFlowVersion } from './flow'
 import { adoptScreensOf, buildItems, joinProject, syncPrototype } from './build'
 import { exportSpriteFile, listSprites, newSpritePath, openSprite, revealFile, saveSpriteBytes, watchSprite } from '@private/main/pixelFiles'
 import { estimateLab, settleLab, startLab, stopLab } from './labRun'
@@ -264,6 +264,15 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'flow:list': (chatId: string) => flowsOf(String(chatId ?? '')),
   'flow:get': (id: string) => getFlow(String(id ?? '')),
   'flow:adopt': (protoId: string) => adoptScreensOf(String(protoId ?? '')),
+  'flow:versions': (id: string) => flowVersions(String(id ?? '')),
+  'flow:saveVersion': (id: string, name?: string) => saveFlowVersion(String(id ?? ''), name),
+  'flow:restore': (id: string, n: number) => {
+    // going back on the flow: the prototype's screens follow it, as they do any change by hand
+    const r = restoreFlowVersion(String(id ?? ''), Number(n))
+    syncPrototype(r.before, r.flow)
+    return { flow: r.flow, versions: r.versions }
+  },
+  'flow:renameVersion': (id: string, n: number, name: string) => renameFlowVersion(String(id ?? ''), Number(n), String(name ?? '')),
   'flow:save': (f: Flow) => {
     // a change by hand on the flow: the prototype's screens follow it (added, renamed, deleted with it)
     const before = getFlow(String(f?.id ?? ''))

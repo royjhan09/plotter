@@ -203,6 +203,10 @@ export function installDevBridge(): void {
       get: (id) => call('flow:get', id),
       save: (f) => call('flow:save', f),
       adopt: (protoId) => call('flow:adopt', protoId),
+      versions: (id) => call('flow:versions', id),
+      saveVersion: (id, name) => call('flow:saveVersion', id, name),
+      restore: (id, n) => call('flow:restore', id, n),
+      renameVersion: (id, n, name) => call('flow:renameVersion', id, n, name),
       onChanged: (l) => {
         listeners.flow.add(l)
         return () => listeners.flow.delete(l)
