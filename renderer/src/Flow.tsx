@@ -24,6 +24,9 @@ const clampK = (k: number): number => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, k))
 const ON_ITEM = '.flow-card, .flow-pill, .flow-zoom, button, input'
 /** how close a moved card's middle must come to a way for it to light, and how long it rests there before the map reflows */
 const REACH = 72
+/** how near the view's edge a drag starts the map scrolling that way, and how fast it scrolls at the edge or past it */
+const EDGE = 56
+const EDGE_SPEED = 18
 const REST_MS = 320
 /** the widest a way's label grows before it is cut short (the pill's max-width in plotter.css) */
 const PILL_MAX = 150
@@ -208,6 +211,41 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
     const c = cam.current
     return r ? { x: (cx - r.left - c.x) / c.k, y: (cy - r.top - c.y) / c.k } : { x: 0, y: 0 }
   }
+  // a drag near (or past) the view's edge scrolls the map that way, faster the nearer it is, so something can be taken
+  // far in one go; what is dragged is put back under the pointer each frame. The loop runs only while the pointer is
+  // in that band during a drag, and sleeps otherwise.
+  const edge = useRef<{ raf: number | null; x: number; y: number; onPan: (() => void) | null }>({ raf: null, x: 0, y: 0, onPan: null })
+  const edgeTick = (): void => {
+    const e = edge.current
+    e.raf = null
+    const r = view.current?.getBoundingClientRect()
+    if (!r || !e.onPan) return
+    const speed = (inside: number): number => (inside >= EDGE ? 0 : EDGE_SPEED * Math.min(1, (EDGE - inside) / EDGE))
+    const vx = speed(e.x - r.left) - speed(r.right - e.x)
+    const vy = speed(e.y - r.top) - speed(r.bottom - e.y)
+    if (!vx && !vy) return
+    const c = cam.current
+    cam.current = { ...c, x: c.x + vx, y: c.y + vy }
+    if (canvas.current) canvas.current.style.transform = `translate(${c.x + vx}px, ${c.y + vy}px) scale(${c.k})`
+    if (view.current) view.current.style.backgroundPosition = `${c.x + vx}px ${c.y + vy}px`
+    e.onPan()
+    e.raf = requestAnimationFrame(edgeTick)
+  }
+  /** During a drag: where the pointer is, and how to put what is dragged back under it when the map scrolls. */
+  const edgeFollow = (x: number, y: number, onPan: () => void): void => {
+    const e = edge.current
+    e.x = x
+    e.y = y
+    e.onPan = onPan
+    if (e.raf === null) e.raf = requestAnimationFrame(edgeTick)
+  }
+  const edgeStop = (): void => {
+    const e = edge.current
+    if (e.raf !== null) cancelAnimationFrame(e.raf)
+    e.raf = null
+    e.onPan = null
+  }
+  useEffect(() => edgeStop, [])
   // the prototype's screen for each flow screen (its miniature on the card)
   const minis = useMemo(() => {
     const m = new Map<string, ProtoScreen>()
@@ -317,21 +355,29 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
     let moving = false
     let slot: FlowSlot | null = null
     let rest: ReturnType<typeof setTimeout> | null = null
-    const k = cam.current.k
+    // where on the card it was taken, so it stays under the pointer (also while the map scrolls at the edge)
+    const grip = ((m) => ({ x: m.x - base.x, y: m.y - base.y }))(toMap(x0, y0))
+    let px = x0
+    let py = y0
     let last = { x: base.x, y: base.y }
     const move = (ev: PointerEvent): void => {
       if (!moving && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return
-      const dx = (ev.clientX - x0) / k
-      const dy = (ev.clientY - y0) / k
-      last = { x: base.x + dx, y: base.y + dy }
+      px = ev.clientX
+      py = ev.clientY
       if (!moving) {
         moving = true
         dragBase.current = base
         setDragId(sid)
       }
-      el.style.transform = `translate(${base.x + dx}px, ${base.y + dy}px)`
-      const cx = base.x + dx + CARD_W / 2
-      const cy = base.y + dy + CARD_H / 2
+      place()
+      edgeFollow(px, py, place)
+    }
+    const place = (): void => {
+      const m = toMap(px, py)
+      last = { x: m.x - grip.x, y: m.y - grip.y }
+      el.style.transform = `translate(${last.x}px, ${last.y}px)`
+      const cx = last.x + CARD_W / 2
+      const cy = last.y + CARD_H / 2
       let best: FlowSlot | null = null
       let bestD = REACH
       // the way it is over now is kept unless another is clearly nearer
@@ -349,6 +395,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
     const up = (): void => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
+      edgeStop()
       if (rest) clearTimeout(rest)
       // a click, not a drag: its details open beside it (a click on the screen they are open for closes them)
       if (!moving) return setEdit((e) => (e?.kind === 'screen' && e.id === sid ? null : { kind: 'screen', id: sid }))
@@ -385,14 +432,22 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
   }
   const moveLink = (e: React.PointerEvent): void => {
     if (!linking) return
-    const { x, y } = toMap(e.clientX, e.clientY)
+    const cx = e.clientX
+    const cy = e.clientY
+    aimLink(cx, cy)
+    edgeFollow(cx, cy, () => aimLink(cx, cy))
+  }
+  /** The way being drawn reaches to the pointer (and the card under it lights). */
+  const aimLink = (cx: number, cy: number): void => {
+    const { x, y } = toMap(cx, cy)
     const over = f.screens.find((s) => {
       const p = at(s.id)
       return x >= p.x && x <= p.x + CARD_W && y >= p.y && y <= p.y + CARD_H
     })
-    setLinking({ ...linking, x, y, over: over?.id ?? null })
+    setLinking((l) => (l ? { ...l, x, y, over: over?.id ?? null } : l))
   }
   const endLink = (): void => {
+    edgeStop()
     const l = linking
     setLinking(null)
     if (!l) return
@@ -437,8 +492,11 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
       if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return
       moved = true
       if (boxing) {
-        const p = toMap(ev.clientX, ev.clientY)
-        return setBox({ x0: start.x, y0: start.y, x1: p.x, y1: p.y })
+        const cx = ev.clientX
+        const cy = ev.clientY
+        const reach = (): void => ((p) => setBox({ x0: start.x, y0: start.y, x1: p.x, y1: p.y }))(toMap(cx, cy))
+        reach()
+        return edgeFollow(cx, cy, reach)
       }
       view.current?.classList.add('panning')
       cam.current = { ...c0, x: c0.x + ev.clientX - x0, y: c0.y + ev.clientY - y0 }
@@ -449,6 +507,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
     const up = (ev: PointerEvent): void => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
+      edgeStop()
       view.current?.classList.remove('panning')
       if (!moved) return setSel([])
       if (!boxing) return
@@ -573,6 +632,8 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
                   into={f.links.filter((l) => l.to === s.id).map((l) => ({ id: l.id, action: l.action, other: nameOf(l.from) }))}
                   card={p}
                   k={zoom}
+                  toMap={toMap}
+                  edge={{ follow: edgeFollow, stop: edgeStop }}
                   fresh={!!edit.fresh}
                   onOpen={onOpen && isScreen(s) && ps ? () => (setEdit(null), onOpen(s)) : undefined}
                   onWay={(id) => setEdit({ kind: 'way', id })}
@@ -638,7 +699,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
  * the changes, Esc drops them. It keeps its size at any zoom and stays wholly in view (on the card's left when there is
  * no room on its right), its lists scrolling when it is taller than the view.
  */
-function ScreenCard({ screen, facts, mini, out, into, card, k, fresh, onOpen, onWay, onDone }: { screen: FlowScreen; facts: ScreenFacts | null; mini: React.ReactNode; out: { id: string; action: string; other: string }[]; into: { id: string; action: string; other: string }[]; card: { x: number; y: number }; k: number; fresh: boolean; onOpen?: () => void; onWay: (id: string) => void; onDone: (patch: { name?: string; note?: string; kind?: FlowKind } | null) => void }): React.JSX.Element {
+function ScreenCard({ screen, facts, mini, out, into, card, k, toMap, edge, fresh, onOpen, onWay, onDone }: { screen: FlowScreen; facts: ScreenFacts | null; mini: React.ReactNode; out: { id: string; action: string; other: string }[]; into: { id: string; action: string; other: string }[]; card: { x: number; y: number }; k: number; toMap: (cx: number, cy: number) => { x: number; y: number }; edge: { follow: (x: number, y: number, onPan: () => void) => void; stop: () => void }; fresh: boolean; onOpen?: () => void; onWay: (id: string) => void; onDone: (patch: { name?: string; note?: string; kind?: FlowKind } | null) => void }): React.JSX.Element {
   const [name, setName] = useState(screen.name)
   const [note, setNote] = useState(screen.note ?? '')
   // a screen or not (No screen: something that happens between screens); whether a screen is played follows the prototype
@@ -683,16 +744,23 @@ function ScreenCard({ screen, facts, mini, out, into, card, k, fresh, onOpen, on
     if (x !== spot.x || y !== spot.y) setSpot({ x, y })
   }, [])
   const ways = [...out.map((w) => ({ ...w, dir: 'out' as const })), ...into.map((w) => ({ ...w, dir: 'in' as const }))]
-  // moved by its grip: it follows the pointer one to one at any zoom and stays where it is put while it is open
+  // moved by its grip: it follows the pointer one to one at any zoom (the map scrolling when it nears the edge) and stays
+  // where it is put while it is open
   const grab = (e: React.PointerEvent): void => {
     e.preventDefault()
-    const x0 = e.clientX
-    const y0 = e.clientY
-    const from = spot
-    const move = (ev: PointerEvent): void => setSpot({ x: from.x + (ev.clientX - x0) / k, y: from.y + (ev.clientY - y0) / k })
+    const m = toMap(e.clientX, e.clientY)
+    const off = { x: m.x - spot.x, y: m.y - spot.y }
+    const move = (ev: PointerEvent): void => {
+      const cx = ev.clientX
+      const cy = ev.clientY
+      const put = (): void => ((p) => setSpot({ x: p.x - off.x, y: p.y - off.y }))(toMap(cx, cy))
+      put()
+      edge.follow(cx, cy, put)
+    }
     const up = (): void => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
+      edge.stop()
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
