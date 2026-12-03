@@ -16903,7 +16903,7 @@ button.todos-group-head {
   flex: 1 1 auto;
   border-left: 0;
 }
-/* the steps in one quiet row: done ones ticked, the open one marked */
+/* the steps in one quiet row: each by its own mark, filled green once made, the open one ringed */
 .build-steps {
   flex: none;
   display: flex;
@@ -16952,12 +16952,10 @@ button.todos-group-head {
 .build-mark {
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   border: 1.5px solid color-mix(in srgb, var(--ink) 25%, transparent);
-  font-size: var(--type-2xs);
-  font-weight: 700;
 }
 .build-step.done .build-mark {
   border-color: var(--leaf);

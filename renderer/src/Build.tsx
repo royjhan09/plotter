@@ -89,7 +89,7 @@ export function BuildPanel(props: {
             {i > 0 && <i className="build-sep" aria-hidden="true">›</i>}
             <button className={`build-step ${step === s.id ? 'on' : ''} ${has[s.id] ? 'done' : ''}`} aria-current={step === s.id ? 'step' : undefined} onClick={() => props.onStep(s.id)}>
               <span className="build-mark" aria-hidden="true">
-                {has[s.id] ? '✓' : i + 1}
+                {s.id === 'flow' ? <FlowIcon size={13} /> : <PrototypeIcon size={13} />}
               </span>
               {s.name}
               {has[s.id] > 0 && <small>{has[s.id]}</small>}
@@ -112,7 +112,7 @@ export function BuildPanel(props: {
               <PrototypePanel key={protoId} id={protoId} full={props.full} onFull={props.onFull} toast={props.toast} onChange={setProto} />
             </Suspense>
           ) : (
-            <Empty title="Prototype" action={screens ? 'Make it from the flow' : props.hasNotes ? 'Make it from the brainstorm' : 'Make it from the chat'} busy={busy} onAct={() => props.onAsk(BUILD_ASK.prototype(screens > 0))} more={{ label: 'Start blank', onAct: props.onBlankPrototype }} />
+            <Empty icon={<PrototypeIcon />} title="Prototype" action={screens ? 'Make it from the flow' : props.hasNotes ? 'Make it from the brainstorm' : 'Make it from the chat'} busy={busy} onAct={() => props.onAsk(BUILD_ASK.prototype(screens > 0))} more={{ label: 'Start blank', onAct: props.onBlankPrototype }} />
           ))}
       </div>
       {offer && (
@@ -145,13 +145,23 @@ function Empty({ icon, title, action, onAct, busy, more }: { icon?: React.ReactN
   )
 }
 
-/** The flow's mark: screens joined by a way. */
-function FlowIcon(): React.JSX.Element {
+/** The flow's mark: screens joined by a way (on its step, its Empty card and its rows on a project's page). */
+export function FlowIcon({ size = 16 }: { size?: number }): React.JSX.Element {
   return (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="3" y="3.5" width="8" height="6" rx="1.5" />
       <rect x="13" y="14.5" width="8" height="6" rx="1.5" />
       <path d="M7 9.5v3.5a2 2 0 0 0 2 2h4" />
+    </svg>
+  )
+}
+
+/** The prototype's mark: a screen with play on it. */
+export function PrototypeIcon({ size = 16 }: { size?: number }): React.JSX.Element {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="6" y="2.5" width="12" height="19" rx="2.5" />
+      <path d="M10.5 9.5v5l4-2.5z" />
     </svg>
   )
 }

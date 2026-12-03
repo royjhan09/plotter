@@ -12,6 +12,7 @@ import icon from '../../assets/sprout.svg'
 import { WorkflowList } from './Workflow'
 import type { WorkflowSummary } from '../../shared/workflow'
 import type { BuildItem } from '../../shared/api'
+import { FlowIcon, PrototypeIcon } from './Build'
 
 const api = window.plotter
 
@@ -642,11 +643,7 @@ function BuildList({ projectId, chats, onOpen }: { projectId: string; chats: Cha
             return (
               <div key={i.id} className="project-chat" onClick={() => i.chatId && onOpen(i)} title={chat ? `Opens in “${chat.title}”` : undefined}>
                 <span className={`build-row-icon k-${i.kind}`} aria-hidden="true">
-                  {i.kind === 'flow' ? (
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3.5" width="8" height="6" rx="1.5" /><rect x="13" y="14.5" width="8" height="6" rx="1.5" /><path d="M7 9.5v3.5a2 2 0 0 0 2 2h4" /></svg>
-                  ) : (
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5" /><path d="M10.5 9.5v5l4-2.5z" /></svg>
-                  )}
+                  {i.kind === 'flow' ? <FlowIcon size={14} /> : <PrototypeIcon size={14} />}
                 </span>
                 <span className="project-chat-title">
                   {i.title}
