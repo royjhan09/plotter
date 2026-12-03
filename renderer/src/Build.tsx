@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { keptPanelWidth, PanelEdge } from './SplitHandle'
 import { gapSize, protoGap, type Flow } from '../../shared/flow'
 import type { Prototype } from '../../shared/prototype'
+import type { ProtoFocus } from './Prototype'
 
 const FlowPanel = lazy(() => import('./Flow').then((m) => ({ default: m.FlowPanel })))
 const PrototypePanel = lazy(() => import('./Prototype').then((m) => ({ default: m.PrototypePanel })))
@@ -43,6 +44,8 @@ export function BuildPanel(props: {
   // the flow and the prototype as they stand, for the steps' state and the update offer
   const [flow, setFlow] = useState<Flow | null>(null)
   const [proto, setProto] = useState<Prototype | null>(null)
+  // a card opened on the flow: the prototype opens at its screen
+  const [focus, setFocus] = useState<ProtoFocus | null>(null)
   useEffect(() => {
     let gone = false
     if (!flowId) setFlow(null)
@@ -101,7 +104,7 @@ export function BuildPanel(props: {
         {step === 'flow' &&
           (flowId ? (
             <Suspense fallback={<div className="flow" />}>
-              <FlowPanel key={flowId} id={flowId} proto={proto} full={props.full} onFull={props.onFull} toast={props.toast} onChange={setFlow} />
+              <FlowPanel key={flowId} id={flowId} proto={proto} full={props.full} onFull={props.onFull} toast={props.toast} onChange={setFlow} onOpen={protoId ? (s) => (setFocus({ flowId: s.id, name: s.name, kind: s.kind === 'game' ? 'game' : 'app', n: (focus?.n ?? 0) + 1 }), props.onStep('prototype')) : undefined} />
             </Suspense>
           ) : (
             <Empty icon={<FlowIcon />} title="Flow" action={props.hasNotes ? 'Map the flow from the brainstorm' : 'Map the flow from the chat'} busy={busy} onAct={() => props.onAsk(BUILD_ASK.flow(props.hasNotes))} />
@@ -109,7 +112,7 @@ export function BuildPanel(props: {
         {step === 'prototype' &&
           (protoId ? (
             <Suspense fallback={<div className="proto" />}>
-              <PrototypePanel key={protoId} id={protoId} full={props.full} onFull={props.onFull} toast={props.toast} onChange={setProto} />
+              <PrototypePanel key={protoId} id={protoId} full={props.full} onFull={props.onFull} toast={props.toast} onChange={setProto} focus={focus} />
             </Suspense>
           ) : (
             <Empty icon={<PrototypeIcon />} title="Prototype" action={screens ? 'Make it from the flow' : 'Map the flow, then make it'} busy={busy} onAct={() => props.onAsk(BUILD_ASK.prototype(screens > 0))} more={{ label: 'Start blank', onAct: props.onBlankPrototype }} />

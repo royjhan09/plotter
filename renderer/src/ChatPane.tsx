@@ -605,6 +605,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       void api.prototype.list(buildChat).then((l) => {
         if (!l.some((x) => x.id === e.id)) return
         setProtoIds(l.map((x) => x.id))
+        // it followed an edit on the flow: stay on the flow
+        if (e.fromFlow) return
         setBoardOpen(false)
         setBuildStep('prototype')
       })

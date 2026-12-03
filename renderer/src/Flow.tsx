@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { applyFlowOps, CARD_H, CARD_W, deleteOps, flowSlots, isScreen, layoutFlow, moveScreenOps, type Flow, type FlowKind, type FlowOp, type FlowSlot } from '../../shared/flow'
+import { applyFlowOps, CARD_H, CARD_W, deleteOps, flowSlots, isScreen, layoutFlow, moveScreenOps, type Flow, type FlowKind, type FlowScreen, type FlowOp, type FlowSlot } from '../../shared/flow'
 import { DEVICE_RATIO, type Prototype, type ProtoScreen } from '../../shared/prototype'
 
 /**
@@ -37,7 +37,7 @@ interface Step {
   f: Flow
 }
 
-export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: string; proto: Prototype | null; full: boolean; onFull: (on: boolean) => void; toast: (m: string) => void; onChange?: (f: Flow) => void }): React.JSX.Element {
+export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: { id: string; proto: Prototype | null; full: boolean; onFull: (on: boolean) => void; toast: (m: string) => void; onChange?: (f: Flow) => void; onOpen?: (s: FlowScreen) => void }): React.JSX.Element {
   const [f, setF] = useState<Flow | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const [undo, setUndo] = useState<Step[]>([])
@@ -409,7 +409,10 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: st
     while (f.screens.some((s) => s.name.toLowerCase() === `screen ${n}`)) n++
     const v = view.current?.getBoundingClientRect()
     const mid = v ? toMap(v.left + v.width / 2, v.top + v.height / 2) : { x: 0, y: 0 }
-    const spot = spotAt ?? { x: mid.x - CARD_W / 2, y: mid.y - CARD_H / 2 }
+    // + Screen: the middle of the view, else the nearest free place to its right, then below (never on another card)
+    const taken = (q: { x: number; y: number }): boolean => Object.values(lay.at).some((o) => Math.abs(o.x - q.x) < CARD_W + 16 && Math.abs(o.y - q.y) < CARD_H + 16)
+    const tries = Array.from({ length: 24 }, (_, i) => ({ x: mid.x - CARD_W / 2 + (i % 6) * (CARD_W + 24), y: mid.y - CARD_H / 2 + Math.floor(i / 6) * (CARD_H + 24) }))
+    const spot = spotAt ?? tries.find((q) => !taken(q)) ?? tries[0]!
     const id = `s${Date.now().toString(36)}`
     const next = change(from ? 'Add screen and way' : 'Add screen', [{ op: 'add_screen', id, name: `Screen ${n}`, kind: 'app', at: spot }, ...(from ? [{ op: 'link', from, to: id, action: 'go on' } as FlowOp] : [])])
     if (next?.screens.some((s) => s.id === id)) {
@@ -504,6 +507,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: st
                 className={`flow-card k-${s.kind} ${sel.includes(s.id) ? 'sel' : ''} ${dragId === s.id ? 'moving' : ''} ${(linking?.over === s.id && linking.from !== s.id) || peeked?.to === s.id ? 'target' : ''}`}
                 style={{ transform: `translate(${p.x}px, ${p.y}px)`, width: CARD_W, height: CARD_H }}
                 onPointerDown={(e) => startMove(e, s.id)}
+                onDoubleClick={(e) => onOpen && isScreen(s) && !(e.target as HTMLElement).closest('b, .flow-note, input, button, .flow-return, .flow-handle') && onOpen(s)}
               >
                 <div className="flow-card-top">
                   {shown.start === s.id && <span className="flow-start">Start</span>}
@@ -519,7 +523,9 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: st
                   </button>
                 </div>
                 {mini ? (
-                  <Mini screen={mini} proto={proto!} />
+                  <button className="flow-mini-open" title={`Open ${s.name} in the prototype`} onClick={() => onOpen?.(s)}>
+                    <Mini screen={mini} proto={proto!} />
+                  </button>
                 ) : naming?.id === s.id && naming.what === 'note' ? (
                   <input className="flow-edit note" autoFocus defaultValue={s.note ?? ''} placeholder={s.kind === 'step' ? 'What happens' : 'What is on it'} aria-label={s.kind === 'step' ? 'What happens' : 'What is on the screen'} onBlur={(e) => (e.target.value !== (s.note ?? '') && change('Screen note', [{ op: 'update_screen', screen: s.id, note: e.target.value }]), setNaming(null))} onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape') && (e.target as HTMLInputElement).blur()} />
                 ) : (

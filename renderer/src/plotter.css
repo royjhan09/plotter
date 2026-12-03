@@ -17322,6 +17322,27 @@ button.todos-group-head {
   background: color-mix(in srgb, var(--leaf) 16%, transparent);
   color: var(--leaf);
 }
+/* a card's screen in miniature opens it in the prototype */
+.flow-mini-open {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+  transition: box-shadow 0.15s, scale 0.15s;
+}
+.flow-mini-open .flow-mini {
+  flex: none;
+  height: 100%;
+}
+.flow-mini-open:hover {
+  box-shadow: 0 0 0 2px var(--orange);
+  scale: 1.03;
+}
 .flow-note {
   flex: none;
   margin: 0;
@@ -17740,65 +17761,49 @@ input.flow-pill.editing {
   position: relative;
   flex: 1;
   display: grid;
-  grid-template-columns: 132px 1fr;
+  grid-template-columns: 1fr;
   min-height: 0;
 }
-.proto-screens {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px;
-  border-right: 1px solid var(--sand);
-  overflow-y: auto;
-}
-.proto-scr {
-  position: relative;
+/* under the screen: back, its name and place (3 / 7), on; the screens themselves are made on the flow */
+.proto-nav {
+  flex: none;
   display: flex;
   align-items: center;
-  padding: 7px 8px;
-  border-radius: 8px;
-  font-size: var(--type-sm);
-  color: var(--ink);
-  cursor: pointer;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  border-top: 1px solid var(--sand);
 }
-.proto-scr:hover {
-  background: var(--cream);
-}
-.proto-scr.on {
-  background: color-mix(in srgb, var(--orange) 12%, var(--surface));
-  font-weight: 600;
-}
-.proto-scr input {
-  width: 100%;
-  font: inherit;
-  font-size: var(--type-sm);
-  padding: 2px 4px;
-  border: 1px solid var(--orange);
-  border-radius: 6px;
-}
-.proto-scr-name {
-  flex: 1;
+.proto-nav-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
   min-width: 0;
-  white-space: nowrap;
+  max-width: 60%;
+}
+.proto-nav-name b {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
 }
-.proto-scr-x {
+.proto-nav-name small {
   flex: none;
-  border: 0;
-  background: none;
   color: var(--muted);
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.15s;
+  font-size: var(--type-xs);
+  font-variant-numeric: tabular-nums;
 }
-.proto-scr:hover .proto-scr-x {
-  opacity: 1;
-}
-.proto-scr-add {
-  margin-top: 6px;
-  text-align: left;
-  padding: 4px 8px;
+.proto-nav-name i {
+  flex: none;
+  align-self: center;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: var(--leaf);
+  color: #fff;
+  font-style: normal;
+  font-size: var(--type-2xs);
+  font-weight: 600;
 }
 .proto-main {
   display: flex;

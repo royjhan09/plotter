@@ -179,7 +179,15 @@ interface Step {
   p: Prototype
 }
 
-export function PrototypePanel({ id, full, onFull, toast, onChange }: { id: string; full: boolean; onFull: (on: boolean) => void; toast: (m: string) => void; onChange?: (p: Prototype) => void }): React.JSX.Element {
+/** A flow screen to open the prototype at (a card on the flow was opened); n tells one ask from the next. */
+export interface ProtoFocus {
+  flowId: string
+  name: string
+  kind: 'app' | 'game'
+  n: number
+}
+
+export function PrototypePanel({ id, full, onFull, toast, onChange, focus }: { id: string; full: boolean; onFull: (on: boolean) => void; toast: (m: string) => void; onChange?: (p: Prototype) => void; focus?: ProtoFocus | null }): React.JSX.Element {
   const [p, setP] = useState<Prototype | null>(null)
   const [screenId, setScreenId] = useState<string | null>(null)
   const [sel, setSel] = useState<string | null>(null)
@@ -188,7 +196,6 @@ export function PrototypePanel({ id, full, onFull, toast, onChange }: { id: stri
   const [redo, setRedo] = useState<Step[]>([])
   const [painting, setPainting] = useState<string | null>(null)
   const [lookOpen, setLookOpen] = useState(false)
-  const [renaming, setRenaming] = useState<string | null>(null)
   // an element being retyped in place (double-click)
   const [typing, setTyping] = useState<string | null>(null)
   const pRef = useRef<Prototype | null>(null)
@@ -316,6 +323,18 @@ export function PrototypePanel({ id, full, onFull, toast, onChange }: { id: stri
 
   const screen = p?.screens.find((s) => s.id === screenId) ?? p?.screens[0]
   const selected = screen?.elements.find((e) => e.id === sel)
+  // a card opened on the flow: its screen here (made, blank, when the prototype has none for it yet)
+  const loaded = !!p
+  useEffect(() => {
+    const cur = pRef.current
+    if (!focus || !cur) return
+    const hit = cur.screens.find((s) => s.flowId === focus.flowId) ?? cur.screens.find((s) => !s.flowId && s.name.toLowerCase() === focus.name.toLowerCase())
+    setSel(null)
+    if (hit) return setScreenId(hit.id)
+    const sid = `s${Date.now().toString(36)}`
+    change('Add screen', [{ op: 'add_screen', id: sid, name: focus.name, kind: focus.kind, flow: focus.flowId }])
+    setScreenId(sid)
+  }, [focus?.n, loaded])
 
   // edit keys: Delete removes the picked element, arrows nudge it, Ctrl+Z / Ctrl+Y
   useEffect(() => {
@@ -475,30 +494,6 @@ export function PrototypePanel({ id, full, onFull, toast, onChange }: { id: stri
       </div>
 
       <div className="proto-body">
-        <div className="proto-screens">
-          {p.screens.map((s) => (
-            <div key={s.id} className={`proto-scr ${s.id === screen.id ? 'on' : ''}`} onClick={() => (setScreenId(s.id), setSel(null))} onDoubleClick={() => mode === 'edit' && setRenaming(s.id)}>
-              {renaming === s.id ? (
-                <input autoFocus defaultValue={s.name} onBlur={(e) => (e.target.value.trim() && change('Rename screen', [{ op: 'update_screen', screen: s.id, name: e.target.value }]), setRenaming(null))} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
-              ) : (
-                <span className="proto-scr-name" title="Double-click to rename">
-                  {s.id === p.start ? '▶ ' : ''}
-                  {s.name}
-                </span>
-              )}
-              {mode === 'edit' && p.screens.length > 1 && (
-                <button className="proto-scr-x" title={`Delete ${s.name}`} onClick={(e) => (e.stopPropagation(), change('Delete screen', [{ op: 'remove_screen', screen: s.id }]))}>
-                  ×
-                </button>
-              )}
-            </div>
-          ))}
-          {mode === 'edit' && (
-            <button className="link muted proto-scr-add" onClick={() => change('Add screen', [{ op: 'add_screen', name: `Screen ${p.screens.length + 1}`, kind: screen.kind, after: screen.id }])}>
-              + Screen
-            </button>
-          )}
-        </div>
 
         <div className="proto-main">
           {mode === 'play' && (
@@ -579,8 +574,8 @@ export function PrototypePanel({ id, full, onFull, toast, onChange }: { id: stri
               </div>
             )}
           </div>
+          <ScreenNav p={p} at={screen.id} onGo={(sid) => (setScreenId(sid), setSel(null))} />
         </div>
-
       </div>
     </div>
   )
@@ -777,6 +772,33 @@ function Inspector({ el, screen, p, onChange, onDelete, onDone }: { el: ProtoEle
  * stand on, pickups, hazards and a goal. Its loop draws with transforms only and sleeps when nothing moves and no key
  * is held.
  */
+/**
+ * The screen on show and the ways to the one before and after it (in the prototype's order): its screens are made and
+ * named on the flow, and a card opened there opens its screen here.
+ */
+function ScreenNav({ p, at, onGo }: { p: Prototype; at: string; onGo: (id: string) => void }): React.JSX.Element {
+  const i = Math.max(0, p.screens.findIndex((s) => s.id === at))
+  const prev = p.screens[i - 1]
+  const next = p.screens[i + 1]
+  return (
+    <div className="proto-nav">
+      <button className="icon-btn" disabled={!prev} title={prev ? `Back to ${prev.name}` : 'This is the first screen'} onClick={() => prev && onGo(prev.id)}>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+      </button>
+      <span className="proto-nav-name">
+        {p.screens[i]?.id === p.start && <i title="Where it starts">Start</i>}
+        <b>{p.screens[i]?.name}</b>
+        <small>
+          {i + 1} / {p.screens.length}
+        </small>
+      </span>
+      <button className="icon-btn" disabled={!next} title={next ? `On to ${next.name}` : 'This is the last screen'} onClick={() => next && onGo(next.id)}>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+      </button>
+    </div>
+  )
+}
+
 function PlayStage({ p, screenId, ratio, onGo }: { p: Prototype; screenId: string; ratio: number; onGo: (id: string) => void }): React.JSX.Element {
   const screen = p.screens.find((s) => s.id === screenId) ?? p.screens[0]!
   const [values, setValues] = useState<Record<string, number>>({})

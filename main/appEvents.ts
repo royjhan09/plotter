@@ -35,7 +35,8 @@ export const pageActed = (action: string, args: unknown[]): void => emitter('pag
 export const todosChanged = (): void => emitter('todos:changed', {})
 
 /** A prototype was drafted or changed by a chat, or painted (the panel showing it reloads). */
-export const prototypeChanged = (id: string): void => emitter('prototype:changed', { id })
+/** A prototype changed; fromFlow when it only followed a hand edit on its flow (the panel stays on the flow then). */
+export const prototypeChanged = (id: string, fromFlow?: boolean): void => emitter('prototype:changed', { id, ...(fromFlow ? { fromFlow: true } : {}) })
 
 /** A chat's flow was drawn or changed by a reply (the Build panel showing it reloads). */
 export const flowChanged = (id: string, chatId: string): void => emitter('flow:changed', { id, chatId })

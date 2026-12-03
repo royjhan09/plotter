@@ -1553,7 +1553,7 @@ export interface PlotterApi {
     restore: (id: string, n: number) => Promise<{ prototype: Prototype; versions: ProtoVersions }>
     renameVersion: (id: string, n: number, name: string) => Promise<ProtoVersions>
     /** A chat drafted or changed one, or a painting finished. */
-    onChanged: (listener: (e: { id: string }) => void) => () => void
+    onChanged: (listener: (e: { id: string; fromFlow?: boolean }) => void) => () => void
   }
   /** What chats have made to try (flows and prototypes), in a project or everywhere. */
   build: {

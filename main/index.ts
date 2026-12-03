@@ -39,7 +39,7 @@ import { createPrototype, getPrototype, paintScreen, prototypesOf, prototypeVers
 import type { Device, Prototype } from '../shared/prototype'
 import type { Flow } from '../shared/flow'
 import { flowsOf, getFlow, saveFlow } from './flow'
-import { buildItems, joinProject } from './build'
+import { buildItems, joinProject, syncPrototype } from './build'
 import { exportSpriteFile, listSprites, newSpritePath, openSprite, revealFile, saveSpriteBytes, watchSprite } from '@private/main/pixelFiles'
 import { estimateLab, settleLab, startLab, stopLab } from './labRun'
 import { checkMarketTool, closeAllMarket, listMarket, removeMarketTool, saveMarketTool, setMarketApproval, setMarketConnected, signInTool, signOutTool } from '@private/main/market'
@@ -263,7 +263,13 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'build:list': (filter: { projectId?: string }) => buildItems(typeof filter?.projectId === 'string' ? { projectId: filter.projectId } : {}),
   'flow:list': (chatId: string) => flowsOf(String(chatId ?? '')),
   'flow:get': (id: string) => getFlow(String(id ?? '')),
-  'flow:save': (f: Flow) => saveFlow({ ...f, updatedAt: Date.now() }),
+  'flow:save': (f: Flow) => {
+    // a change by hand on the flow: the prototype's screens follow it (added, renamed, deleted with it)
+    const before = getFlow(String(f?.id ?? ''))
+    const saved = saveFlow({ ...f, updatedAt: Date.now() })
+    syncPrototype(before, saved)
+    return saved
+  },
   'prototype:paint': (id: string, screen: string, outline?: string) => paintScreen(String(id ?? ''), String(screen ?? ''), typeof outline === 'string' ? outline : undefined),
   // a game's stack: its tools, how each stands on this PC, their keys
   'stack:state': (projectId: string, preset?: string) => stackState(String(projectId ?? ''), preset ? String(preset) : undefined),
