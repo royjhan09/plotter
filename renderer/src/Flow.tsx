@@ -65,6 +65,9 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
   // the way the moved card is over (lit at once, with a mark where it would go); the map reflows only once it rests there
   const [target, setTarget] = useState<FlowSlot | null>(null)
   const dragBase = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
+  // where the dragged card is now, at most once a frame, so its ways and their labels are drawn following it
+  const [dragAt, setDragAt] = useState<{ id: string; x: number; y: number } | null>(null)
+  const dragFrame = useRef<number | null>(null)
   const segRef = useRef<(sl: FlowSlot) => [number, number, number, number]>(() => [0, 0, 0, 0])
   const fRef = useRef<Flow | null>(null)
   fRef.current = f
@@ -267,7 +270,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
   if (!f || !lay) return <div className="flow" />
 
   const shown = preview ?? f
-  const at = (sid: string): { x: number; y: number } => lay.at[sid] ?? { x: 0, y: 0 }
+  const at = (sid: string): { x: number; y: number } => (dragAt && dragAt.id === sid ? dragAt : (lay.at[sid] ?? { x: 0, y: 0 }))
   // a place a moved card can go, as a line where the cards are shown now: a way on, or just above the first card
   const slotSeg = (sl: FlowSlot): [number, number, number, number] => {
     if ('first' in sl) {
@@ -379,6 +382,8 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
       const m = toMap(px, py)
       last = { x: m.x - grip.x, y: m.y - grip.y }
       el.style.transform = `translate(${last.x}px, ${last.y}px)`
+      // its ways follow: redrawn from where it is, once a frame
+      if (dragFrame.current === null) dragFrame.current = requestAnimationFrame(() => ((dragFrame.current = null), setDragAt({ id: sid, ...last })))
       const cx = last.x + CARD_W / 2
       const cy = last.y + CARD_H / 2
       let best: FlowSlot | null = null
@@ -404,6 +409,9 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
       window.removeEventListener('pointerup', up)
       edgeStop()
       if (rest) clearTimeout(rest)
+      if (dragFrame.current !== null) cancelAnimationFrame(dragFrame.current)
+      dragFrame.current = null
+      setDragAt(null)
       // a click, not a drag: its details open beside it (a click on the screen they are open for closes them)
       if (!moving) return setEdit((e) => (e?.kind === 'screen' && e.id === sid ? null : { kind: 'screen', id: sid }))
       setTarget(null)
@@ -413,6 +421,8 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
       setDragId(null)
       // let go anywhere else: it stays where it was put (out of the order, at that spot; in it, that far from its row place)
       if (!ops) {
+        // let go where it was taken: nothing to keep
+        if (Math.hypot(last.x - base.x, last.y - base.y) < 1) return
         if (me?.at) return void change('Move screen', [{ op: 'update_screen', screen: sid, at: last }])
         const n = me?.nudge ?? { x: 0, y: 0 }
         return void change('Move screen', [{ op: 'update_screen', screen: sid, nudge: { x: n.x + last.x - base.x, y: n.y + last.y - base.y } }])
