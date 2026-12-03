@@ -561,6 +561,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
                   key={s.id}
                   screen={s}
                   at={{ x: p.x, y: p.y + CARD_H + 10 }}
+                  above={p.y - 10}
                   k={zoom}
                   onDone={(patch) => {
                     setEdit(null)
@@ -583,6 +584,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
                   from={nameOf(l.from)}
                   to={nameOf(l.to)}
                   at={{ x: spot.x, y: spot.y + 16 }}
+                  above={spot.y - 16}
                   k={zoom}
                   onDone={(action) => {
                     setEdit(null)
@@ -619,7 +621,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
  * The small card a screen is edited in (double-click it): its name, what is on it (what happens, for a step) and its
  * kind. Enter or a click away keeps the changes, Esc drops them. It keeps its size at any zoom.
  */
-function ScreenEdit({ screen, at, k, onDone }: { screen: FlowScreen; at: { x: number; y: number }; k: number; onDone: (patch: { name?: string; note?: string; kind?: FlowKind } | null) => void }): React.JSX.Element {
+function ScreenEdit({ screen, at, above, k, onDone }: { screen: FlowScreen; at: { x: number; y: number }; above: number; k: number; onDone: (patch: { name?: string; note?: string; kind?: FlowKind } | null) => void }): React.JSX.Element {
   const [name, setName] = useState(screen.name)
   const [note, setNote] = useState(screen.note ?? '')
   const [kind, setKind] = useState<FlowKind>(screen.kind)
@@ -633,8 +635,9 @@ function ScreenEdit({ screen, at, k, onDone }: { screen: FlowScreen; at: { x: nu
   }
   const box = useClickAway(() => done(true))
   const first = useFocusInPlace()
+  const up = useRoomBelow(box)
   return (
-    <div ref={box} className="flow-editor" style={{ left: at.x, top: at.y, scale: String(1 / k) }} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onKeyDown={(e) => (e.key === 'Escape' ? done(false) : e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), done(true)))}>
+    <div ref={box} className={`flow-editor ${up ? 'up' : ''}`} style={{ left: at.x, top: up ? above : at.y, scale: String(1 / k) }} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onKeyDown={(e) => (e.key === 'Escape' ? done(false) : e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), done(true)))}>
       <input ref={first} value={name} aria-label="Name" onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} />
       <textarea rows={2} value={note} placeholder={kind === 'step' ? 'What happens' : 'What is on it'} aria-label={kind === 'step' ? 'What happens' : 'What is on the screen'} onChange={(e) => setNote(e.target.value)} />
       <span className="flow-editor-kinds" role="radiogroup" aria-label="Kind">
@@ -649,13 +652,14 @@ function ScreenEdit({ screen, at, k, onDone }: { screen: FlowScreen; at: { x: nu
 }
 
 /** The small card a way is edited in (a click on it, its label or its chip): what moves the user on, and a bin to remove it. */
-function WayEdit({ action, from, to, at, k, onDone, onRemove }: { action: string; from: string; to: string; at: { x: number; y: number }; k: number; onDone: (action: string | null) => void; onRemove: () => void }): React.JSX.Element {
+function WayEdit({ action, from, to, at, above, k, onDone, onRemove }: { action: string; from: string; to: string; at: { x: number; y: number }; above: number; k: number; onDone: (action: string | null) => void; onRemove: () => void }): React.JSX.Element {
   const [text, setText] = useState(action === 'go on' ? '' : action)
   const done = (keep: boolean): void => onDone(keep && text.trim() ? text.trim() : null)
   const box = useClickAway(() => done(true))
   const first = useFocusInPlace()
+  const up = useRoomBelow(box)
   return (
-    <div ref={box} className="flow-editor way" style={{ left: at.x, top: at.y, scale: String(1 / k) }} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onKeyDown={(e) => (e.key === 'Escape' ? done(false) : e.key === 'Enter' && (e.preventDefault(), done(true)))}>
+    <div ref={box} className={`flow-editor way ${up ? 'up' : ''}`} style={{ left: at.x, top: up ? above : at.y, scale: String(1 / k) }} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onKeyDown={(e) => (e.key === 'Escape' ? done(false) : e.key === 'Enter' && (e.preventDefault(), done(true)))}>
       <span className="flow-editor-top">
         <small>
           {from} → {to}
@@ -669,6 +673,17 @@ function WayEdit({ action, from, to, at, k, onDone, onRemove }: { action: string
       <input ref={first} value={text} placeholder="click Play" aria-label="What moves the user on" onFocus={(e) => e.target.select()} onChange={(e) => setText(e.target.value)} />
     </div>
   )
+}
+
+/** Whether a floating card would run past the bottom of the map's view where it opened: it then opens above instead. */
+function useRoomBelow(box: React.RefObject<HTMLDivElement | null>): boolean {
+  const [up, setUp] = useState(false)
+  useLayoutEffect(() => {
+    const el = box.current
+    const view = el?.closest('.flow-view')
+    if (el && view && el.getBoundingClientRect().bottom > view.getBoundingClientRect().bottom - 8) setUp(true)
+  }, [])
+  return up
 }
 
 /** A field that takes the keyboard when it appears, without scrolling the map to it (the map moves by its camera). */

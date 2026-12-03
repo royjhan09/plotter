@@ -17418,6 +17418,15 @@ button.todos-group-head {
   translate: -50% 0;
   transform-origin: 50% 0;
 }
+/* no room below: it opens above what it belongs to */
+.flow-editor.up {
+  translate: 0 -100%;
+  transform-origin: 0 100%;
+}
+.flow-editor.way.up {
+  translate: -50% -100%;
+  transform-origin: 50% 100%;
+}
 .flow-editor input,
 .flow-editor textarea {
   box-sizing: border-box;
