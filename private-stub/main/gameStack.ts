@@ -11,3 +11,5 @@ export const toolKey = (_id: string): string | null => null
 export const saveToolKey = (_id: string, _key: string | null): void => {
   throw new Error('Making tools are part of the private add-ons.')
 }
+export const toolIcons = async (): Promise<Record<string, string>> => ({})
+export const dismissAsk = async (_projectId: string, _toolId: string): Promise<ProjectTool[]> => []

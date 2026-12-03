@@ -128,7 +128,8 @@ export function setProjectTools(id: string, tools: ToolChanges): Project {
     const { tools: _old, ...rest } = p
     const add = [...new Set(tools.add.map(String))]
     const remove = [...new Set(tools.remove.map(String))]
-    return add.length || remove.length ? { ...rest, tools: { add, remove } } : rest
+    const asked = (tools.asked ?? []).slice(-12)
+    return add.length || remove.length || asked.length ? { ...rest, tools: { add, remove, ...(asked.length ? { asked } : {}) } } : rest
   })
 }
 

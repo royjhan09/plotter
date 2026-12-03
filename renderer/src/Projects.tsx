@@ -6,6 +6,7 @@ import { ROLES } from '@private/renderer/Roles'
 import { RolesContext } from './roles'
 import { ClaudeBuddy } from './ClaudeBuddy'
 import { CLAUDE_CODE } from '@private/renderer/ClaudeCode'
+import { TECH_STACK, TechStack } from '@private/renderer/GameTools'
 import { ProjectKit } from '@private/renderer/ProjectKit'
 import icon from '../../assets/sprout.svg'
 import { WorkflowList } from './Workflow'
@@ -315,6 +316,21 @@ export function ProjectPage({
             })}
           </div>
         </section>
+
+        {TECH_STACK && (
+          <section className="project-section">
+            <div className="project-section-head">
+              <h3>Tech stack</h3>
+            </div>
+            <TechStack
+              projectId={project.id}
+              harness={[
+                ...(CLAUDE_CODE && inProject.some((c) => c.kind === 'claude') ? [{ key: 'claude', name: 'Claude Code', icon: <ClaudeBuddy size={30} /> }] : []),
+                ...(inProject.some((c) => c.kind !== 'claude') ? [{ key: 'chatgpt', name: 'ChatGPT', icon: <img src={icon} alt="" width={30} height={30} /> }] : [])
+              ]}
+            />
+          </section>
+        )}
 
         <section className="project-section danger-zone">
           {confirmDelete ? (

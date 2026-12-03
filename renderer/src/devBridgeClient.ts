@@ -240,6 +240,8 @@ export function installDevBridge(): void {
       state: (projectId) => call('stack:state', projectId),
       use: (projectId, toolId, on) => call('stack:use', projectId, toolId, on),
       tools: () => call('stack:tools'),
+      icons: () => call('stack:icons'),
+      dismiss: (projectId, toolId) => call('stack:dismiss', projectId, toolId),
       saveKey: (partId, key) => call('stack:saveKey', partId, key)
     },
     pixel: {

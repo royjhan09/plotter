@@ -355,6 +355,8 @@ export interface Project {
 export interface ToolChanges {
   add: string[]
   remove: string[]
+  /** the tools Claude Code asked for, and why (shown to the user as a card until set up or dismissed) */
+  asked?: { id: string; why: string; at: number }[]
 }
 
 /** One making tool for a project: how it stands on this PC, whether the project uses it, and why. */
@@ -362,6 +364,8 @@ export interface ProjectTool extends StackPartState {
   on: boolean
   /** kind: picked by the project's kinds; added: added for it (by the user, or asked for by Claude Code) */
   why?: 'kind' | 'added'
+  /** Claude Code asked for it: what for (until it is set up or the card is dismissed) */
+  asked?: string
 }
 
 /** How a stack part stands on this PC. */
@@ -1662,8 +1666,12 @@ export interface PlotterApi {
     state: (projectId: string) => Promise<{ folder: string | null; kinds: ProjectKind[]; tools: ProjectTool[] }>
     /** Uses a tool in a project, or stops using it (a change to its automatic set). */
     use: (projectId: string, toolId: string, on: boolean) => Promise<ProjectTool[]>
-    /** Every game tool (a Market plugin): how it stands on this PC, and the projects that use it. */
+    /** Every making tool (a Market plugin): how it stands on this PC, and the projects that use it. */
     tools: () => Promise<GameToolState[]>
+    /** The tools' logos (from their own sites, kept on this PC), by tool id. */
+    icons: () => Promise<Record<string, string>>
+    /** Puts away the card for a tool Claude Code asked for. */
+    dismiss: (projectId: string, toolId: string) => Promise<ProjectTool[]>
     /** Saves (or with null removes) a game tool's API key, from its Market page (kept encrypted on this PC). */
     saveKey: (partId: string, key: string | null) => Promise<void>
   }

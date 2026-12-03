@@ -16767,6 +16767,227 @@ button.todos-group-head {
   background: color-mix(in srgb, #f59f00 18%, var(--surface));
   color: #a35f00;
 }
+/* a tool's own logo on a quiet white tile (anywhere it shows: the Market, the board, the chip, the ask card) */
+.ts-logo {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--sand);
+  border-radius: 8px;
+  background: #fff;
+  overflow: hidden;
+}
+.ts-logo img {
+  width: 72%;
+  height: 72%;
+  object-fit: contain;
+}
+.ts-logo.big {
+  width: 58px;
+  height: 58px;
+  border-radius: 14px;
+}
+.mk2-logo > .ts-logo,
+.mk2-logo > .stack-tile {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: inherit;
+}
+/* a project's tech stack: a card per job, each tool a logo tile with its name under it */
+.ts-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+}
+.ts-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--sand);
+  border-radius: 18px;
+  background: var(--surface);
+}
+.ts-card h4 {
+  margin: 0;
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+}
+.ts-card.empty h4 {
+  color: var(--muted);
+}
+.ts-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.ts-tool {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 64px;
+}
+.ts-tool small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: var(--type-2xs);
+}
+.ts-tool .ts-logo,
+.ts-tool .stack-tile {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+}
+.ts-tool .stack-tile {
+  font-size: var(--type-sm);
+}
+.ts-open {
+  position: relative;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  cursor: pointer;
+  transition: translate 0.15s;
+}
+.ts-open:hover {
+  translate: 0 -2px;
+}
+.ts-tool.waiting .ts-open > span {
+  opacity: 0.45;
+  filter: grayscale(0.6);
+}
+.ts-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: #f59f00;
+  color: #fff;
+  font-size: var(--type-2xs);
+  font-style: normal;
+  font-weight: 700;
+}
+.ts-x {
+  position: absolute;
+  top: -6px;
+  left: -2px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--sand);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--type-2xs);
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.ts-tool:hover .ts-x {
+  opacity: 1;
+}
+.ts-x:hover {
+  color: var(--bad);
+}
+.ts-add-wrap {
+  position: relative;
+}
+.ts-add {
+  width: 52px;
+  height: 52px;
+  border: 1.5px dashed var(--sand);
+  border-radius: 14px;
+  background: none;
+  color: var(--muted);
+  font-size: var(--type-lg);
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+.ts-add:hover {
+  border-color: var(--orange);
+  color: var(--orange);
+}
+.ts-add-menu {
+  top: calc(100% + 6px);
+  bottom: auto;
+  left: 0;
+  width: 280px;
+}
+.ts-add-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ts-add-item > span:last-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ts-add-item small {
+  color: var(--muted);
+  font-size: var(--type-2xs);
+}
+/* what Claude Code asked for and still needs setting up: a card above the message box, one action per tool */
+.asked-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 8px;
+}
+.asked-tool {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, #f59f00 45%, var(--sand));
+  border-radius: 14px;
+  background: color-mix(in srgb, #f59f00 8%, var(--surface));
+}
+.asked-tool .ts-logo,
+.asked-tool .stack-tile {
+  width: 34px;
+  height: 34px;
+}
+.asked-tool-text {
+  flex: 1;
+  min-width: 140px;
+  display: flex;
+  flex-direction: column;
+}
+.asked-tool-text b {
+  font-size: var(--type-sm);
+}
+.asked-tool-text small {
+  color: var(--muted);
+  font-size: var(--type-xs);
+}
+.asked-tool-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.asked-tool-acts .btn {
+  white-space: nowrap;
+}
 /* the tools a Claude Code chat's project uses: a chip beside the folder under the message box, its menu opening upward */
 .composer-below-left {
   display: inline-flex;

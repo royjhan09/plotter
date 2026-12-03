@@ -18,7 +18,7 @@ import { IdleWorld, useIdleStage } from './IdleWorld'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { RolesContext, useRole } from './roles'
 import { CLAUDE_CODE, FolderPicker, sendClaudeTurn, startClaudeChat } from '@private/renderer/ClaudeCode'
-import { ToolsChip } from '@private/renderer/GameTools'
+import { AskedTools, ToolsChip } from '@private/renderer/GameTools'
 import icon from '../../assets/sprout.svg'
 import { KitScope } from './kitScope'
 import { MapperAvatar, PointedChip, setPointed, useWorkflow, useWorkflowAsker, usePointed } from './Workflow'
@@ -1463,6 +1463,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const kitScope = useMemo(() => ({ projectId: chat?.projectId ?? newProject ?? null, chatTitle: chat?.title }), [chat?.projectId, chat?.title, newProject])
   // left alone on the welcome, the mascot's world grows around it, stage by stage; anything you do folds it back
   const welcomeWorld = !p.bubble && messages.length === 0 && !team && !role && !isClaude
+  // the project's tools are looked at again after each message and when a Claude Code turn ends (it may have asked for one)
+  const toolsRev = `${messages.length}:${messages[messages.length - 1]?.cc?.state ?? ''}`
   const idleStage = useIdleStage(welcomeWorld)
   return (
     <PaneSideContext.Provider value={paneSide}>
@@ -1925,6 +1927,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             ))}
           </div>
         )}
+        {isClaude && chat?.projectId && <AskedTools projectId={chat.projectId} rev={toolsRev} />}
         <Composer
           draft={draft}
           setDraft={setDraft}
@@ -1992,7 +1995,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           {isClaude ? (
             <span className="composer-below-left">
               <FolderPicker folder={cc?.folder ?? ''} onPick={(folder) => setCc({ folder })} autoOpen={!chat && !!cc && !cc.folder} />
-              {chat?.projectId && <ToolsChip projectId={chat.projectId} rev={messages.length} />}
+              {chat?.projectId && <ToolsChip projectId={chat.projectId} rev={toolsRev} />}
             </span>
           ) : !p.planUsage ? (
             <button className="link plan-warn" onClick={() => void api.openUsage()} title="Plotter can’t use your ChatGPT plan until you allow it at sign-in">

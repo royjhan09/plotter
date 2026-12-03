@@ -35,7 +35,7 @@ import { getUiFrame, putUiFrame, UI_FRAME_CSP } from './uiFrames'
 import { showInExplorer } from './frontExplorer'
 import { pdfHandlers } from '@private/main/pdf'
 import { addIdea, readLab, removeIdea, setLabCapture, updateIdea } from '@private/main/lab'
-import { gameTools, saveToolKey, toolSet, useTool } from '@private/main/gameStack'
+import { dismissAsk, gameTools, saveToolKey, toolIcons, toolSet, useTool } from '@private/main/gameStack'
 import { createPrototype, getPrototype, paintScreen, setUpPrototype, prototypesOf, prototypeVersions, renameVersion as renameProtoVersion, restoreVersion as restoreProtoVersion, savePrototype, saveVersion as saveProtoVersion } from './prototype'
 import type { Device, Prototype } from '../shared/prototype'
 import type { Flow } from '../shared/flow'
@@ -305,6 +305,8 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'stack:state': (projectId: string) => toolSet(String(projectId ?? '')),
   'stack:use': (projectId: string, toolId: string, on: boolean) => useTool(String(projectId ?? ''), String(toolId ?? ''), on === true),
   'stack:tools': () => gameTools(),
+  'stack:icons': () => toolIcons(),
+  'stack:dismiss': (projectId: string, toolId: string) => dismissAsk(String(projectId ?? ''), String(toolId ?? '')),
   'stack:saveKey': (partId: string, key: string | null) => saveToolKey(String(partId ?? ''), typeof key === 'string' ? key : null),
   // the pixel editor's files (the window reads and writes the sprites itself)
   'pixel:list': () => listSprites(),

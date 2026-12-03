@@ -173,6 +173,8 @@ const api: PlotterApi = {
     state: (projectId) => ipcRenderer.invoke('stack:state', projectId),
     use: (projectId, toolId, on) => ipcRenderer.invoke('stack:use', projectId, toolId, on),
     tools: () => ipcRenderer.invoke('stack:tools'),
+    icons: () => ipcRenderer.invoke('stack:icons'),
+    dismiss: (projectId, toolId) => ipcRenderer.invoke('stack:dismiss', projectId, toolId),
     saveKey: (partId, key) => ipcRenderer.invoke('stack:saveKey', partId, key)
   },
   pixel: {
