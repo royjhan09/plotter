@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyFlowOps, compactFlow, deleteOps, flowSlots, gapSize, gapText, layoutFlow, moveScreenOps, newFlow, protoGap, screensAfter } from './flow'
+import { applyFlowOps, compactFlow, deleteOps, flowSlots, gapSize, gapText, layoutFlow, moveScreenOps, newFlow, protoGap } from './flow'
 import { applyProtoOps, newPrototype } from './prototype'
 
 /** A game's flow, as the AI draws it from a brainstorm. */
@@ -132,20 +132,13 @@ describe('deleting screens', () => {
       { op: 'link', from: 'a', to: 'd', action: 'click Play' },
       { op: 'link', from: 'd', to: 'e', action: 'lose' }
     ])
-  it('finds what comes after a screen that nothing else leads to', () => {
-    // Item comes only from Shop; Game over is reached from Level too, so it stays
-    expect(screensAfter(tree(), ['b'])).toEqual(['c'])
-    expect(screensAfter(tree(), ['d'])).toEqual([])
-  })
-  it('alone, what it leaves with no way in keeps its place; with what comes after, those go too', () => {
+  it('only the screen goes; what it leaves with no way in keeps its place', () => {
     const f = tree()
     const was = layoutFlow(f).at
-    const alone = applyFlowOps(f, deleteOps(f, ['b'], false))
+    const alone = applyFlowOps(f, deleteOps(f, ['b']))
     expect(alone.screens.map((s) => s.id)).toEqual(['a', 'c', 'd', 'e'])
     expect(alone.screens.find((s) => s.id === 'c')!.at).toEqual({ x: Math.round(was['c']!.x), y: Math.round(was['c']!.y) })
     expect(layoutFlow(alone).at['c']).toEqual(alone.screens.find((s) => s.id === 'c')!.at)
-    const both = applyFlowOps(f, deleteOps(f, ['b'], true))
-    expect(both.screens.map((s) => s.id)).toEqual(['a', 'd', 'e'])
   })
   it('a screen with its own spot joins the rows once a way from them leads to it', () => {
     const f = applyFlowOps(tree(), [{ op: 'add_screen', id: 'x', name: 'Credits', at: { x: 400, y: 20 } }])

@@ -221,7 +221,7 @@ export function layoutFlow(f: Flow): FlowLayout {
   return { at, box: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, back }
 }
 
-// ── deleting: a screen alone, or with what comes after it ──
+// ── deleting: only the screens picked; what came after them stays where it was ──
 
 /** Every screen reached from the start (by any way, back ones too), leaving out the given screens. */
 function reached(f: Flow, gone: Set<string>): Set<string> {
@@ -236,28 +236,11 @@ function reached(f: Flow, gone: Set<string>): Set<string> {
 }
 
 /**
- * The screens that come after the given ones and that nothing else leads to: reached from them by ways on, and no
- * longer reached from the start once they are gone (a Game Over others lead to as well is never among them).
+ * The edits that delete screens, as one change. Whatever is left with no way from the start keeps the place it had on
+ * the map, instead of jumping into the rows.
  */
-export function screensAfter(f: Flow, ids: string[]): string[] {
-  const gone = new Set(ids)
-  const back = layoutFlow(f).back
-  const still = reached(f, gone)
-  const after = new Set<string>()
-  const go = (id: string): void => {
-    for (const l of f.links) if (l.from === id && !back.has(l.id) && !gone.has(l.to) && !after.has(l.to) && !still.has(l.to)) (after.add(l.to), go(l.to))
-  }
-  for (const id of ids) go(id)
-  // the start is never taken along (it can only be after them if it was among them)
-  return f.screens.filter((s) => after.has(s.id) && s.id !== f.start).map((s) => s.id)
-}
-
-/**
- * The edits that delete screens (with what comes after them, when asked), as one change. Whatever is left with no way
- * from the start keeps the place it had on the map, instead of jumping into the rows.
- */
-export function deleteOps(f: Flow, ids: string[], withAfter: boolean): FlowOp[] {
-  const all = [...new Set([...ids, ...(withAfter ? screensAfter(f, ids) : [])])].filter((id) => f.screens.some((s) => s.id === id))
+export function deleteOps(f: Flow, ids: string[]): FlowOp[] {
+  const all = [...new Set(ids)].filter((id) => f.screens.some((s) => s.id === id))
   const ops: FlowOp[] = all.map((id) => ({ op: 'remove_screen', screen: id }))
   const rest = applyFlowOps(f, ops)
   const still = reached(rest, new Set())

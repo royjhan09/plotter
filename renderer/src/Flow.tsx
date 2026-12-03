@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { applyFlowOps, CARD_H, CARD_W, deleteOps, flowSlots, isScreen, layoutFlow, moveScreenOps, screensAfter, type Flow, type FlowKind, type FlowOp, type FlowSlot } from '../../shared/flow'
+import { applyFlowOps, CARD_H, CARD_W, deleteOps, flowSlots, isScreen, layoutFlow, moveScreenOps, type Flow, type FlowKind, type FlowOp, type FlowSlot } from '../../shared/flow'
 import { DEVICE_RATIO, type Prototype, type ProtoScreen } from '../../shared/prototype'
 
 /**
@@ -10,7 +10,7 @@ import { DEVICE_RATIO, type Prototype, type ProtoScreen } from '../../shared/pro
  * (double-click), drag a card's handle onto another to link them and name the way (onto empty space: a new screen there),
  * retype or remove a way, drag a card onto a way to move it there in the order (above the first card: it starts),
  * double-click empty space for a new screen, select cards (a click, Ctrl+click, Ctrl+drag a box) and delete them with
- * Delete. The map moves freely: the wheel zooms round the pointer, dragging empty space pans. Every change is one step to undo; Plotter's changes arrive as one step too. Once the
+ * Delete (only those: what came after them stays where it was). The map moves freely: the wheel zooms round the pointer, dragging empty space pans. Every change is one step to undo; Plotter's changes arrive as one step too. Once the
  * prototype exists, each card shows its screen in miniature.
  */
 
@@ -21,7 +21,7 @@ const ZOOM_MIN = 0.3
 const ZOOM_MAX = 2
 const clampK = (k: number): number => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, k))
 /** what can be pressed on the map without it counting as empty space (panning, boxing, a new screen) */
-const ON_ITEM = '.flow-card, .flow-pill, .flow-zoom, .flow-ask, button, input'
+const ON_ITEM = '.flow-card, .flow-pill, .flow-zoom, button, input'
 /** how close a moved card's middle must come to a way for it to light, and how long it rests there before the map reflows */
 const REACH = 72
 const REST_MS = 320
@@ -43,10 +43,6 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: st
   const [undo, setUndo] = useState<Step[]>([])
   const [redo, setRedo] = useState<Step[]>([])
   const [sel, setSel] = useState<string[]>([])
-  // deleting screens that have screens after them nothing else leads to: just these, or those too
-  const [delAsk, setDelAsk] = useState<{ ids: string[]; after: string[] } | null>(null)
-  // the choice pointed at: the cards it would delete turn red, so the map shows what each does
-  const [delHover, setDelHover] = useState<'these' | 'all' | null>(null)
   // a box being drawn with Ctrl+drag (in map units); what it touches is picked when it is let go
   const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
   const [zoom, setZoom] = useState(1)
@@ -131,12 +127,12 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: st
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') return void (e.preventDefault(), e.shiftKey ? back(redo, setRedo, setUndo) : back(undo, setUndo, setRedo))
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') return void (e.preventDefault(), back(redo, setRedo, setUndo))
-      if (e.key === 'Escape' && delAsk) return setDelAsk(null)
-      if (e.key === 'Enter' && delAsk) return doDelete(false)
       const picked = sel.filter((id) => fRef.current?.screens.some((s) => s.id === id))
       if ((e.key === 'Delete' || e.key === 'Backspace') && picked.length) {
         e.preventDefault()
-        askDelete(picked)
+        const cur = fRef.current
+        if (cur) change(picked.length > 1 ? 'Delete screens' : 'Delete screen', deleteOps(cur, picked))
+        setSel([])
       }
     }
     window.addEventListener('keydown', onKey)
@@ -421,24 +417,6 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: st
       setNaming({ id, what: 'name' })
     }
   }
-  /** Deleting picked screens: at once when nothing hangs on them, else asking whether what comes after them goes too. */
-  const askDelete = (ids: string[]): void => {
-    const cur = fRef.current
-    if (!cur) return
-    const after = screensAfter(cur, ids)
-    if (after.length) return setDelAsk({ ids, after })
-    change(ids.length > 1 ? 'Delete screens' : 'Delete screen', deleteOps(cur, ids, false))
-    setSel([])
-  }
-  const doDelete = (withAfter: boolean): void => {
-    const cur = fRef.current
-    if (!cur || !delAsk) return
-    change(withAfter ? 'Delete screens' : delAsk.ids.length > 1 ? 'Delete screens' : 'Delete screen', deleteOps(cur, delAsk.ids, withAfter))
-    setDelAsk(null)
-    setDelHover(null)
-    setSel([])
-  }
-  const nameOf = (id: string): string => f.screens.find((s) => s.id === id)?.name ?? id
   // empty space: a drag pans the map, Ctrl+drag draws a box that picks what it touches, a click lets go of what is picked
   const onViewDown = (e: React.PointerEvent<HTMLDivElement>): void => {
     if (e.button !== 0 || (e.target as HTMLElement).closest(ON_ITEM)) return
@@ -523,7 +501,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: st
             return (
               <div
                 key={s.id}
-                className={`flow-card k-${s.kind} ${sel.includes(s.id) ? 'sel' : ''} ${delAsk && ((delHover && delAsk.ids.includes(s.id)) || (delHover === 'all' && delAsk.after.includes(s.id))) ? 'doomed' : delAsk?.after.includes(s.id) ? 'after' : ''} ${dragId === s.id ? 'moving' : ''} ${(linking?.over === s.id && linking.from !== s.id) || peeked?.to === s.id ? 'target' : ''}`}
+                className={`flow-card k-${s.kind} ${sel.includes(s.id) ? 'sel' : ''} ${dragId === s.id ? 'moving' : ''} ${(linking?.over === s.id && linking.from !== s.id) || peeked?.to === s.id ? 'target' : ''}`}
                 style={{ transform: `translate(${p.x}px, ${p.y}px)`, width: CARD_W, height: CARD_H }}
                 onPointerDown={(e) => startMove(e, s.id)}
               >
@@ -583,31 +561,6 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: st
           )}
           {box && <span className="flow-box" style={{ left: Math.min(box.x0, box.x1), top: Math.min(box.y0, box.y1), width: Math.abs(box.x1 - box.x0), height: Math.abs(box.y1 - box.y0) }} />}
         </div>
-        {delAsk && (
-          <div className="flow-ask" role="dialog" aria-label="Delete" onPointerLeave={() => setDelHover(null)}>
-            <svg className="flow-ask-bin" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5" />
-            </svg>
-            <button title={`Delete ${delAsk.ids.length > 1 ? `these ${delAsk.ids.length} screens` : nameOf(delAsk.ids[0]!)} (Enter)`} onPointerEnter={() => setDelHover('these')} onClick={() => doDelete(false)}>
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" aria-hidden="true">
-                <rect x="6" y="7" width="12" height="10" rx="2" />
-              </svg>
-              {delAsk.ids.length}
-            </button>
-            <button title={`Delete ${delAsk.ids.length > 1 ? 'them' : nameOf(delAsk.ids[0]!)} and what comes after: ${delAsk.after.map(nameOf).join(', ')}`} onPointerEnter={() => setDelHover('all')} onClick={() => doDelete(true)}>
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <rect x="7" y="2.5" width="10" height="7" rx="1.8" />
-                <path d="M12 9.5v3M7 12.5h10M7 12.5v2M17 12.5v2" />
-                <rect x="3" y="14.5" width="8" height="6" rx="1.6" />
-                <rect x="13" y="14.5" width="8" height="6" rx="1.6" />
-              </svg>
-              {delAsk.ids.length + delAsk.after.length}
-            </button>
-            <button className="cancel" title="Cancel (Esc)" onClick={() => setDelAsk(null)}>
-              ×
-            </button>
-          </div>
-        )}
         <div className="flow-zoom">
           <button title="Zoom out" onClick={() => view.current && zoomAt(cam.current.k / 1.2, view.current.clientWidth / 2, view.current.clientHeight / 2)}>
             −
