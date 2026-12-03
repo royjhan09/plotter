@@ -49,8 +49,8 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
   // the camera: where the map's origin is in the view, and its scale; written straight to the canvas's style
   const cam = useRef({ x: 0, y: 0, k: 1 })
   const view = useRef<HTMLDivElement>(null)
-  const [naming, setNaming] = useState<{ id: string; what: 'name' | 'note' } | null>(null)
-  const [wording, setWording] = useState<string | null>(null)
+  // a screen or a way open in the small editing card (double-click; or just made, to name it)
+  const [edit, setEdit] = useState<{ kind: 'screen' | 'way'; id: string } | null>(null)
   const [linking, setLinking] = useState<{ from: string; x: number; y: number; x0: number; y0: number; over: string | null } | null>(null)
   // the way back under the pointer (its arc is drawn while pointed at)
   const [peek, setPeek] = useState<string | null>(null)
@@ -362,7 +362,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
       const next = change('Move screen', ops)
       const to = slot && !('first' in slot) ? slot.to : cur.start
       const made = next?.links.find((l) => l.from === sid && l.to === to && l.action === 'go on' && !cur.links.some((x) => x.id === l.id))
-      if (made) setWording(made.id)
+      if (made) setEdit({ kind: 'way', id: made.id })
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
@@ -401,7 +401,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
     if (l.over === l.from) return
     const next = change('Link screens', [{ op: 'link', from: l.from, to: l.over, action: 'go on' }])
     const made = next?.links.find((x) => x.from === l.from && x.to === l.over && x.action === 'go on')
-    if (made) setWording(made.id)
+    if (made) setEdit({ kind: 'way', id: made.id })
   }
   /** A new screen where it is put (the middle of the view for + Screen), named in place; from a handle, linked to it. */
   const addScreen = (spotAt?: { x: number; y: number }, from?: string): void => {
@@ -417,9 +417,10 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
     const next = change(from ? 'Add screen and way' : 'Add screen', [{ op: 'add_screen', id, name: `Screen ${n}`, kind: 'app', at: spot }, ...(from ? [{ op: 'link', from, to: id, action: 'go on' } as FlowOp] : [])])
     if (next?.screens.some((s) => s.id === id)) {
       setSel([id])
-      setNaming({ id, what: 'name' })
+      setEdit({ kind: 'screen', id })
     }
   }
+  const nameOf = (sid: string): string => f.screens.find((x) => x.id === sid)?.name ?? sid
   // empty space: a drag pans the map, Ctrl+drag draws a box that picks what it touches, a click lets go of what is picked
   const onViewDown = (e: React.PointerEvent<HTMLDivElement>): void => {
     if (e.button !== 0 || (e.target as HTMLElement).closest(ON_ITEM)) return
@@ -485,7 +486,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
           </button>
         </span>
       </div>
-      <div ref={view} className="flow-view" onPointerDown={onViewDown} onDoubleClick={(e) => !(e.target as HTMLElement).closest(ON_ITEM) && addScreen((({ x, y }) => ({ x: x - CARD_W / 2, y: y - CARD_H / 2 }))(toMap(e.clientX, e.clientY)))}>
+      <div ref={view} className="flow-view" onPointerDown={onViewDown} onScroll={(e) => ((e.currentTarget.scrollTop = 0), (e.currentTarget.scrollLeft = 0))}>
         <div ref={canvas} className={`flow-canvas ${linking ? 'linking' : ''} ${dragId ? 'moving' : ''} ${focusing ? 'focusing' : ''}`} onPointerMove={moveLink} onPointerUp={endLink}>
           <svg className="flow-lines" width="1" height="1" aria-hidden="true">
             <defs>
@@ -494,7 +495,10 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
               </marker>
             </defs>
             {ways.map((w) => (
-              <path key={w.l.id} className={`flow-line ${w.back ? 'back' : ''} ${touches(w.l) ? 'lit' : ''}`} d={w.d} markerEnd="url(#flow-tip)" />
+              <g key={w.l.id}>
+                <path className={`flow-line ${w.back ? 'back' : ''} ${touches(w.l) ? 'lit' : ''}`} d={w.d} markerEnd="url(#flow-tip)" />
+                <path className="flow-line-hit" d={w.d} onDoubleClick={() => setEdit({ kind: 'way', id: w.l.id })} />
+              </g>
             ))}
             {lit && <path className="flow-target" d={`M ${lit[0]} ${lit[1]} L ${lit[2]} ${lit[3]}`} />}
             {lit && <circle className="flow-target-dot" cx={(lit[0] + lit[2]) / 2} cy={(lit[1] + lit[3]) / 2} r="6" />}
@@ -511,17 +515,11 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
                 className={`flow-card k-${s.kind} ${sel.includes(s.id) ? 'sel' : near.has(s.id) ? 'near' : ''} ${dragId === s.id ? 'moving' : ''} ${(linking?.over === s.id && linking.from !== s.id) || peeked?.to === s.id ? 'target' : ''}`}
                 style={{ transform: `translate(${p.x}px, ${p.y}px)`, width: CARD_W, height: CARD_H }}
                 onPointerDown={(e) => startMove(e, s.id)}
-                onDoubleClick={(e) => onOpen && isScreen(s) && !(e.target as HTMLElement).closest('b, .flow-note, input, button, .flow-return, .flow-handle') && onOpen(s)}
+                onDoubleClick={(e) => !(e.target as HTMLElement).closest('button, .flow-return, .flow-handle') && setEdit({ kind: 'screen', id: s.id })}
               >
                 <div className="flow-card-top">
                   {shown.start === s.id && <span className="flow-start">Start</span>}
-                  {naming?.id === s.id && naming.what === 'name' ? (
-                    <input className="flow-edit" autoFocus defaultValue={s.name} aria-label="Screen name" onBlur={(e) => (e.target.value.trim() && e.target.value !== s.name && change('Rename screen', [{ op: 'update_screen', screen: s.id, name: e.target.value }]), setNaming(null))} onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape') && (e.target as HTMLInputElement).blur()} />
-                  ) : (
-                    <b title="Double-click to rename" onDoubleClick={() => setNaming({ id: s.id, what: 'name' })}>
-                      {s.name}
-                    </b>
-                  )}
+                  <b>{s.name}</b>
                   <button className="flow-kind" title={`${KIND[s.kind].what}: click to make it ${KIND[KIND[s.kind].next].what.toLowerCase()}`} onClick={() => change('Kind', [{ op: 'update_screen', screen: s.id, kind: KIND[s.kind].next }])}>
                     {KIND[s.kind].name}
                   </button>
@@ -530,45 +528,75 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
                   <button className="flow-mini-open" title={`Open ${s.name} in the prototype`} onClick={() => onOpen?.(s)}>
                     <Mini screen={mini} proto={proto!} />
                   </button>
-                ) : naming?.id === s.id && naming.what === 'note' ? (
-                  <input className="flow-edit note" autoFocus defaultValue={s.note ?? ''} placeholder={s.kind === 'step' ? 'What happens' : 'What is on it'} aria-label={s.kind === 'step' ? 'What happens' : 'What is on the screen'} onBlur={(e) => (e.target.value !== (s.note ?? '') && change('Screen note', [{ op: 'update_screen', screen: s.id, note: e.target.value }]), setNaming(null))} onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape') && (e.target as HTMLInputElement).blur()} />
                 ) : (
-                  <p className="flow-note" title="Double-click to change" onDoubleClick={() => setNaming({ id: s.id, what: 'note' })}>
-                    {s.note || '—'}
-                  </p>
+                  <p className="flow-note">{s.note || '—'}</p>
                 )}
                 {returns.length > 0 && (
                   <div className="flow-returns">
-                    {returns.map((l) =>
-                      wording === l.id ? (
-                        <input key={l.id} className="flow-return editing" autoFocus defaultValue={l.action} aria-label="What moves the user back" onBlur={(e) => (e.target.value.trim() && e.target.value.trim() !== l.action && change('Name the way', [{ op: 'update_link', id: l.id, action: e.target.value }]), setWording(null))} onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape') && (e.target as HTMLInputElement).blur()} />
-                      ) : (
-                        <span key={l.id} className="flow-return" title={`${l.action} → back to ${f.screens.find((x) => x.id === l.to)?.name ?? '?'} (double-click to rename)`} onPointerEnter={() => setPeek(l.id)} onPointerLeave={() => setPeek(null)} onDoubleClick={() => setWording(l.id)}>
-                          ↩ {f.screens.find((x) => x.id === l.to)?.name}
-                          <button title="Remove this way" onClick={() => (change('Remove way', [{ op: 'unlink', id: l.id }]), setPeek(null))}>
-                            ×
-                          </button>
-                        </span>
-                      )
-                    )}
+                    {returns.map((l) => (
+                      <span key={l.id} className="flow-return" title={`${l.action} → back to ${f.screens.find((x) => x.id === l.to)?.name ?? '?'}`} onPointerEnter={() => setPeek(l.id)} onPointerLeave={() => setPeek(null)} onDoubleClick={(e) => (e.stopPropagation(), setEdit({ kind: 'way', id: l.id }))}>
+                        ↩ {f.screens.find((x) => x.id === l.to)?.name}
+                        <button title="Remove this way" onClick={() => (change('Remove way', [{ op: 'unlink', id: l.id }]), setPeek(null))}>
+                          ×
+                        </button>
+                      </span>
+                    ))}
                   </div>
                 )}
                 <span className="flow-handle" title="Drag onto another screen to link them, or onto empty space for a new one" onPointerDown={(e) => startLink(e, s.id)} />
               </div>
             )
           })}
-          {ways.filter((w) => !w.back).map((w) =>
-            wording === w.l.id ? (
-              <input key={w.l.id} className="flow-pill editing" style={{ left: pills.get(w.l.id)?.x ?? w.mid.x, top: pills.get(w.l.id)?.y ?? w.mid.y }} autoFocus defaultValue={w.l.action === 'go on' ? '' : w.l.action} placeholder="click Play" aria-label="What moves the user on" onBlur={(e) => (e.target.value.trim() && e.target.value.trim() !== w.l.action && change('Name the way', [{ op: 'update_link', id: w.l.id, action: e.target.value }]), setWording(null))} onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape') && (e.target as HTMLInputElement).blur()} />
-            ) : (
-              <span key={w.l.id} className={`flow-pill ${touches(w.l) ? 'near' : ''}`} style={{ left: pills.get(w.l.id)?.x ?? w.mid.x, top: pills.get(w.l.id)?.y ?? w.mid.y, maxWidth: pills.get(w.l.id)?.max ?? PILL_MAX }} title={`${w.l.action} (double-click to rename)`} onDoubleClick={() => setWording(w.l.id)}>
+          {ways
+            .filter((w) => !w.back)
+            .map((w) => (
+              <span key={w.l.id} className={`flow-pill ${touches(w.l) ? 'near' : ''}`} style={{ left: pills.get(w.l.id)?.x ?? w.mid.x, top: pills.get(w.l.id)?.y ?? w.mid.y, maxWidth: pills.get(w.l.id)?.max ?? PILL_MAX }} title={w.l.action} onDoubleClick={() => setEdit({ kind: 'way', id: w.l.id })}>
                 <span className="flow-pill-text">{w.l.action}</span>
                 <button title="Remove this way" onClick={() => change('Remove way', [{ op: 'unlink', id: w.l.id }])}>
                   ×
                 </button>
               </span>
-            )
-          )}
+            ))}
+          {edit?.kind === 'screen' &&
+            (() => {
+              const s = f.screens.find((x) => x.id === edit.id)
+              if (!s) return null
+              const p = at(s.id)
+              return (
+                <ScreenEdit
+                  key={s.id}
+                  screen={s}
+                  at={{ x: p.x, y: p.y + CARD_H + 10 }}
+                  k={zoom}
+                  onDone={(patch) => {
+                    setEdit(null)
+                    if (patch) change('Edit screen', [{ op: 'update_screen', screen: s.id, ...patch }])
+                  }}
+                />
+              )
+            })()}
+          {edit?.kind === 'way' &&
+            (() => {
+              const l = f.links.find((x) => x.id === edit.id)
+              if (!l) return null
+              const w = ways.find((x) => x.l.id === l.id)
+              const a = at(l.from)
+              const spot = pills.get(l.id) ?? w?.mid ?? { x: a.x + CARD_W / 2, y: a.y + CARD_H }
+              return (
+                <WayEdit
+                  key={l.id}
+                  action={l.action}
+                  from={nameOf(l.from)}
+                  to={nameOf(l.to)}
+                  at={{ x: spot.x, y: spot.y + 16 }}
+                  k={zoom}
+                  onDone={(action) => {
+                    setEdit(null)
+                    if (action !== null && action !== l.action) change('Name the way', [{ op: 'update_link', id: l.id, action }])
+                  }}
+                />
+              )
+            })()}
           {box && <span className="flow-box" style={{ left: Math.min(box.x0, box.x1), top: Math.min(box.y0, box.y1), width: Math.abs(box.x1 - box.x0), height: Math.abs(box.y1 - box.y0) }} />}
         </div>
         <div className="flow-zoom">
@@ -586,6 +614,77 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
       </div>
     </div>
   )
+}
+
+/**
+ * The small card a screen is edited in (double-click it): its name, what is on it (what happens, for a step) and its
+ * kind. Enter or a click away keeps the changes, Esc drops them. It keeps its size at any zoom.
+ */
+function ScreenEdit({ screen, at, k, onDone }: { screen: FlowScreen; at: { x: number; y: number }; k: number; onDone: (patch: { name?: string; note?: string; kind?: FlowKind } | null) => void }): React.JSX.Element {
+  const [name, setName] = useState(screen.name)
+  const [note, setNote] = useState(screen.note ?? '')
+  const [kind, setKind] = useState<FlowKind>(screen.kind)
+  const done = (keep: boolean): void => {
+    if (!keep) return onDone(null)
+    const patch: { name?: string; note?: string; kind?: FlowKind } = {}
+    if (name.trim() && name.trim() !== screen.name) patch.name = name.trim()
+    if (note.trim() !== (screen.note ?? '')) patch.note = note.trim()
+    if (kind !== screen.kind) patch.kind = kind
+    onDone(Object.keys(patch).length ? patch : null)
+  }
+  const box = useClickAway(() => done(true))
+  const first = useFocusInPlace()
+  return (
+    <div ref={box} className="flow-editor" style={{ left: at.x, top: at.y, scale: String(1 / k) }} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onKeyDown={(e) => (e.key === 'Escape' ? done(false) : e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), done(true)))}>
+      <input ref={first} value={name} aria-label="Name" onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} />
+      <textarea rows={2} value={note} placeholder={kind === 'step' ? 'What happens' : 'What is on it'} aria-label={kind === 'step' ? 'What happens' : 'What is on the screen'} onChange={(e) => setNote(e.target.value)} />
+      <span className="flow-editor-kinds" role="radiogroup" aria-label="Kind">
+        {(['app', 'game', 'step'] as FlowKind[]).map((x) => (
+          <button key={x} role="radio" aria-checked={kind === x} className={kind === x ? 'on' : ''} title={KIND[x].what} onClick={() => setKind(x)}>
+            {KIND[x].name}
+          </button>
+        ))}
+      </span>
+    </div>
+  )
+}
+
+/** The small card a way is edited in (double-click it or its label): what moves the user on, from one screen to the next. */
+function WayEdit({ action, from, to, at, k, onDone }: { action: string; from: string; to: string; at: { x: number; y: number }; k: number; onDone: (action: string | null) => void }): React.JSX.Element {
+  const [text, setText] = useState(action === 'go on' ? '' : action)
+  const done = (keep: boolean): void => onDone(keep && text.trim() ? text.trim() : null)
+  const box = useClickAway(() => done(true))
+  const first = useFocusInPlace()
+  return (
+    <div ref={box} className="flow-editor way" style={{ left: at.x, top: at.y, scale: String(1 / k) }} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onKeyDown={(e) => (e.key === 'Escape' ? done(false) : e.key === 'Enter' && (e.preventDefault(), done(true)))}>
+      <small>
+        {from} → {to}
+      </small>
+      <input ref={first} value={text} placeholder="click Play" aria-label="What moves the user on" onFocus={(e) => e.target.select()} onChange={(e) => setText(e.target.value)} />
+    </div>
+  )
+}
+
+/** A field that takes the keyboard when it appears, without scrolling the map to it (the map moves by its camera). */
+function useFocusInPlace(): React.RefObject<HTMLInputElement | null> {
+  const ref = useRef<HTMLInputElement | null>(null)
+  useEffect(() => ref.current?.focus({ preventScroll: true }), [])
+  return ref
+}
+
+/** A ref for a floating card that calls back when the pointer goes down anywhere outside it. */
+function useClickAway(onAway: () => void): React.RefObject<HTMLDivElement | null> {
+  const ref = useRef<HTMLDivElement | null>(null)
+  const cb = useRef(onAway)
+  cb.current = onAway
+  useEffect(() => {
+    const down = (e: PointerEvent): void => {
+      if (ref.current && !ref.current.contains(e.target as Node)) cb.current()
+    }
+    window.addEventListener('pointerdown', down, true)
+    return () => window.removeEventListener('pointerdown', down, true)
+  }, [])
+  return ref
 }
 
 /** A card's kind, as its chip names it; a click moves it on to the next. */
