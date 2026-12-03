@@ -5433,7 +5433,12 @@ body.resizing-side webview {
 /* Design kits | Brands: two page titles, the other one greyed */
 .kits-views {
   display: flex;
-  gap: 18px;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+/* a title never breaks: the row moves whole titles to a new line instead */
+.kits-views button {
+  white-space: nowrap;
 }
 .kits-views button {
   border: 0;
@@ -16607,9 +16612,10 @@ button.todos-group-head {
 }
 .pxe-files-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px 16px;
   margin: 10px 0 18px;
 }
 .pxe-files-head h1 {

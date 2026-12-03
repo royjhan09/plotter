@@ -17,14 +17,12 @@ import { pageActed } from './appEvents'
  */
 
 export const PAGE_NAMES: Record<PageKind, string> = {
-  company: 'the Company page (a company: its projects, team chats, the org chart of roles and how they work together)',
-  roles: 'the Roles page (the roles: ChatGPT with a job, its skills, plugins and look)',
+  company: 'the Company page (a company: its projects, team chats, the org chart of roles and how they work together, and on its Roles tab every role: ChatGPT with a job, its skills, plugins and look)',
   market: 'the Market (plugins, skills and abilities)',
-  lab: 'the Lab (ideas to try and their tests)',
   pixel: 'the Pixel editor (sprites: layers, frames, animation tags; Claude Code draws on them with its pixel tools)',
   assets: 'the Assets page (the asset library: built-in pieces and sounds, and the pictures, sounds, music and voice the user brought in or kept from the AI, each with its area, tags, words and licence)',
   kits: 'the Design kits page (design rules, components and brands)',
-  settings: 'Settings',
+  settings: 'Settings (its sections, the Lab of ideas to try among them)',
   project: 'a project page (its chats, shared memory and roles)'
 }
 
@@ -200,7 +198,7 @@ export function pageSetup(page: PageKind, model: string): { instructions: string
   const where = `You are Plotter's agent, talking to the user in a small speech bubble beside ${PAGE_NAMES[page] ?? page}. Questions are probably about it. Keep replies short: a few lines, no headings or tables.`
   const how = `You can do on this page whatever the user can do by hand: look with page_state (it gives the ids), act with page_action. When they ask for something plain (switch this, add that, rename it), just do it and say what you did. When the ask is open (set up a team, reorganise) or the change is big, say in a few lines what you would do and ask first. Always ask before removing or clearing anything. Keys, tokens and signing in stay with the user: say where to do it.`
   const tools = pageTools(page)
-  if ((page === 'company' || page === 'roles') && COMPANY) {
+  if (page === 'company' && COMPANY) {
     const company = companyTools(model).filter((t) => (page === 'company' ? ['company_overview', 'create_role', 'start_team_chat'] : ['company_overview', 'create_role']).includes(t.name))
     return {
       instructions: `${where}\n${how} Start with company_overview. Make roles the job needs that they do not have (create_role, then place them), reuse the ones they have, and keep teams small.`,
@@ -234,16 +232,11 @@ const PAGE_ACTIONS: Record<PageKind, Record<string, string>> = {
     'company:unlink': '(linkId) remove a working relation',
     'company:setPrefer': '("cost" | "speed") what combining roles favours',
     'roles:remove': '(roleId) delete a role',
-    'roles:restore': '(roleId) bring back a retired role'
-  },
-  roles: {
-    'roles:remove': '(roleId) delete a role',
     'roles:restore': '(roleId) bring back a retired role',
     'roles:link': '(roleId, kind: skill|plugin|tool, refId, on: boolean) give a role one of the user\'s skills or plugins, or take it away',
     'roles:dismissIdea': '(roleId, ideaName) drop a suggestion',
     'roles:grantWish': '(roleId, tool, give: boolean) give or refuse a tool it asked for',
-    'roles:suggestMore': '(roleId) suggest more skills and plugins for its job',
-    'company:place': '(roleId, reportsTo: "you" | roleId | null) put a role on the chart'
+    'roles:suggestMore': '(roleId) suggest more skills and plugins for its job'
   },
   market: {
     'plugins:addPopular': '(popularId) add a popular plugin that needs no key (one that needs a key or sign-in: tell the user to add it from its page)',
@@ -263,14 +256,6 @@ const PAGE_ACTIONS: Record<PageKind, Record<string, string>> = {
     'assets:update': '(assetId, {name?, area?, tags?: [], about?, does?, license?}) rename, re-sort or retag an asset, or record its licence (not built-in ones)',
     'assets:remove': '(assetId) take an asset out of the library, with its file (pieces already placed keep their copy)',
     'assets:organize': '(assetIds) have the AI name and sort them again'
-  },
-  lab: {
-    'lab:add': '({title, claim}) a new idea to test',
-    'lab:update': '(ideaId, change) change an idea (title, claim, status)',
-    'lab:remove': '(ideaId) delete an idea',
-    'lab:run': '(ideaId, {kind: "check"}) run its check',
-    'lab:stop': '(ideaId) stop a running test',
-    'lab:setCapture': '(on: boolean) whether chats note ideas for the Lab'
   },
   kits: {
     'kits:get': '(kitId) a kit\'s rules, tokens and components',
@@ -296,7 +281,13 @@ const PAGE_ACTIONS: Record<PageKind, Record<string, string>> = {
     'connectors:setEnabled': '(google|notion, on: boolean) use a connection in chats or not',
     'connectors:disconnect': '(google|notion) disconnect it',
     'theme:set': '("light" | "dark") the app\'s look',
-    'images:setOn': '(on: boolean) image generation on or off'
+    'images:setOn': '(on: boolean) image generation on or off',
+    'lab:add': '({title, claim}) a new idea to test (Settings › Lab)',
+    'lab:update': '(ideaId, change) change an idea (title, claim, status)',
+    'lab:remove': '(ideaId) delete an idea',
+    'lab:run': '(ideaId, {kind: "check"}) run its check',
+    'lab:stop': '(ideaId) stop a running test',
+    'lab:setCapture': '(on: boolean) whether chats note ideas for the Lab'
   },
   project: {
     'projects:rename': '(projectId, name)',
@@ -316,13 +307,11 @@ const PAGE_ACTIONS: Record<PageKind, Record<string, string>> = {
 /** What each page shows, read the way the page reads it. */
 const PAGE_READS: Record<PageKind, string[]> = {
   company: ['company:get', 'company:list', 'roles:list', 'projects:list'],
-  roles: ['roles:list'],
   market: ['plugins:list', 'skills:list', 'market:list', 'plugins:popular', 'plugins:catalog', 'images:status'],
-  lab: ['lab:get'],
   pixel: ['pixel:list'],
   assets: ['assets:counts', 'assets:find'],
   kits: ['kits:list', 'brands:list'],
-  settings: ['features:get', 'memory:list', 'connectors:list', 'images:status'],
+  settings: ['features:get', 'memory:list', 'connectors:list', 'images:status', 'lab:get'],
   project: ['projects:list', 'roles:list', 'kits:list', 'brands:list']
 }
 

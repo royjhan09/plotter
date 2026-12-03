@@ -3,6 +3,7 @@ import { ASSET_KINDS, type Asset, type AssetKind } from '../../shared/assets'
 import { AssetTile, clean, crisp, useAiFind, useAssetImport } from './AssetLibrary'
 import { playAsset } from './sfx'
 import './assetLibrary.css'
+import { LibraryTitles, type LibraryPage } from './LibraryTitles'
 
 /**
  * The asset library as a page: everything to build with, by kind (tabs with counts) and by area, searched as on a
@@ -25,7 +26,7 @@ const SOURCE_NAME: Record<Asset['source'], string> = { 'built-in': 'Comes with P
 const PALETTE = ['var(--cream)', 'var(--surface)', 'var(--orange)', 'var(--ink)']
 const unlicensed = (a: Asset): boolean => a.source === 'imported' && !a.license?.trim()
 
-export function AssetsPage({ start, toast }: { start: AssetKind | null; toast: (m: string) => void }): React.JSX.Element {
+export function AssetsPage({ start, toast, onLibrary }: { start: AssetKind | null; toast: (m: string) => void; onLibrary: (page: LibraryPage) => void }): React.JSX.Element {
   const [kind, setKind] = useState<AssetKind>(start ?? 'piece')
   const [query, setQuery] = useState('')
   const [show, setShow] = useState<Show>('all')
@@ -66,7 +67,7 @@ export function AssetsPage({ start, toast }: { start: AssetKind | null; toast: (
     <div className={`market-page assets-page ${bring.dropping ? 'dropping' : ''}`} {...bring.dropProps}>
       <div className="market-inner">
         <div className="ap-head">
-          <h2>Assets</h2>
+          <LibraryTitles on="assets" onGo={onLibrary} />
           <span className="ap-tools">
             <input className="assets-search" type="search" value={query} placeholder="Search: coin, forest, jump…" aria-label="Search the library" onChange={(e) => setQuery(e.target.value)} />
             <span className="ap-add" onPointerDown={(e) => e.stopPropagation()}>

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
+import { LAB, Lab } from '@private/renderer/pages'
 import type { ChatMetaPatch, ChatSummary, ConnectorStatus, Features, ImageKeyStatus, MarketTool, Memory, PythonStatus, ToolApproval } from '../../shared/api'
 import type { Theme } from './theme'
 import { ADVICE_LABEL, VISIBILITY } from './visibility'
@@ -7,7 +8,7 @@ import { tint } from './tint'
 
 const api = window.plotter
 
-export type Tab = 'account' | 'general' | 'features' | 'images' | 'memory' | 'connectors' | 'archived' | 'visibility'
+export type Tab = 'account' | 'general' | 'features' | 'images' | 'memory' | 'connectors' | 'lab' | 'archived' | 'visibility'
 
 const FEATURE_INFO: { key: keyof Features; name: string; text: string }[] = [
   { key: 'webSearch', name: 'Web search', text: 'Search the web and open links you give. Your question is sent to the web search.' },
@@ -94,6 +95,12 @@ export function NavIcon({ tab }: { tab: Tab | 'back' }): React.JSX.Element {
           <path d="M12 3v18" />
         </svg>
       )
+    case 'lab':
+      return (
+        <svg {...p}>
+          <path d="M9.5 3.5h5M10.5 3.5v6L5 19a1.5 1.5 0 0 0 1.3 2h11.4a1.5 1.5 0 0 0 1.3-2l-5.5-9.5v-6M7.5 14.5h9" />
+        </svg>
+      )
     case 'archived':
       return (
         <svg {...p}>
@@ -116,6 +123,7 @@ export const NAV: { group: string; items: { tab: Tab; label: string; words: stri
       { tab: 'connectors', label: 'Connections', words: 'connectors connections plugins google gmail calendar drive notion permissions sign in mcp' }
     ]
   },
+  ...(LAB ? [{ group: 'Ideas', items: [{ tab: 'lab' as Tab, label: 'Lab', words: 'lab ideas tests experiments claims try' }] }] : []),
   {
     group: 'Data',
     items: [
@@ -187,6 +195,11 @@ export function Settings(props: SettingsProps): React.JSX.Element {
           {tab === 'connectors' && <ConnectorsTab onOpenMarket={props.onOpenMarket} />}
           {tab === 'archived' && <ArchivedTab {...props} />}
           {tab === 'visibility' && <VisibilityTab />}
+          {tab === 'lab' && LAB && (
+            <Suspense fallback={<div className="page-loading" />}>
+              <Lab embedded onClose={onClose} onOpenChat={props.onOpenChat} />
+            </Suspense>
+          )}
         </div>
       </section>
     </div>

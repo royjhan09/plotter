@@ -1,0 +1,29 @@
+import { PIXEL } from '@private/renderer/pages'
+import { KITS } from '@private/renderer/Kits'
+
+/**
+ * The Library's pages share one title row (what you build with): Assets, Sprites, Design kits, Brands and Performance,
+ * at the page-title size, the open one in ink and the others grey; a click opens that page in place.
+ */
+
+export type LibraryPage = 'assets' | 'sprites' | 'kits' | 'brands' | 'perf'
+
+const PAGES: { id: LibraryPage; label: string; title: string; on: () => boolean }[] = [
+  { id: 'assets', label: 'Assets', title: 'Art, sounds, music and voice to build with', on: () => true },
+  { id: 'sprites', label: 'Sprites', title: 'Pixel art, drawn by hand and by Claude Code', on: () => PIXEL },
+  { id: 'kits', label: 'Design kits', title: 'Rules and pieces for every app', on: () => KITS },
+  { id: 'brands', label: 'Brands', title: 'Each app’s colours, type and logo', on: () => KITS },
+  { id: 'perf', label: 'Performance', title: 'How fast every app must be, and how', on: () => KITS }
+]
+
+export function LibraryTitles({ on, onGo }: { on: LibraryPage; onGo: (page: LibraryPage) => void }): React.JSX.Element {
+  return (
+    <div className="kits-views library-titles" role="tablist" aria-label="Library">
+      {PAGES.filter((p) => p.on()).map((p) => (
+        <button key={p.id} role="tab" aria-selected={on === p.id} className={on === p.id ? 'on' : ''} title={p.title} onClick={() => on !== p.id && onGo(p.id)}>
+          {p.label}
+        </button>
+      ))}
+    </div>
+  )
+}

@@ -17,15 +17,15 @@ import { CLAUDE_CODE } from '@private/renderer/ClaudeCode'
 import { ChatPane, announceRename, cleanError } from './ChatPane'
 import { RailIcon } from './RailIcon'
 // the Market, Company and Lab pages load the first time they open (not with the app)
-import { COMPANY, LAB, MARKET, PIXEL, Company, Lab, Market, Pixel } from '@private/renderer/pages'
+import { COMPANY, MARKET, Company, Market, Pixel } from '@private/renderer/pages'
 import { ApprovalPrompt } from '@private/renderer/Approvals'
 import { BROWSER, BrowserPane, queueBrowserOpen } from '@private/renderer/Browser'
-import { KITS, Kits } from '@private/renderer/Kits'
-import { ROLES, Roles } from '@private/renderer/Roles'
+import { Kits } from '@private/renderer/Kits'
 import { RolesContext } from './roles'
 import { PAGE_TITLE, RAIL_PANELS, RailPanel, type PagePanel, type PanelGo } from '@private/renderer/RailPanels'
 import icon from '../../assets/sprout.svg'
 import type { AssetKind } from '../../shared/assets'
+import type { LibraryPage } from './LibraryTitles'
 import { warmMarkdown } from './LazyMarkdown'
 // the asset library's page loads the first time it opens
 const AssetsPage = lazy(() => import('./AssetsPage').then((m) => ({ default: m.AssetsPage })))
@@ -194,15 +194,11 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   const [marketStart, setMarketStart] = useState<{ popularId?: string; query?: string; page?: 'plugins' | 'skills' | 'abilities'; pluginId?: string; toolId?: string; gameTool?: string } | null>(null)
   // a role or kit to open at, when a rail panel's item was clicked
   const [roleStart, setRoleStart] = useState<string | null>(null)
-  const [kitsStart, setKitsStart] = useState<{ kitId?: string; brandId?: string; perf?: boolean } | null>(null)
-  // Roles: ChatGPT chats with a job and their own look
-  const [rolesOpen, setRolesOpen] = useState(false)
+  const [kitsStart, setKitsStart] = useState<{ kitId?: string; brandId?: string; perf?: boolean; view?: 'kits' | 'brands' | 'perf' } | null>(null)
   const [companyOpen, setCompanyOpen] = useState(false)
   // which tab the Company page opens at: the open company, or all companies
   // the Company icon opens the list of companies; a company opens from there (or from the rail's panel)
   const [companyTab, setCompanyTab] = useState<'company' | 'companies'>('companies')
-  // the Lab: untested ideas, and the tests you chose to run
-  const [labOpen, setLabOpen] = useState(false)
   // the pixel editor: sprites drawn by hand and by Claude Code
   const [pixelOpen, setPixelOpen] = useState(false)
   // a sprite to open at, when one was picked in the rail's panel (null: the list of sprites)
@@ -249,9 +245,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   const openSettings = (tab: SettingsTab): void => {
     setMarketOpen(false)
     setKitsOpen(false)
-    setRolesOpen(false)
     setCompanyOpen(false)
-    setLabOpen(false)
     setPixelOpen(false)
     setAssetsOpen(false)
     setProjectOpen(null)
@@ -300,14 +294,10 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
       ? 'market'
       : kitsOpen
         ? 'kits'
-        : rolesOpen
-          ? 'roles'
-          : openProject
+        : openProject
             ? 'project'
             : companyOpen
               ? 'company'
-              : labOpen
-                ? 'lab'
                 : pixelOpen
                   ? 'pixel'
                   : assetsOpen
@@ -318,13 +308,23 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setSettingsOpen(false)
     setMarketOpen(false)
     setKitsOpen(false)
-    setRolesOpen(false)
     setCompanyOpen(false)
-    setLabOpen(false)
     setPixelOpen(false)
     setAssetsOpen(false)
     setProjectOpen(null)
     setPanel(null)
+  }
+  // the Library's pages (one rail icon): opened at one, the last one opened next time
+  const lastLibrary = (): LibraryPage => {
+    const kept = localStorage.getItem('plotter.library.page')
+    return kept === 'sprites' || kept === 'kits' || kept === 'brands' || kept === 'perf' ? kept : 'assets'
+  }
+  const openLibrary = (page: LibraryPage): void => {
+    closePages()
+    localStorage.setItem('plotter.library.page', page)
+    if (page === 'assets') (setAssetsStart((x) => ({ kind: null, n: x.n + 1 })), setAssetsOpen(true))
+    else if (page === 'sprites') (setPixelStart((x) => ({ path: null, n: x.n + 1 })), setPixelOpen(true))
+    else (setKitsStart({ view: page }), setKitsOpen(true))
   }
   // where an item in a rail panel leads: its page, opened at that item
   const panelGo: PanelGo = {
@@ -332,10 +332,10 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     company: (tab?: 'company' | 'companies') => (closePages(), setCompanyTab(tab === 'company' ? 'company' : 'companies'), setCompanyOpen(true)),
     project: (id) => (closePages(), setProjectOpen(id)),
     chat: (id) => (closePages(), openChat(id)),
-    lab: () => (closePages(), setLabOpen(true)),
+    lab: () => (setPanel(null), openSettings('lab')),
     pixel: (path) => (closePages(), setPixelStart((s) => ({ path: path ?? null, n: s.n + 1 })), setPixelOpen(true)),
     assets: (kind) => (closePages(), setAssetsStart((s) => ({ kind: kind ?? null, n: s.n + 1 })), setAssetsOpen(true)),
-    role: (id) => (closePages(), setRoleStart(id ?? null), setRolesOpen(true)),
+    role: (id) => (closePages(), setRoleStart(id ?? null), setCompanyTab('company'), setCompanyOpen(true)),
     kits: (open) => (closePages(), setKitsStart(open), setKitsOpen(true)),
     settings: (tab) => (setPanel(null), openSettings(tab))
   }
@@ -381,9 +381,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setSettingsOpen(false)
     setMarketOpen(false)
     setKitsOpen(false)
-    setRolesOpen(false)
     setCompanyOpen(false)
-    setLabOpen(false)
     setPixelOpen(false)
     setAssetsOpen(false)
     setProjectOpen(null)
@@ -402,9 +400,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setSettingsOpen(false)
     setMarketOpen(false)
     setKitsOpen(false)
-    setRolesOpen(false)
     setCompanyOpen(false)
-    setLabOpen(false)
     setPixelOpen(false)
     setAssetsOpen(false)
     setProjectOpen(null)
@@ -417,9 +413,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setSettingsOpen(false)
     setMarketOpen(false)
     setKitsOpen(false)
-    setRolesOpen(false)
     setCompanyOpen(false)
-    setLabOpen(false)
     setPixelOpen(false)
     setAssetsOpen(false)
     setProjectOpen(null)
@@ -490,9 +484,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setSettingsOpen(false)
     setMarketOpen(false)
     setKitsOpen(false)
-    setRolesOpen(false)
     setCompanyOpen(false)
-    setLabOpen(false)
     setPixelOpen(false)
     setAssetsOpen(false)
     setProjectOpen(p.id)
@@ -503,9 +495,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setSettingsOpen(false)
     setMarketOpen(false)
     setKitsOpen(false)
-    setRolesOpen(false)
     setCompanyOpen(false)
-    setLabOpen(false)
     setPixelOpen(false)
     setAssetsOpen(false)
     setSideNew(side, 'chatgpt', team.purpose, undefined, undefined, team)
@@ -517,9 +507,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setSettingsOpen(false)
     setMarketOpen(false)
     setKitsOpen(false)
-    setRolesOpen(false)
     setCompanyOpen(false)
-    setLabOpen(false)
     setPixelOpen(false)
     setAssetsOpen(false)
     // a Claude Code role works in a Claude Code chat (in a project folder); the others in a ChatGPT chat
@@ -533,9 +521,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setSettingsOpen(false)
     setMarketOpen(false)
     setKitsOpen(false)
-    setRolesOpen(false)
     setCompanyOpen(false)
-    setLabOpen(false)
     setPixelOpen(false)
     setAssetsOpen(false)
     setSideNew(side, kind, undefined, projectId)
@@ -594,9 +580,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setSettingsOpen(false)
     setMarketOpen(false)
     setKitsOpen(false)
-    setRolesOpen(false)
     setCompanyOpen(false)
-    setLabOpen(false)
     setPixelOpen(false)
     setAssetsOpen(false)
     if (where === 'right') setSplit(true)
@@ -632,7 +616,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   // panel beside it (a diagram, a document), or two chats side by side. Dropped on a side, it replaces what is there.
   // A page is never beside anything: while one is open, the panel waits until the chats are back.
   type DropKey = 'left' | 'right' | 'side'
-  const pageOpen = settingsOpen || marketOpen || kitsOpen || rolesOpen || companyOpen || labOpen || pixelOpen || assetsOpen || !!openProject
+  const pageOpen = settingsOpen || marketOpen || kitsOpen || companyOpen || pixelOpen || assetsOpen || !!openProject
   const [dropZones, setDropZones] = useState<{ key: DropKey; x1: number; x2: number; label: string }[] | null>(null)
   useLayoutEffect(() => {
     if (!dragging) return setDropZones(null)
@@ -762,9 +746,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
                 setSettingsOpen(false)
                 setPanel(null)
                 setKitsOpen(false)
-                setRolesOpen(false)
                 setCompanyOpen(false)
-                setLabOpen(false)
                 setPixelOpen(false)
                 setAssetsOpen(false)
                 setMarketOpen(!marketOpen)
@@ -783,10 +765,8 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
                 setSettingsOpen(false)
                 setMarketOpen(false)
                 setKitsOpen(false)
-                setRolesOpen(false)
                 setProjectOpen(null)
                 setPanel(null)
-                setLabOpen(false)
                 setPixelOpen(false)
                 setAssetsOpen(false)
                 setCompanyTab('companies')
@@ -796,108 +776,15 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
               <RailIcon name="company" />
             </button>
           )}
-          {LAB && (
-            <button
-              className={`rail-btn ${labOpen ? 'on' : ''}`}
-              onMouseEnter={() => hoverIn('lab')}
-              onMouseLeave={hoverOut}
-              title="Lab: ideas not yet tested, and the tests you run"
-              onClick={() => {
-                setSettingsOpen(false)
-                setMarketOpen(false)
-                setKitsOpen(false)
-                setRolesOpen(false)
-                setCompanyOpen(false)
-                setProjectOpen(null)
-                setPanel(null)
-                setPixelOpen(false)
-                setAssetsOpen(false)
-                setLabOpen(!labOpen)
-              }}
-            >
-              <RailIcon name="lab" />
-            </button>
-          )}
-          {PIXEL && (
-            <button
-              className={`rail-btn ${pixelOpen ? 'on' : ''}`}
-              onMouseEnter={() => hoverIn('pixel')}
-              onMouseLeave={hoverOut}
-              title="Pixel editor: sprites and their animations"
-              onClick={() => {
-                setSettingsOpen(false)
-                setMarketOpen(false)
-                setKitsOpen(false)
-                setRolesOpen(false)
-                setCompanyOpen(false)
-                setProjectOpen(null)
-                setPanel(null)
-                setLabOpen(false)
-                setAssetsOpen(false)
-                setPixelOpen(!pixelOpen)
-              }}
-            >
-              <RailIcon name="pixel" />
-            </button>
-          )}
           <button
-            className={`rail-btn ${assetsOpen ? 'on' : ''}`}
-            onMouseEnter={() => hoverIn('assets')}
+            className={`rail-btn ${assetsOpen || pixelOpen || kitsOpen ? 'on' : ''}`}
+            onMouseEnter={() => hoverIn('library')}
             onMouseLeave={hoverOut}
-            title="Assets: art, sounds, music and voice to build with"
-            onClick={() => {
-              const open = !assetsOpen
-              closePages()
-              setAssetsStart((s) => ({ kind: null, n: s.n + 1 }))
-              setAssetsOpen(open)
-            }}
+            title="Library: assets, sprites, design kits and brands, what you build with"
+            onClick={() => (assetsOpen || pixelOpen || kitsOpen ? closePages() : openLibrary(lastLibrary()))}
           >
-            <RailIcon name="assets" />
+            <RailIcon name="library" />
           </button>
-          {ROLES && (
-            <button
-              className={`rail-btn ${rolesOpen ? 'on' : ''}`}
-              onMouseEnter={() => hoverIn('roles')}
-              onMouseLeave={hoverOut}
-              title="Roles: ChatGPT with a job, its own tools and look"
-              onClick={() => {
-                setSettingsOpen(false)
-                setMarketOpen(false)
-                setKitsOpen(false)
-                setProjectOpen(null)
-                setPanel(null)
-                setCompanyOpen(false)
-                setLabOpen(false)
-                setPixelOpen(false)
-                setAssetsOpen(false)
-                setRolesOpen(!rolesOpen)
-              }}
-            >
-              <RailIcon name="roles" />
-            </button>
-          )}
-          {KITS && (
-            <button
-              className={`rail-btn ${kitsOpen ? 'on' : ''}`}
-              onMouseEnter={() => hoverIn('kits')}
-              onMouseLeave={hoverOut}
-              title="Design kits and brands: rules and components for every app, and each app’s look"
-              onClick={() => {
-                setSettingsOpen(false)
-                setMarketOpen(false)
-                setProjectOpen(null)
-                setPanel(null)
-                setRolesOpen(false)
-                setCompanyOpen(false)
-                setLabOpen(false)
-                setPixelOpen(false)
-                setAssetsOpen(false)
-                setKitsOpen(!kitsOpen)
-              }}
-            >
-              <RailIcon name="kits" />
-            </button>
-          )}
           <button
             className={`rail-btn ${settingsOpen ? 'on' : ''}`}
             title="Settings"
@@ -1020,9 +907,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
                 setSettingsOpen(false)
                 setMarketOpen(false)
                 setKitsOpen(false)
-                setRolesOpen(false)
                 setCompanyOpen(false)
-                setLabOpen(false)
                 setPixelOpen(false)
                 setAssetsOpen(false)
                 setProjectOpen(id)
@@ -1051,15 +936,15 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
         </Suspense>
       )}
       <ApprovalPrompt />
-      {kitsOpen && !settingsOpen && !marketOpen && <Kits key={JSON.stringify(kitsStart ?? {})} {...(kitsStart ? { start: kitsStart } : {})} onClose={() => (setKitsOpen(false), setKitsStart(null))} />}
-      {companyOpen && !settingsOpen && !marketOpen && !kitsOpen && !rolesOpen && !openProject && (
+      {kitsOpen && !settingsOpen && !marketOpen && <Kits key={JSON.stringify(kitsStart ?? {})} {...(kitsStart ? { start: kitsStart } : {})} onClose={() => (setKitsOpen(false), setKitsStart(null))} onLibrary={openLibrary} />}
+      {companyOpen && !settingsOpen && !marketOpen && !kitsOpen && !openProject && (
         <Suspense fallback={<div className="page-loading" />}>
         <Company
-          key={companyTab}
+          key={`${companyTab}:${roleStart ?? ''}`}
           startTab={companyTab}
           projects={projects}
           chats={chats}
-          onClose={() => setCompanyOpen(false)}
+          onClose={() => (setCompanyOpen(false), setRoleStart(null))}
           onOpenProject={(id) => {
             setCompanyOpen(false)
             setProjectOpen(id)
@@ -1070,9 +955,18 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
             setCompanyOpen(false)
             openChat(id)
           }}
-          onOpenRoles={() => {
+          {...(roleStart ? { startRole: roleStart } : {})}
+          onTryInChat={(text) => {
+            // making a skill for a role: a new chat with the request typed in (not sent)
             setCompanyOpen(false)
-            setRolesOpen(true)
+            setSideNew(side, 'chatgpt', text)
+            setSideId(side, null)
+          }}
+          onOpenMarket={(open) => {
+            // a tool for a role: its page in the Market, or a search there
+            setCompanyOpen(false)
+            setMarketStart(open)
+            setMarketOpen(true)
           }}
           onOpenWorkflow={openWorkflow}
           onStartTodo={(roleId, text, projectId) => newRoleChat(roleId, projectId, text)}
@@ -1085,51 +979,18 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
         />
         </Suspense>
       )}
-      {labOpen && !settingsOpen && !marketOpen && !kitsOpen && !rolesOpen && !companyOpen && !openProject && (
+      {pixelOpen && !settingsOpen && !marketOpen && !kitsOpen && !companyOpen && !openProject && (
         <Suspense fallback={<div className="page-loading" />}>
-          <Lab
-            onClose={() => setLabOpen(false)}
-            onOpenChat={(id) => {
-              setLabOpen(false)
-              setPixelOpen(false)
-              setAssetsOpen(false)
-              openChat(id)
-            }}
-          />
+          <Pixel key={pixelStart.n} {...(pixelStart.n ? { start: pixelStart.path } : {})} onClose={() => setPixelOpen(false)} onLibrary={openLibrary} />
         </Suspense>
       )}
-      {pixelOpen && !settingsOpen && !marketOpen && !kitsOpen && !rolesOpen && !companyOpen && !labOpen && !openProject && (
+      {assetsOpen && !settingsOpen && !marketOpen && !kitsOpen && !companyOpen && !pixelOpen && !openProject && (
         <Suspense fallback={<div className="page-loading" />}>
-          <Pixel key={pixelStart.n} {...(pixelStart.n ? { start: pixelStart.path } : {})} onClose={() => setPixelOpen(false)} />
+          <AssetsPage key={assetsStart.n} start={assetsStart.kind} toast={showToast} onLibrary={openLibrary} />
         </Suspense>
-      )}
-      {assetsOpen && !settingsOpen && !marketOpen && !kitsOpen && !rolesOpen && !companyOpen && !labOpen && !pixelOpen && !openProject && (
-        <Suspense fallback={<div className="page-loading" />}>
-          <AssetsPage key={assetsStart.n} start={assetsStart.kind} toast={showToast} />
-        </Suspense>
-      )}
-      {rolesOpen && !settingsOpen && !marketOpen && !kitsOpen && (
-        <Roles
-          key={roleStart ?? ''}
-          {...(roleStart ? { startEdit: roleStart } : {})}
-          onClose={() => (setRolesOpen(false), setRoleStart(null))}
-          onStartChat={(id) => newRoleChat(id)}
-          onTryInChat={(text) => {
-            // making a skill for a role: a new chat with the request typed in (not sent)
-            setRolesOpen(false)
-            setSideNew(side, 'chatgpt', text)
-            setSideId(side, null)
-          }}
-          onOpenMarket={(open) => {
-            // a tool for a role: its page in the Market, or a search there
-            setRolesOpen(false)
-            setMarketStart(open)
-            setMarketOpen(true)
-          }}
-        />
       )}
 
-      {openProject && !settingsOpen && !marketOpen && !kitsOpen && !rolesOpen && (
+      {openProject && !settingsOpen && !marketOpen && !kitsOpen && (
         <ProjectPage
           project={openProject}
           chats={chats}
@@ -1215,7 +1076,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
 
       <div
         className={`panes ${split ? 'split' : ''}`}
-        hidden={settingsOpen || marketOpen || kitsOpen || rolesOpen || companyOpen || labOpen || pixelOpen || assetsOpen || !!openProject}
+        hidden={settingsOpen || marketOpen || kitsOpen || companyOpen || pixelOpen || assetsOpen || !!openProject}
         onDragOver={onPanesDragOver}
         onDragLeave={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropSide(null)

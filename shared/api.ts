@@ -1368,7 +1368,7 @@ export interface SendRequest {
 }
 
 /** The pages the chat beside a page can be opened on. */
-export type PageKind = 'company' | 'roles' | 'market' | 'lab' | 'pixel' | 'assets' | 'kits' | 'settings' | 'project'
+export type PageKind = 'company' | 'market' | 'pixel' | 'assets' | 'kits' | 'settings' | 'project'
 
 /** Settings → Features. */
 export interface Features {
