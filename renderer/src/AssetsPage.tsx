@@ -209,6 +209,12 @@ function AssetCard({ a, onClose, toast }: { a: Asset; onClose: () => void; toast
       )}
       {own && (
         <dl className="ap-facts">
+          {a.pack && (
+            <>
+              <dt>Pack</dt>
+              <dd title={a.pack}>{a.pack}</dd>
+            </>
+          )}
           {a.from && (
             <>
               <dt>From</dt>

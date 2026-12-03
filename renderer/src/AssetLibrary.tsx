@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { ART_STYLES, ASSET_KINDS, isLicenceFile, licenceFrom, type Asset, type AssetDraft, type AssetKind, type MakeStatus } from '../../shared/assets'
+import { ART_STYLES, ASSET_KINDS, DEFAULT_SOUND, GAME_MOMENTS, isLicenceFile, licenceFrom, type SoundOn, type Asset, type AssetDraft, type AssetKind, type MakeStatus } from '../../shared/assets'
 import type { Prototype } from '../../shared/prototype'
-import { playAsset } from './sfx'
+import { playAsset, playSynth } from './sfx'
 import './assetLibrary.css'
 
 /**
@@ -18,9 +18,9 @@ export const ASSET_DRAG = 'application/x-plotter-asset'
 export const crisp = (e: React.SyntheticEvent<HTMLImageElement>): void => void e.currentTarget.classList.toggle('crisp', e.currentTarget.naturalWidth <= 256)
 export const clean = (e: unknown): string => (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
-export function AssetsPanel({ proto, onClose, onPlace, toast }: { proto: Prototype; onClose: () => void; onPlace: (a: Asset | AssetDraft) => void; toast: (m: string) => void }): React.JSX.Element {
+export function AssetsPanel({ proto, onClose, onPlace, onSounds, toast, startKind }: { proto: Prototype; onClose: () => void; onPlace: (a: Asset | AssetDraft) => void; onSounds: (patch: Partial<Record<SoundOn, string | null>>, label: string) => void; toast: (m: string) => void; startKind?: AssetKind }): React.JSX.Element {
   const [query, setQuery] = useState('')
-  const [kind, setKind] = useState<AssetKind>('piece')
+  const [kind, setKind] = useState<AssetKind>(startKind ?? 'piece')
   const [found, setFound] = useState<Asset[]>([])
   const [tick, setTick] = useState(0)
   useEffect(() => api.assets.onChanged(() => setTick((t) => t + 1)), [])
@@ -57,15 +57,22 @@ export function AssetsPanel({ proto, onClose, onPlace, toast }: { proto: Prototy
   const [drawWith, setDrawWith] = useState(() => localStorage.getItem('plotter.assets.drawWith') ?? 'pixellab')
   const using: 'image' | 'pixellab' = can?.pixellab && (drawWith === 'pixellab' || !can?.picture) ? 'pixellab' : 'image'
   const able = (draws ? (using === 'pixellab' ? !!can?.pixellab : !!can?.picture) : !!can?.sound) && !(draws && style === 'asset' && !likeAsset)
-  const make = async (about: string): Promise<void> => {
+  // how many to make at once, to pick from (each one billed): the choice is kept
+  const [howMany, setHowMany] = useState(() => Number(localStorage.getItem('plotter.assets.howMany')) || 1)
+  /** Makes `count` drafts at once (a new ask replaces the last ask's drafts; ↻ on one replaces only that one). */
+  const make = async (about: string, count = howMany, replacing?: AssetDraft): Promise<void> => {
     if (!about.trim() || making) return
     setMaking(true)
     try {
-      const d = await api.assets.make(kind, about, draws ? look : undefined, draws && likeAsset ? likeAsset.id : undefined, draws ? using : undefined)
-      setDrafts((x) => [d, ...x.filter((y) => y.about !== about || y.kind !== d.kind)])
-      if (d.kind !== kind) setKind(d.kind)
-    } catch (e) {
-      toast(clean(e))
+      const tries = await Promise.allSettled(Array.from({ length: count }, () => api.assets.make(kind, about, draws ? look : undefined, draws && likeAsset ? likeAsset.id : undefined, draws ? using : undefined)))
+      const made = tries.flatMap((t) => (t.status === 'fulfilled' ? [t.value] : []))
+      const failed = tries.find((t): t is PromiseRejectedResult => t.status === 'rejected')
+      const first = made[0]
+      if (first) {
+        setDrafts((x) => (replacing ? x.flatMap((y) => (y === replacing ? made : [y])) : [...made, ...x.filter((y) => y.about !== about || y.kind !== first.kind)]))
+        if (first.kind !== kind) setKind(first.kind)
+      }
+      if (failed) toast(`${clean(failed.reason)}${made.length ? ` (${made.length} of ${count} made)` : ''}`)
     } finally {
       setMaking(false)
     }
@@ -131,20 +138,28 @@ export function AssetsPanel({ proto, onClose, onPlace, toast }: { proto: Prototy
       )}
       {ai.button}
       {query.trim() && (
-        <button
-          className="btn small assets-make"
-          disabled={!able || making}
-          title={draws && style === 'asset' && !likeAsset ? 'Pick a picture to draw like' : able ? (draws ? `Draw it with ${using === 'pixellab' ? 'PixelLab' : 'your image model'}${likeAsset ? `, like “${likeAsset.name}”` : ''} (billed to your ${using === 'pixellab' ? 'PixelLab account' : 'image key'})` : `Make it with ElevenLabs (billed to your ElevenLabs key)${kind === 'voice' ? ': the words are spoken' : ''}`) : draws ? 'Drawing needs your image key: add it in Market › Image generation' : 'Making sounds needs an ElevenLabs key: add it in a game project’s tools (Sound)'}
-          onClick={() => void make(query)}
-        >
-          {making ? (draws ? 'Drawing…' : 'Making…') : `✦ ${draws ? 'Draw' : 'Make'} “${query.trim().slice(0, 28)}”`}
-        </button>
+        <span className="assets-make-row">
+          <button
+            className="btn small assets-make"
+            disabled={!able || making}
+            title={draws && style === 'asset' && !likeAsset ? 'Pick a picture to draw like' : able ? (draws ? `Draw ${howMany > 1 ? `${howMany} to pick from` : 'it'} with ${using === 'pixellab' ? 'PixelLab' : 'your image model'}${likeAsset ? `, like “${likeAsset.name}”` : ''} (${howMany > 1 ? 'each ' : ''}billed to your ${using === 'pixellab' ? 'PixelLab account' : 'image key'})` : `Make ${howMany > 1 ? `${howMany} to pick from` : 'it'} with ElevenLabs (${howMany > 1 ? 'each ' : ''}billed to your ElevenLabs key)${kind === 'voice' ? ': the words are spoken' : ''}`) : draws ? 'Drawing needs your image key: add it in Market › Image generation' : 'Making sounds needs an ElevenLabs key: add it in a game project’s tools (Sound)'}
+            onClick={() => void make(query)}
+          >
+            {making ? (draws ? 'Drawing…' : 'Making…') : `✦ ${draws ? 'Draw' : 'Make'} “${query.trim().slice(0, 24)}”`}
+          </button>
+          <select className="setting-select assets-count" value={howMany} aria-label="How many to make" title="How many to make at once, to pick from (each one is billed)" onChange={(e) => (localStorage.setItem('plotter.assets.howMany', e.target.value), setHowMany(Number(e.target.value)))}>
+            <option value={1}>×1</option>
+            <option value={2}>×2</option>
+            <option value={4}>×4</option>
+          </select>
+        </span>
       )}
+      {kind === 'sound' && !query.trim() && <GameSounds proto={proto} onSounds={onSounds} toast={toast} tick={tick} />}
       <div className="assets-list">
         {drafts
           .filter((d) => (draws ? d.kind === 'picture' : d.kind === kind))
           .map((d) => (
-            <DraftTile key={d.data.slice(-40)} d={d} onPlace={() => onPlace(d)} onKeep={() => void keep(d)} onAgain={() => void make(d.about)} onDrop={() => setDrafts((x) => x.filter((y) => y !== d))} busy={making} />
+            <DraftTile key={d.data.slice(-40)} d={d} onPlace={() => onPlace(d)} onKeep={() => void keep(d)} onAgain={() => void make(d.about, 1, d)} onDrop={() => setDrafts((x) => x.filter((y) => y !== d))} busy={making} />
           ))}
         {found.length === 0 && drafts.length === 0 && !ai.found.length && <p className="assets-none">{query ? 'Nothing matches' : 'None yet: drop files here'}</p>}
         {[...ai.found, ...found].map((a) => (
@@ -213,8 +228,23 @@ export function useAssetImport(toast: (m: string) => void, onAdded?: (added: Ass
           if (t || !f) return t
         }
       }
-      const read = await Promise.all(keep.slice(0, 200).map(async ({ file, from }) => ({ name: file.name, mime: file.type, data: await readAs(file, 'url'), from, ...(licenceOf(from) ? { license: licenceOf(from)! } : {}) })))
-      const added = await api.assets.import(read)
+      // in parts (a pack can hold thousands): each part read and sent on its own, counted as it goes; sorted once at the end
+      const files = keep.slice(0, 5000)
+      const added: Asset[] = []
+      let done = 0
+      for (let i = 0; i < files.length; ) {
+        const part: typeof files = []
+        let bytes = 0
+        while (i < files.length && part.length < 40 && (part.length === 0 || bytes + files[i]!.file.size < 40_000_000)) {
+          bytes += files[i]!.file.size
+          part.push(files[i++]!)
+        }
+        const read = await Promise.all(part.map(async ({ file, from }) => ({ name: file.name, mime: file.type, data: await readAs(file, 'url'), from, ...(licenceOf(from) ? { license: licenceOf(from)! } : {}) })))
+        added.push(...(await api.assets.import(read, true)))
+        done += part.length
+        if (files.length > 40) setBusy(`Adding ${done} / ${files.length}…`)
+      }
+      if (added.length) void api.assets.organize(added.map((a) => a.id)).catch(() => undefined)
       onAdded?.(added)
       toast(added.length ? `Added ${added.length}: sorting them now` : 'Those are in the library already.')
     } catch (e) {
@@ -301,6 +331,94 @@ function StylePick({ a, on, onPick }: { a: Asset; on: boolean; onPick: () => voi
     <button role="option" aria-selected={on} className={`assets-style-pic ${on ? 'on' : ''}`} title={a.name} onClick={onPick}>
       {pic && <img src={pic} alt={a.name} onLoad={crisp} />}
     </button>
+  )
+}
+
+/**
+ * The prototype's sound for each game moment: matched by the AI from one pack (so they sound like one game), then
+ * listened to and swapped by hand: ▶ plays it, × goes back to the built-in tune, a sound dropped on a row takes its place.
+ */
+function GameSounds({ proto, onSounds, toast, tick }: { proto: Prototype; onSounds: (patch: Partial<Record<SoundOn, string | null>>, label: string) => void; toast: (m: string) => void; tick: number }): React.JSX.Element {
+  const [names, setNames] = useState<Record<string, string>>({})
+  const [packs, setPacks] = useState<string[]>([])
+  const [pack, setPack] = useState(() => localStorage.getItem('plotter.assets.soundPack') ?? '')
+  const [matching, setMatching] = useState(false)
+  const [over, setOver] = useState<SoundOn | null>(null)
+  useEffect(() => {
+    void api.assets.find('', 'sound').then((l) => setNames(Object.fromEntries(l.map((a) => [a.id, a.name]))), () => undefined)
+    void api.assets.packs().then((l) => setPacks(l.filter((x) => x.counts.sound).map((x) => x.pack)), () => undefined)
+  }, [tick])
+  const from = packs.includes(pack) ? pack : ''
+  const match = async (): Promise<void> => {
+    setMatching(true)
+    try {
+      const picked = await api.assets.matchSounds(from || undefined)
+      const n = Object.keys(picked).length
+      if (n) onSounds(picked, 'Match sounds')
+      toast(n ? `Matched ${n} of ${GAME_MOMENTS.length}: listen and swap any that do not fit` : 'Nothing in the library fits these moments')
+    } catch (e) {
+      toast(clean(e))
+    } finally {
+      setMatching(false)
+    }
+  }
+  const drop = (on: SoundOn, e: React.DragEvent): void => {
+    e.preventDefault()
+    setOver(null)
+    try {
+      const a = JSON.parse(e.dataTransfer.getData(ASSET_DRAG)) as Asset | AssetDraft
+      if ('draft' in a || a.kind !== 'sound') return toast('Drop a sound effect here')
+      onSounds({ [on]: a.id }, 'Sound')
+    } catch {
+      /* not an asset */
+    }
+  }
+  return (
+    <div className="game-sounds">
+      <span className="game-sounds-head">
+        {packs.length > 0 && (
+          <select className="setting-select" value={from} aria-label="The pack to match from" title="The pack to match from, so the sounds share one tone" onChange={(e) => (localStorage.setItem('plotter.assets.soundPack', e.target.value), setPack(e.target.value))}>
+            <option value="">From: any pack</option>
+            {packs.map((x) => (
+              <option key={x} value={x}>
+                From: {x}
+              </option>
+            ))}
+          </select>
+        )}
+        <button className="btn small" disabled={matching} title="Have the AI pick a sound for each moment from the library" onClick={() => void match()}>
+          {matching ? 'Matching…' : '✦ Match sounds'}
+        </button>
+      </span>
+      {GAME_MOMENTS.map((m) => {
+        const id = proto.sounds?.[m.on]
+        // a click has no built-in tune while playing (only a sound of its own)
+        const builtIn = m.on === 'click' ? undefined : DEFAULT_SOUND[m.on]
+        return (
+          <div
+            key={m.on}
+            className={`game-sound ${over === m.on ? 'over' : ''}`}
+            title={`Plays when ${m.what}`}
+            onDragOver={(e) => e.dataTransfer.types.includes(ASSET_DRAG) && (e.preventDefault(), setOver(m.on))}
+            onDragLeave={() => setOver(null)}
+            onDrop={(e) => drop(m.on, e)}
+          >
+            <b>{m.label}</b>
+            <span className={id ? '' : 'muted'}>{id ? (names[id] ?? 'A sound') : builtIn ? 'Built-in tune' : 'None'}</span>
+            {(id || builtIn) && (
+              <button className="icon-btn" title="Listen" onClick={() => (id ? playAsset(id) : builtIn && playSynth(builtIn))}>
+                ▶
+              </button>
+            )}
+            {id && (
+              <button className="icon-btn" title="Back to the built-in tune" onClick={() => onSounds({ [m.on]: null }, 'Sound')}>
+                ×
+              </button>
+            )}
+          </div>
+        )
+      })}
+    </div>
   )
 }
 

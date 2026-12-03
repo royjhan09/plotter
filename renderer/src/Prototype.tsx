@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { makeGame, resizeGame, settled, stepGame, type Game } from '../../shared/protoGame'
 import { SaveButton, VersionsButton } from './Versions'
 import { ASSET_DRAG, AssetsPanel, crisp } from './AssetLibrary'
+import { FinishPanel } from './FinishPanel'
 import { playAsset, playMusic, playSynth } from './sfx'
-import { DEFAULT_SOUND, type Asset, type AssetDraft, type SoundOn } from '../../shared/assets'
-import { applyProtoOps, DEVICE_RATIO, JOBS, normRot, type Job, protoSum, type ProtoVersions, DEVICES, type Device, type ElementKind, type Motion, type ProtoElement, type ProtoOp, type ProtoScreen, type Prototype, type Role } from '../../shared/prototype'
+import { DEFAULT_SOUND, GAME_MOMENTS, type Asset, type AssetDraft, type AssetKind, type SoundOn } from '../../shared/assets'
+import { applyProtoOps, finishingPass, DEVICE_RATIO, JOBS, normRot, type Job, protoSum, type ProtoVersions, DEVICES, type Device, type ElementKind, type Motion, type ProtoElement, type ProtoOp, type ProtoScreen, type Prototype, type Role } from '../../shared/prototype'
 
 /**
  * A prototype beside the chat: screens that look like they work. Edit: drag, resize and retype elements, add screens,
@@ -328,6 +329,12 @@ export function PrototypePanel({ id, full, onFull, toast, onChange, focus }: { i
   const selected = screen?.elements.find((e) => e.id === sel)
   // ── the asset library beside the screen, and Set up: pieces' settings read from what the user wrote they do ──
   const [assetsOpen, setAssetsOpen] = useState(false)
+  // the tab the library opens at (the finishing pass opens it at pictures or sounds)
+  const [assetsKind, setAssetsKind] = useState<AssetKind | undefined>(undefined)
+  // the finishing pass: what still looks AI-made (one side panel at a time: it and the library take turns)
+  const [finishOpen, setFinishOpen] = useState(false)
+  const finish = useMemo(() => (p ? finishingPass(p, GAME_MOMENTS.map((m) => m.on)) : []), [p])
+  const finishLeft = finish.reduce((n, g) => n + (g.id === 'sounds' ? (g.left ?? 0) : g.items.length), 0)
   const [settingUp, setSettingUp] = useState(false)
   const [sound, setSound] = useState(() => localStorage.getItem('plotter.proto.sound') !== 'off')
   const waiting = p ? p.screens.reduce((n, s) => n + s.elements.filter((e) => e.note?.trim() && e.note !== e.setUp).length, 0) : 0
@@ -563,7 +570,15 @@ export function PrototypePanel({ id, full, onFull, toast, onChange, focus }: { i
       </div>
 
       <div className="proto-body">
-        {assetsOpen && mode === 'edit' && <AssetsPanel proto={p} onClose={() => setAssetsOpen(false)} onPlace={(a) => void placeAsset(a, 50, 50, selected)} toast={toast} />}
+        {finishOpen && !assetsOpen && mode === 'edit' && (
+          <FinishPanel
+            groups={finish}
+            onClose={() => setFinishOpen(false)}
+            onPick={(sid, id) => (setScreenId(sid), setSel(id))}
+            onAssets={(k) => (setAssetsKind(k), setFinishOpen(false), setAssetsOpen(true))}
+          />
+        )}
+        {assetsOpen && mode === 'edit' && <AssetsPanel key={assetsKind ?? 'any'} {...(assetsKind ? { startKind: assetsKind } : {})} proto={p} onClose={() => setAssetsOpen(false)} onPlace={(a) => void placeAsset(a, 50, 50, selected)} onSounds={(sounds, label) => change(label, [{ op: 'settings', sounds }])} toast={toast} />}
 
         <div className="proto-main">
           {mode === 'play' && (
@@ -585,12 +600,15 @@ export function PrototypePanel({ id, full, onFull, toast, onChange, focus }: { i
           {mode === 'edit' && selected && <Inspector el={selected} screen={screen} p={p} onChange={(patch, label) => change(label, [{ op: 'update', screen: screen.id, id: selected.id, ...patch }])} onDelete={() => (change('Delete', [{ op: 'remove', screen: screen.id, ids: [selected.id] }]), setSel(null))} onDone={() => setSel(null)} />}
           {mode === 'edit' && !selected && (
             <div className="proto-add">
-              <button className={`kind-chip ${assetsOpen ? 'on' : ''}`} title="Search the asset library and drag what you want onto the screen" onClick={() => setAssetsOpen(!assetsOpen)}>
+              <button className={`kind-chip ${assetsOpen ? 'on' : ''}`} title="Search the asset library and drag what you want onto the screen" onClick={() => (setAssetsKind(undefined), setFinishOpen(false), setAssetsOpen(!assetsOpen))}>
                 <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" style={{ verticalAlign: '-2px', marginRight: 4 }}>
                   <circle cx="11" cy="11" r="6.5" />
                   <path d="m16 16 4.5 4.5" />
                 </svg>
                 Assets
+              </button>
+              <button className={`kind-chip ${finishOpen ? 'on' : ''}`} title="What still looks made by AI before it ships" onClick={() => (setAssetsOpen(false), setFinishOpen(!finishOpen))}>
+                {finishLeft ? `Finish · ${finishLeft}` : 'Finish ✓'}
               </button>
               {(Object.keys(KIND_NAME) as ElementKind[]).map((k) => (
                 <button key={k} className="kind-chip" onClick={() => addElement(k)}>
@@ -838,11 +856,13 @@ function ScreenNav({ p, at, onGo }: { p: Prototype; at: string; onGo: (id: strin
 
 function PlayStage({ p, screenId, ratio, onGo, sound }: { p: Prototype; screenId: string; ratio: number; onGo: (id: string) => void; sound: boolean }): React.JSX.Element {
   const screen = p.screens.find((s) => s.id === screenId) ?? p.screens[0]!
-  // a piece's own sound at a moment; else, for the game's own moments, a built-in one
+  // a piece's own sound at a moment; else the prototype's sound for that moment; else, for the game's own moments, a built-in one
   const soundOf = (e: ProtoElement | undefined, on: SoundOn): void => {
     if (!sound) return
     const own = e?.sounds?.find((x) => x.on === on)
     if (own) return playAsset(own.asset)
+    const its = p.sounds?.[on]
+    if (its) return playAsset(its)
     const fallback = DEFAULT_SOUND[on]
     if (fallback && on !== 'click') playSynth(fallback)
   }

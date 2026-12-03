@@ -2,7 +2,7 @@ import type { Decision } from './decisions'
 import type { Board } from './board'
 import type { Device, Prototype, ProtoVersions } from './prototype'
 import type { Flow, FlowVersions } from './flow'
-import type { Asset, AssetDraft, AssetKind, MakeStatus } from './assets'
+import type { Asset, AssetDraft, AssetKind, MakeStatus, SoundOn } from './assets'
 /** What the window and the main process say to each other. */
 
 import type { Workflow, WorkflowEdit, WorkflowOp, WorkflowSummary } from './workflow'
@@ -1624,8 +1624,12 @@ export interface PlotterApi {
     data: (id: string) => Promise<string | null>
     /** A picture's thumbnail as a data URL, the size lists show it (null: not a stored picture). */
     thumb: (id: string) => Promise<string | null>
-    /** Brings files in (data URLs); the AI names and sorts them after. */
-    import: (files: { name: string; mime: string; data: string; from?: string; license?: string }[]) => Promise<Asset[]>
+    /** Brings files in (data URLs); the AI names and sorts them after (later: the caller sends the rest first, then organize). */
+    import: (files: { name: string; mime: string; data: string; from?: string; license?: string }[], later?: boolean) => Promise<Asset[]>
+    /** The packs in the library (top folders brought in), with how many of each kind. */
+    packs: () => Promise<{ pack: string; counts: Partial<Record<AssetKind, number>> }[]>
+    /** The AI's pick of a sound for each game moment, from one pack (or all sound effects). */
+    matchSounds: (pack?: string) => Promise<Partial<Record<SoundOn, string>>>
     organize: (ids: string[]) => Promise<void>
     update: (id: string, patch: Partial<Pick<Asset, 'name' | 'area' | 'tags' | 'about' | 'does' | 'license'>>) => Promise<Asset>
     remove: (id: string) => Promise<void>

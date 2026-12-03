@@ -93,6 +93,8 @@ export interface Prototype {
   style: string
   start: string
   screens: ProtoScreen[]
+  /** its sound for each game moment (a library asset): played where a piece has none of its own, before the built-in tune */
+  sounds?: Partial<Record<SoundOn, string>>
   createdAt: number
   updatedAt: number
 }
@@ -203,7 +205,7 @@ export function cleanElement(a: Record<string, unknown>, old?: ProtoElement): Pr
 }
 
 export type ProtoOp =
-  | { op: 'settings'; title?: string; device?: Device; palette?: string[]; style?: string; start?: string }
+  | { op: 'settings'; title?: string; device?: Device; palette?: string[]; style?: string; start?: string; sounds?: Partial<Record<SoundOn, string | null>> }
   | { op: 'add_screen'; id?: string; name: string; kind?: 'app' | 'game'; background?: string; elements?: Record<string, unknown>[]; after?: string; flow?: string }
   | { op: 'update_screen'; screen: string; name?: string; kind?: 'app' | 'game'; background?: string; showMock?: boolean; flow?: string; music?: string | null }
   | { op: 'remove_screen'; screen: string }
@@ -235,6 +237,16 @@ export function applyProtoOps(p: Prototype, ops: ProtoOp[]): Prototype {
       if (Array.isArray(o.palette)) o.palette.slice(0, 5).forEach((c, i) => isColor(c) && (next.palette[i] = c))
       if (typeof o.style === 'string') next.style = o.style.slice(0, 400)
       if (o.start) start = o.start
+      if (o.sounds && typeof o.sounds === 'object') {
+        const sounds = { ...(next.sounds ?? {}) }
+        for (const [on, id] of Object.entries(o.sounds)) {
+          if (!SOUND_ONS.includes(on as SoundOn)) continue
+          if (typeof id === 'string' && id) sounds[on as SoundOn] = id.slice(0, 40)
+          else delete sounds[on as SoundOn]
+        }
+        if (Object.keys(sounds).length) next.sounds = sounds
+        else delete next.sounds
+      }
     } else if (o.op === 'add_screen') {
       const s: ProtoScreen = { id: o.id && !next.screens.some((x) => x.id === o.id) ? String(o.id).slice(0, 40) : protoId('s'), name: String(o.name || `Screen ${next.screens.length + 1}`).slice(0, 60), kind: o.kind === 'game' ? 'game' : 'app', elements: [], ...(isColor(o.background) ? { background: o.background } : {}), ...(typeof o.flow === 'string' && o.flow ? { flowId: o.flow.slice(0, 40) } : {}) }
       s.elements = (o.elements ?? []).map((e) => cleanElement(e))
@@ -360,3 +372,47 @@ export function screenFacts(s: ProtoScreen, screens: ProtoScreen[]): ScreenFacts
   if (lost) can.push({ kind: 'lose', text: `Losing goes to ${lost}` })
   return { items, can }
 }
+
+/** One kind of thing that still looks made by AI, and where each one is (for the finishing pass). */
+export interface FinishGroup {
+  id: 'buttons' | 'panels' | 'pieces' | 'pictures' | 'words' | 'sounds'
+  label: string
+  items: { screen: string; screenName: string; id: string; label: string }[]
+  /** sounds: how many moments still play a built-in tune */
+  left?: number
+}
+
+const wordCount = (t: string): number => t.trim().split(/\s+/).filter(Boolean).length
+
+/**
+ * What still gives a prototype away as AI-made before it ships: interface and pieces still drawn in code (no picture of
+ * their own yet), empty picture frames, words that read like help text (a sentence of more than twelve words), and game
+ * moments still on built-in tunes. Only the groups with something left come back, in the order to finish them.
+ */
+export function finishingPass(p: Prototype, moments: SoundOn[]): FinishGroup[] {
+  const groups: FinishGroup[] = [
+    { id: 'buttons', label: 'Buttons drawn in code', items: [] },
+    { id: 'panels', label: 'Panels drawn in code', items: [] },
+    { id: 'pieces', label: 'Pieces drawn in code', items: [] },
+    { id: 'pictures', label: 'Empty pictures', items: [] },
+    { id: 'words', label: 'Reads like help text', items: [] }
+  ]
+  const into = (id: FinishGroup['id'], s: ProtoScreen, e: ProtoElement): void => void groups.find((g) => g.id === id)!.items.push({ screen: s.id, screenName: s.name, id: e.id, label: e.label.trim() || KIND_LABEL[e.kind] })
+  for (const s of p.screens) {
+    // a painted mockup stands in for the whole screen's look
+    if (s.mock && s.showMock !== false) continue
+    for (const e of s.elements) {
+      if ((e.kind === 'text' || e.kind === 'button') && wordCount(e.label) > 12) into('words', s, e)
+      if (e.image) continue
+      if (e.kind === 'button') into('buttons', s, e)
+      else if (e.kind === 'image') into('pictures', s, e)
+      else if (e.kind === 'player' || (e.kind === 'box' && e.job)) into('pieces', s, e)
+      else if (e.kind === 'box') into('panels', s, e)
+    }
+  }
+  const left = moments.filter((on) => !p.sounds?.[on]).length
+  const out = groups.filter((g) => g.items.length)
+  if (left) out.push({ id: 'sounds', label: 'Built-in sounds', items: [], left })
+  return out
+}
+const KIND_LABEL: Record<ElementKind, string> = { box: 'Box', text: 'Text', button: 'Button', image: 'Picture', player: 'Player', counter: 'Counter', bar: 'Bar' }

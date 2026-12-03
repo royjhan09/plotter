@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyProtoOps, compactPrototype, mockPrompt, newPrototype, normRot, protoSum, screenFacts } from './prototype'
+import { applyProtoOps, compactPrototype, finishingPass, mockPrompt, newPrototype, normRot, protoSum, screenFacts } from './prototype'
 
 /** The prototype's edits, as the AI and the panel make them. */
 
@@ -94,5 +94,49 @@ describe('a screen in words', () => {
     const g = screenFacts(glyphs.screens.find((s) => s.name === 'Level')!, glyphs.screens)
     expect(g.can.map((x) => x.text)).toContain('Reach the goal to win')
     expect(g.items).toContainEqual({ kind: 'box', label: 'pickup', n: 1 })
+  })
+})
+
+describe('the finishing pass', () => {
+  const moments = ['pickup', 'jump', 'hurt', 'click', 'win', 'lose'] as const
+  const base = (): ReturnType<typeof newPrototype> => {
+    const p = newPrototype('Run')
+    return applyProtoOps(p, [
+      {
+        op: 'add',
+        screen: p.start,
+        elements: [
+          { kind: 'button', label: 'Play', x: 10, y: 10, w: 20, h: 8 },
+          { kind: 'button', label: 'Shop', x: 10, y: 30, w: 20, h: 8, image: 'data:image/png;base64,AAAA' },
+          { kind: 'box', label: '', role: 'card', x: 0, y: 0, w: 40, h: 40 },
+          { kind: 'box', label: '●', job: 'pickup', x: 50, y: 50, w: 3, h: 5 },
+          { kind: 'box', label: '', job: 'solid', x: 0, y: 90, w: 100, h: 10 },
+          { kind: 'player', label: 'Mallow', x: 5, y: 80, w: 6, h: 9 },
+          { kind: 'image', label: 'Logo', x: 40, y: 5, w: 20, h: 10 },
+          { kind: 'text', label: 'Press the arrow keys to move left and right, then press space to jump over the gaps.', x: 5, y: 60, w: 90, h: 6 },
+          { kind: 'text', label: 'Moss & Mallow', x: 5, y: 2, w: 90, h: 6 }
+        ]
+      }
+    ])
+  }
+  it('lists what is still drawn in code, empty pictures and help-text words, by kind', () => {
+    const g = Object.fromEntries(finishingPass(base(), [...moments]).map((x) => [x.id, x]))
+    expect(g['buttons']!.items.map((i) => i.label)).toEqual(['Play'])
+    expect(g['panels']!.items).toHaveLength(1)
+    expect(g['pieces']!.items.map((i) => i.label)).toEqual(['●', 'Box', 'Mallow'])
+    expect(g['pictures']!.items.map((i) => i.label)).toEqual(['Logo'])
+    expect(g['words']!.items).toHaveLength(1)
+    expect(g['sounds']!.left).toBe(6)
+  })
+  it('drops what is done: sounds of its own, and screens shown as a painted mockup', () => {
+    let p = applyProtoOps(base(), [{ op: 'settings', sounds: { pickup: 'a1', jump: 'a2', hurt: 'a3', click: 'a4', win: 'a5', lose: 'a6' } }])
+    expect(finishingPass(p, [...moments]).some((g) => g.id === 'sounds')).toBe(false)
+    p = { ...p, screens: p.screens.map((s) => ({ ...s, mock: { image: 'data:image/png;base64,AAAA', at: 1 } })) }
+    expect(finishingPass(p, [...moments])).toEqual([])
+  })
+  it('keeps, and takes back, a sound for a moment', () => {
+    const p = applyProtoOps(base(), [{ op: 'settings', sounds: { pickup: 'a1', jump: 'a2' } }])
+    expect(p.sounds).toEqual({ pickup: 'a1', jump: 'a2' })
+    expect(applyProtoOps(p, [{ op: 'settings', sounds: { pickup: null, nope: 'x' } as never }]).sounds).toEqual({ jump: 'a2' })
   })
 })

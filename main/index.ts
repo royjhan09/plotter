@@ -42,7 +42,7 @@ import type { Flow } from '../shared/flow'
 import type { AssetDraft, AssetKind } from '../shared/assets'
 import { flowsOf, flowVersions, getFlow, renameFlowVersion, restoreFlowVersion, saveFlow, saveFlowVersion } from './flow'
 import { adoptScreensOf, buildItems, joinProject, syncPrototype } from './build'
-import { aiFindAssets, assetCounts, assetData, assetThumb, findAssets, importAssets, keepAsset, makeAsset, makeStatus, organizeAssets, removeAsset, updateAsset } from './assets'
+import { aiFindAssets, assetCounts, assetPacks, matchSounds, assetData, assetThumb, findAssets, importAssets, keepAsset, makeAsset, makeStatus, organizeAssets, removeAsset, updateAsset } from './assets'
 import { exportSpriteFile, listSprites, newSpritePath, openSprite, revealFile, saveSpriteBytes, watchSprite } from '@private/main/pixelFiles'
 import { estimateLab, settleLab, startLab, stopLab } from './labRun'
 import { checkMarketTool, closeAllMarket, listMarket, removeMarketTool, saveMarketTool, setMarketApproval, setMarketConnected, signInTool, signOutTool } from '@private/main/market'
@@ -274,7 +274,9 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'assets:counts': () => assetCounts(),
   'assets:data': (id: string) => assetData(String(id ?? '')),
   'assets:thumb': (id: string) => assetThumb(String(id ?? '')),
-  'assets:import': (files: { name: string; mime: string; data: string; from?: string; license?: string }[]) => importAssets(Array.isArray(files) ? files : []),
+  'assets:import': (files: { name: string; mime: string; data: string; from?: string; license?: string }[], later?: boolean) => importAssets(Array.isArray(files) ? files : [], later === true),
+  'assets:packs': () => assetPacks(),
+  'assets:matchSounds': (pack?: string) => matchSounds(typeof pack === 'string' && pack ? pack : undefined),
   'assets:organize': (ids: string[]) => organizeAssets(Array.isArray(ids) ? ids.map(String) : []),
   'assets:update': (id: string, patch: Record<string, unknown>) => updateAsset(String(id ?? ''), patch ?? {}),
   'assets:remove': (id: string) => removeAsset(String(id ?? '')),

@@ -563,3 +563,169 @@
 img.crisp {
   image-rendering: pixelated;
 }
+
+/* the prototype's sound for each game moment: matched from a pack, listened to, swapped by dropping a sound on a row */
+.game-sounds {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+  border: 1px solid var(--sand);
+  border-radius: 12px;
+  background: var(--cream);
+}
+.game-sounds-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.game-sounds-head select {
+  width: 100%;
+  height: 30px;
+  font-size: var(--type-xs);
+}
+.game-sounds-head .btn {
+  justify-content: center;
+}
+.game-sound {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 4px;
+  border-radius: 8px;
+  font-size: var(--type-xs);
+  transition: background 0.15s;
+}
+.game-sound b {
+  font-weight: 600;
+}
+.game-sound > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.game-sound > span.muted {
+  color: var(--muted);
+}
+.game-sound .icon-btn {
+  width: 24px;
+  height: 24px;
+  font-size: var(--type-2xs);
+}
+.game-sound.over {
+  background: color-mix(in srgb, var(--orange) 14%, var(--surface));
+  outline: 1px dashed var(--orange);
+}
+
+/* Draw or Make, with how many to make at once beside it */
+.assets-make-row {
+  display: flex;
+  gap: 6px;
+}
+.assets-make-row .assets-make {
+  flex: 1;
+  min-width: 0;
+}
+.assets-count {
+  flex: none;
+  width: 58px;
+  height: 30px;
+  font-size: var(--type-xs);
+}
+
+/* the finishing pass beside a prototype: what still looks AI-made, by kind, each item one click from being picked */
+.finish-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.finish-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.finish-group h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+  font-size: var(--type-sm);
+  font-weight: 600;
+}
+.finish-group h4 i {
+  padding: 0 7px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--orange) 14%, var(--surface));
+  color: var(--orange);
+  font-size: var(--type-2xs);
+  font-style: normal;
+  font-weight: 700;
+}
+.finish-group h4 .btn {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.finish-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.finish-item:hover {
+  background: var(--cream);
+}
+.finish-item b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--type-xs);
+  font-weight: 500;
+}
+.finish-item small {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--type-2xs);
+}
+.finish-more {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--type-2xs);
+  cursor: pointer;
+}
+.finish-more:hover {
+  color: var(--ink);
+}
+.finish-done {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 4px;
+  font-size: var(--type-sm);
+}
+.finish-done i {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--leaf);
+  color: #fff;
+  font-style: normal;
+  font-size: var(--type-xs);
+}

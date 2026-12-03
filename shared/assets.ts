@@ -38,6 +38,8 @@ export interface Asset {
   mime?: string
   /** the folder and file name it was imported from (what the AI organises it by) */
   from?: string
+  /** the pack it came in (the top folder of a folder brought in), so a game's sounds can keep to one pack */
+  pack?: string
   /** a piece: the elements it places, sized in % of the screen, the first one where it is dropped */
   piece?: Record<string, unknown>[]
   /** a built-in sound: the tune Plotter plays */
@@ -133,6 +135,16 @@ export const BUILT_IN: Asset[] = [
   sound('power', 'Power up', ['power up', 'bonus', 'magic', 'sparkle'], 'a sparkling rise', 'power')
 ]
 
+/** A game's moments a prototype has a sound for (matched from a pack, or set by hand), as they read on screen and to the AI. */
+export const GAME_MOMENTS: { on: SoundOn; label: string; what: string }[] = [
+  { on: 'pickup', label: 'Collect', what: 'something is collected (a coin, a gem)' },
+  { on: 'jump', label: 'Jump', what: 'the player jumps' },
+  { on: 'hurt', label: 'Hurt', what: 'the player is hurt' },
+  { on: 'click', label: 'Click', what: 'a button is pressed' },
+  { on: 'win', label: 'Win', what: 'a level is won' },
+  { on: 'lose', label: 'Lose', what: 'a level is lost' }
+]
+
 /** The built-in sound that fits a moment, when a piece has none of its own. */
 export const DEFAULT_SOUND: Partial<Record<SoundOn, SynthSound>> = { pickup: 'coin', hurt: 'hurt', win: 'win', lose: 'lose', jump: 'jump', click: 'click' }
 
@@ -154,7 +166,7 @@ export function searchAssets(all: Asset[], query: string, kind?: AssetKind): Ass
     .map((a) => {
       const name = words(a.name)
       const tags = a.tags.flatMap(words)
-      const rest = [...words(a.area), ...words(a.about), ...words(a.does ?? '')]
+      const rest = [...words(a.area), ...words(a.about), ...words(a.does ?? ''), ...words(a.pack ?? '')]
       let score = 0
       for (const w of q) {
         const hit = (list: string[]): boolean => list.some((x) => x === w || x.startsWith(w) || (w.length > 3 && x.includes(w)))

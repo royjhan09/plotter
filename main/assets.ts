@@ -7,7 +7,7 @@ import { assetsChanged } from './appEvents'
 import { oneJson } from './openai'
 import { generateWithKey, imageKeyStatus } from '@private/main/images'
 import { stackKey } from '@private/main/gameStack'
-import { ASSET_KINDS, BUILT_IN, kindOfFile, searchAssets, type Asset, type AssetDraft, type AssetKind, type MakeStatus } from '../shared/assets'
+import { ASSET_KINDS, BUILT_IN, GAME_MOMENTS, kindOfFile, searchAssets, type Asset, type AssetDraft, type AssetKind, type MakeStatus, type SoundOn } from '../shared/assets'
 
 /**
  * The asset library on disk (userData/assets): each imported or kept file once (files/<hash>.<ext>), and a small index
@@ -94,7 +94,7 @@ const prettyName = (file: string): string =>
  * Brings files into the library (pictures and sounds; anything else is left out): each stored once by its content, so
  * the same file twice is one asset. The AI then names and sorts the new ones, in the background.
  */
-export function importAssets(files: { name: string; mime: string; data: string; from?: string; license?: string }[]): Asset[] {
+export function importAssets(files: { name: string; mime: string; data: string; from?: string; license?: string }[], later = false): Asset[] {
   mkdirSync(filesDir(), { recursive: true })
   const list = [...stored()]
   const added: Asset[] = []
@@ -109,13 +109,17 @@ export function importAssets(files: { name: string; mime: string; data: string; 
     const ext = (/\.([a-z0-9]{1,5})$/i.exec(f.name)?.[1] ?? 'bin').toLowerCase()
     const file = `${hash}.${ext}`
     if (!existsSync(join(filesDir(), file))) writeAtomic(join(filesDir(), file), bytes)
-    const a: Asset = { id: `a${hash.slice(0, 10)}`, kind, name: prettyName(f.name), area: DEFAULT_AREA[kind], tags: [], about: '', source: 'imported', file, mime: m[1] || f.mime, from: String(f.from || f.name).slice(0, 200), ...(f.license ? { license: String(f.license).slice(0, 200) } : {}), organized: false, addedAt: Date.now() }
+    // a file from a dropped folder keeps the pack it came in (its top folder), so a game's sounds can stay to one pack
+    const from = String(f.from || f.name).slice(0, 200)
+    const pack = from.includes('/') ? from.split('/')[0]!.trim().slice(0, 60) : ''
+    const a: Asset = { id: `a${hash.slice(0, 10)}`, kind, name: prettyName(f.name), area: DEFAULT_AREA[kind], tags: [], about: '', source: 'imported', file, mime: m[1] || f.mime, from, ...(pack ? { pack } : {}), ...(f.license ? { license: String(f.license).slice(0, 300) } : {}), organized: false, addedAt: Date.now() }
     list.push(a)
     added.push(a)
   }
   if (added.length) {
     write(list)
-    void organizeAssets(added.map((a) => a.id)).catch(() => undefined)
+    // a pack brought in over several calls is sorted once, when the last part is in (later: the caller asks then)
+    if (!later) void organizeAssets(added.map((a) => a.id)).catch(() => undefined)
   }
   return added
 }
@@ -129,8 +133,20 @@ const ORGANIZE = `You sort an asset library for making games and apps, so the us
 - does: only for a piece with an obvious use in a game (a coin: "Collect it: the coin counter goes up by one"; a spike: "Touching it hurts the player"); else leave it out.
 Read the folder names too: a pack's folders often say what is inside (enemies/, ui/, sfx/).`
 
-/** The AI names and sorts imported assets from their file and folder names (one call per 60). */
+const BY_FOLDER = `You sort a big asset pack for making games and apps, by its folders, so the user and an AI can find what fits by searching. For each folder you get its path, how many files of each kind it holds, and a few of their file names. Answer with JSON only: {"folders":[{"folder":"…","area":"…","tags":["…"],"about":"…"}]}, one item per folder.
+- area: what its files are for, reusing these when one fits: Characters, Pickups, Hazards, Platforms, Goals, Scenery, Backgrounds, Game interface, Menus, Buttons, Icons, Text, Effects, Music, Voice.
+- tags: 3–6 words someone might search for (what they are, their style, their mood), the same for every file in it.
+- about: what the files are, in a few words (Coin and gem pickup sounds).`
+
+/** Where a file sits in what was brought in: its folders, without the file name. */
+const folderOf = (a: Asset): string => (a.from ?? '').split('/').slice(0, -1).join('/')
+
+/**
+ * The AI names and sorts imported assets from their file and folder names: a few at a time one by one (one call per
+ * 60), a big pack by its folders (one call per 80 folders, every file in a folder sorted alike, named from its file).
+ */
 export async function organizeAssets(ids: string[]): Promise<void> {
+  if (ids.length > 60) return organizeByFolder(ids)
   for (let i = 0; i < ids.length; i += 60) {
     const batch = stored().filter((a) => ids.slice(i, i + 60).includes(a.id))
     if (!batch.length) continue
@@ -146,6 +162,81 @@ export async function organizeAssets(ids: string[]): Promise<void> {
       })
     )
   }
+}
+
+async function organizeByFolder(ids: string[]): Promise<void> {
+  const want = new Set(ids)
+  const folders = new Map<string, Asset[]>()
+  for (const a of stored()) if (want.has(a.id)) folders.set(folderOf(a), [...(folders.get(folderOf(a)) ?? []), a])
+  const all = [...folders]
+  const s = (v: unknown, n: number): string => String(v ?? '').trim().slice(0, n)
+  for (let i = 0; i < all.length; i += 80) {
+    const part = all.slice(i, i + 80)
+    const lines = part.map(([folder, list]) => {
+      const kinds = Object.entries(list.reduce<Record<string, number>>((m, a) => ((m[a.kind] = (m[a.kind] ?? 0) + 1), m), {}))
+        .map(([k, n]) => `${n} ${k}`)
+        .join(', ')
+      return `${folder || '(top)'} | ${kinds} | ${list
+        .slice(0, 6)
+        .map((a) => (a.from ?? a.name).split('/').pop())
+        .join(', ')}`
+    })
+    const out = await oneJson(BY_FOLDER, lines.join('\n'), 'assets:organize')
+    const items = Array.isArray(out['folders']) ? (out['folders'] as Record<string, unknown>[]) : []
+    const by = new Map<string, Record<string, unknown>>()
+    for (const it of items) by.set(String(it['folder'] ?? '').replace(/^\(top\)$/, ''), it)
+    const sorted = new Map<string, Partial<Asset>>()
+    for (const [folder, list] of part) {
+      const it = by.get(folder)
+      const patch: Partial<Asset> = { organized: true }
+      if (it) {
+        const area = s(it['area'], 40)
+        const about = s(it['about'], 160)
+        if (area) patch.area = area
+        if (about) patch.about = about
+        if (Array.isArray(it['tags'])) patch.tags = (it['tags'] as unknown[]).map((t) => s(t, 30)).filter(Boolean).slice(0, 8)
+      }
+      for (const a of list) sorted.set(a.id, patch)
+    }
+    write(stored().map((a) => (sorted.has(a.id) ? { ...a, ...sorted.get(a.id) } : a)))
+  }
+}
+
+/** The packs in the library (the top folders things were brought in with), with how many of each kind they hold. */
+export function assetPacks(): { pack: string; counts: Partial<Record<AssetKind, number>> }[] {
+  const by = new Map<string, Partial<Record<AssetKind, number>>>()
+  for (const a of stored()) {
+    if (!a.pack) continue
+    const c = by.get(a.pack) ?? {}
+    c[a.kind] = (c[a.kind] ?? 0) + 1
+    by.set(a.pack, c)
+  }
+  return [...by].map(([pack, counts]) => ({ pack, counts })).sort((x, y) => x.pack.localeCompare(y.pack))
+}
+
+// ── matching sounds: the AI picks, from one pack, the sound for each of a game's moments (the user listens and swaps) ──
+
+const MATCH = `You pick sound effects for a game from the user's library, so they sound like one game. You get the moments to fill and the sounds to choose from, one per line: id | name | area | tags | what it is | pack. Answer with JSON only: {"sounds":{"pickup":"id","jump":"id",…}}: for each moment the one sound that fits it best, short and clear for a moment that repeats (a pickup, a jump), fuller for one that ends a level. Keep to one pack when one can fill them, so the tone matches. Leave a moment out when nothing fits it.`
+
+/**
+ * The library's sound for each of a game's moments, picked by the AI in one call from one pack (or from all sound
+ * effects), from a one-line index of them (the newest 300).
+ */
+export async function matchSounds(pack?: string): Promise<Partial<Record<SoundOn, string>>> {
+  const pool = stored()
+    .filter((a) => a.kind === 'sound' && a.file && (!pack || a.pack === pack))
+    .sort((x, y) => y.addedAt - x.addedAt)
+    .slice(0, 300)
+  if (!pool.length) throw new Error(pack ? `The pack “${pack}” has no sound effects.` : 'The library has no sound effects yet: bring in a pack first.')
+  const ask = `Moments:\n${GAME_MOMENTS.map((m) => `- ${m.on}: when ${m.what}`).join('\n')}\n\nSounds:\n${pool.map((a) => `${a.id} | ${a.name} | ${a.area} | ${a.tags.join(', ')} | ${a.about.slice(0, 60)} | ${a.pack ?? ''}`).join('\n')}`
+  const out = await oneJson(MATCH, ask, 'assets:match')
+  const got = (out['sounds'] ?? {}) as Record<string, unknown>
+  const picked: Partial<Record<SoundOn, string>> = {}
+  for (const m of GAME_MOMENTS) {
+    const id = String(got[m.on] ?? '')
+    if (pool.some((a) => a.id === id)) picked[m.on] = id
+  }
+  return picked
 }
 
 // ── making: the AI draws a picture or makes a sound, music or a voice line, as a draft the user keeps or uses ──
