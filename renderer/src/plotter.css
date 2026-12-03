@@ -17430,7 +17430,7 @@ button.todos-group-head {
   position: sticky;
   top: -10px;
   z-index: 2;
-  height: 12px;
+  height: 26px;
   margin: -10px -10px -4px;
   background: var(--surface);
   cursor: grab;
@@ -17440,7 +17440,7 @@ button.todos-group-head {
   content: '';
   position: absolute;
   left: 50%;
-  top: 4px;
+  top: 11px;
   width: 32px;
   height: 4px;
   translate: -50% 0;
@@ -17453,6 +17453,25 @@ button.todos-group-head {
 }
 .flow-details-grip:active {
   cursor: grabbing;
+}
+.flow-details-x {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.flow-details-x:hover {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink);
 }
 .flow-details-shot {
   position: relative;

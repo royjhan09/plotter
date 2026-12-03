@@ -350,8 +350,8 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       if (rest) clearTimeout(rest)
-      // a click, not a drag: its details open beside it
-      if (!moving) return setEdit({ kind: 'screen', id: sid })
+      // a click, not a drag: its details open beside it (a click on the screen they are open for closes them)
+      if (!moving) return setEdit((e) => (e?.kind === 'screen' && e.id === sid ? null : { kind: 'screen', id: sid }))
       setTarget(null)
       const ops = slot ? moveScreenOps(cur, sid, slot) : null
       const own = cur.screens.find((s) => s.id === sid)?.at
@@ -578,7 +578,8 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
                   onWay={(id) => setEdit({ kind: 'way', id })}
                   onDone={(patch) => {
                     setEdit((e) => (e?.kind === 'screen' && e.id === s.id ? null : e))
-                    if (patch) change('Edit screen', [{ op: 'update_screen', screen: s.id, ...patch }])
+                    // kept as it closes (also when another screen's details take its place); not for a screen just deleted
+                    if (patch && fRef.current?.screens.some((x) => x.id === s.id)) change('Edit screen', [{ op: 'update_screen', screen: s.id, ...patch }])
                   }}
                 />
               )
@@ -642,15 +643,25 @@ function ScreenCard({ screen, facts, mini, out, into, card, k, fresh, onOpen, on
   const [note, setNote] = useState(screen.note ?? '')
   // a screen or not (No screen: something that happens between screens); whether a screen is played follows the prototype
   const [noScreen, setNoScreen] = useState(screen.kind === 'step')
+  // it closes only by its ×, Esc (dropping the changes), or a click on a screen; however it closes, what was typed is kept
+  const typed = useRef({ name, note, noScreen })
+  typed.current = { name, note, noScreen }
+  const closed = useRef(false)
   const done = (keep: boolean): void => {
+    if (closed.current) return
+    closed.current = true
     if (!keep) return onDone(null)
+    const t = typed.current
     const patch: { name?: string; note?: string; kind?: FlowKind } = {}
-    if (name.trim() && name.trim() !== screen.name) patch.name = name.trim()
-    if (note.trim() !== (screen.note ?? '')) patch.note = note.trim()
-    if (noScreen !== (screen.kind === 'step')) patch.kind = noScreen ? 'step' : 'app'
+    if (t.name.trim() && t.name.trim() !== screen.name) patch.name = t.name.trim()
+    if (t.note.trim() !== (screen.note ?? '')) patch.note = t.note.trim()
+    if (t.noScreen !== (screen.kind === 'step')) patch.kind = t.noScreen ? 'step' : 'app'
     onDone(Object.keys(patch).length ? patch : null)
   }
-  const box = useClickAway(() => done(true))
+  const doneRef = useRef(done)
+  doneRef.current = done
+  useEffect(() => () => doneRef.current(true), [])
+  const box = useRef<HTMLDivElement | null>(null)
   const nameField = useRef<HTMLInputElement | null>(null)
   // a screen just made is named at once; one opened to look at does not take the keyboard
   useEffect(() => void (fresh && nameField.current?.focus({ preventScroll: true })), [fresh])
@@ -686,7 +697,13 @@ function ScreenCard({ screen, facts, mini, out, into, card, k, fresh, onOpen, on
   }
   return (
     <div ref={box} className="flow-editor flow-details" style={{ left: spot.x, top: spot.y, scale: String(1 / k) }} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onKeyDown={(e) => (e.key === 'Escape' ? done(false) : e.key === 'Enter' && !e.shiftKey && (e.target as HTMLElement).tagName !== 'BUTTON' && (e.preventDefault(), done(true)))}>
-      <span className="flow-details-grip" title="Drag to move" onPointerDown={grab} />
+      <div className="flow-details-grip" title="Drag to move" onPointerDown={grab}>
+        <button className="flow-details-x" title="Close" aria-label="Close" onPointerDown={(e) => e.stopPropagation()} onClick={() => done(true)}>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6 6 18" />
+          </svg>
+        </button>
+      </div>
       {mini && onOpen && (
         <button className="flow-details-shot" title="Open in the prototype" onClick={() => (done(true), onOpen())}>
           {mini}
