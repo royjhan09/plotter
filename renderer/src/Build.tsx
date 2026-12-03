@@ -46,6 +46,10 @@ export function BuildPanel(props: {
   const [proto, setProto] = useState<Prototype | null>(null)
   // a card opened on the flow: the prototype opens at its screen
   const [focus, setFocus] = useState<ProtoFocus | null>(null)
+  // every prototype screen has its card on the flow: screens made beyond it are taken in when the panel opens
+  useEffect(() => {
+    if (flowId && protoId) void window.plotter.flow.adopt(protoId).catch(() => undefined)
+  }, [flowId, protoId])
   useEffect(() => {
     let gone = false
     if (!flowId) setFlow(null)

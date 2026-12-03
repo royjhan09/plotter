@@ -39,7 +39,7 @@ import { createPrototype, getPrototype, paintScreen, prototypesOf, prototypeVers
 import type { Device, Prototype } from '../shared/prototype'
 import type { Flow } from '../shared/flow'
 import { flowsOf, getFlow, saveFlow } from './flow'
-import { buildItems, joinProject, syncPrototype } from './build'
+import { adoptScreensOf, buildItems, joinProject, syncPrototype } from './build'
 import { exportSpriteFile, listSprites, newSpritePath, openSprite, revealFile, saveSpriteBytes, watchSprite } from '@private/main/pixelFiles'
 import { estimateLab, settleLab, startLab, stopLab } from './labRun'
 import { checkMarketTool, closeAllMarket, listMarket, removeMarketTool, saveMarketTool, setMarketApproval, setMarketConnected, signInTool, signOutTool } from '@private/main/market'
@@ -263,6 +263,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'build:list': (filter: { projectId?: string }) => buildItems(typeof filter?.projectId === 'string' ? { projectId: filter.projectId } : {}),
   'flow:list': (chatId: string) => flowsOf(String(chatId ?? '')),
   'flow:get': (id: string) => getFlow(String(id ?? '')),
+  'flow:adopt': (protoId: string) => adoptScreensOf(String(protoId ?? '')),
   'flow:save': (f: Flow) => {
     // a change by hand on the flow: the prototype's screens follow it (added, renamed, deleted with it)
     const before = getFlow(String(f?.id ?? ''))

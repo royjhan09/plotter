@@ -1,12 +1,12 @@
 import { activeCompanyId } from '@private/main/company'
 import { getChat, updateChatMeta } from './store'
 import { createProject, getProject, listProjects } from './projects'
-import { projectsChanged, prototypeChanged } from './appEvents'
-import { allFlows } from './flow'
-import { allPrototypes, prototypesOf, savePrototype } from './prototype'
+import { flowChanged, projectsChanged, prototypeChanged } from './appEvents'
+import { allFlows, flowsOf, saveFlow } from './flow'
+import { allPrototypes, getPrototype, prototypesOf, savePrototype } from './prototype'
 import type { BuildItem } from '../shared/api'
-import { isScreen, type Flow } from '../shared/flow'
-import { applyProtoOps, type ProtoOp, type ProtoScreen } from '../shared/prototype'
+import { applyFlowOps, isScreen, type Flow, type FlowOp } from '../shared/flow'
+import { applyProtoOps, type ProtoElement, type ProtoOp, type ProtoScreen } from '../shared/prototype'
 
 /**
  * What a chat makes to try (its flow and its prototype) belongs to a project: a chat that draws a flow or makes a
@@ -87,4 +87,60 @@ export function syncPrototype(before: Flow | null, after: Flow): void {
   } catch {
     // a prototype the edit cannot apply to stays as it was; the Build panel's update offer still shows what differs
   }
+}
+
+/** What a way made from a prototype element is called: what the user does with it. */
+const wayName = (e: ProtoElement): string => (e.kind === 'player' ? 'lose all health' : e.job === 'goal' ? 'reach the goal' : e.label.trim().slice(0, 40) || (e.kind === 'button' ? 'click' : 'go on'))
+
+/**
+ * Every prototype screen has its card on the flow: a screen the prototype has and the flow does not (one Plotter made
+ * beyond the flow, such as a second level) gets a card, linked to it, with the ways its buttons, goal and player lead
+ * along (and the ways into it from other screens). Says whether anything was added.
+ */
+export function adoptScreens(chatId: string): boolean {
+  const f = flowsOf(chatId)[0]
+  const p = prototypesOf(chatId)[0]
+  if (!f || !p) return false
+  const toFlow = new Map<string, string>()
+  for (const ps of p.screens) {
+    const fs = f.screens.find((s) => s.id === ps.flowId) ?? f.screens.find((s) => isScreen(s) && s.name.toLowerCase() === ps.name.toLowerCase())
+    if (fs) toFlow.set(ps.id, fs.id)
+  }
+  const loose = p.screens.filter((ps) => !toFlow.has(ps.id))
+  if (!loose.length) return false
+  const fops: FlowOp[] = []
+  const pops: ProtoOp[] = []
+  const names = new Set(f.screens.map((s) => s.name.toLowerCase()))
+  loose.forEach((ps, i) => {
+    const fid = `s${Date.now().toString(36)}${i}`
+    let name = ps.name
+    for (let n = 2; names.has(name.toLowerCase()); n++) name = `${ps.name} ${n}`
+    names.add(name.toLowerCase())
+    toFlow.set(ps.id, fid)
+    fops.push({ op: 'add_screen', id: fid, name, kind: ps.kind === 'game' ? 'game' : 'app' })
+    pops.push({ op: 'update_screen', screen: ps.id, flow: fid })
+  })
+  const looseIds = new Set(loose.map((ps) => ps.id))
+  const made = new Set<string>()
+  for (const ps of p.screens)
+    for (const e of ps.elements) {
+      const from = toFlow.get(ps.id)
+      const to = e.link ? toFlow.get(e.link) : undefined
+      if (!from || !to || from === to || !(looseIds.has(ps.id) || looseIds.has(e.link!))) continue
+      if (made.has(`${from}>${to}`) || f.links.some((l) => l.from === from && l.to === to)) continue
+      made.add(`${from}>${to}`)
+      fops.push({ op: 'link', from, to, action: wayName(e) })
+    }
+  const next = applyFlowOps(f, fops)
+  saveFlow(next)
+  savePrototype({ ...applyProtoOps(p, pops), updatedAt: Date.now() })
+  flowChanged(next.id, chatId, true)
+  prototypeChanged(p.id, true)
+  return true
+}
+
+/** The same, for the chat a prototype belongs to (the Build panel asks when it opens). */
+export function adoptScreensOf(protoId: string): boolean {
+  const chatId = getPrototype(protoId)?.chatId
+  return chatId ? adoptScreens(chatId) : false
 }

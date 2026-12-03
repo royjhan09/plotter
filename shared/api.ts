@@ -1565,8 +1565,10 @@ export interface PlotterApi {
     list: (chatId: string) => Promise<Flow[]>
     get: (id: string) => Promise<Flow | null>
     save: (f: Flow) => Promise<Flow>
-    /** A reply drew or changed one. */
-    onChanged: (listener: (e: { id: string; chatId: string }) => void) => () => void
+    /** Gives every screen of the prototype that has no card on its flow one (with the ways it leads along); true if any. */
+    adopt: (protoId: string) => Promise<boolean>
+    /** A reply drew or changed one (followed: it only took in the prototype's screens). */
+    onChanged: (listener: (e: { id: string; chatId: string; followed?: boolean }) => void) => () => void
   }
   /** A game's stack (private add-on): which tools it uses, how each stands on this PC, and their keys. */
   stack: {

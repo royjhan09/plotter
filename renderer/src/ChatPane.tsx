@@ -615,6 +615,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       if (!buildChat || e.chatId !== buildChat) return
       void api.flow.list(buildChat).then((l) => {
         setFlowIds(l.map((x) => x.id))
+        // it only took in the prototype's screens: stay where the panel is
+        if (e.followed) return
         setBoardOpen(false)
         setBuildStep('flow')
       })

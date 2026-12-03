@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { getChat, writeAtomic } from './store'
 import { prototypeChanged } from './appEvents'
-import { joinProject } from './build'
+import { adoptScreens, joinProject } from './build'
 import type { LocalTool } from './openai'
 import { generateWithKey } from '@private/main/images'
 import { flowsOf } from './flow'
@@ -247,6 +247,8 @@ export function prototypeTools(chatId: string): LocalTool[] {
           const projectId = joinProject(chatId, next.title)
           savePrototype(projectId ? { ...next, projectId } : next)
           prototypeChanged(next.id)
+          // screens it made beyond the flow get their cards there
+          adoptScreens(chatId)
           return { output: JSON.stringify({ saved: true, prototype: next.id, screens: next.screens.length }), run: { kind: 'prototype', title: `Prototype: ${next.title}`, output: `${next.screens.length} screen${next.screens.length === 1 ? '' : 's'}`, code: next.id } }
         } catch (e) {
           return { output: JSON.stringify({ error: e instanceof Error ? e.message : String(e) }) }

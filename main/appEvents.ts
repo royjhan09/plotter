@@ -39,7 +39,8 @@ export const todosChanged = (): void => emitter('todos:changed', {})
 export const prototypeChanged = (id: string, fromFlow?: boolean): void => emitter('prototype:changed', { id, ...(fromFlow ? { fromFlow: true } : {}) })
 
 /** A chat's flow was drawn or changed by a reply (the Build panel showing it reloads). */
-export const flowChanged = (id: string, chatId: string): void => emitter('flow:changed', { id, chatId })
+/** A flow changed; followed when it only took in the prototype's screens (the panel stays where it is then). */
+export const flowChanged = (id: string, chatId: string, followed?: boolean): void => emitter('flow:changed', { id, chatId, ...(followed ? { followed: true } : {}) })
 
 /** The Lab's ideas, a test's progress or its result changed. */
 export const labChanged = (): void => emitter('lab:changed', {})

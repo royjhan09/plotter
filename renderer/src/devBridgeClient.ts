@@ -202,6 +202,7 @@ export function installDevBridge(): void {
       list: (chatId) => call('flow:list', chatId),
       get: (id) => call('flow:get', id),
       save: (f) => call('flow:save', f),
+      adopt: (protoId) => call('flow:adopt', protoId),
       onChanged: (l) => {
         listeners.flow.add(l)
         return () => listeners.flow.delete(l)
