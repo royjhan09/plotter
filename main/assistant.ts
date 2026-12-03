@@ -752,7 +752,11 @@ ${method}` : WORKFLOW_GUIDE)
   // a role's own method (the Workflow mapper's) is not for other chats to open: it cost them a round and pulled them off topic
   // the project's kits' guidelines are skills too (they load with files): listed wherever the kit is allowed
   const kitSkills = can('kit', true) ? { ...(chat?.projectId ? { projectId: chat.projectId } : {}) } : undefined
-  const skills = skillSetup(role?.skillIds?.length ? (roleSkills ?? []) : can('skills', true) ? undefined : [], role?.skillIds?.length ? [] : [WORKFLOW_SKILL], kitSkills, req.chatId)
+  // a chat started from a Lab suggestion's Build: its brief says the format and the saving tool, so the how-to skills
+  // are left out (listed, it opened skill-creator first: two rounds, about 21k input tokens)
+  const building = !lab && chat?.build ? getIdea(chat.build) : undefined
+  const skip = role?.skillIds?.length ? [] : [WORKFLOW_SKILL, ...(building ? ['skill-creator', 'plugin-creator'] : [])]
+  const skills = skillSetup(role?.skillIds?.length ? (roleSkills ?? []) : can('skills', true) ? undefined : [], skip, kitSkills, req.chatId)
   if (skills) {
     add('skills-always', skills.always)
     add('skills', skills.instructions)
@@ -886,8 +890,7 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
     if (pg.tools.length) use('page', pg.tools)
   }
   if (req.research) add('research', RESEARCH_INSTRUCTIONS)
-  // a chat started from a Lab suggestion's Build: its plan, and only the tools what it becomes needs
-  const building = !lab && chat?.build ? getIdea(chat.build) : undefined
+  // the Build chat's plan, and only the tools what it becomes needs
   if (building) {
     add('build', buildBrief(building))
     use('build', buildTools(building.plan?.becomes ?? building.becomes ?? 'skill', chat!.id))

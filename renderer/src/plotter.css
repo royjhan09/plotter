@@ -8110,6 +8110,7 @@ body.resizing-side webview {
 }
 .lab-source-at {
   flex: none;
+  white-space: pre;
 }
 .lab-kinds.lab-kinds-3 {
   grid-template-columns: repeat(3, 1fr);
