@@ -406,10 +406,11 @@ export function kitUsesIn(text: string): Record<string, unknown>[] {
 /** The design-kit tools (private kitOps), the same ones Claude Code gets. */
 function kitTools(kit: Kit, brandId: string | undefined, chatId: string, chatTitle: string, afterReply: ((text: string) => { title: string; output: string } | void)[]): LocalTool[] {
   // recording and saving need no answer back: called together with the written reply, they end it (no extra round)
-  const FINAL = ['kit_record_use', 'kit_save_component', 'kit_add_rule', 'kit_pick_rule']
+  const FINAL = ['kit_record_use', 'kit_save_component']
   // uses are recorded from the reply's kit-uses block (no call, so no round), not with kit_record_use
   return kitToolSpecs()
-    .filter((t) => t.name !== 'kit_record_use' && !t.name.startsWith('kit_perf_'))
+    // know-how tools come with the skills (open_skill), not with the kit's look
+    .filter((t) => t.name !== 'kit_record_use' && !t.name.startsWith('kit_perf_') && !t.name.startsWith('skill_'))
     .map((t) => ({
     name: t.name,
     description: t.description,
@@ -566,7 +567,7 @@ export function labIdeaIn(text: string): { title: string; claim: string; conside
 }
 
 /** Tools that change the user's things: in a Lab test they answer as if done and change nothing. */
-const WRITES = new Set(['prototype_edit', 'flow_edit', 'browser_open', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back', 'save_memory', 'forget_memory', 'save_project_note', 'forget_project_note', 'kit_add_rule', 'kit_pick_rule', 'kit_save_component', 'kit_record_use', 'send_to_side_chat', 'generate_image', 'draw_picture', 'draw_steps', 'change_steps', 'remove_steps', 'link_steps', 'measure', 'add_ideas', 'make_copy', 'set_goal'])
+const WRITES = new Set(['prototype_edit', 'flow_edit', 'browser_open', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back', 'save_memory', 'forget_memory', 'save_project_note', 'forget_project_note', 'skill_save', 'skill_pick', 'kit_save_component', 'kit_record_use', 'send_to_side_chat', 'generate_image', 'draw_picture', 'draw_steps', 'change_steps', 'remove_steps', 'link_steps', 'measure', 'add_ideas', 'make_copy', 'set_goal'])
 function dryRun(t: LocalTool): LocalTool {
   if (WRITES.has(t.name)) return { ...t, run: async () => ({ output: JSON.stringify({ ok: true, note: 'Lab test: nothing was saved or sent.' }) }) }
   if (t.name === 'open_capability')
@@ -748,7 +749,7 @@ ${method}` : WORKFLOW_GUIDE)
   // a role's own method (the Workflow mapper's) is not for other chats to open: it cost them a round and pulled them off topic
   // the project's kits' guidelines are skills too (they load with files): listed wherever the kit is allowed
   const kitSkills = can('kit', true) ? { ...(chat?.projectId ? { projectId: chat.projectId } : {}) } : undefined
-  const skills = skillSetup(role?.skillIds?.length ? (roleSkills ?? []) : can('skills', true) ? undefined : [], role?.skillIds?.length ? [] : [WORKFLOW_SKILL], kitSkills)
+  const skills = skillSetup(role?.skillIds?.length ? (roleSkills ?? []) : can('skills', true) ? undefined : [], role?.skillIds?.length ? [] : [WORKFLOW_SKILL], kitSkills, req.chatId)
   if (skills) {
     add('skills-always', skills.always)
     add('skills', skills.instructions)
@@ -826,7 +827,7 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
     lazy.push({
       name: 'performance_kit',
       brief: `the user's performance kit (${perf.patterns.length} code patterns, and the tool that keeps what you learn about speed): open it when you write or change app code that loads, lists, animates, fetches, stores or calls a model; its budgets and rules are the performance skill`,
-      guide: `${perfBrief(perf)}\nWhen you write app code, meet the performance skill's budgets and follow its rules; reuse a pattern where it fits (get its code with kit_perf_pattern). When you find and fix something slow, or the user says how fast something must be, keep it with kit_perf_save so every app gets it.`,
+      guide: `${perfBrief(perf)}\nWhen you write app code, meet the performance skill's budgets and follow its rules; reuse a pattern where it fits (get its code with kit_perf_pattern). When you find and fix something slow, keep the practice in the performance skill with skill_save; a budget or a pattern with kit_perf_save, so every app gets it.`,
       tools: perfToolSpecs().map((t) => ({ name: t.name, description: t.description, parameters: t.parameters, ...(t.name === 'kit_perf_save' ? { final: true } : {}), label: () => t.label, run: async (args: Record<string, unknown>) => {
         const out = t.run(args, 'ChatGPT')
         return { output: out.output, ...(out.card ? { run: { kind: 'kit' as const, title: out.card.title, output: out.card.output } } : {}) }

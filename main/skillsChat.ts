@@ -1,7 +1,7 @@
 import type { PluginInfo, SkillInfo } from '../shared/api'
 import type { LocalTool } from './openai'
-import { enabledSkills, getSkill, listSkills, readSkillFile, recordSkillUse, saveSkill, skillCheck } from '@private/main/skills'
-import { linkSkillToRole } from '@private/main/roleKit'
+import { enabledSkills, getSkill, listSkills, readSkillFile, recordSkillUse } from '@private/main/skills'
+import { SKILL_PICK, SKILL_SAVE, runSkillPick, runSkillSave } from '@private/main/skillSave'
 import { listPlugins, savePlugin } from '@private/main/plugins'
 import { listMarket } from '@private/main/market'
 
@@ -22,38 +22,18 @@ ${skills
   .map((s) => `- ${s.name}: ${s.description.replace(/\s+/g, ' ').slice(0, 260)}`)
   .join('\n')}${skills.length > MAX_LISTED ? `\n(and ${skills.length - MAX_LISTED} more: open_skill works with any skill name)` : ''}`
 
-function saveSkillTool(): LocalTool {
-  return {
-    name: 'save_skill',
-    description: 'Save a skill to the user\'s Market (a new one, or the same name again to update it). Only after the user agreed to the draft.',
-    parameters: {
-      type: 'object',
-      properties: {
-        name: { type: 'string', description: 'lowercase-words-with-hyphens' },
-        description: { type: 'string', description: 'What it does and when to use it, in the user\'s words (under 300 characters).' },
-        instructions: { type: 'string', description: 'The body of SKILL.md (Markdown).' },
-        files: { type: 'array', items: { type: 'object', properties: { path: { type: 'string', description: 'e.g. references/checklist.md or scripts/tally.py' }, content: { type: 'string' } }, required: ['path', 'content'] } },
-        for_role: { type: 'string', description: "Only when the skill is made for one of the user's roles: that role's name, so the skill is linked to it." }
-      },
-      required: ['name', 'description', 'instructions']
-    },
-    label: () => 'Saving the skill…',
-    run: async (args) => {
-      try {
-        const s = saveSkill(
-          { name: String(args['name'] ?? ''), description: String(args['description'] ?? ''), body: String(args['instructions'] ?? ''), files: Array.isArray(args['files']) ? (args['files'] as { path: string; content: string }[]) : [] },
-          'chat'
-        )
-        // the check on what was saved: common mistakes to fix (save again under the same name)
-        const linked = typeof args['for_role'] === 'string' && args['for_role'].trim() ? linkSkillToRole(String(args['for_role']), s.id) : undefined
-        const warnings = skillCheck({ name: String(args['name'] ?? ''), description: String(args['description'] ?? ''), body: String(args['instructions'] ?? '') }, s.files)
-        return { output: JSON.stringify({ saved: s.name, files: s.files, ...(linked === undefined ? {} : { linked_to_role: linked }), ...(warnings.length ? { check: warnings } : {}) }), run: { kind: 'skill', title: 'Saved a skill to your Market', output: s.name } }
-      } catch (e) {
-        return { output: JSON.stringify({ error: e instanceof Error ? e.message : String(e) }) }
-      }
-    }
+/** The know-how tools (skill_save, skill_pick), as a chat gets them when it opens a skill. */
+const knowHowTool = (spec: { name: string; description: string; parameters: Record<string, unknown> }, run: typeof runSkillSave, chatId: string | undefined, label: string): LocalTool => ({
+  name: spec.name,
+  description: spec.description,
+  parameters: spec.parameters,
+  final: true,
+  label: () => label,
+  run: async (args) => {
+    const out = run(args, chatId)
+    return { output: out.output, ...(out.card ? { run: { kind: 'skill' as const, title: out.card.title, output: out.card.output } } : {}) }
   }
-}
+})
 
 /** What a plugin's page still lacks, for the plugin-creator to offer (never to insist on). */
 const pageGaps = (p: PluginInfo): string => {
@@ -115,7 +95,7 @@ function savePluginTool(): LocalTool {
  * The skills a chat sees: every switched-on skill, or only a role's own (its links, on or off in the Market); with
  * kit, the guidelines of the project's kits too, fitted to the project (its kinds and picks) when opened.
  */
-export function skillSetup(only?: string[], skip: string[] = [], kit?: { projectId?: string }): { instructions: string; always: string; tools: LocalTool[] } | null {
+export function skillSetup(only?: string[], skip: string[] = [], kit?: { projectId?: string }, chatId?: string): { instructions: string; always: string; tools: LocalTool[] } | null {
   let skills: SkillInfo[]
   try {
     const all = listSkills(kit?.projectId)
@@ -151,7 +131,9 @@ export function skillSetup(only?: string[], skip: string[] = [], kit?: { project
         const files = s.files.filter((f) => f.toLowerCase() !== 'skill.md')
         let extra = ''
         const addTools: LocalTool[] = []
-        if (s.name === 'skill-creator') addTools.push(saveSkillTool())
+        // saving know-how comes with the skill it goes in: a line into a guideline skill (or a version picked), a method from skill-creator
+        if (s.source === 'kit' || s.name === 'skill-creator') addTools.push(knowHowTool(SKILL_SAVE, runSkillSave, chatId, 'Saving to a skill…'))
+        if (s.source === 'kit' && s.id !== 'kit-performance' && s.id !== 'kit-brand') addTools.push(knowHowTool(SKILL_PICK, runSkillPick, chatId, 'Keeping a version…'))
         if (s.name === 'plugin-creator') {
           addTools.push(savePluginTool())
           const tools = listMarket()
