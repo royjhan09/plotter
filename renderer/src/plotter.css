@@ -16790,6 +16790,10 @@ button.todos-group-head {
   height: 72%;
   object-fit: contain;
 }
+.ts-logo.dark {
+  border-color: var(--ink);
+  background: var(--ink);
+}
 .ts-logo.big {
   width: 58px;
   height: 58px;
