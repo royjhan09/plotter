@@ -1,6 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { applyFlowOps, CARD_H, CARD_W, deleteOps, flowSlots, flowSum, isScreen, layoutFlow, moveScreenOps, type Flow, type FlowVersions, type FlowKind, type FlowScreen, type FlowOp, type FlowSlot } from '../../shared/flow'
 import { SaveButton, VersionsButton } from './Versions'
+import { useCamera, type Cam, type Camera } from './diagram/camera'
+import { trackDrag, useDiagramKeys } from './diagram/pointer'
+import { focusAround, pickInBox } from './diagram/select'
+import { placeLabels } from './diagram/labels'
+import { DetailsCard, EditCard, useFocusInPlace } from './diagram/cards'
+import { ZoomCorner } from './diagram/controls'
 import { DEVICE_RATIO, screenFacts, type ElementKind, type FactKind, type Prototype, type ProtoScreen, type ScreenFacts } from '../../shared/prototype'
 
 /**
@@ -26,9 +32,6 @@ const clampK = (k: number): number => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, k))
 const ON_ITEM = '.flow-card, .flow-pill, .flow-zoom, button, input'
 /** how close a moved card's middle must come to a way for it to light, and how long it rests there before the map reflows */
 const REACH = 72
-/** how near the view's edge a drag starts the map scrolling that way, and how fast it scrolls at the edge or past it */
-const EDGE = 56
-const EDGE_SPEED = 18
 const REST_MS = 320
 /** the widest a way's label grows before it is cut short (the pill's max-width in plotter.css) */
 const PILL_MAX = 150
@@ -51,8 +54,6 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
   // a box being drawn with Ctrl+drag (in map units); what it touches is picked when it is let go
   const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
   const [zoom, setZoom] = useState(1)
-  // the camera: where the map's origin is in the view, and its scale; written straight to the canvas's style
-  const cam = useRef({ x: 0, y: 0, k: 1 })
   const view = useRef<HTMLDivElement>(null)
   // a screen or a way open in the small editing card (double-click; or just made, to name it)
   const [edit, setEdit] = useState<{ kind: 'screen' | 'way'; id: string; fresh?: boolean } | null>(null)
@@ -181,29 +182,24 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
     setF(step.f)
     persist(step.f)
   }
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      const tag = (e.target as HTMLElement | null)?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') return void (e.preventDefault(), e.shiftKey ? back(redo, setRedo, setUndo) : back(undo, setUndo, setRedo))
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') return void (e.preventDefault(), back(redo, setRedo, setUndo))
-      const picked = sel.filter((id) => fRef.current?.screens.some((s) => s.id === id))
-      if ((e.key === 'Delete' || e.key === 'Backspace') && picked.length) {
-        e.preventDefault()
-        const cur = fRef.current
-        if (cur) change(picked.length > 1 ? 'Delete screens' : 'Delete screen', deleteOps(cur, picked))
-        setSel([])
-      }
+  useDiagramKeys(view, {
+    undo: () => back(undo, setUndo, setRedo),
+    redo: () => back(redo, setRedo, setUndo),
+    remove: () => {
+      const cur = fRef.current
+      const picked = sel.filter((id) => cur?.screens.some((s) => s.id === id))
+      if (!cur || !picked.length) return false
+      change(picked.length > 1 ? 'Delete screens' : 'Delete screen', deleteOps(cur, picked))
+      setSel([])
+      return true
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
   })
 
   const lay = useMemo(() => (f ? layoutFlow(preview ?? f) : null), [f, preview])
 
-  // the camera, written to the canvas (and the dotted ground moving with it); the zoom readout follows
-  const applyCam = (): void => {
-    const c = cam.current
+  // the camera (the map spreads both ways: the wheel zooms round the pointer, a drag pans any way), written straight to
+  // the canvas (and the dotted ground moving with it); the zoom readout follows
+  const drawCam = (c: Cam): void => {
     if (canvas.current) canvas.current.style.transform = `translate(${c.x}px, ${c.y}px) scale(${c.k})`
     if (view.current) {
       view.current.style.backgroundPosition = `${c.x}px ${c.y}px`
@@ -211,6 +207,8 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
     }
     setZoom(c.k)
   }
+  const camera = useCamera(view, { wheel: 'zoom', axis: 'both', keepMiddle: 'x', min: ZOOM_MIN, max: ZOOM_MAX, ownWheel: '[data-dg-float]', draw: drawCam }, !!lay)
+  const { toMap, edge } = camera
   /** Everything in view (the Fit button), or on opening: from its top, at full size when it fits, never under 60%. */
   const frame = (all: boolean): void => {
     const v = view.current
@@ -219,8 +217,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
     const w = b.w + PAD * 2 + BACK_REACH
     const h = b.h + PAD * 2
     const k = all ? clampK(Math.min(1, v.clientWidth / w, v.clientHeight / h)) : clampK(Math.max(0.6, Math.min(1, v.clientWidth / w)))
-    cam.current = { k, x: v.clientWidth / 2 - (b.x + b.w / 2) * k, y: all ? v.clientHeight / 2 - (b.y + b.h / 2) * k : PAD - b.y * k }
-    applyCam()
+    camera.set({ k, x: v.clientWidth / 2 - (b.x + b.w / 2) * k, y: all ? v.clientHeight / 2 - (b.y + b.h / 2) * k : PAD - b.y * k })
   }
   const framed = useRef(false)
   useLayoutEffect(() => {
@@ -228,81 +225,6 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
     framed.current = true
     frame(false)
   })
-  /** Zooms keeping one point of the view still (the pointer, or the middle for the buttons). */
-  const zoomAt = (k: number, px: number, py: number): void => {
-    const c = cam.current
-    const nk = clampK(k)
-    cam.current = { k: nk, x: px - ((px - c.x) * nk) / c.k, y: py - ((py - c.y) * nk) / c.k }
-    applyCam()
-  }
-  // the wheel zooms round the pointer (a trackpad pinch too)
-  useEffect(() => {
-    const el = view.current
-    if (!el) return
-    const wheel = (e: WheelEvent): void => {
-      // over an open card the wheel scrolls the card, not the map
-      if ((e.target as Element | null)?.closest('.flow-editor')) return
-      e.preventDefault()
-      const r = el.getBoundingClientRect()
-      zoomAt(cam.current.k * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX - r.left, e.clientY - r.top)
-    }
-    el.addEventListener('wheel', wheel, { passive: false })
-    // the panel grows or shrinks (full screen, the split moved): what was in the middle stays in the middle
-    let w0 = el.clientWidth
-    const ro = new ResizeObserver(() => {
-      const w = el.clientWidth
-      if (w === w0) return
-      cam.current = { ...cam.current, x: cam.current.x + (w - w0) / 2 }
-      w0 = w
-      applyCam()
-    })
-    ro.observe(el)
-    return () => {
-      el.removeEventListener('wheel', wheel)
-      ro.disconnect()
-    }
-  }, [!!lay])
-  /** A point on screen, in map units. */
-  const toMap = (cx: number, cy: number): { x: number; y: number } => {
-    const r = view.current?.getBoundingClientRect()
-    const c = cam.current
-    return r ? { x: (cx - r.left - c.x) / c.k, y: (cy - r.top - c.y) / c.k } : { x: 0, y: 0 }
-  }
-  // a drag near (or past) the view's edge scrolls the map that way, faster the nearer it is, so something can be taken
-  // far in one go; what is dragged is put back under the pointer each frame. The loop runs only while the pointer is
-  // in that band during a drag, and sleeps otherwise.
-  const edge = useRef<{ raf: number | null; x: number; y: number; onPan: (() => void) | null }>({ raf: null, x: 0, y: 0, onPan: null })
-  const edgeTick = (): void => {
-    const e = edge.current
-    e.raf = null
-    const r = view.current?.getBoundingClientRect()
-    if (!r || !e.onPan) return
-    const speed = (inside: number): number => (inside >= EDGE ? 0 : EDGE_SPEED * Math.min(1, (EDGE - inside) / EDGE))
-    const vx = speed(e.x - r.left) - speed(r.right - e.x)
-    const vy = speed(e.y - r.top) - speed(r.bottom - e.y)
-    if (!vx && !vy) return
-    const c = cam.current
-    cam.current = { ...c, x: c.x + vx, y: c.y + vy }
-    if (canvas.current) canvas.current.style.transform = `translate(${c.x + vx}px, ${c.y + vy}px) scale(${c.k})`
-    if (view.current) view.current.style.backgroundPosition = `${c.x + vx}px ${c.y + vy}px`
-    e.onPan()
-    e.raf = requestAnimationFrame(edgeTick)
-  }
-  /** During a drag: where the pointer is, and how to put what is dragged back under it when the map scrolls. */
-  const edgeFollow = (x: number, y: number, onPan: () => void): void => {
-    const e = edge.current
-    e.x = x
-    e.y = y
-    e.onPan = onPan
-    if (e.raf === null) e.raf = requestAnimationFrame(edgeTick)
-  }
-  const edgeStop = (): void => {
-    const e = edge.current
-    if (e.raf !== null) cancelAnimationFrame(e.raf)
-    e.raf = null
-    e.onPan = null
-  }
-  useEffect(() => edgeStop, [])
   // the prototype's screen for each flow screen (its miniature on the card)
   const minis = useMemo(() => {
     const m = new Map<string, ProtoScreen>()
@@ -367,23 +289,11 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
     }
     return { l, back: false, side: false, d: `M ${x0} ${y0} C ${x0} ${y0 + bend}, ${x3} ${y3 - bend}, ${x3} ${y3}`, mid: at3(0.5), along: at3 }
   })
-  // labels never sit on each other: the straightest ways are labelled first; each label goes at the middle of its way,
-  // else slides along it to the first free place (ways that branch apart spread further down), else takes the place with
-  // the most room and is cut short to fit it (its whole text on hover). Widths are judged from the text, like the pill's.
-  const placed: { x: number; y: number; w: number }[] = []
-  const pills = new Map<string, { x: number; y: number; max: number }>()
-  const spread = (w: (typeof ways)[number]): number => (w.along ? Math.abs(w.along(1).x - w.along(0).x) : 0)
-  for (const w of [...ways].sort((a, b) => spread(a) - spread(b))) {
-    if (w.back || !w.along) continue
-    const want = Math.min(PILL_MAX, w.l.action.length * 6.6 + 24) / 2
-    // how wide a label centred here may be before it meets one already placed
-    const room = (p: { x: number; y: number }): number => Math.min(want, ...placed.filter((q) => Math.abs(p.y - q.y) < 24).map((q) => Math.abs(p.x - q.x) - q.w - 4))
-    const spots = [0.5, 0.7, 0.3, 0.82, 0.18].map((t) => w.along!(t))
-    const spot = spots.find((p) => room(p) >= want) ?? spots.reduce((a, b) => (room(b) > room(a) ? b : a))
-    const half = Math.max(PILL_MIN / 2, room(spot))
-    pills.set(w.l.id, { ...spot, max: half * 2 })
-    placed.push({ ...spot, w: half })
-  }
+  // labels never sit on each other (the shared placement: middle first, else along the way, else cut short)
+  const pills = placeLabels(
+    ways.flatMap((w) => (w.back || !w.along ? [] : [{ id: w.l.id, text: w.l.action, along: w.along }])),
+    { max: PILL_MAX, min: PILL_MIN }
+  )
 
   // moving: a card dragged onto a way on goes in between (dropped above the first card, it starts). The way nearest the
   // card's middle (close to it, as the cards are shown now) lights at once; the others glide to show the result only
@@ -397,8 +307,6 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
     if (e.button !== 0 || !cur || (e.target as HTMLElement).closest('button, input, .flow-handle, .flow-return')) return
     const el = e.currentTarget
     const base = at(sid)
-    const x0 = e.clientX
-    const y0 = e.clientY
     const slots = flowSlots(cur, sid)
     const seg = (sl: FlowSlot): [number, number, number, number] => segRef.current(sl)
     const distTo = (sl: FlowSlot, x: number, y: number): number => {
@@ -409,18 +317,17 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
       return Math.hypot(x - (x1 + t * dx), y - (y1 + t * dy))
     }
     const same = (a: FlowSlot | null, b: FlowSlot | null): boolean => (a && b ? ('first' in a ? 'first' in b : !('first' in b) && a.from === b.from && a.to === b.to) : a === b)
-    let moving = false
     let slot: FlowSlot | null = null
     let rest: ReturnType<typeof setTimeout> | null = null
     // held on a way until the cards made room: only then does a drop put it in between (else it is placed where let go)
     let held = false
     // where on the card it was taken, so it stays under the pointer (also while the map scrolls at the edge)
-    const grip = ((m) => ({ x: m.x - base.x, y: m.y - base.y }))(toMap(x0, y0))
-    let px = x0
-    let py = y0
+    const grip = ((m) => ({ x: m.x - base.x, y: m.y - base.y }))(toMap(e.clientX, e.clientY))
+    let px = e.clientX
+    let py = e.clientY
     let last = { x: base.x, y: base.y }
+    let moving = false
     const move = (ev: PointerEvent): void => {
-      if (!moving && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return
       px = ev.clientX
       py = ev.clientY
       if (!moving) {
@@ -429,7 +336,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
         setDragId(sid)
       }
       place()
-      edgeFollow(px, py, place)
+      edge.follow(px, py, place)
     }
     const place = (): void => {
       const m = toMap(px, py)
@@ -456,9 +363,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
       }, REST_MS)
     }
     const up = (): void => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      edgeStop()
+      edge.stop()
       if (rest) clearTimeout(rest)
       // a click, not a drag: its details open beside it (a click on the screen they are open for closes them)
       if (!moving) return setEdit((e) => (e?.kind === 'screen' && e.id === sid ? null : { kind: 'screen', id: sid }))
@@ -480,8 +385,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
       const made = next?.links.find((l) => l.from === sid && l.to === to && l.action === 'go on' && !cur.links.some((x) => x.id === l.id))
       if (made) setEdit({ kind: 'way', id: made.id })
     }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    trackDrag(e, { slop: 5, move, end: up })
   }
 
   // linking: drag from a card's handle to another card, then name the way
@@ -501,7 +405,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
     const cx = e.clientX
     const cy = e.clientY
     aimLink(cx, cy)
-    edgeFollow(cx, cy, () => aimLink(cx, cy))
+    edge.follow(cx, cy, () => aimLink(cx, cy))
   }
   /** The way being drawn reaches to the pointer (and the card under it lights). */
   const aimLink = (cx: number, cy: number): void => {
@@ -513,7 +417,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
     setLinking((l) => (l ? { ...l, x, y, over: over?.id ?? null } : l))
   }
   const endLink = (): void => {
-    edgeStop()
+    edge.stop()
     const l = linking
     setLinking(null)
     if (!l) return
@@ -548,48 +452,33 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
   // empty space: a drag pans the map, Ctrl+drag draws a box that picks what it touches, a click lets go of what is picked
   const onViewDown = (e: React.PointerEvent<HTMLDivElement>): void => {
     if (e.button !== 0 || (e.target as HTMLElement).closest(ON_ITEM)) return
-    const x0 = e.clientX
-    const y0 = e.clientY
     const boxing = e.ctrlKey || e.metaKey
-    const start = toMap(x0, y0)
-    const c0 = { ...cam.current }
-    let moved = false
-    const move = (ev: PointerEvent): void => {
-      if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return
-      moved = true
-      if (boxing) {
-        const cx = ev.clientX
-        const cy = ev.clientY
-        const reach = (): void => ((p) => setBox({ x0: start.x, y0: start.y, x1: p.x, y1: p.y }))(toMap(cx, cy))
-        reach()
-        return edgeFollow(cx, cy, reach)
+    const start = toMap(e.clientX, e.clientY)
+    const pan = camera.panner()
+    trackDrag(e, {
+      move: (ev) => {
+        if (boxing) {
+          const cx = ev.clientX
+          const cy = ev.clientY
+          const reach = (): void => ((p) => setBox({ x0: start.x, y0: start.y, x1: p.x, y1: p.y }))(toMap(cx, cy))
+          reach()
+          return edge.follow(cx, cy, reach)
+        }
+        view.current?.classList.add('panning')
+        pan(ev.clientX - e.clientX, ev.clientY - e.clientY)
+      },
+      end: (ev, moved) => {
+        edge.stop()
+        view.current?.classList.remove('panning')
+        if (!moved) return setSel([])
+        if (!boxing) return
+        setSel(pickInBox(Object.entries(layoutFlow(fRef.current ?? f).at), CARD_W, CARD_H, start, toMap(ev.clientX, ev.clientY)))
+        setBox(null)
       }
-      view.current?.classList.add('panning')
-      cam.current = { ...c0, x: c0.x + ev.clientX - x0, y: c0.y + ev.clientY - y0 }
-      const c = cam.current
-      if (canvas.current) canvas.current.style.transform = `translate(${c.x}px, ${c.y}px) scale(${c.k})`
-      if (view.current) view.current.style.backgroundPosition = `${c.x}px ${c.y}px`
-    }
-    const up = (ev: PointerEvent): void => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      edgeStop()
-      view.current?.classList.remove('panning')
-      if (!moved) return setSel([])
-      if (!boxing) return
-      const p = toMap(ev.clientX, ev.clientY)
-      const [bx0, bx1] = [Math.min(start.x, p.x), Math.max(start.x, p.x)]
-      const [by0, by1] = [Math.min(start.y, p.y), Math.max(start.y, p.y)]
-      const lay0 = layoutFlow(fRef.current ?? f)
-      setSel(Object.entries(lay0.at).filter(([, q]) => q.x < bx1 && q.x + CARD_W > bx0 && q.y < by1 && q.y + CARD_H > by0).map(([id]) => id))
-      setBox(null)
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    })
   }
   // what is picked is in focus: the ways touching it and the screens at their other ends stay clear, the rest fades
-  const touches = (l: { from: string; to: string }): boolean => sel.includes(l.from) || sel.includes(l.to)
-  const near = new Set(shown.links.filter(touches).flatMap((l) => [l.from, l.to]))
+  const { touches, near } = focusAround(sel, shown.links)
   const focusing = sel.length > 0 && !dragId && !linking
   const lastUndo = undo[undo.length - 1]
   const lastRedo = redo[redo.length - 1]
@@ -616,7 +505,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
           </button>
         </span>
       </div>
-      <div ref={view} className="flow-view" onPointerDown={onViewDown} onScroll={(e) => ((e.currentTarget.scrollTop = 0), (e.currentTarget.scrollLeft = 0))}>
+      <div ref={view} className="flow-view" data-dg-view="" onPointerDown={onViewDown} onScroll={(e) => ((e.currentTarget.scrollTop = 0), (e.currentTarget.scrollLeft = 0))}>
         <div ref={canvas} className={`flow-canvas ${linking ? 'linking' : ''} ${dragId ? 'moving' : ''} ${focusing ? 'focusing' : ''}`} onPointerMove={moveLink} onPointerUp={endLink}>
           <svg className="flow-lines" width="1" height="1" aria-hidden="true">
             <defs>
@@ -642,6 +531,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
             return (
               <div
                 key={s.id}
+                data-dg-item=""
                 className={`flow-card k-${s.kind} ${sel.includes(s.id) ? 'sel' : near.has(s.id) ? 'near' : ''} ${dragId === s.id ? 'moving' : ''} ${(linking?.over === s.id && linking.from !== s.id) || peeked?.to === s.id ? 'target' : ''}`}
                 style={{ transform: `translate(${p.x}px, ${p.y}px)`, width: CARD_W, height: CARD_H }}
                 onPointerDown={(e) => startMove(e, s.id)}
@@ -700,8 +590,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
                   into={f.links.filter((l) => l.to === s.id).map((l) => ({ id: l.id, action: l.action, other: nameOf(l.from) }))}
                   card={p}
                   k={zoom}
-                  toMap={toMap}
-                  edge={{ follow: edgeFollow, stop: edgeStop }}
+                  camera={camera}
                   fresh={!!edit.fresh}
                   onOpen={onOpen && isScreen(s) && ps ? () => (setEdit(null), onOpen(s)) : undefined}
                   onWay={(id) => setEdit({ kind: 'way', id })}
@@ -743,23 +632,13 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
             })()}
           {box && <span className="flow-box" style={{ left: Math.min(box.x0, box.x1), top: Math.min(box.y0, box.y1), width: Math.abs(box.x1 - box.x0), height: Math.abs(box.y1 - box.y0) }} />}
         </div>
-        <div className="flow-zoom">
-          <button title="Zoom out" onClick={() => view.current && zoomAt(cam.current.k / 1.2, view.current.clientWidth / 2, view.current.clientHeight / 2)}>
-            −
-          </button>
-          <span>{Math.round(zoom * 100)}%</span>
-          <button title="Zoom in" onClick={() => view.current && zoomAt(cam.current.k * 1.2, view.current.clientWidth / 2, view.current.clientHeight / 2)}>
-            +
-          </button>
-          <button className="fit" title="Show everything" onClick={() => frame(true)}>
-            Fit
-          </button>
+        <ZoomCorner k={zoom} onZoom={camera.zoomMiddle} onFit={() => frame(true)}>
           {f.screens.some((s) => s.nudge) && (
             <button className="fit" title="Put every card back where the automatic layout puts it" onClick={() => change('Arrange', [{ op: 'arrange' }])}>
               Arrange
             </button>
           )}
-        </div>
+        </ZoomCorner>
       </div>
     </div>
   )
@@ -772,83 +651,30 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
  * the changes, Esc drops them. It keeps its size at any zoom and stays wholly in view (on the card's left when there is
  * no room on its right), its lists scrolling when it is taller than the view.
  */
-function ScreenCard({ screen, facts, mini, out, into, card, k, toMap, edge, fresh, onOpen, onWay, onDone }: { screen: FlowScreen; facts: ScreenFacts | null; mini: React.ReactNode; out: { id: string; action: string; other: string }[]; into: { id: string; action: string; other: string }[]; card: { x: number; y: number }; k: number; toMap: (cx: number, cy: number) => { x: number; y: number }; edge: { follow: (x: number, y: number, onPan: () => void) => void; stop: () => void }; fresh: boolean; onOpen?: () => void; onWay: (id: string) => void; onDone: (patch: { name?: string; note?: string; kind?: FlowKind } | null) => void }): React.JSX.Element {
+function ScreenCard({ screen, facts, mini, out, into, card, k, camera, fresh, onOpen, onWay, onDone }: { screen: FlowScreen; facts: ScreenFacts | null; mini: React.ReactNode; out: { id: string; action: string; other: string }[]; into: { id: string; action: string; other: string }[]; card: { x: number; y: number }; k: number; camera: Camera; fresh: boolean; onOpen?: () => void; onWay: (id: string) => void; onDone: (patch: { name?: string; note?: string; kind?: FlowKind } | null) => void }): React.JSX.Element {
   const [name, setName] = useState(screen.name)
   const [note, setNote] = useState(screen.note ?? '')
   // a screen or not (No screen: something that happens between screens); whether a screen is played follows the prototype
   const [noScreen, setNoScreen] = useState(screen.kind === 'step')
-  // it closes by its ×, a click away (never a drag across the map), a click on a screen, or Esc (dropping the changes);
-  // however else it closes, what was typed is kept
-  const typed = useRef({ name, note, noScreen })
-  typed.current = { name, note, noScreen }
-  const closed = useRef(false)
+  // however it closes (see DetailsCard), what was typed is kept, unless Esc dropped it
   const done = (keep: boolean): void => {
-    if (closed.current) return
-    closed.current = true
     if (!keep) return onDone(null)
-    const t = typed.current
     const patch: { name?: string; note?: string; kind?: FlowKind } = {}
-    if (t.name.trim() && t.name.trim() !== screen.name) patch.name = t.name.trim()
-    if (t.note.trim() !== (screen.note ?? '')) patch.note = t.note.trim()
-    if (t.noScreen !== (screen.kind === 'step')) patch.kind = t.noScreen ? 'step' : 'app'
+    if (name.trim() && name.trim() !== screen.name) patch.name = name.trim()
+    if (note.trim() !== (screen.note ?? '')) patch.note = note.trim()
+    if (noScreen !== (screen.kind === 'step')) patch.kind = noScreen ? 'step' : 'app'
     onDone(Object.keys(patch).length ? patch : null)
   }
-  const doneRef = useRef(done)
-  doneRef.current = done
-  useEffect(() => () => doneRef.current(true), [])
-  const box = useRef<HTMLDivElement | null>(null)
-  useClickNotDrag(box, () => done(true))
   const nameField = useRef<HTMLInputElement | null>(null)
   // a screen just made is named at once; one opened to look at does not take the keyboard
   useEffect(() => void (fresh && nameField.current?.focus({ preventScroll: true })), [fresh])
-  // beside the card, on its right; on its left when the view has no room there; moved up or down to stay in view
-  const [spot, setSpot] = useState({ x: card.x + CARD_W + 12, y: card.y })
-  useLayoutEffect(() => {
-    const el = box.current
-    const view = el?.closest('.flow-view')?.getBoundingClientRect()
-    if (!el || !view) return
-    // never taller than the view (its lists scroll inside)
-    el.style.maxHeight = `${Math.max(160, view.height - 16)}px`
-    const r = el.getBoundingClientRect()
-    let { x, y } = spot
-    if (r.right > view.right - 8) x = card.x - 12 - r.width / k
-    if (r.bottom > view.bottom - 8) y -= (r.bottom - view.bottom + 8) / k
-    if (r.top + (y - spot.y) * k < view.top + 8) y += (view.top + 8 - (r.top + (y - spot.y) * k)) / k
-    if (x !== spot.x || y !== spot.y) setSpot({ x, y })
-  }, [])
   const ways = [...out.map((w) => ({ ...w, dir: 'out' as const })), ...into.map((w) => ({ ...w, dir: 'in' as const }))]
-  // moved by its grip: it follows the pointer one to one at any zoom (the map scrolling when it nears the edge) and stays
-  // where it is put while it is open
-  const grab = (e: React.PointerEvent): void => {
-    e.preventDefault()
-    const m = toMap(e.clientX, e.clientY)
-    const off = { x: m.x - spot.x, y: m.y - spot.y }
-    const move = (ev: PointerEvent): void => {
-      const cx = ev.clientX
-      const cy = ev.clientY
-      const put = (): void => ((p) => setSpot({ x: p.x - off.x, y: p.y - off.y }))(toMap(cx, cy))
-      put()
-      edge.follow(cx, cy, put)
-    }
-    const up = (): void => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      edge.stop()
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-  }
   return (
-    <div ref={box} className="flow-editor flow-details" style={{ left: spot.x, top: spot.y, scale: String(1 / k) }} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onKeyDown={(e) => (e.key === 'Escape' ? done(false) : e.key === 'Enter' && !e.shiftKey && (e.target as HTMLElement).tagName !== 'BUTTON' && (e.preventDefault(), done(true)))}>
-      <div className="flow-details-grip" title="Drag to move" onPointerDown={grab}>
-        <button className="flow-details-x" title="Close" aria-label="Close" onPointerDown={(e) => e.stopPropagation()} onClick={() => done(true)}>
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-            <path d="M6 6l12 12M18 6 6 18" />
-          </svg>
-        </button>
-      </div>
+    <DetailsCard item={card} itemW={CARD_W} k={k} camera={camera} className="flow-details" onClose={done}>
+      {(close) => (
+        <>
       {mini && onOpen && (
-        <button className="flow-details-shot" title="Open in the prototype" onClick={() => (done(true), onOpen())}>
+        <button className="flow-details-shot" title="Open in the prototype" onClick={() => (close(true), onOpen())}>
           {mini}
           <span>
             Open
@@ -896,7 +722,7 @@ function ScreenCard({ screen, facts, mini, out, into, card, k, toMap, edge, fres
         <section>
           <h5>Ways</h5>
           {ways.map((w) => (
-            <button key={`${w.dir}:${w.id}`} className={`flow-details-way ${w.dir}`} title={w.dir === 'out' ? `Goes to ${w.other}: ${w.action}` : `Comes from ${w.other}: ${w.action}`} onClick={() => (done(true), onWay(w.id))}>
+            <button key={`${w.dir}:${w.id}`} className={`flow-details-way ${w.dir}`} title={w.dir === 'out' ? `Goes to ${w.other}: ${w.action}` : `Comes from ${w.other}: ${w.action}`} onClick={() => (close(true), onWay(w.id))}>
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 {w.dir === 'out' ? <path d="M5 12h13M13 6l6 6-6 6" /> : <path d="M19 12H6M11 6l-6 6 6 6" />}
               </svg>
@@ -906,7 +732,9 @@ function ScreenCard({ screen, facts, mini, out, into, card, k, toMap, edge, fres
           ))}
         </section>
       )}
-    </div>
+        </>
+      )}
+    </DetailsCard>
   )
 }
 
@@ -978,12 +806,9 @@ function FactIcon({ kind }: { kind: FactKind }): React.JSX.Element {
 /** The small card a way is edited in (a click on it, its label or its chip): what moves the user on, and a bin to remove it. */
 function WayEdit({ action, from, to, at, above, k, onDone, onRemove }: { action: string; from: string; to: string; at: { x: number; y: number }; above: number; k: number; onDone: (action: string | null) => void; onRemove: () => void }): React.JSX.Element {
   const [text, setText] = useState(action === 'go on' ? '' : action)
-  const done = (keep: boolean): void => onDone(keep && text.trim() ? text.trim() : null)
-  const box = useClickAway(() => done(true))
   const first = useFocusInPlace()
-  const up = useRoomBelow(box)
   return (
-    <div ref={box} className={`flow-editor way ${up ? 'up' : ''}`} style={{ left: at.x, top: up ? above : at.y, scale: String(1 / k) }} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onKeyDown={(e) => (e.key === 'Escape' ? done(false) : e.key === 'Enter' && (e.preventDefault(), done(true)))}>
+    <EditCard at={at} above={above} k={k} className="way" onClose={(keep) => onDone(keep && text.trim() ? text.trim() : null)}>
       <span className="flow-editor-top">
         <small>
           {from} → {to}
@@ -995,67 +820,8 @@ function WayEdit({ action, from, to, at, above, k, onDone, onRemove }: { action:
         </button>
       </span>
       <input ref={first} value={text} placeholder="click Play" aria-label="What moves the user on" onFocus={(e) => e.target.select()} onChange={(e) => setText(e.target.value)} />
-    </div>
+    </EditCard>
   )
-}
-
-/** Whether a floating card would run past the bottom of the map's view where it opened: it then opens above instead. */
-function useRoomBelow(box: React.RefObject<HTMLDivElement | null>): boolean {
-  const [up, setUp] = useState(false)
-  useLayoutEffect(() => {
-    const el = box.current
-    const view = el?.closest('.flow-view')
-    if (el && view && el.getBoundingClientRect().bottom > view.getBoundingClientRect().bottom - 8) setUp(true)
-  }, [])
-  return up
-}
-
-/** A field that takes the keyboard when it appears, without scrolling the map to it (the map moves by its camera). */
-function useFocusInPlace(): React.RefObject<HTMLInputElement | null> {
-  const ref = useRef<HTMLInputElement | null>(null)
-  useEffect(() => ref.current?.focus({ preventScroll: true }), [])
-  return ref
-}
-
-/**
- * Calls back on a click outside a card: pressed and let go in place, so dragging the map to look round never counts.
- * A click on a map card or another small card is theirs to handle (they open their own details).
- */
-function useClickNotDrag(box: React.RefObject<HTMLDivElement | null>, onAway: () => void): void {
-  const cb = useRef(onAway)
-  cb.current = onAway
-  useEffect(() => {
-    let start: { x: number; y: number } | null = null
-    const down = (e: PointerEvent): void => {
-      const t = e.target as Element | null
-      start = box.current?.contains(t) || t?.closest?.('.flow-card, .flow-editor') ? null : { x: e.clientX, y: e.clientY }
-    }
-    const up = (e: PointerEvent): void => {
-      if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 5) cb.current()
-      start = null
-    }
-    window.addEventListener('pointerdown', down, true)
-    window.addEventListener('pointerup', up, true)
-    return () => {
-      window.removeEventListener('pointerdown', down, true)
-      window.removeEventListener('pointerup', up, true)
-    }
-  }, [])
-}
-
-/** A ref for a floating card that calls back when the pointer goes down anywhere outside it. */
-function useClickAway(onAway: () => void): React.RefObject<HTMLDivElement | null> {
-  const ref = useRef<HTMLDivElement | null>(null)
-  const cb = useRef(onAway)
-  cb.current = onAway
-  useEffect(() => {
-    const down = (e: PointerEvent): void => {
-      if (ref.current && !ref.current.contains(e.target as Node)) cb.current()
-    }
-    window.addEventListener('pointerdown', down, true)
-    return () => window.removeEventListener('pointerdown', down, true)
-  }, [])
-  return ref
 }
 
 /** A card's kind, as its chip names it; a click moves it on to the next. */

@@ -1,6 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { MAPPER_IDENTITY, type ToolRun } from '../../shared/api'
 import { SplitHandle } from './SplitHandle'
+import { useCamera, type Cam } from './diagram/camera'
+import { trackDrag, useDiagramKeys } from './diagram/pointer'
+import { focusAround, pickInBox } from './diagram/select'
+import { ZoomRail } from './diagram/controls'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { RolesContext } from './roles'
 import { PaneSideContext } from './Canvas'
@@ -159,7 +163,6 @@ const GROW_MS = 420
 const FORM_MS = 380
 
 type Fresh = { nodes: Map<string, number>; edges: Map<string, number>; pulse: Map<string, number>; ghosts: { node: WorkflowNode; at: Placed; until: number }[] }
-type Cam = { x: number; y: number; k: number }
 type Box = { x1: number; y1: number; x2: number; y2: number }
 
 const boxOf = (pts: Placed[]): Box | null =>
@@ -855,32 +858,31 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   // motion state (refs: changed every frame without re-rendering React until a frame is drawn)
   const fresh = useRef<Fresh>({ nodes: new Map(), edges: new Map(), pulse: new Map(), ghosts: [] })
   const disp = useRef(new Map<string, { x: number; y: number }>())
-  const cam = useRef<Cam>({ x: 0, y: 0, k: 1 })
   const camGoal = useRef<Cam | null>(null)
   // starts the frame loop if it is asleep (it sleeps once every step and the view have settled)
   const wake = useRef<() => void>(() => {})
   const busyUntil = useRef(0)
   const dragPos = useRef(new Map<string, { x: number; y: number }>())
   const [, setFrame] = useState(0)
-  // the panel grows or shrinks (full screen, the line beside it dragged): the diagram stays centred where it was
-  useEffect(() => {
-    const el = viewRef.current
-    if (!el) return
-    let w = el.clientWidth
-    let h = el.clientHeight
-    const ro = new ResizeObserver(() => {
-      const dx = (el.clientWidth - w) / 2
-      const dy = (el.clientHeight - h) / 2
-      w = el.clientWidth
-      h = el.clientHeight
-      if (!dx && !dy) return
-      cam.current = { ...cam.current, x: cam.current.x + dx, y: cam.current.y + dy }
-      if (camGoal.current) camGoal.current = { ...camGoal.current, x: camGoal.current.x + dx, y: camGoal.current.y + dy }
-      setFrame((x) => x + 1)
-    })
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [view, wf === null])
+  // the camera (a tall diagram: the wheel scrolls it, a drag moves it up and down only, zoom is on its bar or a pinch);
+  // drawn by a re-render, and eased toward camGoal by the frame loop when the view follows the mapper
+  const camera = useCamera(
+    viewRef,
+    {
+      wheel: 'scroll',
+      axis: 'y',
+      keepMiddle: 'both',
+      min: ZOOM_MIN,
+      max: ZOOM_MAX,
+      ownWheel: '.wf-float',
+      clamp: (cv) => clampY(cv),
+      draw: () => setFrame((x) => x + 1),
+      onUser: () => stopFollow(),
+      onShift: (dx, dy) => void (camGoal.current && (camGoal.current = { ...camGoal.current, x: camGoal.current.x + dx, y: camGoal.current.y + dy }))
+    },
+    `${view}:${wf === null}`
+  )
+  const cam = camera.cam
   const timers = useRef<number[]>([])
 
   const layout = useMemo(() => (shown ? layoutCopy(shown) : new Map<string, Placed>()), [shown])
@@ -1155,35 +1157,21 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   const undo = useCallback((redo = false) => void api.workflow.undo(target.id, redo).then(() => refreshUndo()), [target.id, refreshUndo])
 
   // keys: Delete removes what is selected; Escape lets go
-  useEffect(() => {
-    const on = (e: KeyboardEvent): void => {
-      const t = e.target as HTMLElement
-      if (t.closest('input, textarea, select, [contenteditable]')) return
-      if (!viewRef.current?.isConnected || !copy) return
-      const z = e.key.toLowerCase()
-      if ((e.ctrlKey || e.metaKey) && (z === 'z' || z === 'y')) {
-        e.preventDefault()
-        undo(z === 'y' || e.shiftKey)
-        return
-      }
-      if (e.key === 'Escape') (setSel(null), setPicked(null))
-      if ((e.key === 'Delete' || e.key === 'Backspace') && sel) {
-        e.preventDefault()
-        if (sel.node) void apply([{ op: 'remove', copyId: copy.id, nodeId: sel.node }])
-        if (sel.edge) void apply([{ op: 'disconnect', copyId: copy.id, edgeId: sel.edge }])
-        setSel(null)
-      }
+  useDiagramKeys(viewRef, {
+    undo: () => undo(),
+    redo: () => undo(true),
+    escape: () => (setSel(null), setPicked(null)),
+    remove: () => {
+      if (!sel || !copy) return false
+      if (sel.node) void apply([{ op: 'remove', copyId: copy.id, nodeId: sel.node }])
+      if (sel.edge) void apply([{ op: 'disconnect', copyId: copy.id, edgeId: sel.edge }])
+      setSel(null)
+      return true
     }
-    window.addEventListener('keydown', on)
-    return () => window.removeEventListener('keydown', on)
-  }, [sel, copy, apply, undo])
+  })
 
   // ---- pointer: pan, zoom, drag a step, draw a link from a step's +
-  const toWorld = (cx: number, cy: number): { x: number; y: number } => {
-    const r = viewRef.current!.getBoundingClientRect()
-    const c = cam.current
-    return { x: (cx - r.left - c.x) / c.k, y: (cy - r.top - c.y) / c.k }
-  }
+  const toWorld = camera.toMap
   const [linking, setLinking] = useState<{ from: string; x: number; y: number } | null>(null)
   // a step can be added anywhere: resting on empty space shows a + there; pointing at a line shows a + on it (insert)
   const [addSpot, setAddSpot] = useState<{ x: number; y: number; sx: number; sy: number } | null>(null)
@@ -1254,22 +1242,9 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     window.getSelection()?.removeAllRanges()
     setSel(null)
     setPicked(null)
-    const start = { x: e.clientX, y: e.clientY, cx: cam.current.x, cy: cam.current.y }
-    let panned = false
-    const move = (ev: PointerEvent): void => {
-      if (!panned && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 3) return
-      if (!panned) stopFollow()
-      panned = true
-      // up and down only: the diagram never slides sideways under the hand
-      cam.current = clampY({ ...cam.current, y: start.cy + ev.clientY - start.y })
-      setFrame((x) => x + 1)
-    }
-    const up = (): void => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    // up and down only: the diagram never slides sideways under the hand
+    const pan = camera.panner()
+    trackDrag(e, { slop: 3, move: (ev) => pan(0, ev.clientY - e.clientY) })
   }
   /**
    * Point: a drag on the diagram draws a box and points at every step it touches (with Shift, adds to them), live as it
@@ -1281,33 +1256,20 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     const r = viewRef.current!.getBoundingClientRect()
     const start = { x: e.clientX - r.left, y: e.clientY - r.top }
     const keep = e.shiftKey ? new Set(pointedIds) : new Set<string>()
-    let moved = false
-    const inBox = (ax: number, ay: number, bx: number, by: number): string[] => {
-      const p = toWorld(Math.min(ax, bx) + r.left, Math.min(ay, by) + r.top)
-      const q = toWorld(Math.max(ax, bx) + r.left, Math.max(ay, by) + r.top)
-      const out: string[] = []
-      for (const [id, at] of layoutRef.current) {
-        const d = disp.current.get(id) ?? at
-        if (d.x < q.x && d.x + NODE_W > p.x && d.y < q.y && d.y + NODE_H > p.y) out.push(id)
+    const from = toWorld(e.clientX, e.clientY)
+    const shownAt = (): [string, { x: number; y: number }][] => [...layoutRef.current].map(([id, at]) => [id, disp.current.get(id) ?? at])
+    trackDrag(e, {
+      move: (ev) => {
+        const x = ev.clientX - r.left
+        const y = ev.clientY - r.top
+        setBox({ x: Math.min(x, start.x), y: Math.min(y, start.y), w: Math.abs(x - start.x), h: Math.abs(y - start.y) })
+        pointAt([...keep, ...pickInBox(shownAt(), NODE_W, NODE_H, from, toWorld(ev.clientX, ev.clientY))])
+      },
+      end: (_, moved) => {
+        setBox(null)
+        if (!moved && !keep.size) pointAt([])
       }
-      return out
-    }
-    const move = (ev: PointerEvent): void => {
-      const x = ev.clientX - r.left
-      const y = ev.clientY - r.top
-      if (!moved && Math.hypot(x - start.x, y - start.y) < 4) return
-      moved = true
-      setBox({ x: Math.min(x, start.x), y: Math.min(y, start.y), w: Math.abs(x - start.x), h: Math.abs(y - start.y) })
-      pointAt([...keep, ...inBox(start.x, start.y, x, y)])
-    }
-    const up = (): void => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      setBox(null)
-      if (!moved && !keep.size) pointAt([])
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    })
   }
   /** From the ideas list: the view eases to the step (at a readable size), it pulses once and stays in a spotlight, a blue
    * ring with the rest faded (its card stays closed, so nothing covers it; a click on the step opens it). */
@@ -1328,47 +1290,6 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     window.setTimeout(() => (fresh.current.pulse.delete(id), setFrame((x) => x + 1)), 1300)
     setFrame((x) => x + 1)
   }
-  /** The zoom bar (and + and −): zooms about the middle of the view. */
-  const zoomTo = (k: number): void => {
-    const el = viewRef.current
-    if (!el) return
-    stopFollow()
-    const c = cam.current
-    const next = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, k))
-    const cx = el.clientWidth / 2
-    const cy = el.clientHeight / 2
-    camGoal.current = null
-    cam.current = clampY({ k: next, x: cx - ((cx - c.x) / c.k) * next, y: cy - ((cy - c.y) / c.k) * next })
-    setFrame((x) => x + 1)
-  }
-  useEffect(() => {
-    const el = viewRef.current
-    if (!el) return
-    const wheel = (e: WheelEvent): void => {
-      // over the step's card (or anything else floating over the diagram) the wheel scrolls that, not the diagram
-      if ((e.target as HTMLElement).closest('.wf-float')) return
-      e.preventDefault()
-      stopFollow()
-      const c = cam.current
-      camGoal.current = null
-      if (e.ctrlKey) {
-        // a trackpad pinch (or Ctrl + wheel) zooms where the pointer is
-        const r = el.getBoundingClientRect()
-        const k = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, c.k * Math.exp(-e.deltaY * 0.01)))
-        const px = e.clientX - r.left
-        const py = e.clientY - r.top
-        cam.current = clampY({ k, x: px - ((px - c.x) / c.k) * k, y: py - ((py - c.y) / c.k) * k })
-      } else {
-        // the wheel scrolls the diagram up and down (lines or pages turned into pixels)
-        const dy = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaMode === 2 ? e.deltaY * el.clientHeight : e.deltaY
-        cam.current = clampY({ ...c, y: c.y - dy })
-      }
-      setFrame((x) => x + 1)
-    }
-    el.addEventListener('wheel', wheel, { passive: false })
-    return () => el.removeEventListener('wheel', wheel)
-  }, [view, wf === null])
-
   /**
    * Dragging a step moves it to a new place in the order: the line nearest to it (once it is close) lights at once, and
    * only once the step rests there a moment does that line open a gap and the steps below make room (a preview), so
@@ -1409,13 +1330,17 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
       const t = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy || 1)))
       return Math.hypot(x - (x1 + t * dx), y - (y1 + t * dy))
     }
-    let dragging = false
     let slot: StepSlot | null = null
     let rest: ReturnType<typeof setTimeout> | null = null
+    // it stays under the pointer, also while the diagram scrolls at the view's edge
     const move = (ev: PointerEvent): void => {
-      const w = toWorld(ev.clientX, ev.clientY)
-      if (!dragging && Math.hypot(w.x - start.x, w.y - start.y) * cam.current.k < 4) return
-      dragging = true
+      const cx = ev.clientX
+      const cy = ev.clientY
+      place(cx, cy)
+      camera.edge.follow(cx, cy, () => place(cx, cy))
+    }
+    const place = (px: number, py: number): void => {
+      const w = toWorld(px, py)
       const pos = { x: p.x + w.x - start.x, y: p.y + w.y - start.y }
       dragPos.current.set(n.id, pos)
       wake.current()
@@ -1435,9 +1360,8 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
       if (rest) clearTimeout(rest)
       rest = setTimeout(() => setPreview(to ? previewMove(copy, n.id, to) : null), MOVE_REST_MS)
     }
-    const up = (): void => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
+    const up = (_: PointerEvent, dragging: boolean): void => {
+      camera.edge.stop()
       if (rest) clearTimeout(rest)
       setMoveTarget(null)
       if (!dragging) return setSel({ node: n.id })
@@ -1450,8 +1374,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
       if (!edits) return done()
       void apply(edits).then(done)
     }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    trackDrag(e, { move, end: up })
   }
 
   /** The step's +: a click adds the next step; a drag to another step links them (to empty space: a new step there). */
@@ -1459,17 +1382,16 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     e.stopPropagation()
     e.preventDefault()
     if (!copy) return
-    const start = { x: e.clientX, y: e.clientY }
-    let moved = false
+    // the line being drawn reaches to the pointer, also while the diagram scrolls at the view's edge
     const move = (ev: PointerEvent): void => {
-      if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 5) return
-      moved = true
-      const w = toWorld(ev.clientX, ev.clientY)
-      setLinking({ from: n.id, ...w })
+      const cx = ev.clientX
+      const cy = ev.clientY
+      const aim = (): void => setLinking({ from: n.id, ...toWorld(cx, cy) })
+      aim()
+      camera.edge.follow(cx, cy, aim)
     }
-    const up = (ev: PointerEvent): void => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
+    const up = (ev: PointerEvent, moved: boolean): void => {
+      camera.edge.stop()
       setLinking(null)
       const over = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest<HTMLElement>('[data-node]')?.dataset['node']
       if (moved && over && over !== n.id) {
@@ -1488,8 +1410,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
         setRenaming(id)
       })
     }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    trackDrag(e, { slop: 5, move, end: up })
   }
 
   const addFirst = (): void => {
@@ -1551,6 +1472,9 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     })
   }
   const selEdge = sel?.edge ? copy.edges.find((x) => x.id === sel.edge) : undefined
+  // the step pointed at (or open in its card) is in focus: its lines light
+  const focusId = hover ?? sel?.node
+  const lights = focusAround(focusId ? [focusId] : [], [])
   const questOf = new Map(
     showMove && !pointing && view === 'diagram'
       ? move!.steps
@@ -1679,31 +1603,8 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
       ) : (
         <div className="wf-body">
           {/* the zoom bar in a strip of its own: the diagram starts beside it, never under it */}
-          <div className="wf-zoom-rail">
-            <div className="wf-zoom">
-              <button className="wf-zoom-btn" title="Zoom in" aria-label="Zoom in" onClick={() => zoomTo(c.k * 1.2)}>
-                +
-              </button>
-              <input
-                className="wf-zoom-bar"
-                type="range"
-                aria-label="Zoom"
-                title="Zoom"
-                min={Math.round(ZOOM_MIN * 100)}
-                max={Math.round(ZOOM_MAX * 100)}
-                step={5}
-                value={Math.round(c.k * 100)}
-                onChange={(e) => zoomTo(Number(e.target.value) / 100)}
-              />
-              <button className="wf-zoom-btn" title="Zoom out" aria-label="Zoom out" onClick={() => zoomTo(c.k / 1.2)}>
-                −
-              </button>
-              <button className="wf-zoom-pct" title="Back to full size" onClick={() => zoomTo(1)}>
-                {Math.round(c.k * 100)}%
-              </button>
-            </div>
-          </div>
-        <div className={`wf-view ${picked ? 'spot' : ''} ${pointing ? 'pointing' : ''}`} ref={viewRef} onPointerDown={onBackgroundDown} onPointerDownCapture={onViewDownCapture} onPointerMove={onViewMove} onPointerLeave={() => (restTimer.current && clearTimeout(restTimer.current), setAddSpot(null))}>
+          <ZoomRail k={c.k} min={ZOOM_MIN} max={ZOOM_MAX} onZoom={camera.zoomMiddle} />
+        <div className={`wf-view ${picked ? 'spot' : ''} ${pointing ? 'pointing' : ''}`} ref={viewRef} data-dg-view="" onPointerDown={onBackgroundDown} onPointerDownCapture={onViewDownCapture} onPointerMove={onViewMove} onPointerLeave={() => (restTimer.current && clearTimeout(restTimer.current), setAddSpot(null))}>
           <div className="wf-stage" style={{ transform: `translate(${c.x}px, ${c.y}px) scale(${c.k})` }}>
             <svg className="wf-lines" width="1" height="1" aria-hidden="true">
               {shown!.edges.map((ed) => {
@@ -1715,8 +1616,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                 const d = delay(f.edges, ed.id)
                 const reps = copy.nodes.find((n) => n.id === ed.from)?.measures?.repeats
                 const tip = p.tip
-                const focus = hover ?? sel?.node
-                const lit = !!focus && (ed.from === focus || ed.to === focus)
+                const lit = lights.touches(ed)
                 return (
                   <g key={ed.id} className={`wf-edge ${isBack ? 'back' : ''} ${d !== undefined ? 'enter' : ''} ${sel?.edge === ed.id ? 'sel' : ''} ${lit ? 'lit' : ''}`} style={d !== undefined ? { ['--d' as string]: `${d}ms` } : undefined}>
                     <path className="wf-edge-line" d={p.d} {...(d !== undefined ? { pathLength: 1 } : {})} />
