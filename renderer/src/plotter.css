@@ -17337,6 +17337,14 @@ button.todos-group-head {
   background: var(--cream);
   box-shadow: none;
 }
+/* picked or aimed at, a step shows it as plainly as a screen: its dashed edge turns solid accent, with the same ring */
+.flow-card.k-step.sel,
+.flow-card.k-step.target {
+  border: 1.5px solid var(--orange);
+}
+.flow-card.k-step.sel {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--orange) 30%, transparent);
+}
 .flow-card-top {
   display: flex;
   align-items: center;
