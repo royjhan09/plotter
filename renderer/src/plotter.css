@@ -4896,21 +4896,33 @@ body.resizing-side webview {
   outline: 0;
   border-color: var(--focus);
 }
-.danger-zone {
-  background: none;
-  border-style: dashed;
-}
 .link.danger {
   color: var(--bad);
 }
-.project-delete-confirm {
-  display: flex;
-  align-items: center;
+/* the project's ⋯ menu by its name (delete), and its confirm, opening below */
+.project-menu {
+  position: relative;
+  margin-left: auto;
+  flex: none;
+}
+.pop.down {
+  bottom: auto;
+  top: calc(100% + 6px);
+}
+.project-menu .pop.right {
+  width: 220px;
+}
+.project-menu .project-delete-confirm {
+  width: 300px;
+  display: grid;
   gap: 10px;
+  padding: 12px;
   font-size: var(--type-body);
 }
-.project-delete-confirm span {
-  flex: 1;
+.project-delete-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 /* ---------- sending to the chat beside ---------- */

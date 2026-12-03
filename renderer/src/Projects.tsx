@@ -74,6 +74,17 @@ export function ProjectPage({
   const [draft, setDraft] = useState('')
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  // the project's own actions (delete) sit in a menu by its name, not on every tab
+  const [menuOpen, setMenuOpen] = useState(false)
+  useEffect(() => {
+    if (!menuOpen && !confirmDelete) return
+    const close = (): void => (setMenuOpen(false), setConfirmDelete(false))
+    // Esc closes the menu only, not the page (stopped here, before the page's own Esc on window)
+    const key = (e: KeyboardEvent): void => void (e.key === 'Escape' && (e.stopPropagation(), close()))
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', key)
+    return () => (document.removeEventListener('pointerdown', close), document.removeEventListener('keydown', key))
+  }, [menuOpen, confirmDelete])
   // what the project is (chosen, or Plotter's guess from its files and name): its chats build with the rules that fit
   const [kinds, setKinds] = useState<{ kinds: ProjectKind[]; guessed: boolean } | null>(null)
   useEffect(() => void api.projects.kinds(project.id).then(setKinds, () => setKinds(null)), [project.id, project.updatedAt])
@@ -145,6 +156,31 @@ export function ProjectPage({
             aria-label="Project name"
             title="Click to rename"
           />
+          <span className="project-menu" onPointerDown={(e) => e.stopPropagation()}>
+            <button className="icon-btn project-menu-btn" aria-label="Project actions" aria-expanded={menuOpen} onClick={() => (setMenuOpen(!menuOpen), setConfirmDelete(false))}>
+              ⋯
+            </button>
+            {menuOpen && (
+              <div className="pop right down" role="menu">
+                <button role="menuitem" className="pop-item danger" onClick={() => (setMenuOpen(false), setConfirmDelete(true))}>
+                  Delete project
+                </button>
+              </div>
+            )}
+            {confirmDelete && (
+              <div className="pop right down project-delete-confirm" role="alertdialog">
+                <span>Delete “{project.name}” and its shared memory? Its chats stay, outside any project.</span>
+                <div className="project-delete-actions">
+                  <button className="btn small" onClick={() => setConfirmDelete(false)}>
+                    Cancel
+                  </button>
+                  <button className="btn small danger" onClick={() => void api.projects.remove(project.id).then(onDeleted).catch(fail)}>
+                    Delete project
+                  </button>
+                </div>
+              </div>
+            )}
+          </span>
         </div>
       </header>
 
@@ -356,31 +392,6 @@ export function ProjectPage({
           </section>
         )}
 
-        <section className="project-section danger-zone">
-          {confirmDelete ? (
-            <div className="project-delete-confirm">
-              <span>Delete “{project.name}” and its shared memory? Its chats stay, outside any project.</span>
-              <button className="btn small" onClick={() => setConfirmDelete(false)}>
-                Cancel
-              </button>
-              <button
-                className="btn small danger"
-                onClick={() =>
-                  void api.projects
-                    .remove(project.id)
-                    .then(onDeleted)
-                    .catch(fail)
-                }
-              >
-                Delete project
-              </button>
-            </div>
-          ) : (
-            <button className="link danger" onClick={() => setConfirmDelete(true)}>
-              Delete project
-            </button>
-          )}
-        </section>
       </div>
       </div>
     </div>
