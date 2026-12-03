@@ -17174,7 +17174,7 @@ button.todos-group-head {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.8;
-  transition: stroke 0.15s;
+  transition: stroke 0.15s, opacity 0.15s;
 }
 .flow-line.back {
   stroke: #e8a33a;
@@ -17182,6 +17182,21 @@ button.todos-group-head {
 }
 .flow-line.lit {
   stroke: var(--orange);
+}
+/* a card picked: it comes forward over everything (labels included), the ways touching it and the cards they join stay
+   clear, and the rest steps back */
+.flow-canvas.focusing .flow-card.sel {
+  z-index: 4;
+}
+.flow-canvas.focusing .flow-pill.near {
+  z-index: 3;
+}
+.flow-canvas.focusing .flow-card:not(.sel):not(.near),
+.flow-canvas.focusing .flow-pill:not(.near) {
+  opacity: 0.35;
+}
+.flow-canvas.focusing .flow-line:not(.lit) {
+  opacity: 0.25;
 }
 .flow-line.drawing {
   stroke: var(--orange);
@@ -17204,7 +17219,7 @@ button.todos-group-head {
   user-select: none;
   animation: flow-in 0.3s cubic-bezier(0.3, 1.4, 0.5, 1) both;
   /* placed by transform, so cards glide to their new places when the order changes */
-  transition: border-color 0.15s, box-shadow 0.15s, translate 0.15s, transform 0.28s cubic-bezier(0.2, 0.8, 0.3, 1);
+  transition: border-color 0.15s, box-shadow 0.15s, translate 0.15s, opacity 0.15s, transform 0.28s cubic-bezier(0.2, 0.8, 0.3, 1);
 }
 /* the card being moved follows the pointer exactly, over the others */
 /* the way a moved card would go into: lit at once, with a dot where it would land (the map reflows once it rests) */
@@ -17447,6 +17462,7 @@ input.flow-return.editing {
 .flow-pill {
   position: absolute;
   z-index: 2;
+  transition: opacity 0.15s;
   display: inline-flex;
   align-items: center;
   gap: 4px;

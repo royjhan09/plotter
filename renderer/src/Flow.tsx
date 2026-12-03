@@ -458,6 +458,10 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
   }
+  // what is picked is in focus: the ways touching it and the screens at their other ends stay clear, the rest fades
+  const touches = (l: { from: string; to: string }): boolean => sel.includes(l.from) || sel.includes(l.to)
+  const near = new Set(shown.links.filter(touches).flatMap((l) => [l.from, l.to]))
+  const focusing = sel.length > 0 && !dragId && !linking
   const lastUndo = undo[undo.length - 1]
   const lastRedo = redo[redo.length - 1]
   const tail = linking ? at(linking.from) : null
@@ -482,7 +486,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
         </span>
       </div>
       <div ref={view} className="flow-view" onPointerDown={onViewDown} onDoubleClick={(e) => !(e.target as HTMLElement).closest(ON_ITEM) && addScreen((({ x, y }) => ({ x: x - CARD_W / 2, y: y - CARD_H / 2 }))(toMap(e.clientX, e.clientY)))}>
-        <div ref={canvas} className={`flow-canvas ${linking ? 'linking' : ''} ${dragId ? 'moving' : ''}`} onPointerMove={moveLink} onPointerUp={endLink}>
+        <div ref={canvas} className={`flow-canvas ${linking ? 'linking' : ''} ${dragId ? 'moving' : ''} ${focusing ? 'focusing' : ''}`} onPointerMove={moveLink} onPointerUp={endLink}>
           <svg className="flow-lines" width="1" height="1" aria-hidden="true">
             <defs>
               <marker id="flow-tip" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -490,7 +494,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
               </marker>
             </defs>
             {ways.map((w) => (
-              <path key={w.l.id} className={`flow-line ${w.back ? 'back' : ''} ${sel.length === 1 && !w.back && (w.l.from === sel[0] || w.l.to === sel[0]) ? 'lit' : ''}`} d={w.d} markerEnd="url(#flow-tip)" />
+              <path key={w.l.id} className={`flow-line ${w.back ? 'back' : ''} ${touches(w.l) ? 'lit' : ''}`} d={w.d} markerEnd="url(#flow-tip)" />
             ))}
             {lit && <path className="flow-target" d={`M ${lit[0]} ${lit[1]} L ${lit[2]} ${lit[3]}`} />}
             {lit && <circle className="flow-target-dot" cx={(lit[0] + lit[2]) / 2} cy={(lit[1] + lit[3]) / 2} r="6" />}
@@ -504,7 +508,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
             return (
               <div
                 key={s.id}
-                className={`flow-card k-${s.kind} ${sel.includes(s.id) ? 'sel' : ''} ${dragId === s.id ? 'moving' : ''} ${(linking?.over === s.id && linking.from !== s.id) || peeked?.to === s.id ? 'target' : ''}`}
+                className={`flow-card k-${s.kind} ${sel.includes(s.id) ? 'sel' : near.has(s.id) ? 'near' : ''} ${dragId === s.id ? 'moving' : ''} ${(linking?.over === s.id && linking.from !== s.id) || peeked?.to === s.id ? 'target' : ''}`}
                 style={{ transform: `translate(${p.x}px, ${p.y}px)`, width: CARD_W, height: CARD_H }}
                 onPointerDown={(e) => startMove(e, s.id)}
                 onDoubleClick={(e) => onOpen && isScreen(s) && !(e.target as HTMLElement).closest('b, .flow-note, input, button, .flow-return, .flow-handle') && onOpen(s)}
@@ -557,7 +561,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
             wording === w.l.id ? (
               <input key={w.l.id} className="flow-pill editing" style={{ left: pills.get(w.l.id)?.x ?? w.mid.x, top: pills.get(w.l.id)?.y ?? w.mid.y }} autoFocus defaultValue={w.l.action === 'go on' ? '' : w.l.action} placeholder="click Play" aria-label="What moves the user on" onBlur={(e) => (e.target.value.trim() && e.target.value.trim() !== w.l.action && change('Name the way', [{ op: 'update_link', id: w.l.id, action: e.target.value }]), setWording(null))} onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape') && (e.target as HTMLInputElement).blur()} />
             ) : (
-              <span key={w.l.id} className="flow-pill" style={{ left: pills.get(w.l.id)?.x ?? w.mid.x, top: pills.get(w.l.id)?.y ?? w.mid.y, maxWidth: pills.get(w.l.id)?.max ?? PILL_MAX }} title={`${w.l.action} (double-click to rename)`} onDoubleClick={() => setWording(w.l.id)}>
+              <span key={w.l.id} className={`flow-pill ${touches(w.l) ? 'near' : ''}`} style={{ left: pills.get(w.l.id)?.x ?? w.mid.x, top: pills.get(w.l.id)?.y ?? w.mid.y, maxWidth: pills.get(w.l.id)?.max ?? PILL_MAX }} title={`${w.l.action} (double-click to rename)`} onDoubleClick={() => setWording(w.l.id)}>
                 <span className="flow-pill-text">{w.l.action}</span>
                 <button title="Remove this way" onClick={() => change('Remove way', [{ op: 'unlink', id: w.l.id }])}>
                   ×
