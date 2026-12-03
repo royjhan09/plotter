@@ -96,6 +96,7 @@ const ORGANIZE = `You sort an asset library for making games and apps, so the us
 - area: what it is for, reusing these when one fits: Characters, Pickups, Hazards, Platforms, Goals, Scenery, Backgrounds, Game interface, Menus, Buttons, Icons, Text, Effects, Music, Voice.
 - tags: 3–6 words someone might search for (what it is, its style, its mood).
 - about: what it looks or sounds like, in a few words.
+- Something made by AI says its style in brackets: put the style in tags too (pixel art, watercolour…).
 - does: only for a piece with an obvious use in a game (a coin: "Collect it: the coin counter goes up by one"; a spike: "Touching it hurts the player"); else leave it out.
 Read the folder names too: a pack's folders often say what is inside (enemies/, ui/, sfx/).`
 
@@ -149,7 +150,7 @@ export async function makeAsset(kind: AssetKind, about: string, look?: string): 
   if (kind === 'picture' || kind === 'piece') {
     const prompt = `${ask}. One game or app asset alone on a plain transparent background, centred, whole and uncropped, with nothing else in the picture.${look?.trim() ? ` Style: ${look.trim().slice(0, 200)}.` : ''}`
     const data = await generateWithKey({ prompt, size: '1024x1024', transparent: true })
-    return { draft: true, kind: 'picture', name: shortName(ask), about: ask, mime: 'image/png', data }
+    return { draft: true, kind: 'picture', name: shortName(ask), about: ask, mime: 'image/png', data, ...(look?.trim() ? { look: look.trim().slice(0, 200) } : {}) }
   }
   const key = stackKey('elevenlabs')
   if (!key) throw new Error('Making sounds needs an ElevenLabs key: add it in a game project’s tools (Sound).')
@@ -179,7 +180,7 @@ export function keepAsset(d: AssetDraft): Asset {
   mkdirSync(filesDir(), { recursive: true })
   const file = `${hash}.${d.mime === 'image/png' ? 'png' : d.mime === 'audio/mpeg' ? 'mp3' : 'bin'}`
   writeAtomic(join(filesDir(), file), bytes)
-  const a: Asset = { id: `a${hash.slice(0, 10)}`, kind: d.kind, name: String(d.name || 'Made by AI').slice(0, 60), area: DEFAULT_AREA[d.kind], tags: [], about: String(d.about ?? '').slice(0, 160), source: 'ai', file, mime: d.mime, from: `Made by AI: ${String(d.about ?? '').slice(0, 160)}`, license: 'Made with your own AI key', organized: false, addedAt: Date.now() }
+  const a: Asset = { id: `a${hash.slice(0, 10)}`, kind: d.kind, name: String(d.name || 'Made by AI').slice(0, 60), area: DEFAULT_AREA[d.kind], tags: [], about: String(d.about ?? '').slice(0, 160), source: 'ai', file, mime: d.mime, from: `Made by AI: ${String(d.about ?? '').slice(0, 160)}${d.look ? ` (style: ${String(d.look).slice(0, 120)})` : ''}`, license: 'Made with your own AI key', organized: false, addedAt: Date.now() }
   write([...list, a])
   void organizeAssets([a.id]).catch(() => undefined)
   return a

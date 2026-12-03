@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ASSET_KINDS, type Asset, type AssetDraft, type AssetKind, type MakeStatus } from '../../shared/assets'
+import { ART_STYLES, ASSET_KINDS, type Asset, type AssetDraft, type AssetKind, type MakeStatus } from '../../shared/assets'
 import type { Prototype } from '../../shared/prototype'
 import { playAsset } from './sfx'
 import './assetLibrary.css'
@@ -39,12 +39,17 @@ export function AssetsPanel({ proto, onClose, onPlace, toast }: { proto: Prototy
   // a draft placed on the screen was kept: it is in the library now, so it is no longer shown as new
   useEffect(() => setDrafts((x) => x.filter((d) => !found.some((a) => a.source === 'ai' && a.about === d.about))), [found])
   const draws = kind === 'piece' || kind === 'picture'
+  // the art style to draw in: the prototype's own look, a preset, or the user's words (the last one picked is kept)
+  const [style, setStyle] = useState(() => localStorage.getItem('plotter.assets.style') ?? 'match')
+  const [ownStyle, setOwnStyle] = useState(() => localStorage.getItem('plotter.assets.ownStyle') ?? '')
+  const pickStyle = (v: string): void => (localStorage.setItem('plotter.assets.style', v), setStyle(v))
+  const look = style === 'match' ? proto.style : style === 'own' ? ownStyle : (ART_STYLES.find((s) => s.id === style)?.words ?? proto.style)
   const able = draws ? !!can?.picture : !!can?.sound
   const make = async (about: string): Promise<void> => {
     if (!about.trim() || making) return
     setMaking(true)
     try {
-      const d = await api.assets.make(kind, about, proto.style)
+      const d = await api.assets.make(kind, about, draws ? look : undefined)
       setDrafts((x) => [d, ...x.filter((y) => y.about !== about || y.kind !== d.kind)])
       if (d.kind !== kind) setKind(d.kind)
     } catch (e) {
@@ -130,6 +135,20 @@ export function AssetsPanel({ proto, onClose, onPlace, toast }: { proto: Prototy
           </button>
         ))}
       </div>
+      {query.trim() && draws && (
+        <span className="assets-style">
+          <select className="setting-select" value={style} aria-label="Art style" title="The art style to draw in" onChange={(e) => pickStyle(e.target.value)}>
+            <option value="match">Style: like this prototype</option>
+            {ART_STYLES.map((s) => (
+              <option key={s.id} value={s.id}>
+                Style: {s.label}
+              </option>
+            ))}
+            <option value="own">Style: in my own words…</option>
+          </select>
+          {style === 'own' && <input value={ownStyle} placeholder="e.g. cosy storybook, soft greens" aria-label="Your art style" onChange={(e) => (localStorage.setItem('plotter.assets.ownStyle', e.target.value), setOwnStyle(e.target.value))} />}
+        </span>
+      )}
       {query.trim() && (
         <button
           className="btn small assets-make"

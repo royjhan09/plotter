@@ -60,7 +60,21 @@ export interface AssetDraft {
   mime: string
   /** the file, as a data URL */
   data: string
+  /** a picture: the art style it was drawn in */
+  look?: string
 }
+
+/** Art styles to draw in (besides the work's own look, and the user's own words). */
+export const ART_STYLES: { id: string; label: string; words: string }[] = [
+  { id: 'pixel', label: 'Pixel art', words: 'pixel art, crisp pixels, limited palette' },
+  { id: 'cartoon', label: 'Cartoon', words: 'cartoon, bold clean outlines, bright flat colours' },
+  { id: 'hand', label: 'Hand-drawn', words: 'hand-drawn, pencil and ink lines, sketchy' },
+  { id: 'vector', label: 'Flat vector', words: 'flat vector illustration, simple shapes, no outlines' },
+  { id: 'water', label: 'Watercolour', words: 'watercolour painting, soft edges, paper texture' },
+  { id: 'paint', label: 'Painterly', words: 'painterly digital painting, visible brush strokes' },
+  { id: 'lowpoly', label: 'Low-poly 3D', words: 'low-poly 3D render, flat shaded facets' },
+  { id: 'real', label: 'Realistic', words: 'realistic, detailed, natural lighting' }
+]
 
 /** What the AI can make here, by whose key: pictures with the image key, sounds, music and voice with ElevenLabs. */
 export interface MakeStatus {

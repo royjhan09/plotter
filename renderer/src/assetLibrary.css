@@ -160,6 +160,26 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.assets-style {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.assets-style select,
+.assets-style input {
+  width: 100%;
+  height: 30px;
+  font-size: var(--type-xs);
+}
+.assets-style input {
+  padding: 0 10px;
+  border: 1px solid var(--sand);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-xs);
+}
 .asset-tile.draft {
   border-color: color-mix(in srgb, var(--orange) 45%, var(--sand));
   background: color-mix(in srgb, var(--orange) 4%, var(--surface));
