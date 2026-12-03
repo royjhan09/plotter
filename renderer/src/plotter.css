@@ -17321,23 +17321,14 @@ button.todos-group-head {
   font-size: var(--type-2xs);
   font-weight: 600;
 }
+/* a played screen (a level with a character to steer) wears a small controller; other cards no tag */
 .flow-kind {
   flex: none;
   display: grid;
   place-items: center;
   width: 22px;
   height: 22px;
-  padding: 0;
-  border: 0;
   border-radius: 7px;
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
-  color: var(--muted);
-  font: inherit;
-  font-size: var(--type-2xs);
-  font-weight: 600;
-  cursor: pointer;
-}
-.flow-card.k-game .flow-kind {
   background: color-mix(in srgb, var(--leaf) 16%, transparent);
   color: var(--leaf);
 }
@@ -17495,6 +17486,55 @@ button.todos-group-head {
 .flow-editor textarea.flow-details-note:focus {
   border-color: var(--orange);
   background: var(--surface);
+}
+/* the one choice about a card's kind: a screen, or something that happens between screens */
+.flow-details-noscreen {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  margin: 0 -6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-sm);
+  cursor: pointer;
+}
+.flow-details-noscreen:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.flow-details-noscreen svg {
+  flex: none;
+  color: var(--muted);
+}
+.flow-details-noscreen i {
+  position: relative;
+  margin-left: auto;
+  width: 30px;
+  height: 18px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+  transition: background 0.15s;
+}
+.flow-details-noscreen i::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: translate 0.15s;
+}
+.flow-details-noscreen[aria-checked='true'] i {
+  background: var(--leaf);
+}
+.flow-details-noscreen[aria-checked='true'] i::after {
+  translate: 12px 0;
 }
 .flow-details section {
   display: flex;
@@ -17680,35 +17720,6 @@ button.todos-group-head {
 .flow-editor-bin:hover {
   background: color-mix(in srgb, var(--bad) 10%, transparent);
   color: var(--bad);
-}
-.flow-editor-kinds {
-  display: flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 9px;
-  background: var(--cream);
-}
-.flow-editor-kinds button {
-  flex: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  height: 26px;
-  white-space: nowrap;
-  border: 0;
-  border-radius: 7px;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: var(--type-xs);
-  font-weight: 600;
-  cursor: pointer;
-}
-.flow-editor-kinds button.on {
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
 }
 /* a wide, invisible edge along each way, so a double-click on the line opens it */
 .flow-line-hit {

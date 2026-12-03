@@ -95,7 +95,8 @@ const wayName = (e: ProtoElement): string => (e.kind === 'player' ? 'lose all he
 /**
  * Every prototype screen has its card on the flow: a screen the prototype has and the flow does not (one Plotter made
  * beyond the flow, such as a second level) gets a card, linked to it, with the ways its buttons, goal and player lead
- * along (and the ways into it from other screens). Says whether anything was added.
+ * along (and the ways into it from other screens). And whether a flow screen is played follows its prototype screen (a
+ * player on it), so nobody has to say so. Says whether anything changed.
  */
 export function adoptScreens(chatId: string): boolean {
   const f = flowsOf(chatId)[0]
@@ -107,9 +108,14 @@ export function adoptScreens(chatId: string): boolean {
     if (fs) toFlow.set(ps.id, fs.id)
   }
   const loose = p.screens.filter((ps) => !toFlow.has(ps.id))
-  if (!loose.length) return false
   const fops: FlowOp[] = []
   const pops: ProtoOp[] = []
+  // played or not, as its prototype screen is (screens with no screen of their own stay as they are)
+  for (const ps of p.screens) {
+    const fs = f.screens.find((s) => s.id === toFlow.get(ps.id))
+    const kind = ps.elements.some((e) => e.kind === 'player') ? 'game' : 'app'
+    if (fs && isScreen(fs) && fs.kind !== kind) fops.push({ op: 'update_screen', screen: fs.id, kind })
+  }
   const names = new Set(f.screens.map((s) => s.name.toLowerCase()))
   loose.forEach((ps, i) => {
     const fid = `s${Date.now().toString(36)}${i}`
@@ -131,11 +137,14 @@ export function adoptScreens(chatId: string): boolean {
       made.add(`${from}>${to}`)
       fops.push({ op: 'link', from, to, action: wayName(e) })
     }
+  if (!fops.length) return false
   const next = applyFlowOps(f, fops)
   saveFlow(next)
-  savePrototype({ ...applyProtoOps(p, pops), updatedAt: Date.now() })
   flowChanged(next.id, chatId, true)
-  prototypeChanged(p.id, true)
+  if (pops.length) {
+    savePrototype({ ...applyProtoOps(p, pops), updatedAt: Date.now() })
+    prototypeChanged(p.id, true)
+  }
   return true
 }
 

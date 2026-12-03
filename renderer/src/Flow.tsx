@@ -523,9 +523,11 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
                 <div className="flow-card-top">
                   {shown.start === s.id && <span className="flow-start">Start</span>}
                   <b>{s.name}</b>
-                  <button className="flow-kind" title={`${KIND[s.kind].name}: ${KIND[s.kind].what}. Click to make it ${KIND[KIND[s.kind].next].name}`} aria-label={KIND[s.kind].name} onClick={() => change('Kind', [{ op: 'update_screen', screen: s.id, kind: KIND[s.kind].next }])}>
-                    <KindIcon kind={s.kind} />
-                  </button>
+                  {(minis.get(s.id) ? minis.get(s.id)!.elements.some((e) => e.kind === 'player') : s.kind === 'game') && (
+                    <span className="flow-kind" title="Played: a level you play, steering a character">
+                      <PlayedIcon />
+                    </span>
+                  )}
                 </div>
                 {mini ? (
                   <button className="flow-mini-open" title={`Open ${s.name} in the prototype`} onClick={() => onOpen?.(s)}>
@@ -638,13 +640,14 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
 function ScreenCard({ screen, facts, mini, out, into, card, k, fresh, onOpen, onWay, onDone }: { screen: FlowScreen; facts: ScreenFacts | null; mini: React.ReactNode; out: { id: string; action: string; other: string }[]; into: { id: string; action: string; other: string }[]; card: { x: number; y: number }; k: number; fresh: boolean; onOpen?: () => void; onWay: (id: string) => void; onDone: (patch: { name?: string; note?: string; kind?: FlowKind } | null) => void }): React.JSX.Element {
   const [name, setName] = useState(screen.name)
   const [note, setNote] = useState(screen.note ?? '')
-  const [kind, setKind] = useState<FlowKind>(screen.kind)
+  // a screen or not (No screen: something that happens between screens); whether a screen is played follows the prototype
+  const [noScreen, setNoScreen] = useState(screen.kind === 'step')
   const done = (keep: boolean): void => {
     if (!keep) return onDone(null)
     const patch: { name?: string; note?: string; kind?: FlowKind } = {}
     if (name.trim() && name.trim() !== screen.name) patch.name = name.trim()
     if (note.trim() !== (screen.note ?? '')) patch.note = note.trim()
-    if (kind !== screen.kind) patch.kind = kind
+    if (noScreen !== (screen.kind === 'step')) patch.kind = noScreen ? 'step' : 'app'
     onDone(Object.keys(patch).length ? patch : null)
   }
   const box = useClickAway(() => done(true))
@@ -681,15 +684,14 @@ function ScreenCard({ screen, facts, mini, out, into, card, k, fresh, onOpen, on
         </button>
       )}
       <input ref={nameField} className="flow-details-name" value={name} aria-label="Name" onChange={(e) => setName(e.target.value)} />
-      <textarea className="flow-details-note" rows={2} value={note} placeholder={kind === 'step' ? 'What happens…' : 'What is on it…'} aria-label={kind === 'step' ? 'What happens' : 'What is on the screen'} onChange={(e) => setNote(e.target.value)} />
-      <span className="flow-editor-kinds" role="radiogroup" aria-label="Kind">
-        {(['app', 'game', 'step'] as FlowKind[]).map((x) => (
-          <button key={x} role="radio" aria-checked={kind === x} className={kind === x ? 'on' : ''} title={KIND[x].what} onClick={() => setKind(x)}>
-            <KindIcon kind={x} />
-            {KIND[x].name}
-          </button>
-        ))}
-      </span>
+      <textarea className="flow-details-note" rows={2} value={note} placeholder={noScreen ? 'What happens…' : 'What is on it…'} aria-label={noScreen ? 'What happens' : 'What is on the screen'} onChange={(e) => setNote(e.target.value)} />
+      <button className="flow-details-noscreen" role="switch" aria-checked={noScreen} title="Something that happens between screens (saving, a check): the prototype makes no screen for it" onClick={() => setNoScreen(!noScreen)}>
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="4" y="5" width="16" height="14" rx="2.5" strokeDasharray="3 3" />
+        </svg>
+        No screen
+        <i aria-hidden="true" />
+      </button>
       {facts && facts.items.length > 0 && (
         <section>
           <h5>On screen</h5>
@@ -856,29 +858,12 @@ function useClickAway(onAway: () => void): React.RefObject<HTMLDivElement | null
 }
 
 /** A card's kind, as its chip names it; a click moves it on to the next. */
-const KIND: Record<FlowKind, { name: string; what: string; next: FlowKind }> = {
-  app: { name: 'Screen', what: 'a page you look at and click (a title, a menu, a pause)', next: 'game' },
-  game: { name: 'Played', what: 'a level you play, steering a character', next: 'step' },
-  step: { name: 'No screen', what: 'something that happens between screens (saving, a check)', next: 'app' }
-}
-
-/** A card's kind as an icon: a window for a screen, a controller for one that is played, a dashed box for no screen. */
-function KindIcon({ kind }: { kind: FlowKind }): React.JSX.Element {
+/** A screen that is played (a level with a character to steer): a game controller. */
+function PlayedIcon(): React.JSX.Element {
   return (
     <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {kind === 'app' ? (
-        <>
-          <rect x="3.5" y="5" width="17" height="14" rx="2.5" />
-          <path d="M3.5 9h17" />
-        </>
-      ) : kind === 'game' ? (
-        <>
-          <path d="M7 8h10a4 4 0 0 1 3.9 4.8l-.8 3.6a2.3 2.3 0 0 1-4 1L14.5 15.5h-5L7.9 17.4a2.3 2.3 0 0 1-4-1l-.8-3.6A4 4 0 0 1 7 8Z" />
-          <path d="M8 10.8v2.6M6.7 12.1h2.6M15.5 11.3v.01M17.3 12.9v.01" />
-        </>
-      ) : (
-        <rect x="4" y="5" width="16" height="14" rx="2.5" strokeDasharray="3 3" />
-      )}
+      <path d="M7 8h10a4 4 0 0 1 3.9 4.8l-.8 3.6a2.3 2.3 0 0 1-4 1L14.5 15.5h-5L7.9 17.4a2.3 2.3 0 0 1-4-1l-.8-3.6A4 4 0 0 1 7 8Z" />
+      <path d="M8 10.8v2.6M6.7 12.1h2.6M15.5 11.3v.01M17.3 12.9v.01" />
     </svg>
   )
 }
