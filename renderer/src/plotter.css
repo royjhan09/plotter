@@ -17393,19 +17393,7 @@ button.todos-group-head {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  cursor: default;
-}
-.flow-return button {
-  display: none;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
   cursor: pointer;
-}
-.flow-return:hover button {
-  display: inline;
 }
 /* the small card a screen or a way is edited in: it keeps its size at any zoom */
 .flow-editor {
@@ -17457,6 +17445,32 @@ button.todos-group-head {
   white-space: nowrap;
   color: var(--muted);
   font-size: var(--type-xs);
+}
+.flow-editor-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.flow-editor-top small {
+  flex: 1;
+  min-width: 0;
+}
+.flow-editor-bin {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.flow-editor-bin:hover {
+  background: color-mix(in srgb, var(--bad) 10%, transparent);
+  color: var(--bad);
 }
 .flow-editor-kinds {
   display: flex;
@@ -17543,24 +17557,12 @@ button.todos-group-head {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  cursor: default;
+  cursor: pointer;
 }
 .flow-pill-text {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.flow-pill button {
-  display: none;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  cursor: pointer;
-}
-.flow-pill:hover button {
-  display: inline;
 }
 @media (prefers-reduced-motion: reduce) {
   .build,

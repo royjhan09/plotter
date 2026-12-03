@@ -497,7 +497,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
             {ways.map((w) => (
               <g key={w.l.id}>
                 <path className={`flow-line ${w.back ? 'back' : ''} ${touches(w.l) ? 'lit' : ''}`} d={w.d} markerEnd="url(#flow-tip)" />
-                <path className="flow-line-hit" d={w.d} onDoubleClick={() => setEdit({ kind: 'way', id: w.l.id })} />
+                <path className="flow-line-hit" d={w.d} onClick={() => setEdit({ kind: 'way', id: w.l.id })} />
               </g>
             ))}
             {lit && <path className="flow-target" d={`M ${lit[0]} ${lit[1]} L ${lit[2]} ${lit[3]}`} />}
@@ -534,11 +534,8 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
                 {returns.length > 0 && (
                   <div className="flow-returns">
                     {returns.map((l) => (
-                      <span key={l.id} className="flow-return" title={`${l.action} → back to ${f.screens.find((x) => x.id === l.to)?.name ?? '?'}`} onPointerEnter={() => setPeek(l.id)} onPointerLeave={() => setPeek(null)} onDoubleClick={(e) => (e.stopPropagation(), setEdit({ kind: 'way', id: l.id }))}>
+                      <span key={l.id} className="flow-return" title={`${l.action} → back to ${f.screens.find((x) => x.id === l.to)?.name ?? '?'}`} onPointerEnter={() => setPeek(l.id)} onPointerLeave={() => setPeek(null)} onClick={(e) => (e.stopPropagation(), setEdit({ kind: 'way', id: l.id }))} onDoubleClick={(e) => e.stopPropagation()}>
                         ↩ {f.screens.find((x) => x.id === l.to)?.name}
-                        <button title="Remove this way" onClick={() => (change('Remove way', [{ op: 'unlink', id: l.id }]), setPeek(null))}>
-                          ×
-                        </button>
                       </span>
                     ))}
                   </div>
@@ -550,11 +547,8 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
           {ways
             .filter((w) => !w.back)
             .map((w) => (
-              <span key={w.l.id} className={`flow-pill ${touches(w.l) ? 'near' : ''}`} style={{ left: pills.get(w.l.id)?.x ?? w.mid.x, top: pills.get(w.l.id)?.y ?? w.mid.y, maxWidth: pills.get(w.l.id)?.max ?? PILL_MAX }} title={w.l.action} onDoubleClick={() => setEdit({ kind: 'way', id: w.l.id })}>
+              <span key={w.l.id} className={`flow-pill ${touches(w.l) ? 'near' : ''}`} style={{ left: pills.get(w.l.id)?.x ?? w.mid.x, top: pills.get(w.l.id)?.y ?? w.mid.y, maxWidth: pills.get(w.l.id)?.max ?? PILL_MAX }} title={w.l.action} onClick={() => setEdit({ kind: 'way', id: w.l.id })}>
                 <span className="flow-pill-text">{w.l.action}</span>
-                <button title="Remove this way" onClick={() => change('Remove way', [{ op: 'unlink', id: w.l.id }])}>
-                  ×
-                </button>
               </span>
             ))}
           {edit?.kind === 'screen' &&
@@ -593,6 +587,11 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
                   onDone={(action) => {
                     setEdit(null)
                     if (action !== null && action !== l.action) change('Name the way', [{ op: 'update_link', id: l.id, action }])
+                  }}
+                  onRemove={() => {
+                    setEdit(null)
+                    setPeek(null)
+                    change('Remove way', [{ op: 'unlink', id: l.id }])
                   }}
                 />
               )
@@ -649,17 +648,24 @@ function ScreenEdit({ screen, at, k, onDone }: { screen: FlowScreen; at: { x: nu
   )
 }
 
-/** The small card a way is edited in (double-click it or its label): what moves the user on, from one screen to the next. */
-function WayEdit({ action, from, to, at, k, onDone }: { action: string; from: string; to: string; at: { x: number; y: number }; k: number; onDone: (action: string | null) => void }): React.JSX.Element {
+/** The small card a way is edited in (a click on it, its label or its chip): what moves the user on, and a bin to remove it. */
+function WayEdit({ action, from, to, at, k, onDone, onRemove }: { action: string; from: string; to: string; at: { x: number; y: number }; k: number; onDone: (action: string | null) => void; onRemove: () => void }): React.JSX.Element {
   const [text, setText] = useState(action === 'go on' ? '' : action)
   const done = (keep: boolean): void => onDone(keep && text.trim() ? text.trim() : null)
   const box = useClickAway(() => done(true))
   const first = useFocusInPlace()
   return (
     <div ref={box} className="flow-editor way" style={{ left: at.x, top: at.y, scale: String(1 / k) }} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onKeyDown={(e) => (e.key === 'Escape' ? done(false) : e.key === 'Enter' && (e.preventDefault(), done(true)))}>
-      <small>
-        {from} → {to}
-      </small>
+      <span className="flow-editor-top">
+        <small>
+          {from} → {to}
+        </small>
+        <button className="flow-editor-bin" title="Remove this way" onClick={onRemove}>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5" />
+          </svg>
+        </button>
+      </span>
       <input ref={first} value={text} placeholder="click Play" aria-label="What moves the user on" onFocus={(e) => e.target.select()} onChange={(e) => setText(e.target.value)} />
     </div>
   )
