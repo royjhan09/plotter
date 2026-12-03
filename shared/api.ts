@@ -1084,15 +1084,26 @@ export interface MarketTool {
 export type ToolApproval = 'ask' | 'read' | 'low' | 'all'
 
 /** A skill: a folder with SKILL.md (name, when to use it, instructions) and optional references, scripts and assets. */
+/** When a skill loads: always (with every call), with files (when the work touches matching files; a chat opens it when the talk is about them), or when needed (the AI opens it when a job matches). */
+export type SkillLoads = 'always' | 'files' | 'needed'
+
 export interface SkillInfo {
   id: string
   name: string
   /** What it does and when to use it: chats see this, and open the skill when a job matches. */
   description: string
   enabled: boolean
-  /** builtin: comes with Plotter; catalog: added from Plotter's catalogue; you / chat / upload; plugin: came with a plugin. */
-  source: 'builtin' | 'catalog' | 'you' | 'chat' | 'upload' | 'plugin'
+  /** builtin: comes with Plotter; catalog: added from Plotter's catalogue; you / chat / upload; plugin: came with a plugin; kit: guidelines kept in a kit. */
+  source: 'builtin' | 'catalog' | 'you' | 'chat' | 'upload' | 'plugin' | 'kit'
   pluginId?: string
+  loads: SkillLoads
+  /** With files: which files (globs). */
+  paths?: string[]
+  /** The kinds of project it is for (none: every project). */
+  appliesTo?: ProjectKind[]
+  /** A kit's guidelines: where they are kept (a kit, a brand, or 'performance') and how many lines. */
+  kitId?: string
+  lines?: number
   /** Its files (paths inside the skill folder), SKILL.md first. */
   files: string[]
   /** Times a chat opened it, and when last. */
@@ -1116,6 +1127,10 @@ export interface SkillDraft {
   body: string
   /** Other files (references/…, scripts/…, assets/…), text only. */
   files?: { path: string; content: string }[]
+  /** Unchanged when left out (a new skill: when needed). */
+  loads?: SkillLoads
+  paths?: string[]
+  appliesTo?: ProjectKind[]
 }
 
 /** A plugin: tools and skills that go together, with prompts to try it. */

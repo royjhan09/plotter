@@ -382,7 +382,7 @@ function chatFiles(req: SendRequest): Attachment[] {
 }
 
 const KIT_INSTRUCTIONS = (brief: string): string => `${brief}
-Whenever you build anything visual in code (ui blocks, HTML, CSS, app code), follow the kit's rules without being reminded and reuse its components, changing only their CSS variables for a variation. Components come at three levels: elements (one piece), patterns (made of elements) and features (pieces that behave).
+Whenever you build anything visual in code (ui blocks, HTML, CSS, app code), follow the kit's guideline skills (open them with open_skill) without being reminded and reuse its components, changing only their CSS variables for a variation. Components come at three levels: elements (one piece), patterns (made of elements) and features (pieces that behave).
 ${KIT_GUIDE}
 ${KIT_TAGS_GUIDE}
 For where, name the place (e.g. "ui block: pricing page", "reply"). Do not mention the kit in replies that have nothing to do with design.
@@ -746,8 +746,11 @@ ${method}` : WORKFLOW_GUIDE)
   // a role with its own skills sees only those (and pays only for their lines); others keep the switch
   const roleSkills = role?.skillIds?.filter((id) => id !== ownSkill)
   // a role's own method (the Workflow mapper's) is not for other chats to open: it cost them a round and pulled them off topic
-  const skills = role?.skillIds?.length ? (roleSkills?.length ? skillSetup(roleSkills) : null) : can('skills', true) ? skillSetup(undefined, [WORKFLOW_SKILL]) : null
+  // the project's kits' guidelines are skills too (they load with files): listed wherever the kit is allowed
+  const kitSkills = can('kit', true) ? { ...(chat?.projectId ? { projectId: chat.projectId } : {}) } : undefined
+  const skills = skillSetup(role?.skillIds?.length ? (roleSkills ?? []) : can('skills', true) ? undefined : [], role?.skillIds?.length ? [] : [WORKFLOW_SKILL], kitSkills)
   if (skills) {
+    add('skills-always', skills.always)
     add('skills', skills.instructions)
     use('skills', skills.tools)
   }
@@ -812,18 +815,18 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
   if (kit)
     lazy.push({
       name: 'design_kit',
-      brief: `the user's design kit "${kit.name}"${brand ? ` with the brand "${brand.name}"` : ''} (${kit.rules.length} design rules, and components: ${kit.components.map((c) => c.name).slice(0, 60).join(', ')}): open it before you build anything visual in code (ui blocks, HTML or CSS, app screens), not for pictures or mockup images, naming in components the ones you will reuse so their code comes with it; then follow its rules and reuse its components without being reminded`,
+      brief: `the user's design kit "${kit.name}"${brand ? ` with the brand "${brand.name}"` : ''} (tokens and components: ${kit.components.map((c) => c.name).slice(0, 60).join(', ')}): open it before you build anything visual in code (ui blocks, HTML or CSS, app screens), not for pictures or mockup images, naming in components the ones you will reuse so their code comes with it; then reuse its components without being reminded`,
       guide: KIT_INSTRUCTIONS(kitBrief(kit, brand)),
       tools: kitTools(kit, brand?.id, req.chatId, title, afterReply),
       prefetch: (names) => runKitTool(kit.id, 'kit_component', { names, ...(KIT_TAGS_GUIDE ? { markup_only: true } : {}) }, { by: 'ChatGPT', chatId: req.chatId, chatTitle: title }).output
     })
-  // the performance kit: one line until a reply builds or changes app code, then its budgets, rules and patterns
+  // the performance kit: one line until a reply builds or changes app code, then its patterns (its budgets and rules are the performance skill)
   const perf = can('kit', true) ? getPerfKit() : null
-  if (perf && (perf.rules.length || perf.budgets.length || perf.patterns.length))
+  if (perf && perf.patterns.length)
     lazy.push({
       name: 'performance_kit',
-      brief: `the user's performance kit (${perf.budgets.length} budgets such as "a click answers within 100 ms", ${perf.rules.length} rules, ${perf.patterns.length} code patterns): open it before you write or change app code (anything that loads, lists, animates, fetches, stores or calls a model), not for answers without code; then meet its budgets and follow its rules without being reminded`,
-      guide: `${perfBrief(perf)}\nWhen you write app code, meet these budgets and follow these rules; reuse a pattern where it fits (get its code with kit_perf_pattern). When you find and fix something slow, or the user says how fast something must be, keep it with kit_perf_save so every app gets it.`,
+      brief: `the user's performance kit (${perf.patterns.length} code patterns, and the tool that keeps what you learn about speed): open it when you write or change app code that loads, lists, animates, fetches, stores or calls a model; its budgets and rules are the performance skill`,
+      guide: `${perfBrief(perf)}\nWhen you write app code, meet the performance skill's budgets and follow its rules; reuse a pattern where it fits (get its code with kit_perf_pattern). When you find and fix something slow, or the user says how fast something must be, keep it with kit_perf_save so every app gets it.`,
       tools: perfToolSpecs().map((t) => ({ name: t.name, description: t.description, parameters: t.parameters, ...(t.name === 'kit_perf_save' ? { final: true } : {}), label: () => t.label, run: async (args: Record<string, unknown>) => {
         const out = t.run(args, 'ChatGPT')
         return { output: out.output, ...(out.card ? { run: { kind: 'kit' as const, title: out.card.title, output: out.card.output } } : {}) }
@@ -880,7 +883,7 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
   }
   if (req.research) add('research', RESEARCH_INSTRUCTIONS)
   // shared, unchanging parts first (they are cached across messages and chats); this chat's and this turn's last
-  const ORDER = ['base', 'web', 'workflow', 'python', 'pictures', 'canvas', 'lab', 'guests', 'decide', 'brainstorm', 'capabilities', 'skills', 'research', 'role', 'memory', 'project', 'side', 'team', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page']
+  const ORDER = ['base', 'web', 'workflow', 'python', 'pictures', 'canvas', 'lab', 'guests', 'decide', 'brainstorm', 'capabilities', 'skills-always', 'skills', 'research', 'role', 'memory', 'project', 'side', 'team', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page']
   parts.sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name))
   return { parts, tools, webSearch, afterReply, ...(role ? { role } : {}), team, ...(chat ? { chat } : {}) }
 }

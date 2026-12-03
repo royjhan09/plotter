@@ -49,7 +49,12 @@ export const flowChanged = (id: string, chatId: string, followed?: boolean): voi
 export const labChanged = (): void => emitter('lab:changed', {})
 
 /** Skills were added, changed or removed (in the Market, or by a chat). */
-export const skillsChanged = (): void => emitter('skills:changed', {})
+const skillWatchers = new Set<() => void>()
+export const onSkillsChanged = (fn: () => void): (() => void) => (skillWatchers.add(fn), () => void skillWatchers.delete(fn))
+export const skillsChanged = (): void => {
+  emitter('skills:changed', {})
+  for (const w of skillWatchers) w()
+}
 
 /** Plugins were added, changed or removed. */
 export const pluginsChanged = (): void => emitter('plugins:changed', {})

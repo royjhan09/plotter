@@ -16,7 +16,7 @@ import { listMarket } from '@private/main/market'
 const MAX_LISTED = 40
 
 export const SKILLS_INTRO = (skills: SkillInfo[]): string =>
-  `Skills (the user's manuals for specific jobs): before a job that matches one, open it with open_skill and follow it; read its other files with read_skill_file when a step needs them (scripts: run with run_python).
+  `Skills (the user's know-how: guidelines to follow and methods for specific jobs): before work that one is for, open it with open_skill and follow it without being reminded; read a method's other files with read_skill_file when a step needs them (scripts: run with run_python).
 ${skills
   .slice(0, MAX_LISTED)
   .map((s) => `- ${s.name}: ${s.description.replace(/\s+/g, ' ').slice(0, 260)}`)
@@ -108,16 +108,35 @@ function savePluginTool(): LocalTool {
   }
 }
 
-/** The skills part of a ChatGPT reply's set-up: the list, and the tools that open and read skills. */
-/** The skills a chat sees: every switched-on skill, or only a role's own (its links, on or off in the Market). */
-export function skillSetup(only?: string[], skip: string[] = []): { instructions: string; tools: LocalTool[] } | null {
+/**
+ * The skills part of a ChatGPT reply's set-up: the list, and the tools that open and read skills; skills that load
+ * always come whole, as their own part (it changes only when they do, so it stays cached). A chat touches no files,
+ * so skills that load with files (the kits' guidelines among them) are in the list, opened when the talk is about them.
+ * The skills a chat sees: every switched-on skill, or only a role's own (its links, on or off in the Market); with
+ * kit, the guidelines of the project's kits too, fitted to the project (its kinds and picks) when opened.
+ */
+export function skillSetup(only?: string[], skip: string[] = [], kit?: { projectId?: string }): { instructions: string; always: string; tools: LocalTool[] } | null {
   let skills: SkillInfo[]
   try {
-    skills = (only ? listSkills().filter((s) => only.includes(s.id)) : enabledSkills()).filter((s) => !skip.includes(s.id))
+    const all = listSkills(kit?.projectId)
+    const own = all.filter((s) => s.source !== 'kit' && (only ? only.includes(s.id) : s.enabled) && !skip.includes(s.id))
+    skills = [...(kit ? all.filter((s) => s.source === 'kit') : []), ...own]
   } catch {
     return null
   }
   if (!skills.length) return null
+  const always = skills
+    .filter((s) => s.loads === 'always')
+    .map((s) => {
+      try {
+        return `Skill "${s.name}" (always follow it):\n${getSkill(s.id).body}`
+      } catch {
+        return ''
+      }
+    })
+    .filter(Boolean)
+    .join('\n\n')
+  const listed = skills.filter((s) => s.loads !== 'always')
   const openSkill: LocalTool = {
     name: 'open_skill',
     description: 'Open a skill: its instructions and file list.',
@@ -125,7 +144,8 @@ export function skillSetup(only?: string[], skip: string[] = []): { instructions
     label: (a) => `Opening the ${String(a['name'] ?? '')} skill…`,
     run: async (args) => {
       try {
-        const s = getSkill(String(args['name'] ?? ''))
+        const s = getSkill(String(args['name'] ?? ''), kit?.projectId)
+        if (s.source === 'kit' && !kit) return { output: JSON.stringify({ error: `${s.name} is not for this chat.` }) }
         if (!s.enabled) return { output: JSON.stringify({ error: `${s.name} is switched off in the Market.` }) }
         recordSkillUse(s.id)
         const files = s.files.filter((f) => f.toLowerCase() !== 'skill.md')
@@ -163,5 +183,5 @@ export function skillSetup(only?: string[], skip: string[] = []): { instructions
       }
     }
   }
-  return { instructions: SKILLS_INTRO(skills), tools: [openSkill, readFile] }
+  return { instructions: listed.length ? SKILLS_INTRO(listed) : '', always, tools: [openSkill, readFile] }
 }
