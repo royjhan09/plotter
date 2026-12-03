@@ -173,13 +173,22 @@ async function voiceOf(key: string): Promise<string> {
  * clear background, in the look given), or with ElevenLabs a sound effect, a piece of music, or a voice line (the words
  * are spoken). Not kept until the user keeps or uses it.
  */
-export async function makeAsset(kind: AssetKind, about: string, look?: string): Promise<AssetDraft> {
+export async function makeAsset(kind: AssetKind, about: string, look?: string, styleOf?: string): Promise<AssetDraft> {
   const ask = String(about ?? '').trim().slice(0, 400)
   if (!ask) throw new Error('Say what to make.')
   if (kind === 'picture' || kind === 'piece') {
-    const prompt = `${ask}. One game or app asset alone on a plain transparent background, centred, whole and uncropped, with nothing else in the picture.${look?.trim() ? ` Style: ${look.trim().slice(0, 200)}.` : ''}`
-    const data = await generateWithKey({ prompt, size: '1024x1024', transparent: true })
-    return { draft: true, kind: 'picture', name: shortName(ask), about: ask, mime: 'image/png', data, ...(look?.trim() ? { look: look.trim().slice(0, 200) } : {}) }
+    // drawn like a picture in the library (a bought character, a kept drawing): it goes with the ask, small, as the model's reference
+    const ref = styleOf ? styleReference(styleOf) : null
+    if (styleOf && !ref) throw new Error('That picture is no longer in the library: pick another to match.')
+    const style = ref
+      ? ` Style: match the reference picture exactly (its art style, palette, outline weight, shading and level of detail; it shows ${ref.asset.name.toLowerCase()}), but draw the new object, not a copy of it.${look?.trim() ? ` ${look.trim().slice(0, 200)}.` : ''}`
+      : look?.trim()
+        ? ` Style: ${look.trim().slice(0, 200)}.`
+        : ''
+    const prompt = `${ask}. One game or app asset alone on a plain transparent background, centred, whole and uncropped, with nothing else in the picture.${style}`
+    const data = await generateWithKey({ prompt, size: '1024x1024', transparent: true, ...(ref ? { references: [ref.data] } : {}) })
+    const said = ref ? `like “${ref.asset.name}”` : look?.trim().slice(0, 200)
+    return { draft: true, kind: 'picture', name: shortName(ask), about: ask, mime: 'image/png', data, ...(said ? { look: said } : {}), ...(ref ? { styleOf: ref.asset.id } : {}) }
   }
   const key = stackKey('elevenlabs')
   if (!key) throw new Error('Making sounds needs an ElevenLabs key: add it in a game project’s tools (Sound).')
@@ -195,6 +204,24 @@ export async function makeAsset(kind: AssetKind, about: string, look?: string): 
         ? await call(`${ELEVEN}/text-to-speech/${await voiceOf(key)}?output_format=mp3_44100_128`, { text: ask, model_id: 'eleven_multilingual_v2' })
         : await call(`${ELEVEN}/sound-generation?output_format=mp3_44100_128`, { text: ask })
   return { draft: true, kind, name: shortName(ask), about: ask, mime: 'audio/mpeg', data }
+}
+
+/** A library picture as a drawing's style reference: at most 512 px (enough to show a style, and cheaper to send). */
+function styleReference(id: string): { asset: Asset; data: string } | null {
+  const asset = stored().find((a) => a.id === id && a.kind === 'picture' && a.file)
+  if (!asset?.file) return null
+  try {
+    const img = nativeImage.createFromPath(join(filesDir(), asset.file))
+    if (img.isEmpty()) {
+      const whole = assetData(id)
+      return whole ? { asset, data: whole } : null
+    }
+    const { width, height } = img.getSize()
+    const small = width > 512 || height > 512 ? img.resize(width >= height ? { width: 512, quality: 'good' } : { height: 512, quality: 'good' }) : img
+    return { asset, data: small.toDataURL() }
+  } catch {
+    return null
+  }
 }
 
 /** Keeps something the AI made in the library (the user kept it, or used it), named and sorted by the AI. */

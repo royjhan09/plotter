@@ -279,7 +279,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'assets:update': (id: string, patch: Record<string, unknown>) => updateAsset(String(id ?? ''), patch ?? {}),
   'assets:remove': (id: string) => removeAsset(String(id ?? '')),
   'assets:makeStatus': () => makeStatus(),
-  'assets:make': (kind: AssetKind, about: string, look?: string) => makeAsset(kind, String(about ?? ''), typeof look === 'string' ? look : undefined),
+  'assets:make': (kind: AssetKind, about: string, look?: string, styleOf?: string) => makeAsset(kind, String(about ?? ''), typeof look === 'string' ? look : undefined, typeof styleOf === 'string' && styleOf ? styleOf : undefined),
   'assets:keep': (draft: AssetDraft) => keepAsset(draft),
   'flow:versions': (id: string) => flowVersions(String(id ?? '')),
   'flow:saveVersion': (id: string, name?: string) => saveFlowVersion(String(id ?? ''), name),

@@ -42,13 +42,21 @@ export function AssetsPanel({ proto, onClose, onPlace, toast }: { proto: Prototy
   const [style, setStyle] = useState(() => localStorage.getItem('plotter.assets.style') ?? 'match')
   const [ownStyle, setOwnStyle] = useState(() => localStorage.getItem('plotter.assets.ownStyle') ?? '')
   const pickStyle = (v: string): void => (localStorage.setItem('plotter.assets.style', v), setStyle(v))
-  const look = style === 'match' ? proto.style : style === 'own' ? ownStyle : (ART_STYLES.find((s) => s.id === style)?.words ?? proto.style)
-  const able = draws ? !!can?.picture : !!can?.sound
+  // or like a picture in the library (a bought character, a kept drawing), sent to the model as its reference
+  const [styleAsset, setStyleAsset] = useState(() => localStorage.getItem('plotter.assets.styleAsset') ?? '')
+  const pickStyleAsset = (id: string): void => (localStorage.setItem('plotter.assets.styleAsset', id), setStyleAsset(id))
+  const [pictures, setPictures] = useState<Asset[]>([])
+  useEffect(() => {
+    if (style === 'asset' && draws) void api.assets.find('', 'picture').then((l) => setPictures([...l].sort((a, b) => b.addedAt - a.addedAt)), () => setPictures([]))
+  }, [style, draws, tick])
+  const likeAsset = style === 'asset' ? pictures.find((a) => a.id === styleAsset) : undefined
+  const look = style === 'match' ? proto.style : style === 'own' ? ownStyle : style === 'asset' ? '' : (ART_STYLES.find((s) => s.id === style)?.words ?? proto.style)
+  const able = (draws ? !!can?.picture : !!can?.sound) && !(draws && style === 'asset' && !likeAsset)
   const make = async (about: string): Promise<void> => {
     if (!about.trim() || making) return
     setMaking(true)
     try {
-      const d = await api.assets.make(kind, about, draws ? look : undefined)
+      const d = await api.assets.make(kind, about, draws ? look : undefined, draws && likeAsset ? likeAsset.id : undefined)
       setDrafts((x) => [d, ...x.filter((y) => y.about !== about || y.kind !== d.kind)])
       if (d.kind !== kind) setKind(d.kind)
     } catch (e) {
@@ -96,8 +104,17 @@ export function AssetsPanel({ proto, onClose, onPlace, toast }: { proto: Prototy
                 Style: {s.label}
               </option>
             ))}
+            <option value="asset">Style: like an asset…</option>
             <option value="own">Style: in my own words…</option>
           </select>
+          {style === 'asset' && (
+            <span className="assets-style-pics" role="listbox" aria-label="The picture to draw like">
+              {pictures.length === 0 && <i>No pictures in the library yet</i>}
+              {pictures.slice(0, 40).map((a) => (
+                <StylePick key={a.id} a={a} on={a.id === likeAsset?.id} onPick={() => pickStyleAsset(a.id)} />
+              ))}
+            </span>
+          )}
           {style === 'own' && <input value={ownStyle} placeholder="e.g. cosy storybook, soft greens" aria-label="Your art style" onChange={(e) => (localStorage.setItem('plotter.assets.ownStyle', e.target.value), setOwnStyle(e.target.value))} />}
         </span>
       )}
@@ -106,7 +123,7 @@ export function AssetsPanel({ proto, onClose, onPlace, toast }: { proto: Prototy
         <button
           className="btn small assets-make"
           disabled={!able || making}
-          title={able ? (draws ? 'Draw it with your image model (billed to your image key)' : `Make it with ElevenLabs (billed to your ElevenLabs key)${kind === 'voice' ? ': the words are spoken' : ''}`) : draws ? 'Drawing needs your image key: add it in Market › Image generation' : 'Making sounds needs an ElevenLabs key: add it in a game project’s tools (Sound)'}
+          title={draws && style === 'asset' && !likeAsset ? 'Pick a picture to draw like' : able ? (draws ? `Draw it with your image model${likeAsset ? `, like “${likeAsset.name}”` : ''} (billed to your image key)` : `Make it with ElevenLabs (billed to your ElevenLabs key)${kind === 'voice' ? ': the words are spoken' : ''}`) : draws ? 'Drawing needs your image key: add it in Market › Image generation' : 'Making sounds needs an ElevenLabs key: add it in a game project’s tools (Sound)'}
           onClick={() => void make(query)}
         >
           {making ? (draws ? 'Drawing…' : 'Making…') : `✦ ${draws ? 'Draw' : 'Make'} “${query.trim().slice(0, 28)}”`}
@@ -263,6 +280,17 @@ export function useAiFind(query: string, kind: AssetKind, found: Asset[], toast:
       </button>
     ) : null
   }
+}
+
+/** A library picture to draw like: its thumbnail, ringed when picked, its name on hover. */
+function StylePick({ a, on, onPick }: { a: Asset; on: boolean; onPick: () => void }): React.JSX.Element {
+  const [pic, setPic] = useState<string | null>(null)
+  useEffect(() => void api.assets.thumb(a.id).then(setPic, () => undefined), [a.id])
+  return (
+    <button role="option" aria-selected={on} className={`assets-style-pic ${on ? 'on' : ''}`} title={a.name} onClick={onPick}>
+      {pic && <img src={pic} alt={a.name} />}
+    </button>
+  )
 }
 
 /** Something the AI just made: placed or dragged out it is kept; Keep keeps it; Again makes another; × lets it go. */

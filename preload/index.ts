@@ -144,7 +144,7 @@ const api: PlotterApi = {
     update: (id, patch) => ipcRenderer.invoke('assets:update', id, patch),
     remove: (id) => ipcRenderer.invoke('assets:remove', id),
     makeStatus: () => ipcRenderer.invoke('assets:makeStatus'),
-    make: (kind, about, look) => ipcRenderer.invoke('assets:make', kind, about, look),
+    make: (kind, about, look, styleOf) => ipcRenderer.invoke('assets:make', kind, about, look, styleOf),
     keep: (draft) => ipcRenderer.invoke('assets:keep', draft),
     onChanged: (listener) => {
       const handler = (): void => listener()

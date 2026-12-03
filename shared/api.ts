@@ -1631,7 +1631,8 @@ export interface PlotterApi {
     remove: (id: string) => Promise<void>
     /** What the AI can make now (by whose key), and making one: a draft, kept when the user keeps or uses it. */
     makeStatus: () => Promise<MakeStatus>
-    make: (kind: AssetKind, about: string, look?: string) => Promise<AssetDraft>
+    /** look: the art style in words; styleOf: a library picture to draw like (sent as the model's reference). */
+    make: (kind: AssetKind, about: string, look?: string, styleOf?: string) => Promise<AssetDraft>
     keep: (draft: AssetDraft) => Promise<Asset>
     onChanged: (listener: () => void) => () => void
   }

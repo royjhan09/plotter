@@ -60,8 +60,10 @@ export interface AssetDraft {
   mime: string
   /** the file, as a data URL */
   data: string
-  /** a picture: the art style it was drawn in */
+  /** a picture: the art style it was drawn in (in words, or like “an asset”) */
   look?: string
+  /** a picture drawn like one in the library: that asset's id */
+  styleOf?: string
 }
 
 /** Art styles to draw in (besides the work's own look, and the user's own words). */

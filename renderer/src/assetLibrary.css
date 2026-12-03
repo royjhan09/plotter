@@ -519,3 +519,42 @@
   justify-content: flex-end;
   gap: 6px;
 }
+
+/* drawing like a picture in the library: its thumbnails in a strip that scrolls sideways, the picked one ringed */
+.assets-style-pics {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 2px 4px;
+  scrollbar-width: thin;
+}
+.assets-style-pics i {
+  color: var(--muted);
+  font-size: var(--type-xs);
+  font-style: normal;
+}
+.assets-style-pic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 2px;
+  border: 1px solid var(--sand);
+  border-radius: 10px;
+  background: var(--cream);
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.assets-style-pic img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.assets-style-pic:hover {
+  border-color: var(--muted);
+}
+.assets-style-pic.on {
+  border-color: var(--orange);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--orange) 25%, transparent);
+}
