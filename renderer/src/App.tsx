@@ -191,6 +191,8 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   const [marketOpen, setMarketOpen] = useState(false)
   const [kitsOpen, setKitsOpen] = useState(false)
   // where the Market opens when another page sends you there (a service's page, or a search)
+  // a Market page opened from somewhere else (a project's board, a chat's card): where its path leads back to
+  const [marketBack, setMarketBack] = useState<{ project?: string; chat?: string } | null>(null)
   const [marketStart, setMarketStart] = useState<{ popularId?: string; query?: string; page?: 'plugins' | 'skills' | 'abilities'; pluginId?: string; toolId?: string; gameTool?: string } | null>(null)
   // a role or kit to open at, when a rail panel's item was clicked
   const [roleStart, setRoleStart] = useState<string | null>(null)
@@ -305,6 +307,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
                     : null
   /** Closes every full page and the hover panel (before opening one). */
   const closePages = (): void => {
+    setMarketBack(null)
     setSettingsOpen(false)
     setMarketOpen(false)
     setKitsOpen(false)
@@ -340,9 +343,20 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     settings: (tab) => (setPanel(null), openSettings(tab))
   }
   const showToast = useCallback((m: string) => setToast(m), [])
+  const backProject = marketBack?.project ? projects.find((x) => x.id === marketBack.project) : undefined
+  const backChat = marketBack?.chat ? chats.find((x) => x.id === marketBack.chat) : undefined
+  const marketBackTo = backProject
+    ? { label: backProject.name, onGo: () => (closePages(), setProjectOpen(backProject.id)) }
+    : backChat
+      ? { label: backChat.title || 'the chat', onGo: () => (closePages(), openChat(backChat.id)) }
+      : null
   // a page asks for the Market open at one of its plugins (a game project's tool to set up)
   useEffect(() => {
-    const on = (e: Event): void => panelGo.market((e as CustomEvent<{ gameTool?: string }>).detail ?? {})
+    const on = (e: Event): void => {
+      const d = (e as CustomEvent<{ gameTool?: string; from?: { project?: string; chat?: string } }>).detail ?? {}
+      panelGo.market(d.gameTool ? { gameTool: d.gameTool } : {})
+      setMarketBack(d.from ?? null)
+    }
     window.addEventListener('plotter-open-market', on)
     return () => window.removeEventListener('plotter-open-market', on)
   })
@@ -925,7 +939,8 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
         <Market
           key={`${JSON.stringify(marketStart ?? {})}-${pageRev}`}
           {...(marketStart ? { start: marketStart } : {})}
-          onClose={() => (setMarketOpen(false), setMarketStart(null))}
+          {...(marketBackTo ? { back: marketBackTo } : {})}
+          onClose={() => (setMarketOpen(false), setMarketStart(null), setMarketBack(null))}
           onTryInChat={(text) => {
             // a new chat with the prompt typed in (not sent), as ChatGPT's "Try in chat"
             setMarketOpen(false)

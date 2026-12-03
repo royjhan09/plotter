@@ -1927,7 +1927,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             ))}
           </div>
         )}
-        {isClaude && chat?.projectId && <AskedTools projectId={chat.projectId} rev={toolsRev} />}
+        {isClaude && chat?.projectId && <AskedTools projectId={chat.projectId} chatId={chat.id} rev={toolsRev} />}
         <Composer
           draft={draft}
           setDraft={setDraft}

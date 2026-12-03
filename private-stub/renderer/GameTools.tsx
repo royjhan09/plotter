@@ -5,6 +5,6 @@ export const TECH_STACK = false
 export function TechStack(_p: { projectId: string; harness: { key: string; name: string; icon: React.ReactNode }[] }): React.JSX.Element | null {
   return null
 }
-export function AskedTools(_p: { projectId: string; rev: string }): React.JSX.Element | null {
+export function AskedTools(_p: { projectId: string; chatId: string; rev: string }): React.JSX.Element | null {
   return null
 }

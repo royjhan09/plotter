@@ -16799,6 +16799,10 @@ button.todos-group-head {
   height: 58px;
   border-radius: 14px;
 }
+/* a Market page opened from elsewhere: its path starts with the way back */
+.mk2-crumb-sep {
+  color: var(--muted);
+}
 .mk2-logo > .ts-logo,
 .mk2-logo > .stack-tile {
   width: 100%;
