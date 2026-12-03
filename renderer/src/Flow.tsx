@@ -15,6 +15,9 @@ import { DEVICE_RATIO, type Prototype, type ProtoScreen } from '../../shared/pro
 const api = window.plotter
 const clean = (e: unknown): string => (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 const PAD = 28
+/** how close a moved card's middle must come to a way for it to light, and how long it rests there before the map reflows */
+const REACH = 72
+const REST_MS = 320
 /** how far the ways back reach out to the right of the screens they join */
 const BACK_REACH = 46
 
@@ -38,8 +41,10 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: st
   // where the dragged card was picked up (it follows the pointer from there, written straight to its style)
   const [preview, setPreview] = useState<Flow | null>(null)
   const [dragId, setDragId] = useState<string | null>(null)
+  // the way the moved card is over (lit at once, with a mark where it would go); the map reflows only once it rests there
+  const [target, setTarget] = useState<FlowSlot | null>(null)
   const dragBase = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
-  const atRef = useRef<(sid: string) => { x: number; y: number }>(() => ({ x: 0, y: 0 }))
+  const segRef = useRef<(sl: FlowSlot) => [number, number, number, number]>(() => [0, 0, 0, 0])
   const fRef = useRef<Flow | null>(null)
   fRef.current = f
   // the Build panel keeps its steps and its update offer current with every change, by hand or by Plotter
@@ -141,7 +146,20 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: st
     const p = lay.at[sid] ?? { x: 0, y: 0 }
     return { x: p.x + PAD, y: p.y + PAD }
   }
-  atRef.current = at
+  // a place a moved card can go, as a line where the cards are shown now: a way on, or just above the first card
+  const slotSeg = (sl: FlowSlot): [number, number, number, number] => {
+    if ('first' in sl) {
+      const s0 = at(f.start)
+      return [s0.x + CARD_W / 2, s0.y - CARD_H * 1.5, s0.x + CARD_W / 2, s0.y]
+    }
+    const a = at(sl.from)
+    const b = at(sl.to)
+    return [a.x + CARD_W / 2, a.y + CARD_H, b.x + CARD_W / 2, b.y]
+  }
+  segRef.current = slotSeg
+  const lit = target ? slotSeg(target) : null
+  // above the first card the line is only the last bit of it, ending at the card
+  if (lit && target && 'first' in target) lit[1] = lit[3] - 22
   // each way on as a curve with its label at the middle; a way back is drawn (round the right) only while pointed at
   const ways = shown.links.filter((l) => !lay.back.has(l.id) || l.id === peek).map((l) => {
     const a = at(l.from)
@@ -165,8 +183,9 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: st
     return { l, back: false, d: `M ${x0} ${y0} C ${x0} ${y0 + bend}, ${x3} ${y3 - bend}, ${x3} ${y3}`, mid: { x: (x0 + x3) / 2, y: (y0 + y3) / 2 } }
   })
 
-  // moving: a card dragged onto a way on goes in between (dropped above the first card, it starts); the nearest way to
-  // the card's middle, as the cards are shown now, is where it goes, and the others glide to show the result
+  // moving: a card dragged onto a way on goes in between (dropped above the first card, it starts). The way nearest the
+  // card's middle (close to it, as the cards are shown now) lights at once; the others glide to show the result only
+  // once the card rests there a moment, so passing over ways on the way somewhere never shakes the map
   const startMove = (e: React.PointerEvent<HTMLDivElement>, sid: string): void => {
     e.stopPropagation()
     setSel(sid)
@@ -177,16 +196,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: st
     const x0 = e.clientX
     const y0 = e.clientY
     const slots = flowSlots(cur, sid)
-    const seg = (sl: FlowSlot): [number, number, number, number] => {
-      const pos = atRef.current
-      if ('first' in sl) {
-        const s0 = pos(cur.start)
-        return [s0.x + CARD_W / 2, s0.y - CARD_H * 1.5, s0.x + CARD_W / 2, s0.y]
-      }
-      const a = pos(sl.from)
-      const b = pos(sl.to)
-      return [a.x + CARD_W / 2, a.y + CARD_H, b.x + CARD_W / 2, b.y]
-    }
+    const seg = (sl: FlowSlot): [number, number, number, number] => segRef.current(sl)
     const distTo = (sl: FlowSlot, x: number, y: number): number => {
       const [x1, y1, x2, y2] = seg(sl)
       const dx = x2 - x1
@@ -197,6 +207,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: st
     const same = (a: FlowSlot | null, b: FlowSlot | null): boolean => (a && b ? ('first' in a ? 'first' in b : !('first' in b) && a.from === b.from && a.to === b.to) : a === b)
     let moving = false
     let slot: FlowSlot | null = null
+    let rest: ReturnType<typeof setTimeout> | null = null
     const move = (ev: PointerEvent): void => {
       const dx = ev.clientX - x0
       const dy = ev.clientY - y0
@@ -210,21 +221,25 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: st
       const cx = base.x + dx + CARD_W / 2
       const cy = base.y + dy + CARD_H / 2
       let best: FlowSlot | null = null
-      let bestD = CARD_W
+      let bestD = REACH
       // the way it is over now is kept unless another is clearly nearer
       for (const sl of slots) {
-        const d = distTo(sl, cx, cy) - (same(sl, slot) ? 24 : 0)
+        const d = distTo(sl, cx, cy) - (same(sl, slot) ? 30 : 0)
         if (d < bestD) (best = sl), (bestD = d)
       }
       if (same(best, slot)) return
       slot = best
-      const ops = slot ? moveScreenOps(cur, sid, slot) : null
-      setPreview(ops ? applyFlowOps(cur, ops) : null)
+      setTarget(best)
+      if (rest) clearTimeout(rest)
+      const ops = best ? moveScreenOps(cur, sid, best) : null
+      rest = setTimeout(() => setPreview(ops ? applyFlowOps(cur, ops) : null), REST_MS)
     }
     const up = (): void => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
+      if (rest) clearTimeout(rest)
       if (!moving) return
+      setTarget(null)
       const ops = slot ? moveScreenOps(cur, sid, slot) : null
       // it glides from where it was let go: back to its place, or to its new one
       el.style.transform = `translate(${base.x}px, ${base.y}px)`
@@ -313,6 +328,8 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: st
             {ways.map((w) => (
               <path key={w.l.id} className={`flow-line ${w.back ? 'back' : ''} ${sel && !w.back && (w.l.from === sel || w.l.to === sel) ? 'lit' : ''}`} d={w.d} markerEnd="url(#flow-tip)" />
             ))}
+            {lit && <path className="flow-target" d={`M ${lit[0]} ${lit[1]} L ${lit[2]} ${lit[3]}`} />}
+            {lit && <circle className="flow-target-dot" cx={(lit[0] + lit[2]) / 2} cy={(lit[1] + lit[3]) / 2} r="6" />}
             {linking && tail && <path className="flow-line drawing" d={`M ${tail.x + CARD_W / 2} ${tail.y + CARD_H} L ${linking.x} ${linking.y}`} />}
           </svg>
           {shown.screens.map((s) => {

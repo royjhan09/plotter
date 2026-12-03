@@ -17146,6 +17146,19 @@ button.todos-group-head {
   transition: border-color 0.15s, box-shadow 0.15s, translate 0.15s, transform 0.28s cubic-bezier(0.2, 0.8, 0.3, 1);
 }
 /* the card being moved follows the pointer exactly, over the others */
+/* the way a moved card would go into: lit at once, with a dot where it would land (the map reflows once it rests) */
+.flow-target {
+  fill: none;
+  stroke: var(--orange);
+  stroke-width: 3;
+  stroke-dasharray: 6 5;
+  stroke-linecap: round;
+}
+.flow-target-dot {
+  fill: var(--orange);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
 .flow-card.moving {
   z-index: 5;
   cursor: grabbing;
