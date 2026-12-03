@@ -17168,8 +17168,8 @@ button.todos-group-head {
   z-index: 6;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px;
+  gap: 4px;
+  padding: 4px 4px 4px 10px;
   border: 1px solid var(--sand);
   border-radius: 14px;
   background: var(--surface);
@@ -17177,9 +17177,18 @@ button.todos-group-head {
   cursor: default;
   white-space: nowrap;
 }
+.flow-ask-bin {
+  flex: none;
+  margin-right: 4px;
+  color: var(--bad);
+}
 .flow-ask button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   height: 30px;
-  padding: 0 12px;
+  padding: 0 10px;
+  font-variant-numeric: tabular-nums;
   border: 1px solid var(--sand);
   border-radius: 10px;
   background: var(--surface);
@@ -17207,6 +17216,13 @@ button.todos-group-head {
 .flow-card.k-step.after {
   border: 1.5px dashed var(--bad);
   opacity: 0.75;
+}
+/* what the choice pointed at would delete */
+.flow-card.doomed,
+.flow-card.k-step.doomed {
+  border: 1.5px solid var(--bad);
+  background: color-mix(in srgb, var(--bad) 8%, var(--surface));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 18%, transparent);
 }
 .flow-canvas.linking {
   cursor: crosshair;
