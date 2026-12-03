@@ -5,6 +5,7 @@ import { SKILL_PICK, SKILL_SAVE, runSkillPick, runSkillSave } from '@private/mai
 import { IDEA_BUILT, IDEA_SAVE, MARKET_ADD, ROLE_SAVE, runIdeaBuilt, runIdeaSave, runMarketAdd, whatTheUserHas } from '@private/main/ideaTools'
 import { makeRole } from './pageChat'
 import { listPlugins, savePlugin } from '@private/main/plugins'
+import { listRoles } from '@private/main/roles'
 import { listMarket } from '@private/main/market'
 
 /**
@@ -81,6 +82,7 @@ function savePluginTool(): LocalTool {
         examples: { type: 'array', items: { type: 'string' }, description: 'Two or three prompts to try it, in the user\'s words.' },
         tools: { type: 'array', items: { type: 'string' }, description: 'Names of Market tools to include.' },
         skills: { type: 'array', items: { type: 'string' }, description: 'Names of skills to include.' },
+        roles: { type: 'array', items: { type: 'string' }, description: 'Names of roles to include (made first with role_save when new).' },
         about: { type: 'string', description: 'Optional page detail: a short paragraph on what it does and for whom.' },
         features: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, text: { type: 'string' } }, required: ['title', 'text'] }, description: 'Optional: two to four main uses, a short title and one line each.' },
         category: { type: 'string', description: 'Optional: e.g. Productivity, Writing, Developer tools, Design, Finance, Research.' },
@@ -94,6 +96,7 @@ function savePluginTool(): LocalTool {
         const names = (k: string): string[] => (Array.isArray(args[k]) ? (args[k] as unknown[]).map((x) => String(x).toLowerCase()) : [])
         const tools = listMarket().filter((t) => names('tools').includes(t.name.toLowerCase()))
         const skills = enabledSkills().filter((s) => names('skills').includes(s.name.toLowerCase()))
+        const roles = listRoles().filter((r) => !r.retired && names('roles').includes(r.name.toLowerCase()))
         const page = Object.fromEntries((['about', 'features', 'category', 'website'] as const).filter((k) => args[k] !== undefined).map((k) => [k, args[k]]))
         const have = listPlugins().find((p) => p.name.toLowerCase() === String(args['name'] ?? '').trim().toLowerCase())
         savePlugin(
@@ -104,11 +107,12 @@ function savePluginTool(): LocalTool {
             // updating one: tools and skills left out stay as they were
             toolIds: names('tools').length || !have ? tools.map((t) => t.id) : have.toolIds,
             skillIds: names('skills').length || !have ? skills.map((s) => s.id) : have.skillIds,
+            ...(roles.length ? { roleIds: roles.map((r) => r.id) } : {}),
             ...page
           },
           'chat'
         )
-        return { output: JSON.stringify({ saved: args['name'], tools: tools.map((t) => t.name), skills: skills.map((s) => s.name) }), run: { kind: 'skill', title: 'Saved a plugin to your Market', output: String(args['name'] ?? '') } }
+        return { output: JSON.stringify({ saved: args['name'], tools: tools.map((t) => t.name), skills: skills.map((s) => s.name), roles: roles.map((r) => r.name) }), run: { kind: 'skill', title: 'Saved a plugin to your Market', output: String(args['name'] ?? '') } }
       } catch (e) {
         return { output: JSON.stringify({ error: e instanceof Error ? e.message : String(e) }) }
       }

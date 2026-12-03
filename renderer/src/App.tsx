@@ -5,6 +5,8 @@ import { IDEA_BECOMES, type PageKind, type AuthState, type CanvasDoc, type ChatK
 import { useThemeSetting } from './theme'
 import { CanvasContext, CanvasPanel } from './Canvas'
 import { WorkflowContext, WorkflowPanel, type WorkflowTarget } from './Workflow'
+import { PluginScreen, type PluginScreenTarget } from './PluginScreen'
+import { useFeatures } from './features'
 import { usePaneSlot } from './paneSlot'
 import { keptSideWidth } from './SplitHandle'
 import { CustomizePanel, Settings, type Tab as SettingsTab } from './Settings'
@@ -281,6 +283,22 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setWorkflow({ id: w.id })
     keepOneRef.current()
   }
+  // a plugin's own screen beside its chat (opened and put away from the chat's top bar; one panel at a time)
+  const [pluginScreen, setPluginScreen] = useState<PluginScreenTarget | null>(null)
+  useEffect(() => {
+    const toggle = (e: Event): void => {
+      const t = (e as CustomEvent<PluginScreenTarget>).detail
+      setPluginScreen((cur) => (cur?.pluginId === t.pluginId && cur.chatId === t.chatId ? null : t))
+      setWorkflow(null)
+      setCanvas(null)
+      keepOneRef.current()
+    }
+    window.addEventListener('plotter-plugin-screen', toggle)
+    return () => window.removeEventListener('plotter-plugin-screen', toggle)
+  }, [])
+  useEffect(() => {
+    if (workflow || canvas) setPluginScreen(null)
+  }, [workflow, canvas])
   const setWorkflowCopy = useCallback((copyId: string) => setWorkflow((w) => (w ? { ...w, copyId } : w)), [])
 
   const refreshList = useCallback(() => void api.chats.list().then(setChats), [])
@@ -317,10 +335,11 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     setProjectOpen(null)
     setPanel(null)
   }
-  // the Library's pages (one rail icon): opened at one, the last one opened next time
+  // the Library's pages (one rail icon): opened at one, the last one opened next time (Sprites only while Pixel art is on)
+  const feats = useFeatures()
   const lastLibrary = (): LibraryPage => {
     const kept = localStorage.getItem('plotter.library.page')
-    return kept === 'sprites' || kept === 'kits' || kept === 'brands' || kept === 'perf' ? kept : 'assets'
+    return (kept === 'sprites' && feats.pixel) || kept === 'kits' || kept === 'brands' || kept === 'perf' ? kept : 'assets'
   }
   const openLibrary = (page: LibraryPage): void => {
     closePages()
@@ -455,6 +474,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     if (split && !wasSplit.current) {
       setWorkflow(null)
       setCanvas(null)
+      setPluginScreen(null)
     }
     wasSplit.current = split
   }, [split])
@@ -648,6 +668,8 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
   // A page is never beside anything: while one is open, the panel waits until the chats are back.
   type DropKey = 'left' | 'right' | 'side'
   const pageOpen = settingsOpen || marketOpen || kitsOpen || companyOpen || pixelOpen || assetsOpen || !!openProject
+  // a plugin screen shows beside its own chat only
+  const screenOn = !!pluginScreen && !workflow && !pageOpen && (!pluginScreen.chatId || pluginScreen.chatId === leftId)
   const [dropZones, setDropZones] = useState<{ key: DropKey; x1: number; x2: number; label: string }[] | null>(null)
   useLayoutEffect(() => {
     if (!dragging) return setDropZones(null)
@@ -739,7 +761,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
     <RolesContext.Provider value={roles}>
     <CanvasContext.Provider value={canvasApi}>
     <WorkflowContext.Provider value={workflowApi}>
-    <div className={`shell ${canvas && !workflow && !pageOpen ? 'with-canvas' : ''} ${workflow && !pageOpen ? 'with-workflow' : ''} ${pinned ? 'pinned' : ''} ${workflow && sideFull && !pageOpen ? 'side-full' : ''}`} style={sideWidth}>
+    <div className={`shell ${canvas && !workflow && !pageOpen ? 'with-canvas' : ''} ${(workflow && !pageOpen) || screenOn ? 'with-workflow' : ''} ${pinned ? 'pinned' : ''} ${workflow && sideFull && !pageOpen ? 'side-full' : ''}`} style={sideWidth}>
       {/* The rail: always there. Hovering an icon slides its panel out (Chats, Customize); a docked panel stays. */}
       <nav className="rail">
         <div className="rail-top">
@@ -1129,6 +1151,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
 
       {canvas && !workflow && !pageOpen && <CanvasPanel doc={canvas} onChange={setCanvas} onClose={() => setCanvas(null)} />}
       {/* the diagram belongs to its chat: drawn in that chat's pane, under its top bar (whose mapper button opens and closes it) */}
+      {screenOn && diagramSlot && createPortal(<PluginScreen target={pluginScreen!} />, diagramSlot)}
       {workflow && !pageOpen && diagramSlot && createPortal(<WorkflowPanel target={workflow} full={sideFull} onFull={setSideFull} onCopy={setWorkflowCopy} onClose={() => setWorkflow(null)} />, diagramSlot)}
       {dropZones && (
         <div

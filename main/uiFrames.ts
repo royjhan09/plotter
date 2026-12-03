@@ -12,6 +12,15 @@ import { randomUUID } from 'node:crypto'
  * The page tells Plotter its height with postMessage so the card fits the content.
  */
 
+/**
+ * A plugin's own screen (served from its folder: plotter-plugin://<id>/<path>, in development the bridge's /plugin/<id>/):
+ * scripts and styles from its own files (named by its own address: in a frame sandboxed with scripts only the page's
+ * origin is opaque, so 'self' would match nothing) and inline, pictures, fonts and media from its files or data,
+ * nothing from the network.
+ */
+export const pluginScreenCsp = (own: string): string =>
+  `default-src 'none'; script-src ${own} 'unsafe-inline'; style-src ${own} 'unsafe-inline'; img-src ${own} data: blob:; font-src ${own} data:; media-src ${own} data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'`
+
 const MAX = 300
 const frames = new Map<string, string>()
 

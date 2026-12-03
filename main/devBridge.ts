@@ -1,5 +1,6 @@
 import { createServer, type ServerResponse } from 'node:http'
-import { getUiFrame, UI_FRAME_CSP } from './uiFrames'
+import { pluginFile } from '@private/main/plugins'
+import { getUiFrame, pluginScreenCsp, UI_FRAME_CSP } from './uiFrames'
 
 /**
  * Development only (started when ELECTRON_RENDERER_URL is set, i.e. `npm run dev` / `dev:browser`):
@@ -36,6 +37,17 @@ export function startDevBridge(handlers: Handlers, subscribe: (emit: Emit) => vo
         return
       }
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': UI_FRAME_CSP, 'Cache-Control': 'no-store' }).end(html)
+      return
+    }
+    // a plugin's own screen, from its folder (as plotter-plugin:// serves it in the app)
+    const plug = req.method === 'GET' ? /^\/plugin\/([0-9a-f-]{36})(\/[^?#]*)/.exec(req.url ?? '') : null
+    if (plug) {
+      const file = pluginFile(plug[1]!, plug[2]!)
+      if (!file) {
+        res.writeHead(404).end()
+        return
+      }
+      res.writeHead(200, { 'Content-Type': file.type, 'Content-Security-Policy': pluginScreenCsp(`http://127.0.0.1:${DEV_BRIDGE_PORT}/plugin/${plug[1]}/`), 'Cache-Control': 'no-store' }).end(file.body)
       return
     }
     const origin = req.headers.origin ?? ''

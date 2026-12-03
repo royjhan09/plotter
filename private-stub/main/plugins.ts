@@ -1,4 +1,4 @@
-import type { CatalogEntry, PluginDetailsPatch, PluginInfo, PopularService, ServerDetails } from '../../shared/api'
+import type { CatalogEntry, PluginCall, PluginDetailsPatch, PluginInfo, PopularService, ServerDetails } from '../../shared/api'
 
 /** Public stand-in for plugins (in Plotter's private folder): none in this build. */
 export const PLUGINS = false
@@ -25,3 +25,7 @@ export function addPopular(_id: string, _key?: string): string {
 export const popularIcons = async (): Promise<Record<string, string>> => ({})
 export const serverDetails = async (_t: { popularId?: string; toolId?: string }, _refresh?: boolean): Promise<ServerDetails> => ({ tools: [], skills: [], prompts: [], at: 0 })
 export const serverSkill = async (_t: { popularId?: string; toolId?: string }, _uri: string): Promise<string> => ''
+export const callPlugin = async (_id: string, _call: PluginCall): Promise<unknown> => {
+  throw new Error(OFF)
+}
+export const pluginFile = (_id: string, _path: string): { body: Buffer; type: string } | undefined => undefined

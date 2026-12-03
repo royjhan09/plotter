@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { ROLE_TOOL_INFO, type Attachment, type Chat, type ChatKind, type ChatMessage, type BesideChat, type ClaudeChatConfig, type HandOff, type MessageModes, type Model, type Project, type ReplyEvent, type RoleEntity, type TeamAlso, type TeamSetup, type HistoryItem, type PageKind } from '../../shared/api'
+import { ROLE_TOOL_INFO, type Attachment, type Chat, type ChatKind, type ChatMessage, type BesideChat, type ClaudeChatConfig, type HandOff, type MessageModes, type Model, type Project, type ReplyEvent, type RoleEntity, type TeamAlso, type TeamSetup, type HistoryItem, type PageKind, type PluginInfo } from '../../shared/api'
+import { useFeatures } from './features'
 import { memberKey, mentionsIn } from '../../shared/mentions'
 import { Composer, EffortMenu } from './Composer'
 import { VoiceMode } from './VoiceMode'
@@ -161,6 +162,25 @@ export interface ChatPaneProps {
 export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const [chat, setChat] = useState<Chat | null>(null)
   const [draft, setDraft] = useState('')
+  const feats = useFeatures()
+  // plugins with a screen of their own: each gets a button in the top bar that opens it beside this chat
+  const [screens, setScreens] = useState<PluginInfo[]>([])
+  useEffect(() => {
+    const load = (): void => void api.plugins.list().then((l) => setScreens(l.filter((x) => x.screen)), () => setScreens([]))
+    load()
+    return api.plugins.onChanged(load)
+  }, [])
+  // a plugin screen beside this chat fills the message box (the user reads it and sends it)
+  const chatIdRef = useRef(p.chatId)
+  chatIdRef.current = p.chatId
+  useEffect(() => {
+    const fill = (e: Event): void => {
+      const d = (e as CustomEvent<{ chatId?: string; text: string }>).detail
+      if ((d.chatId ?? null) === chatIdRef.current) setDraft(d.text)
+    }
+    window.addEventListener('plotter-draft', fill)
+    return () => window.removeEventListener('plotter-draft', fill)
+  }, [])
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [pending, setPending] = useState<{ requestId: string; chatId: string } | null>(null)
   const [activity, setActivity] = useState<string | null>(null)
@@ -1562,7 +1582,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             <ClaudeBuddy size={20} working={coderBusy} />
           </button>
         )}
-        {!isClaude && (!!chat?.workflows?.length || !team) && (
+        {!isClaude && feats.mapper && (!!chat?.workflows?.length || !team) && (
           <button
             className={`theme-btn topbar-icon ${workflow.current && chat?.workflows?.includes(workflow.current.id) ? 'on' : ''}`}
             title={chat?.workflows?.length ? (workflow.current && chat.workflows.includes(workflow.current.id) ? 'Hide the workflow diagram' : 'Show this chat’s workflow diagram') : 'Workflow mapper: map how something gets made, beside the chat, then make it faster, cheaper, better'}
@@ -1587,7 +1607,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             {!!chat?.board?.notes.length && <span className="decided-badge board-badge">{chat.board.notes.length}</span>}
           </button>
         )}
-        {!isClaude && !team && (
+        {!isClaude && !team && feats.prototypes && (
           <button className={`theme-btn topbar-icon ${buildShown ? 'on' : ''}`} title={buildShown ? 'Put Build away' : 'Build: the flow, then a prototype'} onClick={toggleBuild}>
             <BuildIcon />
           </button>
@@ -1606,6 +1626,12 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             {!!chat?.decisions?.length && <span className="decided-badge">{chat.decisions.length}</span>}
           </button>
         )}
+        {!isClaude &&
+          screens.map((s) => (
+            <button key={s.id} className="theme-btn topbar-icon plugin-screen-btn" title={s.screen!.title} onClick={() => window.dispatchEvent(new CustomEvent('plotter-plugin-screen', { detail: { pluginId: s.id, ...(p.chatId ? { chatId: p.chatId } : {}) } }))}>
+              {s.icon ? <img src={s.icon} alt="" /> : <span className="plugin-screen-initial">{s.name.slice(0, 1)}</span>}
+            </button>
+          ))}
         {PDF_EXPORT && (
           <button className="theme-btn topbar-icon" title={messages.length ? 'Convert this chat to a PDF' : 'Convert this chat to a PDF (once there is something in it)'} onClick={() => chat && p.savePdf(undefined, chat)} disabled={!!pending || ccBusy || p.pdfBusy || !messages.length}>
             <PdfBadge />
@@ -1991,7 +2017,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           projects={p.projects}
           onStartInProject={isClaude ? undefined : (id) => void startInProject(id)}
           onClaudeCode={isClaude || !CLAUDE_CODE || team ? undefined : () => void callCoder(draft.trim() || undefined)}
-          onWorkflow={isClaude || team || p.bubble || chat?.guest ? undefined : () => void callIn(draft.trim() || undefined).then(() => setDraft(''))}
+          onWorkflow={isClaude || team || p.bubble || chat?.guest || !feats.mapper ? undefined : () => void callIn(draft.trim() || undefined).then(() => setDraft(''))}
           onBrainstorm={isClaude || team || p.bubble || chat?.board?.on ? undefined : () => void startBrainstorm()}
           variant={isClaude ? 'claude' : 'chatgpt'}
           suggestion={handOff ? undefined : suggestion}

@@ -1621,6 +1621,33 @@ body,
 .pane-slot:empty {
   display: none;
 }
+/* a plugin's own screen beside the chat: its page fills the panel under a quiet head */
+.pane-slot > .plugin-screen {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.plugin-screen-frame {
+  flex: 1 1 auto;
+  width: 100%;
+  border: 0;
+  background: var(--surface);
+}
+.plugin-screen-btn img {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  object-fit: cover;
+}
+.plugin-screen-initial {
+  font-size: var(--type-xs);
+  font-weight: 600;
+}
+.plugin-screen-logo {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  object-fit: cover;
+}
 .pane-slot > .wf-panel {
   flex: 1 1 auto;
   min-width: 0;

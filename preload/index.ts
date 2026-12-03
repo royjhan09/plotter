@@ -367,6 +367,8 @@ const api: PlotterApi = {
   },
   plugins: {
     list: () => ipcRenderer.invoke('plugins:list'),
+    screenUrl: (id, entry) => `plotter-plugin://${id}/${entry.split('/').map(encodeURIComponent).join('/')}`,
+    call: (id, call) => ipcRenderer.invoke('plugins:call', id, call),
     save: (pl) => ipcRenderer.invoke('plugins:save', pl),
     remove: (id) => ipcRenderer.invoke('plugins:remove', id),
     setIcon: (id, icon) => ipcRenderer.invoke('plugins:setIcon', id, icon),

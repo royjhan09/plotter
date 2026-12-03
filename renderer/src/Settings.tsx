@@ -5,6 +5,7 @@ import type { Theme } from './theme'
 import { ADVICE_LABEL, VISIBILITY } from './visibility'
 import { GetKey, KeyField, KeyStatus } from './KeyField'
 import { tint } from './tint'
+import { setFeatures, useFeatures } from './features'
 
 const api = window.plotter
 
@@ -153,8 +154,16 @@ export interface SettingsProps {
 }
 
 /** Settings as its own page (as in ChatGPT): navigation on the left, the chosen section in the middle. */
+/** The settings sections, without the Lab while it is switched off (a built-in plugin in the Market). */
+export function useNav(): typeof NAV {
+  const lab = useFeatures().lab
+  return lab ? NAV : NAV.map((g) => ({ ...g, items: g.items.filter((i) => i.tab !== 'lab') })).filter((g) => g.items.length)
+}
+
 export function Settings(props: SettingsProps): React.JSX.Element {
   const { initialTab = 'account', onClose } = props
+  const nav = useNav()
+  const labOn = useFeatures().lab
   const [tab, setTab] = useState<Tab>(initialTab)
   const [search, setSearch] = useState('')
   useEffect(() => setTab(initialTab), [initialTab])
@@ -171,7 +180,7 @@ export function Settings(props: SettingsProps): React.JSX.Element {
       <nav className="settings-nav">
         <div className="settings-heading">Settings</div>
         <input className="settings-search" placeholder="Search settings" value={search} onChange={(e) => setSearch(e.target.value)} />
-        {NAV.map((g) => {
+        {nav.map((g) => {
           const items = g.items.filter((i) => !q || `${i.label} ${i.words}`.toLowerCase().includes(q))
           if (!items.length) return null
           return (
@@ -197,7 +206,7 @@ export function Settings(props: SettingsProps): React.JSX.Element {
           {tab === 'connectors' && <ConnectorsTab onOpenMarket={props.onOpenMarket} />}
           {tab === 'archived' && <ArchivedTab {...props} />}
           {tab === 'visibility' && <VisibilityTab />}
-          {tab === 'lab' && LAB && (
+          {tab === 'lab' && LAB && labOn && (
             <Suspense fallback={<div className="page-loading" />}>
               <Lab embedded onClose={onClose} onOpenChat={props.onOpenChat} onBuild={props.onBuild} />
             </Suspense>
@@ -337,7 +346,7 @@ function FeaturesTab(): React.JSX.Element {
               <div className="setting-status">{py.state === 'ready' ? 'Python is ready' : py.state === 'loading' ? py.detail : `Problem: ${py.message}`}</div>
             )}
           </div>
-          <Toggle on={f[x.key]} label={x.name} onChange={(v) => void api.features.set({ [x.key]: v }).then(setF)} />
+          <Toggle on={f[x.key]} label={x.name} onChange={(v) => void setFeatures({ [x.key]: v }).then(setF)} />
         </div>
       ))}
     </>
@@ -766,7 +775,7 @@ export function CustomizePanel({ open, onSettings }: { open: boolean; onSettings
         FEATURE_INFO.map((x) => (
           <div key={x.key} className="side-row" title={x.text}>
             <span className="side-row-name">{x.name}</span>
-            <Toggle on={f[x.key]} label={x.name} onChange={(v) => void api.features.set({ [x.key]: v }).then(setF)} />
+            <Toggle on={f[x.key]} label={x.name} onChange={(v) => void setFeatures({ [x.key]: v }).then(setF)} />
           </div>
         ))}
       <div className="chat-list-label">Connectors</div>

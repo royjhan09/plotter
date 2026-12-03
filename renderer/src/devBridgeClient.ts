@@ -433,6 +433,8 @@ export function installDevBridge(): void {
     },
     plugins: {
       list: () => call('plugins:list'),
+      screenUrl: (id, entry) => `${BRIDGE}/plugin/${id}/${entry.split('/').map(encodeURIComponent).join('/')}`,
+      call: (id, c) => call('plugins:call', id, c),
       save: (pl) => call('plugins:save', pl),
       remove: (id) => call('plugins:remove', id),
       setIcon: (id, icon) => call('plugins:setIcon', id, icon),

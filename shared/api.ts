@@ -1158,6 +1158,12 @@ export interface PluginInfo {
   guideHidden?: boolean
   toolIds: string[]
   skillIds: string[]
+  /** Roles it brought (removed with it). */
+  roleIds?: string[]
+  /** Its own screen, opened beside a chat: a page from its folder, run sandboxed with no network (main/pluginFrames). */
+  screen?: PluginScreen
+  /** What its screen may reach beyond its own tools and storage, as the user agreed when adding it. */
+  grants?: PluginGrant[]
   source: 'you' | 'chat' | 'upload' | 'catalog'
   catalogId?: string
   addedAt: number
@@ -1189,6 +1195,27 @@ export interface ServerDetails {
 }
 
 /** A plugin's page details you can change (all optional). */
+export interface PluginScreen {
+  title: string
+  /** The page's path inside the plugin's folder (index.html). */
+  entry: string
+}
+
+/** What a plugin's screen may be granted beyond its own tools and storage. */
+export type PluginGrant = 'project-files'
+export const PLUGIN_GRANTS: Record<PluginGrant, string> = { 'project-files': "Read and write its own folder in the chat's project (.plotter/plugins)" }
+
+/** What a plugin's screen asks the chat beside it for, through its bridge (window.plotter in the screen). */
+export type PluginCall = { kind: 'tool'; name: string; args: Record<string, unknown> } | { kind: 'get'; key: string } | { kind: 'set'; key: string; value: unknown } | { kind: 'read'; path: string; chatId?: string } | { kind: 'write'; path: string; text: string; chatId?: string }
+
+/** Plotter's own features, listed with the plugins as built in, each with an off switch (a Features key). */
+export const BUILTIN_PLUGINS: { key: 'mapper' | 'prototypes' | 'lab' | 'pixel'; name: string; short: string }[] = [
+  { key: 'mapper', name: 'Workflow mapper', short: 'Map and improve a workflow' },
+  { key: 'prototypes', name: 'Prototypes', short: 'Flow, then a clickable prototype' },
+  { key: 'lab', name: 'Lab', short: 'Ideas to test, things to build' },
+  { key: 'pixel', name: 'Pixel art', short: 'Draw and animate sprites' }
+]
+
 export type PluginDetailsPatch = Partial<Pick<PluginInfo, 'name' | 'description' | 'examples' | 'about' | 'features' | 'category' | 'developer' | 'website' | 'privacy' | 'terms' | 'version' | 'guideHidden'>>
 
 /** A popular service with an official MCP server, ready to add (sign in, or paste a key). */
@@ -1396,9 +1423,14 @@ export interface Features {
   memory: boolean
   python: boolean
   canvas: boolean
+  /** Plotter's own features listed as built-in plugins (BUILTIN_PLUGINS): off hides them and leaves them out of every call. */
+  mapper: boolean
+  prototypes: boolean
+  lab: boolean
+  pixel: boolean
 }
 
-export const DEFAULT_FEATURES: Features = { webSearch: true, memory: true, python: true, canvas: true }
+export const DEFAULT_FEATURES: Features = { webSearch: true, memory: true, python: true, canvas: true, mapper: true, prototypes: true, lab: true, pixel: true }
 
 export interface Memory {
   id: string
@@ -2000,6 +2032,10 @@ export interface PlotterApi {
     popularIcons: () => Promise<Record<string, string>>
     /** Adds a skill or plugin from Plotter's catalogue. */
     addFromCatalog: (kind: 'skill' | 'plugin', id: string) => Promise<void>
+    /** A plugin screen's address (served sandboxed from the plugin's folder). */
+    screenUrl: (id: string, entry: string) => string
+    /** A plugin screen's request: its own tools, its own storage, and (with the grant) its folder in the chat's project. */
+    call: (id: string, call: PluginCall) => Promise<unknown>
     /** Approval levels of Plotter's own tools (the browser). */
     builtinApproval: () => Promise<Record<string, ToolApproval>>
     setBuiltinApproval: (id: string, level: ToolApproval) => Promise<Record<string, ToolApproval>>

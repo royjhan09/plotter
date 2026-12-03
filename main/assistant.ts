@@ -787,15 +787,15 @@ ${method}` : WORKFLOW_GUIDE)
   // Claude Code is in this chat too (it builds; Plotter talks it through): one line, with this turn only
   if (req.coder) add('coder', `Claude Code is in this chat too (the user switches who answers; its replies are marked [Claude Code]; never put such a label in your own reply). It builds in the project folder ${req.coder.folder}: it writes and runs the code, and its replies say what it did. You think things through with the user and never say you changed files. When they want something built, help them settle what, then say they can switch to Claude Code or press Build this under your reply.`)
   // the Build path beside the chat: brainstorm → flow → prototype (each one constant line until a reply needs it, so
-  // the instructions stay cached)
-  if (req.chatId)
+  // the instructions stay cached); none of it when Prototypes is switched off
+  if (req.chatId && f.prototypes)
     lazy.push({
       name: 'flow',
       brief: "the project's flow beside this chat: its screens, the steps between them and what moves the user on (title → click Play → level 1), drawn from the brainstorm; the prototype is built from it, so it comes first. Open it to draw it when the user asks to map the flow, the screens or how the game or app goes, or to make a prototype when there is no flow yet, and to read or change the one already there",
       guide: flowGuide(req.chatId),
       tools: flowTools(req.chatId)
     })
-  if (req.chatId)
+  if (req.chatId && f.prototypes)
     lazy.push({
       name: 'prototype',
       brief: 'a prototype beside this chat, built from the brainstorm and the flow: screens that look like they work (buttons that click through, counters that tick), and game screens played for real (run, jump, coins, a goal). Open it to make one when the user asks for a prototype, a clickable mockup or to see roughly how something would look and work (describing what they want to make is not asking: talk it through), to update it to the flow, and to read or change the one already there',
@@ -865,9 +865,9 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
   add('picked', picked)
   // (not for a guest called in for its own job: the Workflow mapper draws diagrams, not documents)
   if ((f.canvas || req.canvas) && !req.guest) add('canvas', CANVAS_INSTRUCTIONS)
-  if (!lab && labCapture()) add('lab', LAB_NOTE)
+  if (!lab && f.lab && labCapture()) add('lab', LAB_NOTE)
   // a plain chat may offer to call in the Workflow mapper (one stable line, cached with the rest)
-  if (!lab && !role && !chat?.team && !req.page) add('guests', GUEST_OFFER)
+  if (!lab && !role && !chat?.team && !req.page && f.mapper) add('guests', GUEST_OFFER)
   // what the chat settles is noted for the Decided panel (a stable line, cached); the list so far goes near the end
   if (!lab && !req.page) {
     add('decide', DECIDE_NOTE)
@@ -969,7 +969,7 @@ export async function reply(req: SendRequest, handlers: ConversationHandlers, si
     signal
   )
   if (lab) return
-  const idea = labCapture() ? labIdeaIn(text) : null
+  const idea = labCapture() && readFeatures().lab ? labIdeaIn(text) : null
   if (idea) noteIdea(idea, { by: role?.name ?? 'ChatGPT', ...(chat ? { chatId: chat.id, chatTitle: chat.title } : {}) })
   for (const job of afterReply) {
     try {

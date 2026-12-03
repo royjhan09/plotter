@@ -32,7 +32,7 @@ import { connect as connectService, disconnect as disconnectService, listConnect
 import { onSpeechStatus, speechStatus, transcribe, warmSpeech } from './speech'
 import { clearMemories, getChat, listChats, listMemories, readFeatures, readSettings, removeChat, removeMemory, saveChat, updateChatMeta, updateFeatures, updateSettings } from './store'
 import { startDevBridge } from './devBridge'
-import { getUiFrame, putUiFrame, UI_FRAME_CSP } from './uiFrames'
+import { getUiFrame, pluginScreenCsp, putUiFrame, UI_FRAME_CSP } from './uiFrames'
 import { showInExplorer } from './frontExplorer'
 import { pdfHandlers } from '@private/main/pdf'
 import { addIdea, readLab, removeIdea, setLabCapture, updateIdea } from '@private/main/lab'
@@ -48,16 +48,17 @@ import { exportSpriteFile, listSprites, newSpritePath, openSprite, revealFile, s
 import { estimateLab, settleLab, startLab, stopLab } from './labRun'
 import { checkMarketTool, closeAllMarket, listMarket, removeMarketTool, saveMarketTool, setMarketApproval, setMarketConnected, signInTool, signOutTool } from '@private/main/market'
 import { getSkill, listSkills, readSkillFile, removeSkill, saveSkill, setSkillEnabled, uploadSkills, downloadSkill, skillCheck } from '@private/main/skills'
-import { addFromCatalog, addPopular, catalog, listPlugins, popular, popularIcons, editPlugin, removePlugin, serverDetails, serverSkill, savePlugin, setPluginIcon, uploadPlugin } from '@private/main/plugins'
+import { addFromCatalog, addPopular, callPlugin, catalog, listPlugins, pluginFile, popular, popularIcons, editPlugin, removePlugin, serverDetails, serverSkill, savePlugin, setPluginIcon, uploadPlugin } from '@private/main/plugins'
 import { answerApproval, builtinApprovals, setBuiltinApproval } from '@private/main/approvals'
 import { claudeCodeAvailable, makeProjectFolder, recentFolders, suggestProjectFolder, sendMember, sendShared, sendToClaude, forgetGroup, settleStale, stopAllClaude, stopClaude } from '@private/main/claudeCode'
 import { keepRepoRules } from '@private/main/kitRules'
-import { isIdeaBecomes, USAGE_URL, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type BrandPatch, type PluginDetailsPatch, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool } from '../shared/api'
+import { isIdeaBecomes, USAGE_URL, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool } from '../shared/api'
 
 app.setName('Plotter')
 // Interactive previews live on their own scheme/origin (see uiFrames.ts). Must be registered before ready.
 protocol.registerSchemesAsPrivileged([
   { scheme: 'plotter-ui', privileges: { standard: true, secure: true } },
+  { scheme: 'plotter-plugin', privileges: { standard: true, secure: true } },
   // the sandboxed Python window loads Pyodide and its packages from here (see python.ts)
   { scheme: PY_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }
 ])
@@ -596,6 +597,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'skills:download': (id: string) => downloadSkill(String(id)),
   'skills:upload': (input: { zip?: string; files?: { path: string; base64: string }[] }) => uploadSkills(input ?? {}),
   'plugins:list': () => listPlugins(),
+  'plugins:call': (id: string, call: PluginCall) => callPlugin(String(id), call),
   'plugins:save': (pl: Omit<PluginInfo, 'id' | 'addedAt' | 'source'> & { id?: string }) => savePlugin(pl),
   'plugins:remove': (id: string) => removePlugin(String(id)),
   'plugins:edit': (id: string, patch: PluginDetailsPatch) => editPlugin(String(id), patch ?? {}),
@@ -720,6 +722,12 @@ if (!single) {
       const html = getUiFrame(id)
       if (!html) return new Response('Not found', { status: 404 })
       return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': UI_FRAME_CSP } })
+    })
+    protocol.handle('plotter-plugin', (req) => {
+      const u = new URL(req.url)
+      const file = pluginFile(u.hostname, u.pathname)
+      if (!file) return new Response('Not found', { status: 404 })
+      return new Response(new Uint8Array(file.body), { headers: { 'Content-Type': file.type, 'Content-Security-Policy': pluginScreenCsp(`plotter-plugin://${u.hostname}/`) } })
     })
     registerIpc()
     if (process.env['ELECTRON_RENDERER_URL']) startDevBridge(handlers, (e) => emitters.add(e))
