@@ -405,7 +405,7 @@ export function kitUsesIn(text: string): Record<string, unknown>[] {
 /** The design-kit tools (private kitOps), the same ones Claude Code gets. */
 function kitTools(kit: Kit, brandId: string | undefined, chatId: string, chatTitle: string, afterReply: ((text: string) => { title: string; output: string } | void)[]): LocalTool[] {
   // recording and saving need no answer back: called together with the written reply, they end it (no extra round)
-  const FINAL = ['kit_record_use', 'kit_save_component', 'kit_add_rule']
+  const FINAL = ['kit_record_use', 'kit_save_component', 'kit_add_rule', 'kit_pick_rule']
   // uses are recorded from the reply's kit-uses block (no call, so no round), not with kit_record_use
   return kitToolSpecs()
     .filter((t) => t.name !== 'kit_record_use' && !t.name.startsWith('kit_perf_'))
@@ -565,7 +565,7 @@ export function labIdeaIn(text: string): { title: string; claim: string; conside
 }
 
 /** Tools that change the user's things: in a Lab test they answer as if done and change nothing. */
-const WRITES = new Set(['prototype_edit', 'flow_edit', 'browser_open', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back', 'save_memory', 'forget_memory', 'save_project_note', 'forget_project_note', 'kit_add_rule', 'kit_save_component', 'kit_record_use', 'send_to_side_chat', 'generate_image', 'draw_picture', 'draw_steps', 'change_steps', 'remove_steps', 'link_steps', 'measure', 'add_ideas', 'make_copy', 'set_goal'])
+const WRITES = new Set(['prototype_edit', 'flow_edit', 'browser_open', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back', 'save_memory', 'forget_memory', 'save_project_note', 'forget_project_note', 'kit_add_rule', 'kit_pick_rule', 'kit_save_component', 'kit_record_use', 'send_to_side_chat', 'generate_image', 'draw_picture', 'draw_steps', 'change_steps', 'remove_steps', 'link_steps', 'measure', 'add_ideas', 'make_copy', 'set_goal'])
 function dryRun(t: LocalTool): LocalTool {
   if (WRITES.has(t.name)) return { ...t, run: async () => ({ output: JSON.stringify({ ok: true, note: 'Lab test: nothing was saved or sent.' }) }) }
   if (t.name === 'open_capability')

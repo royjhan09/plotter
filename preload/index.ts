@@ -22,6 +22,7 @@ const api: PlotterApi = {
     setKit: (id, kitId) => ipcRenderer.invoke('projects:setKit', id, kitId),
     setBrand: (id, brandId) => ipcRenderer.invoke('projects:setBrand', id, brandId),
     setKinds: (id, kinds) => ipcRenderer.invoke('projects:setKinds', id, kinds),
+    pickRule: (id, topic, ruleId) => ipcRenderer.invoke('projects:pickRule', id, topic, ruleId),
     kinds: (id) => ipcRenderer.invoke('projects:kinds', id),
     setRole: (id, deployment) => ipcRenderer.invoke('projects:setRole', id, deployment),
     recruit: (id) => ipcRenderer.invoke('projects:recruit', id),

@@ -102,6 +102,17 @@ export function setProjectBrand(id: string, brandId: string | null): Project {
 }
 
 /** What the project is, chosen by the user (null: back to the guess). */
+/** Picks the version of a kit rule a project builds with for one topic (null: none, the builder picks by the case). */
+export function setRulePick(id: string, topic: string, ruleId: string | null): Project {
+  return update(id, (p) => {
+    const picks = { ...(p.rulePicks ?? {}) }
+    if (ruleId) picks[topic] = ruleId
+    else delete picks[topic]
+    const { rulePicks: _old, ...rest } = p
+    return Object.keys(picks).length ? { ...rest, rulePicks: picks } : rest
+  })
+}
+
 export function setProjectKinds(id: string, kinds: ProjectKind[] | null): Project {
   return update(id, (p) => {
     const { kinds: _old, ...rest } = p

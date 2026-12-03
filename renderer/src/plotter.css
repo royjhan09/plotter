@@ -12064,6 +12064,34 @@ a.pop-item {
   font-size: var(--role-label);
   font-weight: 500;
 }
+/* a project's pick of a rule version per topic: the topic, then which version it builds with */
+.pk-pick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--sand);
+}
+.pk-pick:last-child {
+  border-bottom: 0;
+}
+.pk-pick > span {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pk-pick b {
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+}
+.pk-pick small {
+  color: var(--muted);
+  font-size: var(--type-xs);
+}
+.pk-pick select {
+  max-width: 55%;
+}
 .pk-sync-none {
   margin: 0;
   font-size: var(--role-desc);
@@ -15930,6 +15958,141 @@ button.todos-group-head {
   gap: 6px;
   width: 260px;
   padding: 10px;
+}
+
+/* a growing kit's rules: searched, grouped by area (or kind of rule), versions of one decision kept as one stack */
+.kit-rules-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.kit-rules-search {
+  flex: 1;
+  max-width: 320px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--sand);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-sm);
+}
+.kit-rules-search:focus {
+  outline: none;
+  border-color: var(--orange);
+}
+.kit-rules-by {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--cream);
+}
+.kit-rules-by button {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--type-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.kit-rules-by button.on {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+.kit-group-n {
+  margin-left: 4px;
+  padding: 0 7px;
+  border-radius: 99px;
+  background: var(--cream);
+  color: var(--muted);
+  font-size: var(--type-2xs);
+  font-weight: 600;
+  vertical-align: middle;
+}
+/* a topic: its versions together, each with the case it is for */
+.kit-rule-list li.kit-topic {
+  flex-direction: column;
+  gap: 8px;
+}
+.kit-topic-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.kit-topic-head b {
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+}
+.kit-topic-head span {
+  color: var(--muted);
+  font-size: var(--type-xs);
+}
+.kit-topic > .kit-rule-list {
+  align-self: stretch;
+  background: var(--cream);
+  border-color: transparent;
+}
+.kit-rule-list li.kit-rule-version {
+  flex-wrap: wrap;
+}
+.kit-rule-version-when {
+  flex: 0 0 100%;
+  color: var(--orange);
+  font-size: var(--type-xs);
+  font-weight: 600;
+}
+.kit-organize {
+  display: grid;
+  place-items: center;
+}
+.kit-organize-pop {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  bottom: auto;
+  left: auto;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 280px;
+  padding: 12px;
+}
+.kit-organize-pop label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: var(--type-xs);
+  font-weight: 600;
+}
+.kit-organize-pop input {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--sand);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-sm);
+  font-weight: 400;
+}
+.kit-organize-pop input:focus {
+  outline: none;
+  border-color: var(--orange);
+}
+.kit-organize-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
 }
 
 /* ── Pixel editor (private page): tools left, canvas, palette right, timeline below ── */

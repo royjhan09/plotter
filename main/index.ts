@@ -5,7 +5,7 @@ import { authState, cancelSignIn, loadSession, signIn, signOut } from './auth'
 import { projectsChanged, setAppEmitter } from './appEvents'
 import { getLibraryItem, listLibrary } from '@private/main/library'
 import { addCustomImageProvider, clearImageKey, imageKeyStatus, imageProviderIcons, refreshImageModels, removeCustomImageProvider, setImageKey, setImageOn, setImageOptions } from '@private/main/images'
-import { addNote, createProject, editNote, listProjects, removeNote, removeProject, removeProjectRole, renameProject, setProjectBrand, setProjectKinds, setProjectKit, setProjectStack, setProjectRole } from './projects'
+import { addNote, createProject, editNote, listProjects, removeNote, removeProject, removeProjectRole, renameProject, setProjectBrand, setProjectKinds, setRulePick, setProjectKit, setProjectStack, setProjectRole } from './projects'
 import { kindsOf } from './projectKinds'
 import { addWishes, cleanDraft, getRole, grantWish, listRoles, removeRole, saveCombined, saveRole, setRetired } from '@private/main/roles'
 import { addIdeas, adoptIdeas, dismissIdea, linkRole, roleKit } from '@private/main/roleKit'
@@ -412,6 +412,11 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     return p
   },
   'projects:kinds': (id: string) => kindsOf(String(id)),
+  'projects:pickRule': (id: string, topic: string, ruleId: string | null) => {
+    const p = setRulePick(String(id), String(topic ?? ''), ruleId ? String(ruleId) : null)
+    projectsChanged()
+    return p
+  },
   'perf:get': () => getPerfKit(),
   'perf:saveRule': (rule: Partial<KitRule> & { text: string }) => savePerfRule({ ...rule, text: String(rule?.text ?? '') }),
   'perf:saveBudget': (b: Partial<PerfBudget> & { name: string; limit: string }) => savePerfBudget({ ...b, name: String(b?.name ?? ''), limit: String(b?.limit ?? '') }),

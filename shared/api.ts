@@ -344,6 +344,8 @@ export interface Project {
   kinds?: ProjectKind[]
   /** A game's tools (its game stack), picked on its page: Claude Code gets their tools and how to use them. */
   stack?: GameStack
+  /** Which version of a kit rule it builds with, per topic (topicKey → rule id); a topic with no pick: the builder picks by the case. */
+  rulePicks?: Record<string, string>
   createdAt: number
   updatedAt: number
 }
@@ -603,7 +605,37 @@ export interface KitRule {
   text: string
   /** The kinds of project it is for (unset: every project). Only projects of a matching kind get it. */
   appliesTo?: ProjectKind[]
+  /** What it is about, to sort a growing kit by (Diagrams, Chat, Forms, Navigation…) */
+  area?: string
+  /**
+   * The decision it settles (Mouse wheel, Dragging a card). Rules of one topic are versions of each other: none is
+   * wrong, each fits its case, said in `when`; a project may pick one, else the builder picks by the case.
+   */
+  topic?: string
+  /** The case this version is for (a tall diagram read top to bottom; a map that spreads both ways) */
+  when?: string
 }
+
+/**
+ * The area a rule is sorted under: its own, else one read from its words (first match), else from its kind of rule, so
+ * a kit from before areas is sorted at once and the user only moves what is misplaced.
+ */
+const AREA_WORDS: [string, RegExp][] = [
+  ['Prototypes', /\bprototype/i],
+  ['Games', /\b(game|player|levels?|pickups?|hazards?)\b/i],
+  ['Diagrams', /\b(diagram|canvas|flow map|maps?|steps?|ways?|nodes?)\b/i],
+  ['Chat & AI', /\b(chats?|repl(y|ies)|assistant|models?|AI|messages?|brainstorm|roles?)\b/],
+  ['Design kit', /\b(kits?|components?|brands?|tokens?)\b/i],
+  ['Projects & companies', /\b(projects?|compan(y|ies))\b/i],
+  ['Pages & navigation', /\b(pages?|sidebar|rail|tabs?|navigation)\b/i],
+  ['Lists & menus', /\b(lists?|menus?|rows?|catalogue|chips?)\b/i],
+  ['Forms & keys', /\b(keys?|fields?|forms?|dialogs?)\b/i]
+]
+const AREA_OF_CATEGORY: Record<string, string> = { Copy: 'Words', Motion: 'Motion' }
+export const ruleArea = (r: Pick<KitRule, 'area' | 'text' | 'category'>): string => r.area?.trim() || AREA_WORDS.find(([, re]) => re.test(r.text))?.[0] || AREA_OF_CATEGORY[r.category] || 'Look & layout'
+
+/** Which topic a rule is a version of (its area and topic, in any case). */
+export const topicKey = (r: Pick<KitRule, 'area' | 'topic'>): string => `${(r.area ?? '').trim().toLowerCase()}·${(r.topic ?? '').trim().toLowerCase()}`
 
 /** What a project is, so the rules it builds with are only the ones that fit (a game gets no chat-list rules). */
 export type ProjectKind = 'app' | 'ai' | 'canvas' | 'game' | 'mobile' | 'site'
@@ -1484,6 +1516,8 @@ export interface PlotterApi {
     setBrand: (id: string, brandId: string | null) => Promise<Project>
     /** What the project is, chosen (null: back to the guess). */
     setKinds: (id: string, kinds: ProjectKind[] | null) => Promise<Project>
+    /** Picks the version of a kit rule it builds with for one topic (null: none picked, the builder picks by the case). */
+    pickRule: (id: string, topic: string, ruleId: string | null) => Promise<Project>
     /** What the project is: chosen, or guessed from its folders and name. */
     kinds: (id: string) => Promise<{ kinds: ProjectKind[]; guessed: boolean }>
     editNote: (id: string, noteId: string, text: string) => Promise<Project>
