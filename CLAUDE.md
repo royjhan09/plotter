@@ -31,19 +31,21 @@ Plotter's own look is also the user's design kit (`private/main/plotterKit.ts`, 
 
 - **Add the piece to the kit** as a component (self-contained HTML with its `<style>`, adjustable values as CSS
   variables with the kit's tokens as defaults, a clear use-when, its level and what it is built from).
-- **Add the agreed format as a rule** (spacing, grouping, how a page is laid out); colour, logo and type choices are
-  brand rules (the Plotter brand), not kit rules.
+- **Add the agreed format as a guideline** (spacing, grouping, how a page is laid out): a line of the kit's guideline
+  skills (design-ui, design-ux, design-copy); colour, logo and type choices are lines of the brand skill (the Plotter
+  brand). A method (steps for a job, not a line to follow) is a skill of its own that loads when needed
+  (`CATALOG_SKILLS` in `private/main/skillCatalog.ts`), not a kit line.
 - **Deliver it to existing kits** with a new step in `REFRESHES` (`plotter-N`) that adds what is missing and never
   overwrites what the user edited, and check it on the Design kits page.
 - **Do it every time, unasked, in the same piece of work**: the user should never have to remind you. This covers
   behaviour, motion and interaction as much as looks (how something moves, is dragged, opens, reacts, is tuned to feel
-  right), and changes as much as new pieces: when a piece in the app changes, its component or rule in the kit changes
+  right), and changes as much as new pieces: when a piece in the app changes, its component or guideline in the kit changes
   with it (a refresh step that updates it unless the user edited it). Before each commit that touches the interface,
-  list what it adds or changes there and check each has its component or rule.
-- **Build to the kit's rules, too**: Plotter's own screens follow the kits' rules as much as the apps it helps make.
-  They load by themselves: while the dev app runs, it keeps `.claude/rules/plotter-*.md` current from the kits (UI, UX,
-  copy and brand rules load when you touch screen files, performance rules for any code; git ignores them). Never
-  edit those files: change a rule in the kit (its seed in `plotterKit.ts`/`plotterPerf.ts` and a refresh step). Before
+  list what it adds or changes there and check each has its component or guideline.
+- **Build to the kit's guidelines, too**: Plotter's own screens follow them as much as the apps it helps make. They
+  are skills that load with files: while the dev app runs, it keeps `.claude/rules/plotter-*.md` current from the kits
+  (design-ui, design-ux, design-copy and brand load when you touch screen files, performance for any code; git ignores
+  them). Never edit those files: change a line in the kit (its seed in `plotterKit.ts`/`plotterPerf.ts` and a refresh step). Before
   each commit, check what it adds against them: above all, no help text on screen unless it is crucial.
 - **Text sizes come from the type scale** in `renderer/src/plotter.css` (`:root`): a role (`--role-page-title`,
   `--role-item-title`, `--role-section`, `--role-name`, `--role-desc`, `--role-body`, `--role-label`, with their
@@ -63,7 +65,8 @@ Code and ChatGPT whenever they write app code). So:
   scratch folder with `npx electron-vite build --outDir <scratch>` and add up what the entry and App chunks import),
   frames at rest (count `requestAnimationFrame` calls over 3 s in the pane), long frames (a `long-animation-frame`
   observer while you use it). Put the numbers in the commit.
-- **Keep every lesson in the kit, unasked**: when you find and fix something slow, add the rule, budget or pattern to
+- **Keep every lesson in the kit, unasked**: when you find and fix something slow, add the guideline (a line of the
+  performance skill), budget or pattern to
   `plotterPerf.ts` in a new `perf-N` list with its own step (each step adds only its own items, never what the user
   removed or edited).
 
