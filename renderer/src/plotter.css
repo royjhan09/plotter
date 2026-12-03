@@ -17323,9 +17323,13 @@ button.todos-group-head {
 }
 .flow-kind {
   flex: none;
-  padding: 1px 7px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
   border: 0;
-  border-radius: 99px;
+  border-radius: 7px;
   background: color-mix(in srgb, var(--ink) 7%, transparent);
   color: var(--muted);
   font: inherit;
@@ -17686,7 +17690,12 @@ button.todos-group-head {
 }
 .flow-editor-kinds button {
   flex: 1;
-  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 26px;
+  white-space: nowrap;
   border: 0;
   border-radius: 7px;
   background: none;

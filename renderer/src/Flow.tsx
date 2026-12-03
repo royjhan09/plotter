@@ -523,8 +523,8 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
                 <div className="flow-card-top">
                   {shown.start === s.id && <span className="flow-start">Start</span>}
                   <b>{s.name}</b>
-                  <button className="flow-kind" title={`${KIND[s.kind].what}: click to make it ${KIND[KIND[s.kind].next].what.toLowerCase()}`} onClick={() => change('Kind', [{ op: 'update_screen', screen: s.id, kind: KIND[s.kind].next }])}>
-                    {KIND[s.kind].name}
+                  <button className="flow-kind" title={`${KIND[s.kind].name}: ${KIND[s.kind].what}. Click to make it ${KIND[KIND[s.kind].next].name}`} aria-label={KIND[s.kind].name} onClick={() => change('Kind', [{ op: 'update_screen', screen: s.id, kind: KIND[s.kind].next }])}>
+                    <KindIcon kind={s.kind} />
                   </button>
                 </div>
                 {mini ? (
@@ -685,6 +685,7 @@ function ScreenCard({ screen, facts, mini, out, into, card, k, fresh, onOpen, on
       <span className="flow-editor-kinds" role="radiogroup" aria-label="Kind">
         {(['app', 'game', 'step'] as FlowKind[]).map((x) => (
           <button key={x} role="radio" aria-checked={kind === x} className={kind === x ? 'on' : ''} title={KIND[x].what} onClick={() => setKind(x)}>
+            <KindIcon kind={x} />
             {KIND[x].name}
           </button>
         ))}
@@ -856,9 +857,30 @@ function useClickAway(onAway: () => void): React.RefObject<HTMLDivElement | null
 
 /** A card's kind, as its chip names it; a click moves it on to the next. */
 const KIND: Record<FlowKind, { name: string; what: string; next: FlowKind }> = {
-  app: { name: 'App', what: 'An app screen', next: 'game' },
-  game: { name: 'Game', what: 'A screen that is played', next: 'step' },
-  step: { name: 'Step', what: 'A step with no screen (loading, saving, a check)', next: 'app' }
+  app: { name: 'Screen', what: 'a page you look at and click (a title, a menu, a pause)', next: 'game' },
+  game: { name: 'Played', what: 'a level you play, steering a character', next: 'step' },
+  step: { name: 'No screen', what: 'something that happens between screens (saving, a check)', next: 'app' }
+}
+
+/** A card's kind as an icon: a window for a screen, a controller for one that is played, a dashed box for no screen. */
+function KindIcon({ kind }: { kind: FlowKind }): React.JSX.Element {
+  return (
+    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {kind === 'app' ? (
+        <>
+          <rect x="3.5" y="5" width="17" height="14" rx="2.5" />
+          <path d="M3.5 9h17" />
+        </>
+      ) : kind === 'game' ? (
+        <>
+          <path d="M7 8h10a4 4 0 0 1 3.9 4.8l-.8 3.6a2.3 2.3 0 0 1-4 1L14.5 15.5h-5L7.9 17.4a2.3 2.3 0 0 1-4-1l-.8-3.6A4 4 0 0 1 7 8Z" />
+          <path d="M8 10.8v2.6M6.7 12.1h2.6M15.5 11.3v.01M17.3 12.9v.01" />
+        </>
+      ) : (
+        <rect x="4" y="5" width="16" height="14" rx="2.5" strokeDasharray="3 3" />
+      )}
+    </svg>
+  )
 }
 
 /** A screen of the prototype in miniature: its pieces as blocks in the prototype's colours. */
