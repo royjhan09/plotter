@@ -8096,11 +8096,20 @@ body.resizing-side webview {
   line-height: 1.5;
   white-space: pre-line;
 }
+/* the source's name is cut before its moment, which always stays in view */
 .lab-source {
-  max-width: 320px;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 360px;
+  white-space: nowrap;
+}
+.lab-source-title {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+.lab-source-at {
+  flex: none;
 }
 .lab-kinds.lab-kinds-3 {
   grid-template-columns: repeat(3, 1fr);
