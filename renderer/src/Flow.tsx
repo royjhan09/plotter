@@ -670,8 +670,23 @@ function ScreenCard({ screen, facts, mini, out, into, card, k, fresh, onOpen, on
     if (x !== spot.x || y !== spot.y) setSpot({ x, y })
   }, [])
   const ways = [...out.map((w) => ({ ...w, dir: 'out' as const })), ...into.map((w) => ({ ...w, dir: 'in' as const }))]
+  // moved by its grip: it follows the pointer one to one at any zoom and stays where it is put while it is open
+  const grab = (e: React.PointerEvent): void => {
+    e.preventDefault()
+    const x0 = e.clientX
+    const y0 = e.clientY
+    const from = spot
+    const move = (ev: PointerEvent): void => setSpot({ x: from.x + (ev.clientX - x0) / k, y: from.y + (ev.clientY - y0) / k })
+    const up = (): void => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
   return (
     <div ref={box} className="flow-editor flow-details" style={{ left: spot.x, top: spot.y, scale: String(1 / k) }} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onKeyDown={(e) => (e.key === 'Escape' ? done(false) : e.key === 'Enter' && !e.shiftKey && (e.target as HTMLElement).tagName !== 'BUTTON' && (e.preventDefault(), done(true)))}>
+      <span className="flow-details-grip" title="Drag to move" onPointerDown={grab} />
       {mini && onOpen && (
         <button className="flow-details-shot" title="Open in the prototype" onClick={() => (done(true), onOpen())}>
           {mini}
