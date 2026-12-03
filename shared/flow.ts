@@ -199,6 +199,61 @@ export function layoutFlow(f: Flow): FlowLayout {
   return { at, width, height: rows.length * CARD_H + Math.max(0, rows.length - 1) * GAP_Y, back }
 }
 
+// ── moving a screen in the order: dragged onto a way on, it goes in between; dropped above the start, it starts ──
+
+/** A place a screen can be moved to: into a way on (between from and to), or first (it becomes where the flow starts). */
+export type FlowSlot = { from: string; to: string } | { first: true }
+
+/**
+ * Taking a screen out of the order: its ways on go and the screens before it are joined to the ones after it, each by
+ * the way that led into it (the gap closes); its ways back stay with it. Where it starts passes on when it leaves.
+ */
+function detachOps(f: Flow, id: string): { ops: FlowOp[]; joins: { from: string; to: string; action: string }[]; start: string } {
+  const back = layoutFlow(f).back
+  const on = f.links.filter((l) => !back.has(l.id))
+  const ins = on.filter((l) => l.to === id)
+  const outs = on.filter((l) => l.from === id)
+  const joins: { from: string; to: string; action: string }[] = []
+  for (const i of ins)
+    for (const o of outs)
+      if (i.from !== o.to && !f.links.some((l) => l.from === i.from && l.to === o.to) && !joins.some((j) => j.from === i.from && j.to === o.to)) joins.push({ from: i.from, to: o.to, action: i.action })
+  return { ops: [...ins, ...outs].map((l): FlowOp => ({ op: 'unlink', id: l.id })), joins, start: f.start === id ? (outs[0]?.to ?? id) : f.start }
+}
+
+/** The places a screen can be moved to: each way on once it is taken out, and first (unless it starts already). */
+export function flowSlots(f: Flow, id: string): FlowSlot[] {
+  const { ops, joins } = detachOps(f, id)
+  const without = applyFlowOps(f, [...ops, ...joins.map((j): FlowOp => ({ op: 'link', ...j }))])
+  const back = layoutFlow(without).back
+  const slots: FlowSlot[] = without.links.filter((l) => !back.has(l.id) && l.from !== id && l.to !== id).map((l) => ({ from: l.from, to: l.to }))
+  return f.start === id ? slots : [{ first: true }, ...slots]
+}
+
+/** The edits that move a screen into a slot, as one change (null: it is there already). */
+export function moveScreenOps(f: Flow, id: string, slot: FlowSlot): FlowOp[] | null {
+  const back = layoutFlow(f).back
+  const on = f.links.filter((l) => !back.has(l.id))
+  if ('first' in slot) {
+    if (f.start === id) return null
+  } else if (slot.from === id || slot.to === id || (on.some((l) => l.from === slot.from && l.to === id) && on.some((l) => l.from === id && l.to === slot.to))) return null
+  const { ops, joins, start } = detachOps(f, id)
+  // a way it already has (a way back that now leads on) is kept, never doubled by a new one
+  const has = (from: string, to: string): boolean => f.links.some((l) => l.from === from && l.to === to && !ops.some((o) => o.op === 'unlink' && o.id === l.id))
+  if ('first' in slot) return [...ops, ...joins.map((j): FlowOp => ({ op: 'link', ...j })), ...(has(id, f.start) ? [] : [{ op: 'link', from: id, to: f.start, action: 'go on' } as FlowOp]), { op: 'settings', start: id }]
+  // the way it goes into: one already there is taken out; one the closing gap would make is simply not made
+  const made = joins.find((j) => j.from === slot.from && j.to === slot.to)
+  const gap = made ?? f.links.find((l) => !back.has(l.id) && l.from === slot.from && l.to === slot.to)
+  if (!gap) return null
+  return [
+    ...ops,
+    ...joins.filter((j) => j !== made).map((j): FlowOp => ({ op: 'link', ...j })),
+    ...(made ? [] : [{ op: 'unlink', id: (gap as FlowLink).id } as FlowOp]),
+    ...(has(slot.from, id) ? [] : [{ op: 'link', from: slot.from, to: id, action: gap.action } as FlowOp]),
+    ...(has(id, slot.to) ? [] : [{ op: 'link', from: id, to: slot.to, action: 'go on' } as FlowOp]),
+    ...(start !== f.start ? [{ op: 'settings', start } as FlowOp] : [])
+  ]
+}
+
 // ── the prototype built from the flow: what it still lacks ──
 
 export interface ProtoGap {

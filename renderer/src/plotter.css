@@ -17137,8 +17137,26 @@ button.todos-group-head {
   border-radius: 14px;
   background: var(--surface);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+  left: 0;
+  top: 0;
+  cursor: grab;
+  user-select: none;
   animation: flow-in 0.3s cubic-bezier(0.3, 1.4, 0.5, 1) both;
-  transition: border-color 0.15s, box-shadow 0.15s, translate 0.15s;
+  /* placed by transform, so cards glide to their new places when the order changes */
+  transition: border-color 0.15s, box-shadow 0.15s, translate 0.15s, transform 0.28s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+/* the card being moved follows the pointer exactly, over the others */
+.flow-card.moving {
+  z-index: 5;
+  cursor: grabbing;
+  transition: none;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.18);
+}
+/* while a card is moved, the ways redraw for where it would go: their labels wait until it lands */
+.flow-canvas.moving .flow-pill,
+.flow-canvas.moving .flow-handle {
+  opacity: 0;
+  pointer-events: none;
 }
 @keyframes flow-in {
   from {
@@ -17183,28 +17201,15 @@ button.todos-group-head {
   font-weight: var(--role-name-weight);
   color: var(--ink);
 }
+/* where the flow starts: a small green tag on its first card */
 .flow-start {
   flex: none;
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
+  padding: 1px 7px;
+  border-radius: 99px;
   background: var(--leaf);
   color: #fff;
-  font-size: 8px;
-}
-button.flow-start.set {
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-  color: var(--muted);
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.15s;
-}
-.flow-card:hover button.flow-start.set {
-  opacity: 1;
+  font-size: var(--type-2xs);
+  font-weight: 600;
 }
 .flow-kind {
   flex: none;
@@ -17384,6 +17389,9 @@ input.flow-pill.editing {
   .build,
   .flow-card {
     animation: none;
+  }
+  .flow-card {
+    transition: border-color 0.15s, box-shadow 0.15s;
   }
 }
 .proto-head {

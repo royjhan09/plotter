@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyFlowOps, compactFlow, gapSize, gapText, layoutFlow, newFlow, protoGap } from './flow'
+import { applyFlowOps, compactFlow, flowSlots, gapSize, gapText, layoutFlow, moveScreenOps, newFlow, protoGap } from './flow'
 import { applyProtoOps, newPrototype } from './prototype'
 
 /** A game's flow, as the AI draws it from a brainstorm. */
@@ -72,5 +72,48 @@ describe('steps with no screen', () => {
     const g = protoGap(f, newPrototype('Slime run'))
     expect(g.add.map((s) => s.id)).toEqual(['title', 'lvl', 'over'])
     expect(g.links.map((l) => `${l.link.from}>${l.link.to}:${l.link.action}`)).toEqual(['title>lvl:click Play', 'lvl>over:lose all health'])
+  })
+})
+
+describe('moving a screen', () => {
+  const line = (): ReturnType<typeof newFlow> =>
+    applyFlowOps(newFlow('Run'), [
+      { op: 'add_screen', id: 'a', name: 'Title' },
+      { op: 'add_screen', id: 'b', name: 'Level', kind: 'game' },
+      { op: 'add_screen', id: 'c', name: 'Win' },
+      { op: 'add_screen', id: 'd', name: 'Pause' },
+      { op: 'link', from: 'a', to: 'b', action: 'click Play' },
+      { op: 'link', from: 'b', to: 'c', action: 'reach the flag' },
+      { op: 'link', from: 'c', to: 'd', action: 'go on' },
+      { op: 'link', from: 'd', to: 'b', action: 'Resume' }
+    ])
+  const ways = (f: ReturnType<typeof newFlow>): string[] => f.links.map((l) => `${l.from}>${l.to}:${l.action}`).sort()
+  it('goes into the way it is dropped on, and the gap it leaves closes', () => {
+    const f = line()
+    const slots = flowSlots(f, 'c')
+    expect(slots).toContainEqual({ first: true })
+    const moved = applyFlowOps(f, moveScreenOps(f, 'c', { from: 'a', to: 'b' })!)
+    // Title → Win (by click Play) → Level; Level now goes straight to Pause; Pause's way back stays
+    expect(ways(moved)).toEqual(['a>c:click Play', 'b>d:reach the flag', 'c>b:go on', 'd>b:Resume'])
+  })
+  it('dropped first, it is where the flow starts', () => {
+    const f = line()
+    const moved = applyFlowOps(f, moveScreenOps(f, 'c', { first: true })!)
+    expect(moved.start).toBe('c')
+    expect(ways(moved)).toContain('c>a:go on')
+    expect(moveScreenOps(moved, 'c', { first: true })).toBeNull()
+  })
+  it('a way it already has is kept, not doubled', () => {
+    // Level already has a way to Title (quit, a way back): dropped first, that way now leads on
+    const f = applyFlowOps(line(), [{ op: 'link', from: 'b', to: 'a', action: 'quit' }])
+    const moved = applyFlowOps(f, moveScreenOps(f, 'b', { first: true })!)
+    expect(moved.start).toBe('b')
+    expect(moved.links.filter((l) => l.from === 'b' && l.to === 'a').map((l) => l.action)).toEqual(['quit'])
+  })
+  it('the start moved away passes the start on', () => {
+    const f = line()
+    const moved = applyFlowOps(f, moveScreenOps(f, 'a', { from: 'b', to: 'c' })!)
+    expect(moved.start).toBe('b')
+    expect(ways(moved)).toEqual(['a>c:go on', 'b>a:reach the flag', 'c>d:go on', 'd>b:Resume'])
   })
 })

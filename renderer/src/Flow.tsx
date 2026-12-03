@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { applyFlowOps, CARD_H, CARD_W, isScreen, layoutFlow, type Flow, type FlowKind, type FlowOp } from '../../shared/flow'
+import { applyFlowOps, CARD_H, CARD_W, flowSlots, isScreen, layoutFlow, moveScreenOps, type Flow, type FlowKind, type FlowOp, type FlowSlot } from '../../shared/flow'
 import { DEVICE_RATIO, type Prototype, type ProtoScreen } from '../../shared/prototype'
 
 /**
@@ -7,8 +7,8 @@ import { DEVICE_RATIO, type Prototype, type ProtoScreen } from '../../shared/pro
  * branches side by side, and arrows labelled with what moves the user on (click Play, reach the flag). Ways back
  * (Resume, Try again) are small ↩ chips on the card they leave from, so they never cross the map; pointing at one
  * draws its way and lights the screen it returns to. Drawn by Plotter from the brainstorm and changed here by hand: rename a screen or its line
- * (double-click), drag a card's handle onto another to link them and name the way, retype or remove a way, set the
- * start, add and delete screens. Every change is one step to undo; Plotter's changes arrive as one step too. Once the
+ * (double-click), drag a card's handle onto another to link them and name the way, retype or remove a way, drag a card
+ * onto a way to move it there in the order (above the first card: it starts), add and delete screens. Every change is one step to undo; Plotter's changes arrive as one step too. Once the
  * prototype exists, each card shows its screen in miniature.
  */
 
@@ -34,6 +34,12 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: st
   const [linking, setLinking] = useState<{ from: string; x: number; y: number; over: string | null } | null>(null)
   // the way back under the pointer (its arc is drawn while pointed at)
   const [peek, setPeek] = useState<string | null>(null)
+  // a card being moved in the order: the flow as it will be once dropped where it is (the others glide there), and
+  // where the dragged card was picked up (it follows the pointer from there, written straight to its style)
+  const [preview, setPreview] = useState<Flow | null>(null)
+  const [dragId, setDragId] = useState<string | null>(null)
+  const dragBase = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
+  const atRef = useRef<(sid: string) => { x: number; y: number }>(() => ({ x: 0, y: 0 }))
   const fRef = useRef<Flow | null>(null)
   fRef.current = f
   // the Build panel keeps its steps and its update offer current with every change, by hand or by Plotter
@@ -108,7 +114,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: st
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  const lay = useMemo(() => (f ? layoutFlow(f) : null), [f])
+  const lay = useMemo(() => (f ? layoutFlow(preview ?? f) : null), [f, preview])
   // the prototype's screen for each flow screen (its miniature on the card)
   const minis = useMemo(() => {
     const m = new Map<string, ProtoScreen>()
@@ -128,17 +134,19 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: st
     )
   if (!f || !lay) return <div className="flow" />
 
-  const width = lay.width + PAD * 2 + (f.links.some((l) => lay.back.has(l.id)) ? BACK_REACH : 0)
+  const shown = preview ?? f
+  const width = lay.width + PAD * 2 + (shown.links.some((l) => lay.back.has(l.id)) ? BACK_REACH : 0)
   const height = lay.height + PAD * 2
   const at = (sid: string): { x: number; y: number } => {
     const p = lay.at[sid] ?? { x: 0, y: 0 }
     return { x: p.x + PAD, y: p.y + PAD }
   }
+  atRef.current = at
   // each way on as a curve with its label at the middle; a way back is drawn (round the right) only while pointed at
-  const ways = f.links.filter((l) => !lay.back.has(l.id) || l.id === peek).map((l) => {
+  const ways = shown.links.filter((l) => !lay.back.has(l.id) || l.id === peek).map((l) => {
     const a = at(l.from)
     const b = at(l.to)
-    const twins = f.links.filter((x) => x.from === l.from && x.to === l.to)
+    const twins = shown.links.filter((x) => x.from === l.from && x.to === l.to)
     const shift = (twins.indexOf(l) - (twins.length - 1) / 2) * 26
     if (lay.back.has(l.id)) {
       const reach = BACK_REACH
@@ -156,6 +164,81 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: st
     const bend = Math.max(30, (y3 - y0) / 2)
     return { l, back: false, d: `M ${x0} ${y0} C ${x0} ${y0 + bend}, ${x3} ${y3 - bend}, ${x3} ${y3}`, mid: { x: (x0 + x3) / 2, y: (y0 + y3) / 2 } }
   })
+
+  // moving: a card dragged onto a way on goes in between (dropped above the first card, it starts); the nearest way to
+  // the card's middle, as the cards are shown now, is where it goes, and the others glide to show the result
+  const startMove = (e: React.PointerEvent<HTMLDivElement>, sid: string): void => {
+    e.stopPropagation()
+    setSel(sid)
+    const cur = fRef.current
+    if (e.button !== 0 || !cur || (e.target as HTMLElement).closest('button, input, .flow-handle, .flow-return')) return
+    const el = e.currentTarget
+    const base = at(sid)
+    const x0 = e.clientX
+    const y0 = e.clientY
+    const slots = flowSlots(cur, sid)
+    const seg = (sl: FlowSlot): [number, number, number, number] => {
+      const pos = atRef.current
+      if ('first' in sl) {
+        const s0 = pos(cur.start)
+        return [s0.x + CARD_W / 2, s0.y - CARD_H * 1.5, s0.x + CARD_W / 2, s0.y]
+      }
+      const a = pos(sl.from)
+      const b = pos(sl.to)
+      return [a.x + CARD_W / 2, a.y + CARD_H, b.x + CARD_W / 2, b.y]
+    }
+    const distTo = (sl: FlowSlot, x: number, y: number): number => {
+      const [x1, y1, x2, y2] = seg(sl)
+      const dx = x2 - x1
+      const dy = y2 - y1
+      const t = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy || 1)))
+      return Math.hypot(x - (x1 + t * dx), y - (y1 + t * dy))
+    }
+    const same = (a: FlowSlot | null, b: FlowSlot | null): boolean => (a && b ? ('first' in a ? 'first' in b : !('first' in b) && a.from === b.from && a.to === b.to) : a === b)
+    let moving = false
+    let slot: FlowSlot | null = null
+    const move = (ev: PointerEvent): void => {
+      const dx = ev.clientX - x0
+      const dy = ev.clientY - y0
+      if (!moving && Math.hypot(dx, dy) < 5) return
+      if (!moving) {
+        moving = true
+        dragBase.current = base
+        setDragId(sid)
+      }
+      el.style.transform = `translate(${base.x + dx}px, ${base.y + dy}px)`
+      const cx = base.x + dx + CARD_W / 2
+      const cy = base.y + dy + CARD_H / 2
+      let best: FlowSlot | null = null
+      let bestD = CARD_W
+      // the way it is over now is kept unless another is clearly nearer
+      for (const sl of slots) {
+        const d = distTo(sl, cx, cy) - (same(sl, slot) ? 24 : 0)
+        if (d < bestD) (best = sl), (bestD = d)
+      }
+      if (same(best, slot)) return
+      slot = best
+      const ops = slot ? moveScreenOps(cur, sid, slot) : null
+      setPreview(ops ? applyFlowOps(cur, ops) : null)
+    }
+    const up = (): void => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      if (!moving) return
+      const ops = slot ? moveScreenOps(cur, sid, slot) : null
+      // it glides from where it was let go: back to its place, or to its new one
+      el.style.transform = `translate(${base.x}px, ${base.y}px)`
+      setPreview(null)
+      setDragId(null)
+      if (!ops) return
+      const next = change('Move screen', ops)
+      const to = slot && !('first' in slot) ? slot.to : cur.start
+      const made = next?.links.find((l) => l.from === sid && l.to === to && l.action === 'go on' && !cur.links.some((x) => x.id === l.id))
+      if (made) setWording(made.id)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
 
   // linking: drag from a card's handle to another card, then name the way
   const startLink = (e: React.PointerEvent, from: string): void => {
@@ -220,7 +303,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: st
         </span>
       </div>
       <div className="flow-scroll" onPointerDown={() => setSel(null)}>
-        <div ref={canvas} className={`flow-canvas ${linking ? 'linking' : ''}`} style={{ width, height }} onPointerMove={moveLink} onPointerUp={endLink}>
+        <div ref={canvas} className={`flow-canvas ${linking ? 'linking' : ''} ${dragId ? 'moving' : ''}`} style={{ width, height }} onPointerMove={moveLink} onPointerUp={endLink}>
           <svg className="flow-lines" width={width} height={height} aria-hidden="true">
             <defs>
               <marker id="flow-tip" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -232,28 +315,20 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: st
             ))}
             {linking && tail && <path className="flow-line drawing" d={`M ${tail.x + CARD_W / 2} ${tail.y + CARD_H} L ${linking.x} ${linking.y}`} />}
           </svg>
-          {f.screens.map((s) => {
-            const p = at(s.id)
+          {shown.screens.map((s) => {
+            const p = s.id === dragId ? dragBase.current : at(s.id)
             const mini = minis.get(s.id)
-            const returns = f.links.filter((l) => l.from === s.id && lay.back.has(l.id))
+            const returns = shown.links.filter((l) => l.from === s.id && lay.back.has(l.id))
             const peeked = peek ? f.links.find((l) => l.id === peek) : null
             return (
               <div
                 key={s.id}
-                className={`flow-card k-${s.kind} ${sel === s.id ? 'sel' : ''} ${(linking?.over === s.id && linking.from !== s.id) || peeked?.to === s.id ? 'target' : ''}`}
-                style={{ left: p.x, top: p.y, width: CARD_W, height: CARD_H }}
-                onPointerDown={(e) => (e.stopPropagation(), setSel(s.id))}
+                className={`flow-card k-${s.kind} ${sel === s.id ? 'sel' : ''} ${dragId === s.id ? 'moving' : ''} ${(linking?.over === s.id && linking.from !== s.id) || peeked?.to === s.id ? 'target' : ''}`}
+                style={{ transform: `translate(${p.x}px, ${p.y}px)`, width: CARD_W, height: CARD_H }}
+                onPointerDown={(e) => startMove(e, s.id)}
               >
                 <div className="flow-card-top">
-                  {f.start === s.id ? (
-                    <span className="flow-start" title="Where it starts">
-                      ▶
-                    </span>
-                  ) : (
-                    <button className="flow-start set" title="Start here" onClick={() => change('Start', [{ op: 'settings', start: s.id }])}>
-                      ▶
-                    </button>
-                  )}
+                  {shown.start === s.id && <span className="flow-start">Start</span>}
                   {naming?.id === s.id && naming.what === 'name' ? (
                     <input className="flow-edit" autoFocus defaultValue={s.name} aria-label="Screen name" onBlur={(e) => (e.target.value.trim() && e.target.value !== s.name && change('Rename screen', [{ op: 'update_screen', screen: s.id, name: e.target.value }]), setNaming(null))} onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape') && (e.target as HTMLInputElement).blur()} />
                   ) : (
@@ -315,13 +390,14 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: st
   )
 }
 
-/** A screen of the prototype in miniature: its pieces as blocks in the prototype's colours. */
 /** A card's kind, as its chip names it; a click moves it on to the next. */
 const KIND: Record<FlowKind, { name: string; what: string; next: FlowKind }> = {
   app: { name: 'App', what: 'An app screen', next: 'game' },
   game: { name: 'Game', what: 'A screen that is played', next: 'step' },
   step: { name: 'Step', what: 'A step with no screen (loading, saving, a check)', next: 'app' }
 }
+
+/** A screen of the prototype in miniature: its pieces as blocks in the prototype's colours. */
 
 function Mini({ screen, proto }: { screen: ProtoScreen; proto: Prototype }): React.JSX.Element {
   const [bg, surface, accent, text] = proto.palette
