@@ -13,6 +13,7 @@ import { approveCall, browserRisk, builtinApprovals } from '@private/main/approv
 import { skillSetup } from './skillsChat'
 import { getSkill } from '@private/main/skills'
 import { addWishes, bumpRole, getRole, listRoles, workflowMapper } from '@private/main/roles'
+import { STACK_GUIDE, stackChatTools, stackNow } from '@private/main/gameStack'
 import { listTodos, saveTodo, TODO_MODEL_CAP, todoLine } from './todos'
 import { companyIdOf, getCompany, roleTeam } from '@private/main/company'
 import { labCapture, noteIdea } from '@private/main/lab'
@@ -594,6 +595,8 @@ interface Capability {
   tools: LocalTool[]
   /** Items to hand over with the guide when opening (the design kit: the components to reuse), saving a round. */
   prefetch?: (names: string[]) => string
+  /** What it holds now, read when it is opened (not with every message) and handed over with the guide, saving a round. */
+  now?: () => string
 }
 
 const CAPABILITIES_PROMPT = (caps: Capability[]): string =>
@@ -619,7 +622,8 @@ function openCapability(caps: Capability[]): LocalTool {
       if (!c) return { output: JSON.stringify({ error: `Open one of: ${caps.map((x) => x.name).join(', ')}` }) }
       const names = Array.isArray(args['components']) ? (args['components'] as unknown[]).map(String).filter(Boolean) : []
       const items = c.prefetch && names.length ? `\n\nThe components you asked for:\n${c.prefetch(names)}` : ''
-      return { output: `${c.guide}${items}\n\nIts tools are now available: ${c.tools.map((t) => t.name).join(', ')}.`, addTools: c.tools }
+      const now = c.now ? `\n\n${c.now()}` : ''
+      return { output: `${c.guide}${items}${now}\n\nIts tools are now available: ${c.tools.map((t) => t.name).join(', ')}.`, addTools: c.tools }
     }
   }
 }
@@ -763,6 +767,16 @@ ${method}` : WORKFLOW_GUIDE)
       tools: todoTools(project.project.id, req.chatId)
     })
   }
+  // the project's tech stack: one line until a reply needs it (finding and adding a tool, even one Plotter lacks)
+  const stack = project && can('project', true) ? stackChatTools(req.chatId) : []
+  if (stack.length)
+    lazy.push({
+      name: 'tech_stack',
+      brief: "this project's tech stack (the tools its Claude Code builds with): open it when the work needs a tool, to add one, or to search the web for one Plotter lacks and pick the best",
+      guide: STACK_GUIDE,
+      tools: stack,
+      now: () => stackNow(req.chatId)
+    })
   // Claude Code is in this chat too (it builds; Plotter talks it through): one line, with this turn only
   if (req.coder) add('coder', `Claude Code is in this chat too (the user switches who answers; its replies are marked [Claude Code]; never put such a label in your own reply). It builds in the project folder ${req.coder.folder}: it writes and runs the code, and its replies say what it did. You think things through with the user and never say you changed files. When they want something built, help them settle what, then say they can switch to Claude Code or press Build this under your reply.`)
   // the Build path beside the chat: brainstorm → flow → prototype (each one constant line until a reply needs it, so

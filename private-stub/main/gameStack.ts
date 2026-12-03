@@ -19,3 +19,6 @@ export const keepFoundTool = async (_tool: never, _projectId?: string): Promise<
   throw new Error('Making tools are part of the private add-ons.')
 }
 export const forgetFoundTool = (_id: string): FoundTool[] => []
+export const STACK_GUIDE = ''
+export const stackChatTools = (_chatId: string | undefined): import('../../main/openai').LocalTool[] => []
+export const stackNow = (_chatId: string | undefined): string => ''
