@@ -101,6 +101,22 @@ export function ProjectPage({
   const full = project.notes.length >= PROJECT_MEMORY_LIMIT.notes || used >= PROJECT_MEMORY_LIMIT.chars
   const fail = (e: unknown): void => toast((e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
 
+  // the page is in tabs (one kind of thing at a time, not one long page); the last one picked stays
+  type Tab = 'chats' | 'build' | 'todo' | 'workflows' | 'team' | 'memory' | 'stack' | 'design'
+  const [tab, setTabState] = useState<Tab>(() => (localStorage.getItem('plotter.project.tab') as Tab | null) ?? 'chats')
+  const setTab = (t: Tab): void => (localStorage.setItem('plotter.project.tab', t), setTabState(t))
+  const TABS: [Tab, string, number | null][] = [
+    ['chats', 'Chats', inProject.length],
+    ...(onOpenBuild ? ([['build', 'Build', null]] as [Tab, string, null][]) : []),
+    ['todo', 'To-do', null],
+    ...(onOpenWorkflow ? ([['workflows', 'Workflows', null]] as [Tab, string, null][]) : []),
+    ...(ROLES ? ([['team', 'Team', project.roles?.length ?? 0]] as [Tab, string, number][]) : []),
+    ['memory', 'Memory', project.notes.length],
+    ['stack', 'Tech stack', null],
+    ...(kits.length || brands.length ? ([['design', 'Design', null]] as [Tab, string, null][]) : [])
+  ]
+  const shown: Tab = TABS.some(([t]) => t === tab) ? tab : 'chats'
+
   const add = async (): Promise<void> => {
     if (!draft.trim()) return
     try {
@@ -132,126 +148,135 @@ export function ProjectPage({
         </div>
       </header>
 
-      <div className="project-body">
-        <section className="project-section">
-          <div className="project-section-head">
-            <h3>Chats</h3>
-            <div className="project-new">
-              <button className="btn small" onClick={() => onNewChat('chatgpt')}>
-                <img src={icon} alt="" width={16} height={16} /> New chat
-              </button>
-              {CLAUDE_CODE && (
-                <button className="btn small" onClick={() => onNewChat('claude')}>
-                  <ClaudeBuddy size={16} /> New Claude Code chat
-                </button>
-              )}
-            </div>
-          </div>
-          {inProject.length === 0 ? (
-            <p className="project-empty" title="Start one here, or drag a chat from the chat list onto the project">No chats yet</p>
-          ) : (
-            <div className="project-chats">
-              {inProject.map((c) => (
-                <div key={c.id} className="project-chat" onClick={() => onOpenChat(c.id)}>
-                  <span className="chat-kind">{c.kind === 'claude' ? <ClaudeBuddy size={18} /> : <img src={icon} alt="" />}</span>
-                  <span className="project-chat-title">{c.title}</span>
-                  <span className="project-chat-when">{when(c.updatedAt)}</span>
-                  <button
-                    className="row-btn"
-                    title="Take out of the project"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      onRemoveChat(c.id)
-                    }}
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
+      <nav className="kit-tabs co-tabs project-tabs" role="tablist" aria-label="This project">
+        {TABS.map(([key, label, n]) => (
+          <button key={key} role="tab" aria-selected={shown === key} className={shown === key ? 'on' : ''} onClick={() => setTab(key)}>
+            {label}
+            {n !== null && n > 0 && <span className="co-tab-n">{n}</span>}
+          </button>
+        ))}
+      </nav>
 
-        {onOpenBuild && (
+      <div className="project-body">
+        {shown === 'chats' && (
+        <section className="project-section">
+            <div className="project-section-head">
+              <span />
+              <div className="project-new">
+                <button className="btn small" onClick={() => onNewChat('chatgpt')}>
+                  <img src={icon} alt="" width={16} height={16} /> New chat
+                </button>
+                {CLAUDE_CODE && (
+                  <button className="btn small" onClick={() => onNewChat('claude')}>
+                    <ClaudeBuddy size={16} /> New Claude Code chat
+                  </button>
+                )}
+              </div>
+            </div>
+            {inProject.length === 0 ? (
+              <p className="project-empty" title="Start one here, or drag a chat from the chat list onto the project">No chats yet</p>
+            ) : (
+              <div className="project-chats">
+                {inProject.map((c) => (
+                  <div key={c.id} className="project-chat" onClick={() => onOpenChat(c.id)}>
+                    <span className="chat-kind">{c.kind === 'claude' ? <ClaudeBuddy size={18} /> : <img src={icon} alt="" />}</span>
+                    <span className="project-chat-title">{c.title}</span>
+                    <span className="project-chat-when">{when(c.updatedAt)}</span>
+                    <button
+                      className="row-btn"
+                      title="Take out of the project"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onRemoveChat(c.id)
+                      }}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {onOpenBuild && shown === 'build' && (
           <section className="project-section">
             <BuildList projectId={project.id} chats={chats} onOpen={onOpenBuild} />
           </section>
         )}
 
+        {shown === 'todo' && (
         <section className="project-section">
-          <div className="project-section-head">
-            <h3>To-do</h3>
-          </div>
-          <TodoList filter={{ projectId: project.id }} projectId={project.id} {...(onStartTodo ? { onStart: (roleId: string, text: string) => onStartTodo(roleId, text) } : {})} />
-        </section>
+            <TodoList filter={{ projectId: project.id }} projectId={project.id} {...(onStartTodo ? { onStart: (roleId: string, text: string) => onStartTodo(roleId, text) } : {})} />
+          </section>
+        )}
 
-        {onOpenWorkflow && (
+        {onOpenWorkflow && shown === 'workflows' && (
           <section className="project-section">
-            <div className="project-section-head">
-              <h3>Workflows</h3>
-            </div>
             <WorkflowList filter={{ projectId: project.id }} projectId={project.id} onOpen={onOpenWorkflow} empty="No workflows yet" />
           </section>
         )}
 
-        {ROLES && <ProjectRoles project={project} onChat={onRoleChat} />}
+        {ROLES && shown === 'team' && <ProjectRoles project={project} onChat={onRoleChat} />}
 
+        {shown === 'memory' && (
         <section className="project-section">
-          <div className="project-section-head">
-            <h3 title="Every chat in the project sees these notes: the chats save the decisions and facts the others need, and you can add, edit or remove any of them">Shared memory</h3>
-            <span className={`project-meter ${full ? 'full' : ''}`} title="Kept small so it stays cheap to send with every message">
-              {project.notes.length}/{PROJECT_MEMORY_LIMIT.notes} notes · {used.toLocaleString()}/{PROJECT_MEMORY_LIMIT.chars.toLocaleString()} characters
-            </span>
-          </div>
-          {project.notes.length === 0 && <p className="project-empty">No notes yet</p>}
-          <ul className="project-notes">
-            {project.notes.map((n) => (
-              <li key={n.id} className="project-note">
-                {editing?.id === n.id ? (
-                  <textarea
-                    autoFocus
-                    value={editing.text}
-                    maxLength={PROJECT_MEMORY_LIMIT.noteChars}
-                    onChange={(e) => setEditing({ id: n.id, text: e.target.value })}
-                    onBlur={() => {
-                      if (editing.text.trim() !== n.text) void api.projects.editNote(project.id, n.id, editing.text).catch(fail)
-                      setEditing(null)
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey) (e.currentTarget as HTMLTextAreaElement).blur()
-                      if (e.key === 'Escape') setEditing(null)
-                    }}
-                  />
-                ) : (
-                  <span className="project-note-text" onClick={() => setEditing({ id: n.id, text: n.text })} title="Click to edit">
-                    {n.text}
+            <div className="project-section-head">
+              <span title="Every chat in the project sees these notes: the chats save the decisions and facts the others need, and you can add, edit or remove any of them" />
+              <span className={`project-meter ${full ? 'full' : ''}`} title="Kept small so it stays cheap to send with every message">
+                {project.notes.length}/{PROJECT_MEMORY_LIMIT.notes} notes · {used.toLocaleString()}/{PROJECT_MEMORY_LIMIT.chars.toLocaleString()} characters
+              </span>
+            </div>
+            {project.notes.length === 0 && <p className="project-empty">No notes yet</p>}
+            <ul className="project-notes">
+              {project.notes.map((n) => (
+                <li key={n.id} className="project-note">
+                  {editing?.id === n.id ? (
+                    <textarea
+                      autoFocus
+                      value={editing.text}
+                      maxLength={PROJECT_MEMORY_LIMIT.noteChars}
+                      onChange={(e) => setEditing({ id: n.id, text: e.target.value })}
+                      onBlur={() => {
+                        if (editing.text.trim() !== n.text) void api.projects.editNote(project.id, n.id, editing.text).catch(fail)
+                        setEditing(null)
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) (e.currentTarget as HTMLTextAreaElement).blur()
+                        if (e.key === 'Escape') setEditing(null)
+                      }}
+                    />
+                  ) : (
+                    <span className="project-note-text" onClick={() => setEditing({ id: n.id, text: n.text })} title="Click to edit">
+                      {n.text}
+                    </span>
+                  )}
+                  <span className="project-note-by">
+                    {n.by} · {when(n.at)}
                   </span>
-                )}
-                <span className="project-note-by">
-                  {n.by} · {when(n.at)}
-                </span>
-                <button className="row-btn" title="Remove" onClick={() => void api.projects.removeNote(project.id, n.id).catch(fail)}>
-                  ×
-                </button>
-              </li>
-            ))}
-          </ul>
-          <div className="project-add">
-            <input
-              value={draft}
-              maxLength={PROJECT_MEMORY_LIMIT.noteChars}
-              placeholder={full ? 'The memory is full: remove a note first' : 'Add a note every chat should know…'}
-              disabled={full}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && void add()}
-            />
-            <button className="btn small primary" disabled={full || !draft.trim()} onClick={() => void add()}>
-              Add
-            </button>
-          </div>
-        </section>
+                  <button className="row-btn" title="Remove" onClick={() => void api.projects.removeNote(project.id, n.id).catch(fail)}>
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className="project-add">
+              <input
+                value={draft}
+                maxLength={PROJECT_MEMORY_LIMIT.noteChars}
+                placeholder={full ? 'The memory is full: remove a note first' : 'Add a note every chat should know…'}
+                disabled={full}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && void add()}
+              />
+              <button className="btn small primary" disabled={full || !draft.trim()} onClick={() => void add()}>
+                Add
+              </button>
+            </div>
+          </section>
+        )}
 
-        {kits.length > 0 && (
+        {kits.length > 0 && shown === 'design' && (
           <section className="project-section">
             <div className="project-section-head">
               <h3>Design kit</h3>
@@ -272,7 +297,7 @@ export function ProjectPage({
           </section>
         )}
 
-        {brands.length > 0 && (
+        {brands.length > 0 && shown === 'design' && (
           <section className="project-section">
             <div className="project-section-head">
               <h3>Brand</h3>
@@ -289,39 +314,38 @@ export function ProjectPage({
           </section>
         )}
 
+        {shown === 'stack' && (
         <section className="project-section">
-          <div className="project-section-head">
-            <h3>
-              What it is
-              {kinds?.guessed && kinds.kinds.length > 0 && (
-                <span className="kind-guessed" title="Plotter’s guess from the project’s files and name: pick to set it yourself">
-                  Guessed
-                </span>
-              )}
-            </h3>
-            {kinds && !kinds.guessed && (
-              <button className="link muted" title="Let Plotter guess from the project’s files and name again" onClick={() => void api.projects.setKinds(project.id, null).then(() => api.projects.kinds(project.id)).then(setKinds, fail)}>
-                Guess again
-              </button>
-            )}
-          </div>
-          <div className="kind-chips" role="group" aria-label="What this project is">
-            {PROJECT_KINDS.map((k) => {
-              const on = !!kinds?.kinds.includes(k.id)
-              return (
-                <button key={k.id} className={`kind-chip ${on ? 'on' : ''}`} aria-pressed={on} title={`${k.hint}. Its chats build with the rules for this kind of project`} onClick={() => toggleKind(k.id)}>
-                  {k.label}
-                </button>
-              )
-            })}
-          </div>
-        </section>
-
-        {TECH_STACK && (
-          <section className="project-section">
             <div className="project-section-head">
-              <h3>Tech stack</h3>
+              <h3>
+                What it is
+                {kinds?.guessed && kinds.kinds.length > 0 && (
+                  <span className="kind-guessed" title="Plotter’s guess from the project’s files and name: pick to set it yourself">
+                    Guessed
+                  </span>
+                )}
+              </h3>
+              {kinds && !kinds.guessed && (
+                <button className="link muted" title="Let Plotter guess from the project’s files and name again" onClick={() => void api.projects.setKinds(project.id, null).then(() => api.projects.kinds(project.id)).then(setKinds, fail)}>
+                  Guess again
+                </button>
+              )}
             </div>
+            <div className="kind-chips" role="group" aria-label="What this project is">
+              {PROJECT_KINDS.map((k) => {
+                const on = !!kinds?.kinds.includes(k.id)
+                return (
+                  <button key={k.id} className={`kind-chip ${on ? 'on' : ''}`} aria-pressed={on} title={`${k.hint}. Its chats build with the rules for this kind of project`} onClick={() => toggleKind(k.id)}>
+                    {k.label}
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+        )}
+
+        {TECH_STACK && shown === 'stack' && (
+          <section className="project-section">
             <TechStack
               projectId={project.id}
               harness={[
