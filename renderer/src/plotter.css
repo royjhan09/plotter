@@ -17418,9 +17418,10 @@ button.todos-group-head {
   translate: -50% 0;
   transform-origin: 50% 0;
 }
-/* a screen's details beside it: name, what is on it, kind, then what the prototype holds, what can happen and its ways */
+/* a screen's details beside it: its picture (opens the prototype), its name and words as plain text that can be typed
+   into, its kind, then what is on it (chips), what can happen (icon lines) and its ways (→ out, ← in) */
 .flow-editor.flow-details {
-  width: 260px;
+  width: 272px;
   gap: 8px;
   padding: 10px;
   overflow-y: auto;
@@ -17429,45 +17430,148 @@ button.todos-group-head {
 .flow-details > * {
   flex: none;
 }
-.flow-editor input.flow-details-name {
-  font-size: var(--role-name);
+.flow-details-shot {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  height: 112px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--cream);
+  overflow: hidden;
+  cursor: pointer;
+}
+.flow-details-shot .flow-mini {
+  flex: none;
+  height: 100%;
+  border-radius: 0;
+}
+.flow-details-shot span {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 8px 3px 10px;
+  border-radius: 99px;
+  background: var(--orange);
+  color: #fff;
+  font-size: var(--type-xs);
   font-weight: 600;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  transition: scale 0.15s;
+}
+.flow-details-shot:hover span {
+  scale: 1.06;
+}
+/* the name and words read as text; a field shows only when pointed at or typed into */
+.flow-editor input.flow-details-name,
+.flow-editor textarea.flow-details-note {
+  padding: 3px 6px;
+  margin: 0 -6px;
+  width: calc(100% + 12px);
+  border-color: transparent;
+  background: none;
+}
+.flow-editor input.flow-details-name {
+  font-size: var(--role-item-title);
+  font-weight: var(--role-item-title-weight, 600);
+}
+.flow-editor textarea.flow-details-note {
+  color: var(--muted);
+  font-size: var(--type-sm);
+}
+.flow-editor input.flow-details-name:hover,
+.flow-editor textarea.flow-details-note:hover {
+  border-color: var(--sand);
+}
+.flow-editor input.flow-details-name:focus,
+.flow-editor textarea.flow-details-note:focus {
+  border-color: var(--orange);
+  background: var(--surface);
 }
 .flow-details section {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   padding-top: 8px;
   border-top: 1px solid var(--sand);
 }
 .flow-details h5 {
-  margin: 0 0 2px;
+  margin: 0 0 3px;
   color: var(--muted);
   font-size: var(--type-2xs);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
-.flow-details p {
-  margin: 0;
+.flow-details-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.flow-details-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 8px 2px 6px;
+  border-radius: 99px;
+  background: var(--cream);
+  color: var(--ink);
+  font-size: var(--type-xs);
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+.flow-details-chip svg {
+  flex: none;
+  color: var(--muted);
+}
+.flow-details-chip b {
+  color: var(--muted);
+  font-weight: 600;
+}
+.flow-details-fact {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
   color: var(--ink);
   font-size: var(--type-xs);
 }
-.flow-details p.more {
+.flow-details-fact svg {
+  flex: none;
+  padding: 3px;
+  border-radius: 6px;
+  box-sizing: content-box;
   color: var(--muted);
+  background: var(--cream);
+}
+.flow-details-fact.f-collect svg {
+  color: #b7791f;
+  background: #fdf3e3;
+}
+.flow-details-fact.f-hazard svg,
+.flow-details-fact.f-health svg {
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 10%, var(--surface));
+}
+.flow-details-fact.f-goal svg {
+  color: var(--leaf);
+  background: color-mix(in srgb, var(--leaf) 12%, var(--surface));
 }
 .flow-details-way {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
-  padding: 3px 6px;
+  padding: 4px 6px;
   margin: 0 -6px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 8px;
   background: none;
   color: var(--ink);
   font: inherit;
@@ -17478,42 +17582,37 @@ button.todos-group-head {
 .flow-details-way:hover {
   background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
+.flow-details-way svg {
+  flex: none;
+  color: var(--orange);
+}
+.flow-details-way.in svg {
+  color: var(--muted);
+}
+.flow-details-way b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.flow-details-way.in b {
+  font-weight: 500;
+  color: var(--muted);
+}
 .flow-details-way i {
   flex: none;
-  max-width: 60%;
+  max-width: 50%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   padding: 0 7px;
   border: 1px solid var(--sand);
   border-radius: 99px;
+  background: var(--surface);
   font-style: normal;
   font-weight: 500;
-}
-.flow-details-way span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--muted);
-}
-.flow-details-open {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  height: 30px;
-  border: 0;
-  border-radius: 9px;
-  background: var(--orange);
-  color: #fff;
-  font: inherit;
-  font-size: var(--type-sm);
-  font-weight: 600;
-  cursor: pointer;
-}
-.flow-details-open:hover {
-  background: var(--accent-press, #c44a08);
 }
 /* no room below: it opens above what it belongs to */
 .flow-editor.up {

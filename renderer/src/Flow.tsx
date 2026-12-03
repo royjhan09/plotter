@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { applyFlowOps, CARD_H, CARD_W, deleteOps, flowSlots, isScreen, layoutFlow, moveScreenOps, type Flow, type FlowKind, type FlowScreen, type FlowOp, type FlowSlot } from '../../shared/flow'
-import { DEVICE_RATIO, screenFacts, type Prototype, type ProtoScreen } from '../../shared/prototype'
+import { DEVICE_RATIO, screenFacts, type ElementKind, type FactKind, type Prototype, type ProtoScreen, type ScreenFacts } from '../../shared/prototype'
 
 /**
  * The project's flow beside the chat (in the Build panel): its screens as cards, top to bottom from where it starts,
@@ -566,6 +566,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
                   key={s.id}
                   screen={s}
                   facts={ps && proto ? screenFacts(ps, proto.screens) : null}
+                  mini={ps && proto ? <Mini screen={ps} proto={proto} /> : null}
                   out={f.links.filter((l) => l.from === s.id).map((l) => ({ id: l.id, action: l.action, other: nameOf(l.to) }))}
                   into={f.links.filter((l) => l.to === s.id).map((l) => ({ id: l.id, action: l.action, other: nameOf(l.from) }))}
                   card={p}
@@ -628,12 +629,13 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
 }
 
 /**
- * A screen's details, beside it on the map (a click on it): its name, what is on it and its kind, which can be changed
- * here; what the prototype puts on it and what can happen there; the ways it leads along and the ways into it (a click
- * opens one); and Open in the prototype. Enter or a click away keeps the changes, Esc drops them. It keeps its size at
- * any zoom and stays wholly in view (on the card's left when there is no room on its right).
+ * A screen's details, beside it on the map (a click on it): its picture (a click opens it in the prototype), its name
+ * and words as text that can be typed into, its kind; then what is on it (chips with an icon for each kind), what can
+ * happen there (a line each, with its icon) and its ways (→ out, ← in; a click opens one). Enter or a click away keeps
+ * the changes, Esc drops them. It keeps its size at any zoom and stays wholly in view (on the card's left when there is
+ * no room on its right), its lists scrolling when it is taller than the view.
  */
-function ScreenCard({ screen, facts, out, into, card, k, fresh, onOpen, onWay, onDone }: { screen: FlowScreen; facts: { items: string[]; can: string[] } | null; out: { id: string; action: string; other: string }[]; into: { id: string; action: string; other: string }[]; card: { x: number; y: number }; k: number; fresh: boolean; onOpen?: () => void; onWay: (id: string) => void; onDone: (patch: { name?: string; note?: string; kind?: FlowKind } | null) => void }): React.JSX.Element {
+function ScreenCard({ screen, facts, mini, out, into, card, k, fresh, onOpen, onWay, onDone }: { screen: FlowScreen; facts: ScreenFacts | null; mini: React.ReactNode; out: { id: string; action: string; other: string }[]; into: { id: string; action: string; other: string }[]; card: { x: number; y: number }; k: number; fresh: boolean; onOpen?: () => void; onWay: (id: string) => void; onDone: (patch: { name?: string; note?: string; kind?: FlowKind } | null) => void }): React.JSX.Element {
   const [name, setName] = useState(screen.name)
   const [note, setNote] = useState(screen.note ?? '')
   const [kind, setKind] = useState<FlowKind>(screen.kind)
@@ -664,17 +666,22 @@ function ScreenCard({ screen, facts, out, into, card, k, fresh, onOpen, onWay, o
     if (r.top + (y - spot.y) * k < view.top + 8) y += (view.top + 8 - (r.top + (y - spot.y) * k)) / k
     if (x !== spot.x || y !== spot.y) setSpot({ x, y })
   }, [])
-  const list = (title: string, rows: React.ReactNode[]): React.ReactNode =>
-    rows.length > 0 && (
-      <section>
-        <h5>{title}</h5>
-        {rows}
-      </section>
-    )
+  const ways = [...out.map((w) => ({ ...w, dir: 'out' as const })), ...into.map((w) => ({ ...w, dir: 'in' as const }))]
   return (
     <div ref={box} className="flow-editor flow-details" style={{ left: spot.x, top: spot.y, scale: String(1 / k) }} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onKeyDown={(e) => (e.key === 'Escape' ? done(false) : e.key === 'Enter' && !e.shiftKey && (e.target as HTMLElement).tagName !== 'BUTTON' && (e.preventDefault(), done(true)))}>
+      {mini && onOpen && (
+        <button className="flow-details-shot" title="Open in the prototype" onClick={() => (done(true), onOpen())}>
+          {mini}
+          <span>
+            Open
+            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="m9 18 6-6-6-6" />
+            </svg>
+          </span>
+        </button>
+      )}
       <input ref={nameField} className="flow-details-name" value={name} aria-label="Name" onChange={(e) => setName(e.target.value)} />
-      <textarea rows={2} value={note} placeholder={kind === 'step' ? 'What happens' : 'What is on it'} aria-label={kind === 'step' ? 'What happens' : 'What is on the screen'} onChange={(e) => setNote(e.target.value)} />
+      <textarea className="flow-details-note" rows={2} value={note} placeholder={kind === 'step' ? 'What happens…' : 'What is on it…'} aria-label={kind === 'step' ? 'What happens' : 'What is on the screen'} onChange={(e) => setNote(e.target.value)} />
       <span className="flow-editor-kinds" role="radiogroup" aria-label="Kind">
         {(['app', 'game', 'step'] as FlowKind[]).map((x) => (
           <button key={x} role="radio" aria-checked={kind === x} className={kind === x ? 'on' : ''} title={KIND[x].what} onClick={() => setKind(x)}>
@@ -682,35 +689,111 @@ function ScreenCard({ screen, facts, out, into, card, k, fresh, onOpen, onWay, o
           </button>
         ))}
       </span>
-      {facts && list('On screen', facts.items.slice(0, 8).map((t) => <p key={t}>{t}</p>).concat(facts.items.length > 8 ? [<p key="more" className="more">+{facts.items.length - 8} more</p>] : []))}
-      {facts && list('Can happen', facts.can.map((t) => <p key={t}>{t}</p>))}
-      {list(
-        'Leads to',
-        out.map((w) => (
-          <button key={w.id} className="flow-details-way" title="Edit this way" onClick={() => (done(true), onWay(w.id))}>
-            <i>{w.action}</i>
-            <span>→ {w.other}</span>
-          </button>
-        ))
+      {facts && facts.items.length > 0 && (
+        <section>
+          <h5>On screen</h5>
+          <div className="flow-details-chips">
+            {facts.items.map((it) => (
+              <span key={`${it.kind}:${it.label}`} className="flow-details-chip" title={`${ITEM_NAME[it.kind]}${it.label ? `: ${it.label}` : ''}${it.n > 1 ? ` (${it.n})` : ''}`}>
+                {JOB_FACT[it.label] ? <FactIcon kind={JOB_FACT[it.label]!} /> : <ItemIcon kind={it.kind} />}
+                {(it.label || ITEM_NAME[it.kind]).replace(/^./, (c) => c.toUpperCase())}
+                {it.n > 1 && <b>×{it.n}</b>}
+              </span>
+            ))}
+          </div>
+        </section>
       )}
-      {list(
-        'Comes from',
-        into.map((w) => (
-          <button key={w.id} className="flow-details-way" title="Edit this way" onClick={() => (done(true), onWay(w.id))}>
-            <span>{w.other} →</span>
-            <i>{w.action}</i>
-          </button>
-        ))
+      {facts && facts.can.length > 0 && (
+        <section>
+          <h5>What can happen</h5>
+          {facts.can.map((c) => (
+            <p key={c.text} className={`flow-details-fact f-${c.kind}`}>
+              <FactIcon kind={c.kind} />
+              {c.text}
+            </p>
+          ))}
+        </section>
       )}
-      {onOpen && (
-        <button className="flow-details-open" onClick={() => (done(true), onOpen())}>
-          Open in the prototype
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="m9 18 6-6-6-6" />
-          </svg>
-        </button>
+      {ways.length > 0 && (
+        <section>
+          <h5>Ways</h5>
+          {ways.map((w) => (
+            <button key={`${w.dir}:${w.id}`} className={`flow-details-way ${w.dir}`} title={w.dir === 'out' ? `Goes to ${w.other}: ${w.action}` : `Comes from ${w.other}: ${w.action}`} onClick={() => (done(true), onWay(w.id))}>
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                {w.dir === 'out' ? <path d="M5 12h13M13 6l6 6-6 6" /> : <path d="M19 12H6M11 6l-6 6 6 6" />}
+              </svg>
+              <b>{w.other}</b>
+              <i>{w.action}</i>
+            </button>
+          ))}
+        </section>
       )}
     </div>
+  )
+}
+
+/** A game piece named only by its job is drawn with that job's icon (a coin, a warning, a flag). */
+const JOB_FACT: Record<string, FactKind | undefined> = { pickup: 'collect', hazard: 'hazard', goal: 'goal' }
+const ITEM_NAME: Record<ElementKind, string> = { box: 'Box', text: 'Text', button: 'Button', image: 'Picture', player: 'Player', counter: 'Counter', bar: 'Bar' }
+
+/** A prototype piece's kind as a small line icon. */
+function ItemIcon({ kind }: { kind: ElementKind }): React.JSX.Element {
+  const d: Record<ElementKind, React.ReactNode> = {
+    box: <rect x="5" y="5" width="14" height="14" rx="2.5" />,
+    text: <path d="M6 6.5h12M12 6.5V18" />,
+    button: (
+      <>
+        <rect x="3.5" y="7" width="17" height="10" rx="5" />
+        <path d="M9.5 12h5" />
+      </>
+    ),
+    image: (
+      <>
+        <rect x="4" y="5" width="16" height="14" rx="2.5" />
+        <path d="m5 17 5-5 4 4 2-2 3 3" />
+      </>
+    ),
+    player: (
+      <>
+        <circle cx="12" cy="7.5" r="3" />
+        <path d="M6.5 19.5c.6-3.6 2.7-5.5 5.5-5.5s4.9 1.9 5.5 5.5" />
+      </>
+    ),
+    counter: <path d="M9 4.5 7.5 19.5M16.5 4.5 15 19.5M5 9h14.5M4.5 15h14.5" />,
+    bar: (
+      <>
+        <rect x="3.5" y="9" width="17" height="6" rx="3" />
+        <path d="M6.5 12h6" />
+      </>
+    )
+  }
+  return (
+    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {d[kind]}
+    </svg>
+  )
+}
+
+/** What can happen, as a small line icon: moving, collecting, getting hurt, winning, health, counting, losing. */
+function FactIcon({ kind }: { kind: FactKind }): React.JSX.Element {
+  const d: Record<FactKind, React.ReactNode> = {
+    move: <path d="M4 18c3-9 9-12 16-12M16 3l4 3-4 3" />,
+    collect: (
+      <>
+        <circle cx="12" cy="12" r="7.5" />
+        <path d="M12 8.5v7" />
+      </>
+    ),
+    hazard: <path d="M12 4 21 19.5H3L12 4ZM12 10v4M12 17v.01" />,
+    goal: <path d="M6 21V4M6 4h11l-2.5 4L17 12H6" />,
+    health: <path d="M12 19.5s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 2.5c0 5.6-7.5 10-7.5 10Z" />,
+    count: <path d="M9 4.5 7.5 19.5M16.5 4.5 15 19.5M5 9h14.5M4.5 15h14.5" />,
+    lose: <path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5" />
+  }
+  return (
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {d[kind]}
+    </svg>
   )
 }
 

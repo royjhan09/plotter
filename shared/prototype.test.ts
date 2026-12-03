@@ -86,12 +86,13 @@ describe('a screen in words', () => {
     ])
     const lvl = p.screens.find((s) => s.name === 'Level')!
     const facts = screenFacts(lvl, p.screens)
-    expect(facts.items).toEqual(['Player · Mallow', 'Box · Coin ×2', 'Box · Thorn', 'Box · Flag', 'Bar · Health'])
-    expect(facts.can).toEqual(['Run and jump', 'Collect 2 coins', '1 thorn hurts', 'Reach the flag to win', 'Health drops when hurt', 'Losing goes to Game over'])
+    expect(facts.items.map((x) => `${x.kind}:${x.label}×${x.n}`)).toEqual(['player:Mallow×1', 'box:Coin×2', 'box:Thorn×1', 'box:Flag×1', 'bar:Health×1'])
+    expect(facts.can.map((x) => x.text)).toEqual(['Run and jump', 'Collect 2 coins', '1 thorn hurts', 'Reach the flag to win', 'Health drops when hurt', 'Losing goes to Game over'])
+    expect(facts.can.map((x) => x.kind)).toEqual(['move', 'collect', 'hazard', 'goal', 'health', 'lose'])
     // symbols for labels are told in words
     const glyphs = applyProtoOps(p, [{ op: 'update', screen: lvl.id, id: lvl.elements[1]!.id, label: '●' }, { op: 'update', screen: lvl.id, id: lvl.elements[4]!.id, label: '⚑' }])
     const g = screenFacts(glyphs.screens.find((s) => s.name === 'Level')!, glyphs.screens)
-    expect(g.can).toContain('Reach the goal to win')
-    expect(g.items).toContain('Box · pickup')
+    expect(g.can.map((x) => x.text)).toContain('Reach the goal to win')
+    expect(g.items).toContainEqual({ kind: 'box', label: 'pickup', n: 1 })
   })
 })

@@ -292,38 +292,45 @@ export const mockSize = (d: Device): string => (d === 'phone' || d === 'tablet' 
 
 // ── a screen in words: what is on it and what can happen there (the flow card's details) ──
 
-const ITEM_NAME: Record<ElementKind, string> = { box: 'Box', text: 'Text', button: 'Button', image: 'Picture', player: 'Player', counter: 'Counter', bar: 'Bar' }
 const many = (n: number, word: string): string => (n === 1 || /s$/i.test(word) ? word : `${word}s`)
 /** A label that says something in words (not only a symbol such as ● or ⚑), else nothing. */
 const wordy = (label: string): string => (/\p{L}/u.test(label) ? label.trim() : '')
 
+/** What can happen on a screen, each with the kind of thing it is (its icon). */
+export type FactKind = 'move' | 'collect' | 'hazard' | 'goal' | 'health' | 'count' | 'lose'
+export interface ScreenFacts {
+  /** what is on it: alike things counted (a label in words, else its job, else nothing) */
+  items: { kind: ElementKind; label: string; n: number }[]
+  can: { kind: FactKind; text: string }[]
+}
+
 /**
- * A prototype screen told in short lines: what is on it (alike things counted: Box · Coin ×8) and what can happen on it
- * (run and jump, collect 8 coins, 3 thorns hurt, reach the flag to win, health drops when hurt, losing goes to …).
+ * A prototype screen told in short lines: what is on it (alike things counted) and what can happen on it (run and jump,
+ * collect 8 coins, 3 thorns hurt, reach the flag to win, health drops when hurt, losing goes to …).
  */
-export function screenFacts(s: ProtoScreen, screens: ProtoScreen[]): { items: string[]; can: string[] } {
-  const counted = new Map<string, number>()
+export function screenFacts(s: ProtoScreen, screens: ProtoScreen[]): ScreenFacts {
+  const items: ScreenFacts['items'] = []
   for (const e of s.elements) {
-    const label = wordy(e.label)
-    if (e.kind === 'box' && !label && !e.job) continue
-    const line = `${ITEM_NAME[e.kind]}${label ? ` · ${label}` : e.job ? ` · ${e.job}` : ''}`
-    counted.set(line, (counted.get(line) ?? 0) + 1)
+    const label = wordy(e.label) || e.job || ''
+    if (e.kind === 'box' && !label) continue
+    const same = items.find((x) => x.kind === e.kind && x.label === label)
+    if (same) same.n++
+    else items.push({ kind: e.kind, label, n: 1 })
   }
-  const items = [...counted].map(([line, n]) => (n > 1 ? `${line} ×${n}` : line))
-  const can: string[] = []
+  const can: ScreenFacts['can'] = []
   const of = (job: Job): ProtoElement[] => s.elements.filter((e) => e.job === job)
   const word = (es: ProtoElement[], fallback: string): string => (wordy(es[0]?.label ?? '') || fallback).toLowerCase()
   const player = s.elements.find((e) => e.kind === 'player')
-  if (player) can.push(player.controls === 'topdown' ? 'Walk around' : 'Run and jump')
+  if (player) can.push({ kind: 'move', text: player.controls === 'topdown' ? 'Walk around' : 'Run and jump' })
   const pickups = of('pickup')
-  if (pickups.length) can.push(`Collect ${pickups.length} ${many(pickups.length, word(pickups, 'pickup'))}`)
+  if (pickups.length) can.push({ kind: 'collect', text: `Collect ${pickups.length} ${many(pickups.length, word(pickups, 'pickup'))}` })
   const hazards = of('hazard')
-  if (hazards.length) can.push(`${hazards.length} ${many(hazards.length, word(hazards, 'hazard'))} ${hazards.length === 1 ? 'hurts' : 'hurt'}`)
+  if (hazards.length) can.push({ kind: 'hazard', text: `${hazards.length} ${many(hazards.length, word(hazards, 'hazard'))} ${hazards.length === 1 ? 'hurts' : 'hurt'}` })
   const goal = of('goal')[0]
-  if (goal) can.push(`Reach the ${wordy(goal.label).toLowerCase() || 'goal'} to win`)
-  for (const b of s.elements.filter((e) => e.kind === 'bar' && e.drain)) can.push(b.drain === 'hit' ? `${wordy(b.label) || 'Health'} drops when hurt` : `${wordy(b.label) || 'The bar'} runs down over time`)
-  for (const c of s.elements.filter((e) => e.kind === 'counter' && e.count?.on === 'pickup')) can.push(`${wordy(c.label) || 'A counter'} counts what is collected`)
+  if (goal) can.push({ kind: 'goal', text: `Reach the ${wordy(goal.label).toLowerCase() || 'goal'} to win` })
+  for (const b of s.elements.filter((e) => e.kind === 'bar' && e.drain)) can.push({ kind: 'health', text: b.drain === 'hit' ? `${wordy(b.label) || 'Health'} drops when hurt` : `${wordy(b.label) || 'The bar'} runs down over time` })
+  for (const c of s.elements.filter((e) => e.kind === 'counter' && e.count?.on === 'pickup')) can.push({ kind: 'count', text: `${wordy(c.label) || 'A counter'} counts what is collected` })
   const lost = player?.link ? screens.find((x) => x.id === player.link)?.name : undefined
-  if (lost) can.push(`Losing goes to ${lost}`)
+  if (lost) can.push({ kind: 'lose', text: `Losing goes to ${lost}` })
   return { items, can }
 }
