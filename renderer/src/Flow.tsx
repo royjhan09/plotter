@@ -18,6 +18,10 @@ const PAD = 28
 /** how close a moved card's middle must come to a way for it to light, and how long it rests there before the map reflows */
 const REACH = 72
 const REST_MS = 320
+/** the widest a way's label grows before it is cut short (the pill's max-width in plotter.css) */
+const PILL_MAX = 150
+/** the narrowest a label is cut to when the ways around it leave little room */
+const PILL_MIN = 64
 /** how far the ways back reach out to the right of the screens they join */
 const BACK_REACH = 46
 
@@ -180,8 +184,30 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: st
     const x3 = b.x + CARD_W / 2 + shift
     const y3 = b.y - 6
     const bend = Math.max(30, (y3 - y0) / 2)
-    return { l, back: false, d: `M ${x0} ${y0} C ${x0} ${y0 + bend}, ${x3} ${y3 - bend}, ${x3} ${y3}`, mid: { x: (x0 + x3) / 2, y: (y0 + y3) / 2 } }
+    // a point along the curve (t from 0 at the card it leaves to 1 at the one it reaches)
+    const at3 = (t: number): { x: number; y: number } => {
+      const u = 1 - t
+      return { x: u * u * u * x0 + 3 * u * u * t * x0 + 3 * u * t * t * x3 + t * t * t * x3, y: u * u * u * y0 + 3 * u * u * t * (y0 + bend) + 3 * u * t * t * (y3 - bend) + t * t * t * y3 }
+    }
+    return { l, back: false, d: `M ${x0} ${y0} C ${x0} ${y0 + bend}, ${x3} ${y3 - bend}, ${x3} ${y3}`, mid: at3(0.5), along: at3 }
   })
+  // labels never sit on each other: the straightest ways are labelled first; each label goes at the middle of its way,
+  // else slides along it to the first free place (ways that branch apart spread further down), else takes the place with
+  // the most room and is cut short to fit it (its whole text on hover). Widths are judged from the text, like the pill's.
+  const placed: { x: number; y: number; w: number }[] = []
+  const pills = new Map<string, { x: number; y: number; max: number }>()
+  const spread = (w: (typeof ways)[number]): number => (w.along ? Math.abs(w.along(1).x - w.along(0).x) : 0)
+  for (const w of [...ways].sort((a, b) => spread(a) - spread(b))) {
+    if (w.back || !w.along) continue
+    const want = Math.min(PILL_MAX, w.l.action.length * 6.6 + 24) / 2
+    // how wide a label centred here may be before it meets one already placed
+    const room = (p: { x: number; y: number }): number => Math.min(want, ...placed.filter((q) => Math.abs(p.y - q.y) < 24).map((q) => Math.abs(p.x - q.x) - q.w - 4))
+    const spots = [0.5, 0.7, 0.3, 0.82, 0.18].map((t) => w.along!(t))
+    const spot = spots.find((p) => room(p) >= want) ?? spots.reduce((a, b) => (room(b) > room(a) ? b : a))
+    const half = Math.max(PILL_MIN / 2, room(spot))
+    pills.set(w.l.id, { ...spot, max: half * 2 })
+    placed.push({ ...spot, w: half })
+  }
 
   // moving: a card dragged onto a way on goes in between (dropped above the first card, it starts). The way nearest the
   // card's middle (close to it, as the cards are shown now) lights at once; the others glide to show the result only
@@ -391,10 +417,10 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange }: { id: st
           })}
           {ways.filter((w) => !w.back).map((w) =>
             wording === w.l.id ? (
-              <input key={w.l.id} className="flow-pill editing" style={{ left: w.mid.x, top: w.mid.y }} autoFocus defaultValue={w.l.action === 'go on' ? '' : w.l.action} placeholder="click Play" aria-label="What moves the user on" onBlur={(e) => (e.target.value.trim() && e.target.value.trim() !== w.l.action && change('Name the way', [{ op: 'update_link', id: w.l.id, action: e.target.value }]), setWording(null))} onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape') && (e.target as HTMLInputElement).blur()} />
+              <input key={w.l.id} className="flow-pill editing" style={{ left: pills.get(w.l.id)?.x ?? w.mid.x, top: pills.get(w.l.id)?.y ?? w.mid.y }} autoFocus defaultValue={w.l.action === 'go on' ? '' : w.l.action} placeholder="click Play" aria-label="What moves the user on" onBlur={(e) => (e.target.value.trim() && e.target.value.trim() !== w.l.action && change('Name the way', [{ op: 'update_link', id: w.l.id, action: e.target.value }]), setWording(null))} onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape') && (e.target as HTMLInputElement).blur()} />
             ) : (
-              <span key={w.l.id} className="flow-pill" style={{ left: w.mid.x, top: w.mid.y }} title="Double-click to rename" onDoubleClick={() => setWording(w.l.id)}>
-                {w.l.action}
+              <span key={w.l.id} className="flow-pill" style={{ left: pills.get(w.l.id)?.x ?? w.mid.x, top: pills.get(w.l.id)?.y ?? w.mid.y, maxWidth: pills.get(w.l.id)?.max ?? PILL_MAX }} title={`${w.l.action} (double-click to rename)`} onDoubleClick={() => setWording(w.l.id)}>
+                <span className="flow-pill-text">{w.l.action}</span>
                 <button title="Remove this way" onClick={() => change('Remove way', [{ op: 'unlink', id: w.l.id }])}>
                   ×
                 </button>

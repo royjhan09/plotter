@@ -17394,6 +17394,11 @@ input.flow-return.editing {
   text-overflow: ellipsis;
   cursor: default;
 }
+.flow-pill-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .flow-pill button {
   display: none;
   padding: 0;
