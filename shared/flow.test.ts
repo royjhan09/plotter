@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyFlowOps, compactFlow, flowSlots, gapSize, gapText, layoutFlow, moveScreenOps, newFlow, protoGap } from './flow'
+import { applyFlowOps, compactFlow, deleteOps, flowSlots, gapSize, gapText, layoutFlow, moveScreenOps, newFlow, protoGap, screensAfter } from './flow'
 import { applyProtoOps, newPrototype } from './prototype'
 
 /** A game's flow, as the AI draws it from a brainstorm. */
@@ -115,5 +115,42 @@ describe('moving a screen', () => {
     const moved = applyFlowOps(f, moveScreenOps(f, 'a', { from: 'b', to: 'c' })!)
     expect(moved.start).toBe('b')
     expect(ways(moved)).toEqual(['a>c:go on', 'b>a:reach the flag', 'c>d:go on', 'd>b:Resume'])
+  })
+})
+
+describe('deleting screens', () => {
+  const tree = (): ReturnType<typeof newFlow> =>
+    applyFlowOps(newFlow('Run'), [
+      { op: 'add_screen', id: 'a', name: 'Title' },
+      { op: 'add_screen', id: 'b', name: 'Shop' },
+      { op: 'add_screen', id: 'c', name: 'Item' },
+      { op: 'add_screen', id: 'd', name: 'Level', kind: 'game' },
+      { op: 'add_screen', id: 'e', name: 'Game over' },
+      { op: 'link', from: 'a', to: 'b', action: 'open the shop' },
+      { op: 'link', from: 'b', to: 'c', action: 'pick one' },
+      { op: 'link', from: 'c', to: 'e', action: 'buy the cursed one' },
+      { op: 'link', from: 'a', to: 'd', action: 'click Play' },
+      { op: 'link', from: 'd', to: 'e', action: 'lose' }
+    ])
+  it('finds what comes after a screen that nothing else leads to', () => {
+    // Item comes only from Shop; Game over is reached from Level too, so it stays
+    expect(screensAfter(tree(), ['b'])).toEqual(['c'])
+    expect(screensAfter(tree(), ['d'])).toEqual([])
+  })
+  it('alone, what it leaves with no way in keeps its place; with what comes after, those go too', () => {
+    const f = tree()
+    const was = layoutFlow(f).at
+    const alone = applyFlowOps(f, deleteOps(f, ['b'], false))
+    expect(alone.screens.map((s) => s.id)).toEqual(['a', 'c', 'd', 'e'])
+    expect(alone.screens.find((s) => s.id === 'c')!.at).toEqual({ x: Math.round(was['c']!.x), y: Math.round(was['c']!.y) })
+    expect(layoutFlow(alone).at['c']).toEqual(alone.screens.find((s) => s.id === 'c')!.at)
+    const both = applyFlowOps(f, deleteOps(f, ['b'], true))
+    expect(both.screens.map((s) => s.id)).toEqual(['a', 'd', 'e'])
+  })
+  it('a screen with its own spot joins the rows once a way from them leads to it', () => {
+    const f = applyFlowOps(tree(), [{ op: 'add_screen', id: 'x', name: 'Credits', at: { x: 400, y: 20 } }])
+    expect(layoutFlow(f).at['x']).toEqual({ x: 400, y: 20 })
+    const linked = applyFlowOps(f, [{ op: 'link', from: 'a', to: 'x', action: 'click Credits' }])
+    expect(linked.screens.find((s) => s.id === 'x')!.at).toBeUndefined()
   })
 })

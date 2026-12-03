@@ -20,6 +20,11 @@ export interface FlowScreen {
   kind: FlowKind
   /** what is on it (or, for a step, what happens), in a few words */
   note?: string
+  /**
+   * Where it sits when it is out of the order (made on an empty spot, or left with no way in by a delete): it stays put
+   * there instead of jumping into the rows, until a way from the order leads to it.
+   */
+  at?: { x: number; y: number }
 }
 
 /** Whether the prototype builds it: steps happen between screens and have none of their own. */
@@ -48,8 +53,8 @@ export interface Flow {
 
 export type FlowOp =
   | { op: 'settings'; title?: string; start?: string }
-  | { op: 'add_screen'; id?: string; name: string; kind?: FlowKind; note?: string }
-  | { op: 'update_screen'; screen: string; name?: string; kind?: FlowKind; note?: string }
+  | { op: 'add_screen'; id?: string; name: string; kind?: FlowKind; note?: string; at?: { x: number; y: number } }
+  | { op: 'update_screen'; screen: string; name?: string; kind?: FlowKind; note?: string; at?: { x: number; y: number } | null }
   | { op: 'remove_screen'; screen: string }
   | { op: 'link'; from: string; to: string; action: string }
   | { op: 'update_link'; id: string; action?: string; from?: string; to?: string }
@@ -71,6 +76,11 @@ export function flowScreenOf(f: Flow, ref: unknown): FlowScreen {
   return s
 }
 
+const spot = (p: unknown): { x: number; y: number } | undefined => {
+  const q = p as { x?: unknown; y?: unknown } | null | undefined
+  return q && Number.isFinite(q.x) && Number.isFinite(q.y) ? { x: Math.round(q.x as number), y: Math.round(q.y as number) } : undefined
+}
+
 /** Applies edits in order, to a copy (the original stays as it was, for undo). Names can stand in for ids. */
 export function applyFlowOps(f: Flow, ops: FlowOp[]): Flow {
   const next: Flow = { ...f, screens: f.screens.map((s) => ({ ...s })), links: f.links.map((l) => ({ ...l })) }
@@ -83,12 +93,14 @@ export function applyFlowOps(f: Flow, ops: FlowOp[]): Flow {
       const name = String(o.name ?? '').trim().slice(0, 60) || `Screen ${next.screens.length + 1}`
       if (next.screens.some((s) => s.name.toLowerCase() === name.toLowerCase())) throw new Error(`There is a screen "${name}" already.`)
       const id = o.id && /^[\w-]{1,40}$/.test(o.id) && !next.screens.some((s) => s.id === o.id) ? o.id : flowId('s')
-      next.screens.push({ id, name, kind: kindOf(o.kind) ?? 'app', ...(o.note?.trim() ? { note: o.note.trim().slice(0, 160) } : {}) })
+      next.screens.push({ id, name, kind: kindOf(o.kind) ?? 'app', ...(o.note?.trim() ? { note: o.note.trim().slice(0, 160) } : {}), ...(spot(o.at) ? { at: spot(o.at)! } : {}) })
     } else if (o.op === 'update_screen') {
       const s = flowScreenOf(next, o.screen)
       if (o.name?.trim()) s.name = o.name.trim().slice(0, 60)
       const kind = kindOf(o.kind)
       if (kind) s.kind = kind
+      if (o.at === null) delete s.at
+      else if (spot(o.at)) s.at = spot(o.at)!
       if (o.note !== undefined) {
         if (o.note.trim()) s.note = o.note.trim().slice(0, 160)
         else delete s.note
@@ -103,6 +115,9 @@ export function applyFlowOps(f: Flow, ops: FlowOp[]): Flow {
       const action = String(o.action ?? '').trim().slice(0, 60) || 'go on'
       const same = next.links.find((l) => l.from === from && l.to === to && l.action.toLowerCase() === action.toLowerCase())
       if (!same) next.links.push({ id: flowId('l'), from, to, action })
+      // a screen a way from the order now leads to joins the order (it leaves its own spot)
+      const target = next.screens.find((s) => s.id === to)
+      if (target?.at && !next.screens.find((s) => s.id === from)?.at) delete target.at
     } else if (o.op === 'update_link') {
       const l = next.links.find((x) => x.id === o.id)
       if (!l) throw new Error(`No link "${o.id}" in the flow.`)
@@ -139,19 +154,21 @@ const GAP_X = 56
 const GAP_Y = 84
 
 export interface FlowLayout {
+  /** each screen's top-left: rows centred on x = 0 from the start down; a screen with its own spot sits there */
   at: Record<string, { x: number; y: number }>
-  width: number
-  height: number
+  /** the box round every screen */
+  box: { x: number; y: number; w: number; h: number }
   /** links that lead back up (to a screen already passed: Try again, Resume): drawn round the side */
   back: Set<string>
 }
 
 /**
  * Rows by the longest way from the start along links that lead on (not back), so a screen sits below everything that
- * leads to it; each row ordered by where the screens leading to it sit, then centred.
+ * leads to it; each row ordered by where the screens leading to it sit, then centred on x = 0 (so rows stay put when
+ * another row grows). Screens with a spot of their own sit there, outside the rows.
  */
 export function layoutFlow(f: Flow): FlowLayout {
-  const ids = f.screens.map((s) => s.id)
+  const ids = f.screens.filter((s) => !s.at).map((s) => s.id)
   const order = f.start && ids.includes(f.start) ? [f.start, ...ids.filter((i) => i !== f.start)] : ids
   // links that lead back: found by a walk from the start (then from any screen not reached)
   const back = new Set<string>()
@@ -165,7 +182,8 @@ export function layoutFlow(f: Flow): FlowLayout {
     state.set(id, 2)
   }
   for (const id of order) if (!state.has(id)) walk(id)
-  const on = f.links.filter((l) => !back.has(l.id))
+  const placed = new Set(ids)
+  const on = f.links.filter((l) => !back.has(l.id) && placed.has(l.from) && placed.has(l.to))
   // rows: the longest way to each screen
   const row = new Map<string, number>(order.map((id) => [id, 0]))
   for (let pass = 0; pass < ids.length; pass++) {
@@ -193,10 +211,59 @@ export function layoutFlow(f: Flow): FlowLayout {
     }
     r.forEach((id, k) => col.set(id, k - (r.length - 1) / 2))
   })
-  const widest = Math.max(1, ...rows.map((r) => r.length))
-  const width = widest * CARD_W + (widest - 1) * GAP_X
-  rows.forEach((r, i) => r.forEach((id) => (at[id] = { x: width / 2 + (col.get(id) ?? 0) * (CARD_W + GAP_X) - CARD_W / 2, y: i * (CARD_H + GAP_Y) })))
-  return { at, width, height: rows.length * CARD_H + Math.max(0, rows.length - 1) * GAP_Y, back }
+  rows.forEach((r, i) => r.forEach((id) => (at[id] = { x: (col.get(id) ?? 0) * (CARD_W + GAP_X) - CARD_W / 2, y: i * (CARD_H + GAP_Y) })))
+  for (const s of f.screens) if (s.at) at[s.id] = s.at
+  const pts = Object.values(at)
+  const x0 = Math.min(0, ...pts.map((p) => p.x))
+  const y0 = Math.min(0, ...pts.map((p) => p.y))
+  const x1 = Math.max(0, ...pts.map((p) => p.x + CARD_W))
+  const y1 = Math.max(0, ...pts.map((p) => p.y + CARD_H))
+  return { at, box: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, back }
+}
+
+// ── deleting: a screen alone, or with what comes after it ──
+
+/** Every screen reached from the start (by any way, back ones too), leaving out the given screens. */
+function reached(f: Flow, gone: Set<string>): Set<string> {
+  const seen = new Set<string>()
+  const go = (id: string): void => {
+    if (seen.has(id) || gone.has(id) || !f.screens.some((s) => s.id === id)) return
+    seen.add(id)
+    for (const l of f.links) if (l.from === id) go(l.to)
+  }
+  go(f.start)
+  return seen
+}
+
+/**
+ * The screens that come after the given ones and that nothing else leads to: reached from them by ways on, and no
+ * longer reached from the start once they are gone (a Game Over others lead to as well is never among them).
+ */
+export function screensAfter(f: Flow, ids: string[]): string[] {
+  const gone = new Set(ids)
+  const back = layoutFlow(f).back
+  const still = reached(f, gone)
+  const after = new Set<string>()
+  const go = (id: string): void => {
+    for (const l of f.links) if (l.from === id && !back.has(l.id) && !gone.has(l.to) && !after.has(l.to) && !still.has(l.to)) (after.add(l.to), go(l.to))
+  }
+  for (const id of ids) go(id)
+  // the start is never taken along (it can only be after them if it was among them)
+  return f.screens.filter((s) => after.has(s.id) && s.id !== f.start).map((s) => s.id)
+}
+
+/**
+ * The edits that delete screens (with what comes after them, when asked), as one change. Whatever is left with no way
+ * from the start keeps the place it had on the map, instead of jumping into the rows.
+ */
+export function deleteOps(f: Flow, ids: string[], withAfter: boolean): FlowOp[] {
+  const all = [...new Set([...ids, ...(withAfter ? screensAfter(f, ids) : [])])].filter((id) => f.screens.some((s) => s.id === id))
+  const ops: FlowOp[] = all.map((id) => ({ op: 'remove_screen', screen: id }))
+  const rest = applyFlowOps(f, ops)
+  const still = reached(rest, new Set())
+  const was = layoutFlow(f).at
+  for (const s of rest.screens) if (!still.has(s.id) && !s.at && was[s.id]) ops.push({ op: 'update_screen', screen: s.id, at: was[s.id]! })
+  return ops
 }
 
 // ── moving a screen in the order: dragged onto a way on, it goes in between; dropped above the start, it starts ──
