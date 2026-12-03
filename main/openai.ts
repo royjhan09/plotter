@@ -594,13 +594,13 @@ export async function draftRole(input: { name: string; purpose: string }): Promi
   }
 }
 
-/** One ChatGPT call that answers with JSON (low effort, no tools). */
-export async function oneJson(instructions: string, text: string, tag: string): Promise<Record<string, unknown>> {
+/** One ChatGPT call that answers with JSON (low effort; no tools, unless it may search the web). */
+export async function oneJson(instructions: string, text: string, tag: string, web = false): Promise<Record<string, unknown>> {
   const model = await primaryModel()
   const effort = model.efforts.find((e) => e.effort === 'low')?.effort ?? model.defaultEffort
   let out = ''
   await streamRound(
-    { model: model.slug, effort, instructions, input: [toInput({ role: 'user', text })], tools: [], verbosity: 'low', tag },
+    { model: model.slug, effort, instructions, input: [toInput({ role: 'user', text })], tools: web ? [{ type: 'web_search' }] : [], verbosity: 'low', tag },
     { onDelta: (t) => (out += t), onActivity: () => undefined, onSource: () => undefined },
     AbortSignal.timeout(120_000)
   )

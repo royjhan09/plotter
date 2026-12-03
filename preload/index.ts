@@ -175,7 +175,11 @@ const api: PlotterApi = {
     tools: () => ipcRenderer.invoke('stack:tools'),
     icons: () => ipcRenderer.invoke('stack:icons'),
     dismiss: (projectId, toolId) => ipcRenderer.invoke('stack:dismiss', projectId, toolId),
-    saveKey: (partId, key) => ipcRenderer.invoke('stack:saveKey', partId, key)
+    saveKey: (partId, key) => ipcRenderer.invoke('stack:saveKey', partId, key),
+    found: () => ipcRenderer.invoke('stack:found'),
+    find: (ask, group) => ipcRenderer.invoke('stack:find', ask, group),
+    keepFound: (tool, projectId) => ipcRenderer.invoke('stack:keepFound', tool, projectId),
+    forgetFound: (id) => ipcRenderer.invoke('stack:forgetFound', id)
   },
   pixel: {
     list: () => ipcRenderer.invoke('pixel:list'),

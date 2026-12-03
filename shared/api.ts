@@ -380,6 +380,9 @@ export interface StackPartState {
 }
 
 /** A game tool as the Market shows it: how it stands on this PC, and the projects that use it. */
+/** A making tool found on the web for this user (private add-on): its fields, as the add-on defines them. */
+export type FoundTool = { id: string; name: string; group: string } & Record<string, unknown>
+
 export interface GameToolState extends StackPartState {
   usedIn: { id: string; name: string }[]
 }
@@ -1674,6 +1677,14 @@ export interface PlotterApi {
     dismiss: (projectId: string, toolId: string) => Promise<ProjectTool[]>
     /** Saves (or with null removes) a game tool's API key, from its Market page (kept encrypted on this PC). */
     saveKey: (partId: string, key: string | null) => Promise<void>
+    /** The tools this user found on the web (beyond Plotter's own), as the window adds them to its list. */
+    found: () => Promise<FoundTool[]>
+    /** ChatGPT searches the web for tools that fit an ask, in one group of the stack (up to 3, none kept yet). */
+    find: (ask: string, group: string) => Promise<FoundTool[]>
+    /** Keeps a found tool in the list (a Market plugin from now on) and uses it in the project it was found for. */
+    keepFound: (tool: FoundTool, projectId?: string) => Promise<FoundTool[]>
+    /** Takes a found tool out of the list and out of every project. */
+    forgetFound: (id: string) => Promise<FoundTool[]>
   }
   /** The pixel editor: .aseprite sprites, read and written by the window's own engine. */
   pixel: {

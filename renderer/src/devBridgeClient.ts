@@ -242,7 +242,11 @@ export function installDevBridge(): void {
       tools: () => call('stack:tools'),
       icons: () => call('stack:icons'),
       dismiss: (projectId, toolId) => call('stack:dismiss', projectId, toolId),
-      saveKey: (partId, key) => call('stack:saveKey', partId, key)
+      saveKey: (partId, key) => call('stack:saveKey', partId, key),
+      found: () => call('stack:found'),
+      find: (ask, group) => call('stack:find', ask, group),
+      keepFound: (tool, projectId) => call('stack:keepFound', tool, projectId),
+      forgetFound: (id) => call('stack:forgetFound', id)
     },
     pixel: {
       list: () => call('pixel:list'),

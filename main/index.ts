@@ -35,7 +35,7 @@ import { getUiFrame, putUiFrame, UI_FRAME_CSP } from './uiFrames'
 import { showInExplorer } from './frontExplorer'
 import { pdfHandlers } from '@private/main/pdf'
 import { addIdea, readLab, removeIdea, setLabCapture, updateIdea } from '@private/main/lab'
-import { dismissAsk, gameTools, saveToolKey, toolIcons, toolSet, useTool } from '@private/main/gameStack'
+import { dismissAsk, findTools, forgetFoundTool, foundTools, gameTools, keepFoundTool, saveToolKey, toolIcons, toolSet, useTool } from '@private/main/gameStack'
 import { createPrototype, getPrototype, paintScreen, setUpPrototype, prototypesOf, prototypeVersions, renameVersion as renameProtoVersion, restoreVersion as restoreProtoVersion, savePrototype, saveVersion as saveProtoVersion } from './prototype'
 import type { Device, Prototype } from '../shared/prototype'
 import type { Flow } from '../shared/flow'
@@ -51,7 +51,7 @@ import { addFromCatalog, addPopular, catalog, listPlugins, popular, popularIcons
 import { answerApproval, builtinApprovals, setBuiltinApproval } from '@private/main/approvals'
 import { claudeCodeAvailable, makeProjectFolder, recentFolders, suggestProjectFolder, sendMember, sendShared, sendToClaude, forgetGroup, settleStale, stopAllClaude, stopClaude } from '@private/main/claudeCode'
 import { keepRepoRules } from '@private/main/kitRules'
-import { USAGE_URL, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type BrandPatch, type PluginDetailsPatch, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest } from '../shared/api'
+import { USAGE_URL, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type BrandPatch, type PluginDetailsPatch, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool } from '../shared/api'
 
 app.setName('Plotter')
 // Interactive previews live on their own scheme/origin (see uiFrames.ts). Must be registered before ready.
@@ -308,6 +308,11 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'stack:icons': () => toolIcons(),
   'stack:dismiss': (projectId: string, toolId: string) => dismissAsk(String(projectId ?? ''), String(toolId ?? '')),
   'stack:saveKey': (partId: string, key: string | null) => saveToolKey(String(partId ?? ''), typeof key === 'string' ? key : null),
+  // tools found on the web for this user, beyond Plotter's own
+  'stack:found': () => foundTools(),
+  'stack:find': (ask: string, group: string) => findTools(String(ask ?? ''), String(group ?? '')),
+  'stack:keepFound': (tool: FoundTool, projectId?: string) => keepFoundTool(tool as never, typeof projectId === 'string' ? projectId : undefined),
+  'stack:forgetFound': (id: string) => forgetFoundTool(String(id ?? '')),
   // the pixel editor's files (the window reads and writes the sprites itself)
   'pixel:list': () => listSprites(),
   'pixel:open': (path: string) => openSprite(String(path ?? '')),

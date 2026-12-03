@@ -17029,6 +17029,48 @@ span.ts-open:hover {
 .ts-dialog-row em.on {
   color: var(--leaf);
 }
+/* a tool found on the web: why it fits, where it was confirmed, what it runs; then a search for another */
+.ts-dialog-row.found {
+  cursor: default;
+  background: var(--cream);
+}
+.ts-found-from {
+  overflow-wrap: anywhere;
+}
+.ts-found-from code {
+  font-size: var(--type-2xs);
+}
+.ts-find {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--sand);
+}
+.ts-find input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--sand);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--role-body);
+}
+.ts-find input:focus {
+  outline: 0;
+  border-color: var(--focus);
+}
+.ts-found-none,
+.ts-found-err {
+  margin: 8px 2px 0;
+  color: var(--muted);
+  font-size: var(--role-desc);
+}
+.ts-found-err {
+  color: var(--bad);
+}
 /* what Claude Code asked for and still needs setting up: a card above the message box, one action per tool */
 .asked-tools {
   display: flex;

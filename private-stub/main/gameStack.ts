@@ -1,4 +1,4 @@
-import type { GameToolState, ProjectKind, ProjectTool } from '../../shared/api'
+import type { FoundTool, GameToolState, ProjectKind, ProjectTool } from '../../shared/api'
 
 /** Public stand-in for making tools (private add-on): switched off. */
 
@@ -13,3 +13,9 @@ export const saveToolKey = (_id: string, _key: string | null): void => {
 }
 export const toolIcons = async (): Promise<Record<string, string>> => ({})
 export const dismissAsk = async (_projectId: string, _toolId: string): Promise<ProjectTool[]> => []
+export const foundTools = (): FoundTool[] => []
+export const findTools = async (_ask: string, _group: string): Promise<FoundTool[]> => []
+export const keepFoundTool = async (_tool: never, _projectId?: string): Promise<FoundTool[]> => {
+  throw new Error('Making tools are part of the private add-ons.')
+}
+export const forgetFoundTool = (_id: string): FoundTool[] => []
