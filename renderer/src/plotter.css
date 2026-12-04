@@ -7985,7 +7985,36 @@ body.resizing-side webview {
   color: var(--muted);
   font-size: var(--role-body);
 }
+/* the Lab's tabs: whole labels that wrap as a piece, each count a pill in its tab's hue */
+.lab-tabs {
+  flex-wrap: wrap;
+}
+.lab-tabs > button:not(.btn) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.lab-tabs > button.on {
+  border-bottom-color: var(--kind);
+}
+.lab-tab-n {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--kind) 14%, var(--surface));
+  color: color-mix(in srgb, var(--kind) 80%, #000);
+  font-size: var(--type-2xs);
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+.lab-tabs > button.on .lab-tab-n {
+  background: var(--kind);
+  color: #fff;
+}
 .lab-capture {
+  white-space: nowrap;
   margin-left: auto;
   display: inline-flex;
   align-items: center;
@@ -8008,29 +8037,17 @@ body.resizing-side webview {
   margin: 0;
   max-width: 420px;
 }
-.lab-empty-icon {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 14px;
-  background: var(--surface);
-  border: 1px solid var(--sand);
-  color: var(--ink);
-}
 .lab-list {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 .lab-card {
+  --kind: #1098ad;
   padding: 16px 18px;
-  border: 1px solid var(--sand);
+  border: 1px solid color-mix(in srgb, var(--kind) 22%, var(--sand));
   border-radius: 14px;
-  background: var(--surface);
-}
-.lab-card.is-running {
-  border-color: var(--orange-soft);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--kind) 6%, var(--surface)), var(--surface) 70%);
 }
 .lab-card.is-dismissed {
   opacity: 0.75;
@@ -8076,12 +8093,8 @@ body.resizing-side webview {
 .lab-card:hover .lab-x {
   opacity: 1;
 }
-/* a suggestion: what it becomes (its kind's tile and a pill in its hue, --kind), how it would be built, and where it
-   was learned */
-.lab-card.is-suggestion {
-  border-color: color-mix(in srgb, var(--kind) 22%, var(--sand));
-  background: linear-gradient(180deg, color-mix(in srgb, var(--kind) 6%, var(--surface)), var(--surface) 70%);
-}
+/* every card leads with a tile in its hue (--kind): what a suggestion becomes, a test's verdict, or an idea to test;
+   the pill by its name says the same in words */
 .lab-kind {
   display: inline-block;
   margin-left: 8px;
@@ -8196,23 +8209,24 @@ body.resizing-side webview {
 .lab-build select.lab-task {
   resize: none;
 }
-/* the sheet's kinds: each a tile of its icon and hue; the picked one fills with its hue's tint */
-.lab-build .lab-kinds button {
+/* a sheet's choices (what it becomes, how to test it): each a tile of its icon and hue; the picked one fills with its
+   hue's tint */
+.lab-plan .lab-kinds button {
   flex-direction: row;
   align-items: flex-start;
   gap: 10px;
   transition: border-color 0.12s, background-color 0.12s, transform 0.12s;
 }
-.lab-build .lab-kinds button:hover {
+.lab-plan .lab-kinds button:hover {
   border-color: color-mix(in srgb, var(--kind) 45%, var(--sand));
   transform: translateY(-1px);
 }
-.lab-build .lab-kinds button.on {
+.lab-plan .lab-kinds button.on {
   border-color: var(--kind);
   background: color-mix(in srgb, var(--kind) 10%, var(--surface));
   box-shadow: inset 0 0 0 1px var(--kind);
 }
-.lab-build .lab-kinds button.on b {
+.lab-plan .lab-kinds button.on b {
   color: color-mix(in srgb, var(--kind) 85%, #000);
 }
 .lab-kinds button .lab-kind-tile {
@@ -8240,7 +8254,8 @@ body.resizing-side webview {
   font-weight: var(--role-label-weight);
   color: var(--muted);
 }
-.lab-fields .lab-task:focus {
+.lab-plan .lab-task:focus,
+.lab-arm input:focus {
   outline: none;
   border-color: var(--kind);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--kind) 18%, transparent);
@@ -8256,41 +8271,9 @@ body.resizing-side webview {
   font-weight: 600;
   color: color-mix(in srgb, var(--kind) 80%, #000);
 }
-.lab-badge {
-  flex: none;
-  display: grid;
-  place-items: center;
-  min-width: 34px;
-  height: 34px;
-  padding: 0 8px;
-  border-radius: 10px;
-  background: var(--paper);
-  border: 1px solid var(--sand);
-  color: var(--ink);
-  font-size: var(--type-xs);
-  font-weight: 700;
-  white-space: nowrap;
-}
-.lab-badge.good {
-  background: #e6f4ea;
-  border-color: #b7dfc2;
-  color: #1e7b3a;
-}
-.lab-badge.mid {
-  background: #fff4e0;
-  border-color: #f3d39a;
-  color: #9a5b00;
-}
-.lab-badge.bad {
-  background: #fde8e8;
-  border-color: #f3bcbc;
-  color: #b42318;
-}
-.lab-badge.none {
-  color: var(--muted);
-}
-.lab-badge.run {
-  border-color: var(--orange-soft);
+.lab-kind-tile .lab-spin {
+  border-color: rgba(255, 255, 255, 0.4);
+  border-top-color: #fff;
 }
 .lab-spin {
   width: 14px;
@@ -8320,7 +8303,8 @@ body.resizing-side webview {
   font-style: normal;
   padding: 2px 9px;
   border-radius: 999px;
-  border: 1px dashed var(--sand-strong);
+  border: 1px dashed color-mix(in srgb, var(--kind) 45%, var(--sand-strong));
+  background: color-mix(in srgb, var(--kind) 7%, var(--surface));
 }
 .lab-running {
   display: flex;
@@ -8330,7 +8314,7 @@ body.resizing-side webview {
   margin: 12px 0 0 46px;
   padding: 8px 10px 8px 12px;
   border-radius: 10px;
-  background: var(--orange-tint);
+  background: color-mix(in srgb, var(--kind) 12%, var(--surface));
   font-size: var(--type-sm);
 }
 .lab-error {
@@ -8398,7 +8382,7 @@ body.resizing-side webview {
   background: var(--sand);
 }
 .lab-score i.on {
-  background: var(--ink);
+  background: #f59f00;
 }
 .lab-dim {
   color: var(--muted);
@@ -8413,14 +8397,14 @@ body.resizing-side webview {
   margin: 0 0 10px;
   padding: 10px 12px;
   border-radius: 10px;
-  background: var(--paper);
+  background: color-mix(in srgb, #f59f00 12%, var(--surface));
 }
 .lab-missed h4 {
   margin: 0 0 4px;
   font-size: var(--type-xs);
   text-transform: uppercase;
   letter-spacing: 0.03em;
-  color: var(--muted);
+  color: #9a5b00;
 }
 .lab-missed ul {
   margin: 0;
@@ -8542,8 +8526,9 @@ body.resizing-side webview {
   cursor: pointer;
 }
 .lab-members button.on {
-  border-color: var(--ink);
-  color: var(--ink);
+  border-color: var(--kind);
+  background: color-mix(in srgb, var(--kind) 10%, var(--surface));
+  color: color-mix(in srgb, var(--kind) 85%, #000);
   font-weight: 600;
 }
 .lab-add-way {
@@ -8552,11 +8537,16 @@ body.resizing-side webview {
 }
 .lab-plan-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 .lab-estimate {
-  flex: 1;
+  flex: 1 1 260px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
   font-size: var(--type-sm);
 }
 
