@@ -140,7 +140,7 @@ export type LookKey = keyof typeof LOOK
 export const hueStyle = (hue: string): CSSProperties => ({ '--kind': hue }) as CSSProperties
 
 /** An icon on a tile of its hue (white line, soft two-tone gradient); a green tick once done, a spinner while running. */
-export function Tile({ look, size = 'md', done, spin }: { look: Look; size?: 'xs' | 'sm' | 'md' | 'lg'; done?: boolean; spin?: boolean }): JSX.Element {
+export function Tile({ look, size = 'md', done, spin }: { look: Look; size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl'; done?: boolean; spin?: boolean }): JSX.Element {
   return (
     <span className={`hue-tile is-${size}`} style={hueStyle(look.hue)} aria-hidden>
       {spin ? (

@@ -7985,6 +7985,15 @@ body.resizing-side webview {
   width: 23px;
   height: 23px;
 }
+.hue-tile.is-xl {
+  width: 58px;
+  height: 58px;
+  border-radius: 14px;
+}
+.hue-tile.is-xl svg {
+  width: 30px;
+  height: 30px;
+}
 .hue-tile.is-sm {
   width: 26px;
   height: 26px;
@@ -9530,6 +9539,24 @@ webview.bp-page:not(.on) {
 }
 .mk2-line .mk2-text b {
   font-weight: 400;
+}
+/* a workflow's step on its Market page: its number on a round tint of the workflow hue */
+.mk2-step-n {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--kind) 16%, var(--surface));
+  color: color-mix(in srgb, var(--kind) 70%, var(--ink));
+  font-size: var(--type-xs);
+  font-weight: 600;
+}
+.mk2-crumb-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .mk2-line.more .mk2-text span {
   font-size: var(--role-desc);
