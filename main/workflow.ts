@@ -1072,14 +1072,15 @@ export function workflowTools(startId: string, openCopy?: string): LocalTool[] {
     {
       name: 'use_tree',
       description: "Work on one of the user's trees (listed in Your trees) instead of this new, empty workflow, on the user's yes: this one is removed, the diagram shows the tree, and your tools work on it. Returns the tree.",
-      parameters: { type: 'object', properties: { id: { type: 'string', description: "The tree's id." } }, required: ['id'] },
+      parameters: { type: 'object', properties: { tree: { type: 'string', description: "The tree's id or its title." } }, required: ['tree'] },
       label: () => 'Opening the tree…',
       run: async (args) => {
         try {
           const from = load()
-          const to = getWorkflow(str(args['id'], 40))
-          if (!to || to.id === from.id) throw new Error(`No tree ${str(args['id'], 40)}.`)
           if (!isBlank(from)) throw new Error('This workflow has steps already: only a new, empty one is swapped for a tree.')
+          const to = findTree(from, str(args['tree'], 160))
+          // not found: the trees, so it can pick again in this reply (the list went only with the first reply)
+          if (!to) return { output: JSON.stringify({ error: `No tree "${str(args['tree'], 160)}". The user's trees:\n${treesBeside(from).slice(0, TREES_MAX).map(treeLine).join('\n')}` }) }
           removeWorkflow(from.id)
           workflowId = to.id
           active = to.copies[0]?.id
@@ -1104,6 +1105,20 @@ function areasInUse(workflowId: string): string[] {
   return wf ? [...new Set(treesBeside(wf).map((w) => w.area).filter((a): a is string => !!a))] : []
 }
 
+/** A tree named by its id or its title (exactly, else the one title that contains it). */
+function findTree(from: Workflow, want: string): Workflow | undefined {
+  const trees = treesBeside(from)
+  const w = want.trim().replace(/^["“]|["”]$/g, '').toLowerCase()
+  if (!w) return undefined
+  const hit = trees.find((t) => t.id.toLowerCase() === w || t.title.toLowerCase() === w)
+  if (hit) return hit
+  const some = trees.filter((t) => t.title.toLowerCase().includes(w))
+  return some.length === 1 ? some[0] : undefined
+}
+
+/** One tree in a line, as the mapper reads it. */
+const treeLine = (w: Workflow): string => `${w.id} "${w.title}"${w.area ? ` · ${w.area}` : ''}${w.routes?.length ? ` · ${w.routes.length} route${w.routes.length > 1 ? 's' : ''}` : ''}${w.goal ? ` · ${w.goal.slice(0, 100)}` : ''}`
+
 /** At most this many trees are listed to the mapper. */
 export const TREES_MAX = 30
 
@@ -1117,9 +1132,8 @@ export function treesNote(workflowId: string): string {
   const trees = treesBeside(wf)
   if (!trees.length) return ''
   const areas = [...new Set(trees.map((w) => w.area).filter(Boolean))]
-  const line = (w: Workflow): string => `${w.id} "${w.title}"${w.area ? ` · ${w.area}` : ''}${w.routes?.length ? ` · ${w.routes.length} route${w.routes.length > 1 ? 's' : ''}` : ''}${w.goal ? ` · ${w.goal.slice(0, 100)}` : ''}`
   return `Your trees (the user's workflows, newest first${trees.length > TREES_MAX ? `; ${TREES_MAX} of ${trees.length}` : ''}). If one covers what they ask for, name it and ask: follow a route of it, add a branch to it (use_tree, then draw), or start a new tree. Ask before drawing anything.
-${trees.slice(0, TREES_MAX).map(line).join('\n')}${areas.length ? `\nTypes of work in use (reuse one with set_goal): ${areas.join(', ')}` : ''}`
+${trees.slice(0, TREES_MAX).map(treeLine).join('\n')}${areas.length ? `\nTypes of work in use (reuse one with set_goal): ${areas.join(', ')}` : ''}`
 }
 
 /** How ChatGPT offers the mapper: one block at the end of a reply that Plotter reads and hides, shown as a button. */

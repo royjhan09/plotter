@@ -41,7 +41,10 @@ describe('trees: offering one the user has before a new map', () => {
   it('use_tree swaps the empty map for the tree, and the tools then work on the tree', async () => {
     const fresh = createWorkflow({ title: 'Another' })
     const tools = workflowTools(fresh.id)
-    const r = await run(tools, 'use_tree', { id: tree.id })
+    // not found: the trees come back, so it can pick again in the same reply
+    expect(JSON.parse((await run(tools, 'use_tree', { tree: 'Board game' })).output).error).toContain(`${tree.id} "Mobile game"`)
+    // by its title, as the mapper named it in the chat
+    const r = await run(tools, 'use_tree', { tree: '“Mobile game”' })
     expect(r.run?.switch).toEqual({ from: fresh.id, to: tree.id })
     expect(r.output).toContain('Art style?')
     expect(getWorkflow(fresh.id)).toBeNull()
@@ -54,7 +57,7 @@ describe('trees: offering one the user has before a new map', () => {
     const drawn = createWorkflow({ title: 'Drawn' })
     editWorkflow(drawn.id, [{ op: 'add', copyId: 'c1', node: { id: 's1', label: 'Write it', kind: 'step' } }], 'user')
     const tools = workflowTools(drawn.id)
-    expect((await run(tools, 'use_tree', { id: tree.id })).output).toContain('steps already')
+    expect((await run(tools, 'use_tree', { tree: tree.id })).output).toContain('steps already')
     expect(getWorkflow(drawn.id)).not.toBeNull()
     expect(JSON.parse((await run(tools, 'set_goal', { area: 'Mobile games' })).output).types_in_use).toEqual(['Mobile game'])
   })
