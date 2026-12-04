@@ -318,6 +318,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       setChat(null)
       setDraft('')
       setAttachments([])
+      // a new chat here has no diagram: the one beside belonged to the chat that was here
+      if (!p.bubble && workflowRef.current) closeWorkflow.current()
       return
     }
     let live = true
