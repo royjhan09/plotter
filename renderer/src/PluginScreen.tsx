@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PluginCall, PluginInfo } from '../../shared/api'
+import { askDraft } from './draft'
 import { SplitHandle } from './SplitHandle'
 import { currentTheme } from './theme'
 
@@ -36,7 +37,7 @@ export function PluginScreen({ target }: { target: PluginScreenTarget }): React.
       const answer = (r: { result?: unknown; error?: string }): void => win.postMessage({ plotter: { id: m.id, ...r } }, '*')
       if (m.kind === 'draft') {
         // the screen fills the message box; the user reads it and sends it
-        window.dispatchEvent(new CustomEvent('plotter-draft', { detail: { chatId: target.chatId, text: String(m['text'] ?? '').slice(0, 20000) } }))
+        askDraft(target.chatId, String(m['text'] ?? '').slice(0, 20000))
         return answer({ result: true })
       }
       // its own chat only: what the screen says about a chat is not used

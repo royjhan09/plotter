@@ -61,4 +61,15 @@ describe('trees: offering one the user has before a new map', () => {
     expect(getWorkflow(drawn.id)).not.toBeNull()
     expect(JSON.parse((await run(tools, 'set_goal', { area: 'Mobile games' })).output).types_in_use).toEqual(['Mobile game'])
   })
+
+  it('combining: reads the other tree by title, and deletes it only through retire_tree', async () => {
+    const other = createWorkflow({ title: 'Sprites for the platformer' })
+    editWorkflow(other.id, [{ op: 'add', copyId: 'c1', node: { id: 's1', label: 'Buy a pack', kind: 'step' } }], 'user')
+    const tools = workflowTools(tree.id)
+    expect((await run(tools, 'read_tree', { tree: 'Sprites for the platformer' })).output).toContain('Buy a pack')
+    expect(getWorkflow(other.id)).not.toBeNull()
+    expect(JSON.parse((await run(tools, 'retire_tree', { tree: tree.id })).output).error).toBeTruthy()
+    expect(JSON.parse((await run(tools, 'retire_tree', { tree: other.id })).output).deleted).toBe('Sprites for the platformer')
+    expect(getWorkflow(other.id)).toBeNull()
+  })
 })

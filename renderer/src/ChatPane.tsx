@@ -35,6 +35,7 @@ import { BUILD_ASK, BuildIcon, BuildPanel, type BuildStep } from './Build'
 import { takeBuild } from './buildOpen'
 import { BoardIcon, BoardPanel } from './Board'
 import { setPaneSlot } from './paneSlot'
+import { onDraft, takeDraft } from './draft'
 // the prototype panel loads the first time one opens (not with the app)
 
 const api = window.plotter
@@ -174,17 +175,15 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     load()
     return api.plugins.onChanged(load)
   }, [])
-  // a plugin screen beside this chat fills the message box (the user reads it and sends it)
+  // a message put ready for this chat elsewhere (a plugin screen beside it, the Market's Combine with…) fills the
+  // message box, now or when the chat opens (the user reads it and sends it)
   const chatIdRef = useRef(p.chatId)
   chatIdRef.current = p.chatId
+  useEffect(() => onDraft(() => chatIdRef.current, setDraft), [])
   useEffect(() => {
-    const fill = (e: Event): void => {
-      const d = (e as CustomEvent<{ chatId?: string; text: string }>).detail
-      if ((d.chatId ?? null) === chatIdRef.current) setDraft(d.text)
-    }
-    window.addEventListener('plotter-draft', fill)
-    return () => window.removeEventListener('plotter-draft', fill)
-  }, [])
+    const t = takeDraft(p.chatId)
+    if (t !== null) setDraft(t)
+  }, [p.chatId])
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [pending, setPending] = useState<{ requestId: string; chatId: string } | null>(null)
   const [activity, setActivity] = useState<string | null>(null)

@@ -1,6 +1,7 @@
 import { useContext } from 'react'
 import { IDEA_BECOMES, type IdeaBecomes } from '../../shared/api'
 import { BECOMES_LOOK, Tile, hueStyle } from './hue'
+import { askDraft } from './draft'
 import { KitScope } from './kitScope'
 
 /**
@@ -59,7 +60,7 @@ export function Takeaways({ src }: { src: string }): React.JSX.Element {
   const { chatId } = useContext(KitScope)
   const items = parseTakeaways(src)
   if (!items) return <pre className="takeaways-raw">{src}</pre>
-  const draft = (text: string): void => void window.dispatchEvent(new CustomEvent('plotter-draft', { detail: { chatId: chatId ?? undefined, text } }))
+  const draft = (text: string): void => askDraft(chatId ?? undefined, text)
   return (
     <div className="takeaways">
       {items.map((t, i) => {

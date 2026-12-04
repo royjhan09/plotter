@@ -9553,6 +9553,68 @@ webview.bp-page:not(.on) {
   font-size: var(--type-xs);
   font-weight: 600;
 }
+/* a workflow's page: Combine with… lists the workflows that can be grafted into it */
+.mk2-combine {
+  top: calc(100% + 6px);
+  bottom: auto;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.mk2-combine .pop-item {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.mk2-combine .pop-item b {
+  font-weight: 600;
+  font-size: var(--role-name);
+}
+.mk2-combine .pop-item span {
+  font-size: var(--role-desc);
+  color: var(--muted);
+}
+/* Tried and crossed out: a fold, closed until asked for */
+.mk2-fold > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.mk2-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.mk2-fold > summary::after {
+  content: '›';
+  display: inline-block;
+  margin-left: 8px;
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.mk2-fold[open] > summary::after {
+  transform: rotate(90deg);
+}
+.mk2-fold s {
+  color: var(--muted);
+}
+/* a value on the Info list edited in place: plain text until pointed at or typed into */
+.mk2-inline {
+  width: 100%;
+  max-width: 260px;
+  padding: 2px 6px;
+  margin: -3px -6px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  transition: border-color 0.15s, background 0.15s;
+}
+.mk2-inline:hover {
+  border-color: var(--line);
+}
+.mk2-inline:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--surface);
+}
 .mk2-crumb-step {
   display: inline-flex;
   align-items: center;

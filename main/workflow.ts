@@ -1089,6 +1089,37 @@ export function workflowTools(startId: string, openCopy?: string): LocalTool[] {
           return fail(e)
         }
       }
+    },
+    {
+      name: 'read_tree',
+      description: "Read another of the user's trees (to combine it into this one), by its id or title.",
+      parameters: { type: 'object', properties: { tree: { type: 'string' } }, required: ['tree'] },
+      label: () => 'Reading the other tree…',
+      run: async (args) => {
+        try {
+          const other = findTree(load(), str(args['tree'], 160))
+          if (!other) return { output: JSON.stringify({ error: `No tree "${str(args['tree'], 160)}". The user's trees:\n${treesBeside(load()).slice(0, TREES_MAX).map(treeLine).join('\n')}` }) }
+          return { output: compactWorkflow(other).slice(0, 12000) }
+        } catch (e) {
+          return fail(e)
+        }
+      }
+    },
+    {
+      name: 'retire_tree',
+      description: "Delete another of the user's trees once it was combined into this one: only when the user says to delete it, in this chat.",
+      parameters: { type: 'object', properties: { tree: { type: 'string' } }, required: ['tree'] },
+      label: () => 'Deleting the other tree…',
+      run: async (args) => {
+        try {
+          const other = findTree(load(), str(args['tree'], 160))
+          if (!other) throw new Error(`No tree "${str(args['tree'], 160)}".`)
+          removeWorkflow(other.id)
+          return { output: JSON.stringify({ ok: true, deleted: other.title }), run: { kind: 'workflow', title: `Deleted “${other.title}”`, output: workflowId } }
+        } catch (e) {
+          return fail(e)
+        }
+      }
     }
   ]
 }
