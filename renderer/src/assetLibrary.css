@@ -139,7 +139,7 @@
   padding: 0 0 0 2px;
   border: 0;
   border-radius: 50%;
-  background: var(--orange);
+  background: var(--kind, var(--orange));
   color: #fff;
   cursor: pointer;
 }

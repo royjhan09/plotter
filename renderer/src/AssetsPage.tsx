@@ -104,8 +104,8 @@ export function AssetsPage({ start, toast, onLibrary }: { start: AssetKind | nul
           ))}
           {ai.button}
         </div>
-        <div className={`ap-body ${picked ? 'with-card' : ''}`}>
-          <div className="ap-groups" style={hueStyle(ASSET_LOOK[kind].hue)}>
+        <div className={`ap-body ${picked ? 'with-card' : ''}`} style={hueStyle(ASSET_LOOK[kind].hue)}>
+          <div className="ap-groups">
             {shown.length === 0 && <p className="assets-none">{query ? 'Nothing matches' : 'None yet: drop files here'}</p>}
             {groups.map((g) => (
               <section key={g.area || 'found'} className="ap-group">

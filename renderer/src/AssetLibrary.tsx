@@ -3,7 +3,7 @@ import { ART_STYLES, ASSET_KINDS, DEFAULT_SOUND, GAME_MOMENTS, isLicenceFile, li
 import type { Prototype } from '../../shared/prototype'
 import { playAsset, playSynth } from './sfx'
 import './assetLibrary.css'
-import { ASSET_LOOK, HueTab } from './hue'
+import { ASSET_LOOK, HueTab, hueStyle } from './hue'
 
 /**
  * The asset library beside a prototype: search it, pick a kind (pieces, pictures, sounds, music, voice) and drag what you
@@ -156,7 +156,7 @@ export function AssetsPanel({ proto, onClose, onPlace, onSounds, toast, startKin
         </span>
       )}
       {kind === 'sound' && !query.trim() && <GameSounds proto={proto} onSounds={onSounds} toast={toast} tick={tick} />}
-      <div className="assets-list">
+      <div className="assets-list" style={hueStyle(ASSET_LOOK[kind].hue)}>
         {drafts
           .filter((d) => (draws ? d.kind === 'picture' : d.kind === kind))
           .map((d) => (
