@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyEdit, branchOf, crossEdits, crossRun, crossedOut, firstStep, forkOf, liveCopy, moveRun, newRun, type Crossed, type Workflow, type WorkflowCopy } from './workflow'
+import { applyEdit, branchOf, checkBrief, compactWorkflow, crossEdits, crossRun, crossedOut, firstStep, followNote, forkOf, liveCopy, moveRun, newRun, type Crossed, type Workflow, type WorkflowCopy } from './workflow'
 
 // Idea → Art style? → (bought) Buy a pack → Import → Ship
 //                   → (made)   Draw sprites → Import
@@ -99,5 +99,20 @@ describe('a workflow as a tree', () => {
     const wf: Workflow = { id: 'w', title: 't', goal: '', copies: [c], log: [], version: 0, seq: 30, createdAt: 0, updatedAt: 0 }
     applyEdit(wf, { op: 'edge', copyId: 'c1', edgeId: 'e3', patch: { crossed: null } })
     expect(liveCopy(wf.copies[0]!).nodes.map((n) => n.id)).toContain('s4')
+  })
+  it('Plotter reads the crossed-out ways only at the fork the run is on, and the mapper sees them marked', () => {
+    const r = crossEdits(copy(), 's4', crossed, ids())!
+    const c = play(copy(), r)
+    const wf: Workflow = { id: 'w', title: 'Game', goal: '', copies: [c], log: [], version: 1, seq: 30, createdAt: 0, updatedAt: 0 }
+    let run = moveRun(newRun('r1', copy(), 1), copy(), { state: 'done', way: 'e3', now: 2 })
+    run = crossRun(run, c, 's4', r.forkId, 3)
+    const at = followNote(wf, run, (x) => x)
+    expect(at).toContain('Crossed out here: "made": No image key (worth trying again if an image key)')
+    expect(at).toContain('Next: "Buy a pack"')
+    expect(at).not.toContain('Ways on')
+    expect(checkBrief(wf, run, (x) => x)).toContain('Crossed out here (never reroute to it): "made"')
+    const on = moveRun(run, c, { state: 'done', now: 4 })
+    expect(followNote(wf, on, (x) => x)).not.toContain('Crossed out')
+    expect(compactWorkflow(wf)).toContain('s2→s4 "made" (crossed out: No image key; worth trying again if an image key)')
   })
 })

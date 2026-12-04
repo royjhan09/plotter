@@ -10,6 +10,7 @@ import type { LocalTool } from './openai'
 import {
   crossEdits,
   crossRun,
+  liveCopy,
   runStepId,
   applyEdit,
   changeNote,
@@ -511,7 +512,7 @@ export function followSetup(workflowId: string, runId: string, by: string, check
         const verdict: Verdict = args['verdict'] === 'done' || args['verdict'] === 'change' ? args['verdict'] : 'not_yet'
         const at = runPlace(r, c).node?.id ?? runPlace(r, c).from?.id
         const want = str(args['way'], 80).toLowerCase()
-        const way = at && want ? waysOut(c, at).find((x) => x.edge.id.toLowerCase() === want || wayLabel(x).toLowerCase() === want || x.to.label.toLowerCase() === want) : undefined
+        const way = at && want ? waysOut(liveCopy(c), at).find((x) => x.edge.id.toLowerCase() === want || wayLabel(x).toLowerCase() === want || x.to.label.toLowerCase() === want) : undefined
         const wantTo = str(args['to'], 80).toLowerCase()
         const to = wantTo ? c.nodes.find((n) => n.id.toLowerCase() === wantTo || n.label.toLowerCase() === wantTo) : undefined
         const d = args['detour'] && typeof args['detour'] === 'object' ? (args['detour'] as Record<string, unknown>) : undefined

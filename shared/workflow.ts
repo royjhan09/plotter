@@ -460,6 +460,13 @@ export function liveCopy(c: WorkflowCopy): WorkflowCopy {
 export const crossedOut = (c: WorkflowCopy, nodeId: string): { edge: WorkflowEdge; to?: WorkflowNode }[] =>
   c.edges.filter((e) => e.from === nodeId && e.crossed).map((edge) => ({ edge, to: c.nodes.find((n) => n.id === edge.to) }))
 
+/** A reason without its closing full stop, to sit inside a line. */
+const bare = (t: string): string => t.trim().replace(/[.\s]+$/, '')
+
+/** The ways crossed out of a step, one line each, as Plotter reads them (only at the fork a run is on). */
+export const crossedLines = (c: WorkflowCopy, nodeId: string): string[] =>
+  crossedOut(c, nodeId).map(({ edge: e, to }) => `"${e.label || to?.label || e.to}": ${bare(e.crossed!.why)}${e.crossed!.unless ? ` (worth trying again if ${e.crossed!.unless})` : ''}`)
+
 /**
  * The fork a step hangs from: the nearest decision above it, and its way that leads to the step. None when the step
  * is on a straight line (nothing to choose between above it).
@@ -602,7 +609,7 @@ export function judgeRun(run: FollowRun, c: WorkflowCopy, j: Judgement, now: num
   st.checks = [...(st.checks ?? []), check].slice(-CHECKS_PER_STEP)
   delete st.wait
   next.steps[at] = st
-  const ways = runPlace(next, c).node ? waysOut(c, at) : []
+  const ways = runPlace(next, c).node ? waysOut(liveCopy(c), at) : []
   const way = j.way ? ways.find((w) => w.edge.id === j.way) : undefined
   const step = placeChecked(next, c)
   const rule = step ? ruleFor(step, rules) : undefined
@@ -696,7 +703,7 @@ export function offerStateRun(run: FollowRun, offerId: string, state: 'taken' | 
 export const wayLabel = (w: { edge: WorkflowEdge; to: WorkflowNode }): string => w.edge.label || w.to.label
 
 /** How a role works a step of a followed workflow: fixed, so it is sent with the cached instructions (followNote says where it is). */
-export const FOLLOW_GUIDE = 'Guide the user through this step in a short reply that ends with the choice in front of them. When the step is yours or another AI role\'s, offer to do it and do it once they say yes. You never decide a step is done: that is the Overseer\'s call, made against what done looks like and what really happened. When you have finished the work of a step, show what you made and call step_finished (with any doubt you have); the Overseer then checks it. When you tried and cannot finish it (a run keeps failing, something you need cannot be had), say so and call step_blocked with why: never pass off a stand-in as the real thing. Keep something worth remembering about this step with follow_note, and record with follow_off what the user does that the map does not have: that is fine, never steer them back.'
+export const FOLLOW_GUIDE = 'Guide the user through this step in a short reply that ends with the choice in front of them. When the step is yours or another AI role\'s, offer to do it and do it once they say yes. You never decide a step is done: that is the Overseer\'s call, made against what done looks like and what really happened. When you have finished the work of a step, show what you made and call step_finished (with any doubt you have); the Overseer then checks it. When you tried and cannot finish it (a run keeps failing, something you need cannot be had), say so and call step_blocked with why: never pass off a stand-in as the real thing. Keep something worth remembering about this step with follow_note, and record with follow_off what the user does that the map does not have: that is fine, never steer them back. A way crossed out here was tried and failed, and the user does not see it: never suggest it; if what would make it worth trying again now holds (a key saved, a tool set up, the user says so), say so once and let them decide.'
 
 /** How the Overseer judges: fixed, so it is cached (checkBrief says what it is judging). */
 export const OVERSEER_GUIDE = `You are checking a step of a workflow the user is following. Judge only this step: its own result, against its done when (without one, against what the step's name asks for), from the evidence in this chat (what was made and shown, numbers, files, what the user said), never on a claim that it is done. Proof is only what Plotter recorded (the brief lists it, and pictures come attached): a role saying it made, ran or checked something is not proof. When the proof this step needs is not recorded, it is not yet, and missing names the proof needed (the run, the picture, the file). Judge as strictly as the brief says. Work that belongs to a later step is never missing here: name it in before_next. After a not yet, judge again against what you named then, and add something new only when it is broken or risky. Record your verdict with judge_step, which ends your reply (its reply is what the user reads, so write nothing before it):
@@ -802,12 +809,15 @@ export function followNote(wf: Workflow, run: FollowRun, roleName: (id: string) 
   if (k) lines.push(`The Overseer's last check of it: ${checkLine(k)}`)
   for (const n of (run.at ? (run.steps[run.at]?.notes ?? []) : []).slice(-3)) lines.push(`Note on it so far: ${n.text}`)
   if (step && !detour) {
-    const ways = waysOut(c, step.id)
+    const live = liveCopy(c)
+    const ways = waysOut(live, step.id)
+    const crossed = crossedLines(c, step.id)
     if (ways.length > 1) lines.push(`Ways on: ${ways.map((w) => `${wayLabel(w)} → "${w.to.label}"${w.edge.tradeoff ? ` (gives up: ${w.edge.tradeoff})` : ''}`).join('; ')}.`)
     else if (ways.length === 1) {
-      const after = waysOut(c, ways[0]!.to.id)[0]?.to
+      const after = waysOut(live, ways[0]!.to.id)[0]?.to
       lines.push(`Next: "${ways[0]!.to.label}"${after ? `, then "${after.label}"` : ''}.`)
-    } else lines.push('This is the last step.')
+    } else lines.push(crossed.length ? 'No way on is left here: a new way needs drawing (the user can ask the Workflow mapper).' : 'This is the last step.')
+    for (const l of crossed) lines.push(`Crossed out here: ${l}`)
   }
   return lines.join('\n')
 }
@@ -842,7 +852,8 @@ export function checkBrief(wf: Workflow, run: FollowRun, roleName: (id: string) 
   for (const o of run.offMap.filter((x) => x.at >= since).slice(-4)) lines.push(`Off the map meanwhile: ${o.text}`)
   const step = node ?? from
   if (step) {
-    const ways = waysOut(c, step.id)
+    const ways = waysOut(liveCopy(c), step.id)
+    for (const l of crossedLines(c, step.id)) lines.push(`Crossed out here (never reroute to it): ${l}`)
     if (ways.length > 1) lines.push(`Ways on (ids for judge_step way): ${ways.map((w) => `${w.edge.id} ${wayLabel(w)} → "${w.to.label}"${w.edge.tradeoff ? ` (gives up: ${w.edge.tradeoff})` : ''}`).join('; ')}.`)
     else if (ways[0]) lines.push(`Next step: ${stepBrief(ways[0].to, roleName)}`)
   }
@@ -1119,10 +1130,13 @@ export function stepLine(n: WorkflowNode): string {
   return [`${n.id} ${n.label}`, n.kind !== 'step' ? n.kind : '', n.who ? `who: ${n.who}` : '', n.tool ? `tool: ${n.tool}` : '', n.roles?.length ? `roles: ${n.roles.join(', ')}` : '', n.doneWhen ? `done when: ${n.doneWhen}` : '', n.proof ? `proof: ${n.proof}` : '', n.rule?.signOff === 'after' ? 'yours after' : '', measureText(n.measures), n.tips?.length ? `${n.tips.length} tip${n.tips.length > 1 ? 's' : ''}` : '', n.ideas?.length ? `${n.ideas.length} idea${n.ideas.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' | ')
 }
 
+/** A crossed-out link as the mapper reads it: hidden from the user, never drawn or suggested again. */
+const crossedMark = (x?: Crossed): string => (x ? ` (crossed out: ${bare(x.why)}${x.unless ? `; worth trying again if ${x.unless}` : ''})` : '')
+
 /** One copy in a few lines: a line per step (id, name, kind, who, tool, measures), then the links. */
 export function compactCopy(c: WorkflowCopy): string {
   const steps = c.nodes.map(stepLine)
-  const links = c.edges.map((e) => `${e.from}→${e.to}${e.loop ? ' (back)' : ''}${e.label ? ` "${e.label}"` : ''}${e.tradeoff ? ` (gives up: ${e.tradeoff})` : ''}`)
+  const links = c.edges.map((e) => `${e.from}→${e.to}${e.loop ? ' (back)' : ''}${e.label ? ` "${e.label}"` : ''}${e.tradeoff ? ` (gives up: ${e.tradeoff})` : ''}${crossedMark(e.crossed)}`)
   return `Copy "${c.name}" (${c.id})${c.about ? `: ${c.about}` : ''}\n${steps.join('\n') || '(no steps yet)'}${links.length ? `\nLinks: ${links.join(', ')}` : ''}`
 }
 
@@ -1162,11 +1176,11 @@ export function describeOp(op: WorkflowOp, wf?: Workflow): string {
     case 'remove':
       return `${who} removed ${op.nodeId} ${name(op.before)}${op.before?.edges?.length ? ' and its links' : ''}${where}`
     case 'connect':
-      return `${who} linked ${op.edge.from}→${op.edge.to}${op.edge.loop ? ' (back)' : ''}${op.edge.label ? ` "${op.edge.label}"` : ''}${where}`
+      return `${who} linked ${op.edge.from}→${op.edge.to}${op.edge.loop ? ' (back)' : ''}${op.edge.label ? ` "${op.edge.label}"` : ''}${crossedMark(op.edge.crossed)}${where}`
     case 'disconnect':
       return `${who} unlinked ${op.before?.edge ? `${op.before.edge.from}→${op.before.edge.to}` : op.edgeId}${where}`
     case 'edge':
-      return `${who} changed the link ${op.before?.edge ? `${op.before.edge.from}→${op.before.edge.to}` : op.edgeId}${op.patch.label !== undefined ? ` label "${op.patch.label}"` : ''}${op.patch.loop !== undefined ? (op.patch.loop ? ' to a back-and-forth' : ' to a forward link') : ''}${where}`
+      return `${who} changed the link ${op.before?.edge ? `${op.before.edge.from}→${op.before.edge.to}` : op.edgeId}${op.patch.label !== undefined ? ` label "${op.patch.label}"` : ''}${op.patch.loop !== undefined ? (op.patch.loop ? ' to a back-and-forth' : ' to a forward link') : ''}${op.patch.crossed === null ? ' (crossed back in: worth trying again)' : crossedMark(op.patch.crossed)}${where}`
     case 'move':
       return ''
     case 'update': {
