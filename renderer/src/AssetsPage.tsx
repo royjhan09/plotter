@@ -24,7 +24,6 @@ const SHOWS: { id: Show; label: string }[] = [
 ]
 const SOURCE_NAME: Record<Asset['source'], string> = { 'built-in': 'Comes with Plotter', ai: 'Made by AI', imported: 'Brought in' }
 /** Pieces are drawn in Plotter's own colours here (beside a prototype, in its). */
-const PALETTE = ['var(--cream)', 'var(--surface)', 'var(--orange)', 'var(--ink)']
 const unlicensed = (a: Asset): boolean => a.source === 'imported' && !a.license?.trim()
 
 export function AssetsPage({ start, toast, onLibrary }: { start: AssetKind | null; toast: (m: string) => void; onLibrary: (page: LibraryPage) => void }): React.JSX.Element {
@@ -117,7 +116,7 @@ export function AssetsPage({ start, toast, onLibrary }: { start: AssetKind | nul
                 )}
                 <div className="ap-grid">
                   {g.list.map((a) => (
-                    <AssetTile key={a.id} a={a} palette={PALETTE} on={a.id === pickedId} onPick={() => setPickedId(a.id === pickedId ? null : a.id)} />
+                    <AssetTile key={a.id} a={a} on={a.id === pickedId} onPick={() => setPickedId(a.id === pickedId ? null : a.id)} />
                   ))}
                 </div>
               </section>
@@ -181,7 +180,7 @@ function AssetCard({ a, onClose, toast }: { a: Asset; onClose: () => void; toast
             </svg>
           </button>
         )}
-        {a.kind === 'piece' && <AssetTile a={a} palette={PALETTE} />}
+        {a.kind === 'piece' && <AssetTile a={a} />}
       </div>
       {own ? (
         <>

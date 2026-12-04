@@ -3,7 +3,7 @@ import { ART_STYLES, ASSET_KINDS, DEFAULT_SOUND, GAME_MOMENTS, isLicenceFile, li
 import type { Prototype } from '../../shared/prototype'
 import { playAsset, playSynth } from './sfx'
 import './assetLibrary.css'
-import { ASSET_LOOK, HueTab, hueStyle } from './hue'
+import { ASSET_LOOK, HUE, HueTab, hueStyle } from './hue'
 
 /**
  * The asset library beside a prototype: search it, pick a kind (pieces, pictures, sounds, music, voice) and drag what you
@@ -468,22 +468,41 @@ function DraftTile({ d, onPlace, onKeep, onAgain, onDrop, busy }: { d: AssetDraf
  * One asset: what it looks like (a piece drawn in the work's colours, a picture's thumbnail, a ▶ for a sound). Beside a
  * canvas it is dragged out (or double-clicked) to place it; on the Assets page a click picks it.
  */
-export function AssetTile({ a, palette, onPlace, onPick, on }: { a: Asset; palette: string[]; onPlace?: () => void; onPick?: () => void; on?: boolean }): React.JSX.Element {
+/** In the library, a game piece is drawn in the hue of what it does, on a soft tint of it. */
+const PIECE_HUE = { player: HUE.blue, pickup: HUE.gold, hazard: HUE.red, solid: HUE.amber, goal: HUE.green, hud: HUE.purple, text: HUE.grape, button: HUE.indigo, panel: HUE.cyan, picture: HUE.pink, other: HUE.grey }
+function pieceHue(first: Record<string, unknown>): string {
+  const { kind, job, role } = first
+  if (kind === 'player' || (role === 'hero' && kind !== 'text')) return PIECE_HUE.player
+  if (job === 'pickup' || job === 'hazard' || job === 'solid' || job === 'goal') return PIECE_HUE[job]
+  if (kind === 'counter' || kind === 'bar') return PIECE_HUE.hud
+  if (kind === 'text') return PIECE_HUE.text
+  if (kind === 'button') return PIECE_HUE.button
+  if (kind === 'picture') return PIECE_HUE.picture
+  if (role === 'card') return PIECE_HUE.panel
+  return PIECE_HUE.other
+}
+
+/** A tile: a piece drawn in the work's own colours when a palette is given (a prototype's library), else in its hue. */
+export function AssetTile({ a, palette, onPlace, onPick, on }: { a: Asset; palette?: string[]; onPlace?: () => void; onPick?: () => void; on?: boolean }): React.JSX.Element {
   const [pic, setPic] = useState<string | null>(null)
   useEffect(() => {
     if (a.kind === 'picture' && a.file) void api.assets.thumb(a.id).then(setPic, () => undefined)
   }, [a.id, a.kind, a.file])
-  const [bg, surface, accent, text] = palette
   const first = a.piece?.[0] ?? {}
+  const hue = palette ? null : pieceHue(first)
   const look = (): React.CSSProperties => {
+    const plain = first['kind'] === 'text' || first['kind'] === 'counter'
+    if (hue) return plain ? { background: 'transparent', color: hue } : first['role'] === 'cta' || first['job'] || first['kind'] !== 'button' ? { background: hue, color: '#fff' } : { background: 'var(--surface)', color: hue, boxShadow: `inset 0 0 0 1.5px ${hue}` }
+    const [bg, surface, accent, text] = palette!
     const job = first['job']
     const role = first['role']
     if (first['kind'] === 'player' || role === 'hero') return { background: accent, color: bg }
     if (job === 'hazard' || role === 'danger') return { background: '#d9302c', color: '#fff' }
     if (job === 'pickup' || job === 'goal' || role === 'cta') return { background: accent, color: bg }
-    if (first['kind'] === 'text' || first['kind'] === 'counter') return { background: 'transparent', color: text }
+    if (plain) return { background: 'transparent', color: text }
     return { background: surface, color: text }
   }
+  const lookBg = a.kind !== 'piece' ? undefined : hue ? `color-mix(in srgb, ${hue} 12%, var(--surface))` : palette![0]
   const sound = a.kind === 'sound' || a.kind === 'music' || a.kind === 'voice'
   return (
     <div
@@ -497,7 +516,7 @@ export function AssetTile({ a, palette, onPlace, onPick, on }: { a: Asset; palet
       onDoubleClick={onPlace}
       onClick={onPick}
     >
-      <span className="asset-look" style={a.kind === 'piece' ? { background: bg } : undefined}>
+      <span className="asset-look" style={lookBg ? { background: lookBg } : undefined}>
         {a.kind === 'piece' && (
           <i style={look()}>{String(first['label'] ?? '').slice(0, 6) || (first['kind'] === 'bar' ? '▬▬' : '')}</i>
         )}
