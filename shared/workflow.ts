@@ -300,6 +300,8 @@ export interface StepCheck {
   by?: 'you'
   /** Asked how it is going mid-step (Check): a not yet then is no try, and nothing is sent back to rework. */
   progress?: boolean
+  /** The one doing the step said it cannot finish it (a run that fails, something it cannot get): a try, like a not yet. */
+  blocked?: boolean
   at: number
 }
 
@@ -370,6 +372,8 @@ export interface Judgement {
   detour?: { label: string; roles?: string[]; doneWhen?: string }
   /** Asked how it is going, not claimed done. */
   progress?: boolean
+  /** The one doing it cannot finish it (step_blocked), not the Overseer's verdict. */
+  blocked?: boolean
 }
 
 /** A change to a run, from the Next step card, the diagram or the reply's follow tools. */
@@ -473,7 +477,7 @@ export function judgeRun(run: FollowRun, c: WorkflowCopy, j: Judgement, now: num
   const at = run.at
   if (!at) return run
   const list = (v?: string[]): string[] | undefined => (v?.length ? v.map((x) => x.trim().slice(0, 200)).filter(Boolean).slice(0, 8) : undefined)
-  const check: StepCheck = { verdict: j.verdict, why: j.why.trim().slice(0, 600), ...(list(j.missing) ? { missing: list(j.missing)! } : {}), ...(list(j.beforeNext) ? { beforeNext: list(j.beforeNext)! } : {}), ...(j.progress ? { progress: true } : {}), at: now }
+  const check: StepCheck = { verdict: j.verdict, why: j.why.trim().slice(0, 600), ...(list(j.missing) ? { missing: list(j.missing)! } : {}), ...(list(j.beforeNext) ? { beforeNext: list(j.beforeNext)! } : {}), ...(j.progress ? { progress: true } : {}), ...(j.blocked ? { blocked: true } : {}), at: now }
   let next: FollowRun = clone(run)
   delete next.ask
   const st = next.steps[at] ?? { state: 'doing' as const }
@@ -574,7 +578,7 @@ export function offerStateRun(run: FollowRun, offerId: string, state: 'taken' | 
 export const wayLabel = (w: { edge: WorkflowEdge; to: WorkflowNode }): string => w.edge.label || w.to.label
 
 /** How a role works a step of a followed workflow: fixed, so it is sent with the cached instructions (followNote says where it is). */
-export const FOLLOW_GUIDE = 'Guide the user through this step in a short reply that ends with the choice in front of them. When the step is yours or another AI role\'s, offer to do it and do it once they say yes. You never decide a step is done: that is the Overseer\'s call, made against what done looks like and what really happened. When you have finished the work of a step, show what you made and call step_finished (with any doubt you have); the Overseer then checks it. Keep something worth remembering about this step with follow_note, and record with follow_off what the user does that the map does not have: that is fine, never steer them back.'
+export const FOLLOW_GUIDE = 'Guide the user through this step in a short reply that ends with the choice in front of them. When the step is yours or another AI role\'s, offer to do it and do it once they say yes. You never decide a step is done: that is the Overseer\'s call, made against what done looks like and what really happened. When you have finished the work of a step, show what you made and call step_finished (with any doubt you have); the Overseer then checks it. When you tried and cannot finish it (a run keeps failing, something you need cannot be had), say so and call step_blocked with why: never pass off a stand-in as the real thing. Keep something worth remembering about this step with follow_note, and record with follow_off what the user does that the map does not have: that is fine, never steer them back.'
 
 /** How the Overseer judges: fixed, so it is cached (checkBrief says what it is judging). */
 export const OVERSEER_GUIDE = `You are checking a step of a workflow the user is following. Judge only this step: its own result, against its done when (without one, against what the step's name asks for), from the evidence in this chat (what was made and shown, numbers, files, what the user said), never on a claim that it is done. Proof is only what Plotter recorded (the brief lists it, and pictures come attached): a role saying it made, ran or checked something is not proof. When the proof this step needs is not recorded, it is not yet, and missing names the proof needed (the run, the picture, the file). Judge as strictly as the brief says. Work that belongs to a later step is never missing here: name it in before_next. After a not yet, judge again against what you named then, and add something new only when it is broken or risky. Record your verdict with judge_step, which ends your reply (its reply is what the user reads, so write nothing before it):

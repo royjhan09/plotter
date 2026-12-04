@@ -183,6 +183,17 @@ describe('following a workflow', () => {
     expect(r.at).toBe('s3')
     expect(r.steps['s2']?.wait).toBeUndefined()
   })
+  it('a worker that cannot finish a step uses up a try and is stuck past its tries', () => {
+    const c = copy()
+    c.nodes[1]!.rule = { tries: 1 }
+    let r = newRun('r1', c, 1)
+    r = judgeRun(r, c, { verdict: 'not_yet', blocked: true, why: 'No module named flashstreak.', missing: ['the flashstreak package'] }, 2, () => '9')
+    expect(lastCheck(r)).toMatchObject({ verdict: 'not_yet', blocked: true })
+    expect(r.steps['s2']).toMatchObject({ tries: 1 })
+    expect(r.steps['s2']?.wait).toBeUndefined()
+    r = judgeRun(r, c, { verdict: 'not_yet', blocked: true, why: 'Still no flashstreak.' }, 3, () => '9')
+    expect(r.steps['s2']).toMatchObject({ tries: 2, wait: 'stuck' })
+  })
   it('a not yet on a step you work by hand counts no tries', () => {
     const c = copy()
     let r = moveRun(moveRun(newRun('r1', c, 1), c, { state: 'done', now: 2 }), c, { state: 'done', way: 'e3', now: 3 })

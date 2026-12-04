@@ -537,6 +537,17 @@ export function followSetup(workflowId: string, runId: string, by: string, check
       followWorkflow(workflowId, { kind: 'ask', runId, by, text: doubt ? `${made} Unsure: ${doubt}` : made })
     }
   )
+  const blocked = tool(
+    'step_blocked',
+    'You tried the step the user is on and cannot finish it (a run keeps failing, something you need cannot be had). It counts as a try: you are sent back while tries are left, then the user is told.',
+    { why: { type: 'string', description: 'What stops it, with the last error in a few words.' }, needs: { type: 'string', description: 'What would unblock it.' } },
+    ['why'],
+    'Telling them it is stuck…',
+    (args) => {
+      const needs = str(args['needs'], 200)
+      followWorkflow(workflowId, { kind: 'judge', runId, judgement: { verdict: 'not_yet', blocked: true, why: str(args['why'], 600), ...(needs ? { missing: [needs] } : {}) } })
+    }
+  )
   const off = tool(
     'follow_off',
     'Record something the user did that the workflow does not have (off the map), so it can be added later.',
@@ -545,7 +556,7 @@ export function followSetup(workflowId: string, runId: string, by: string, check
     'Noting it…',
     (args) => void followWorkflow(workflowId, { kind: 'off', runId, text: str(args['text'], 400) })
   )
-  return { guide: FOLLOW_GUIDE, note: followNote(wf, run, roleNameOf), tools: [finished, note, off], pictures: [] }
+  return { guide: FOLLOW_GUIDE, note: followNote(wf, run, roleNameOf), tools: [finished, blocked, note, off], pictures: [] }
 }
 
 /** A recorded picture as the Overseer sees it: at most 768 px wide, as JPEG (an SVG or unreadable one is left out). */

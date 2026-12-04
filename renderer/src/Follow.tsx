@@ -324,7 +324,7 @@ function Verdict({ check }: { check: StepCheck }): React.JSX.Element {
     <div className={`follow-verdict ${check.verdict}`}>
       <span className="follow-verdict-who">
         <RoleBot identity={OVERSEER_IDENTITY} size={18} />
-        <b>{check.verdict === 'not_yet' ? (check.by === 'you' ? 'You: not yet' : 'Not yet') : check.verdict === 'change' ? 'Changed' : check.why ? 'Passed · your call' : 'Before this'}</b>
+        <b>{check.verdict === 'not_yet' ? (check.by === 'you' ? 'You: not yet' : check.blocked ? 'Blocked' : 'Not yet') : check.verdict === 'change' ? 'Changed' : check.why ? 'Passed · your call' : 'Before this'}</b>
       </span>
       {check.why && <span className="follow-verdict-why">{check.why}</span>}
       {items.length > 0 && (

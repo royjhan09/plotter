@@ -1430,7 +1430,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
    * Not yet on a step AI roles work (the Overseer's, or yours): its lead role is sent back to fix it at once, and its
    * step_finished asks for the next check, until it passes or its tries run out (then it waits for you, stuck).
    */
-  const rework = async (why: string, missing: string[], byYou: boolean): Promise<void> => {
+  const rework = async (why: string, missing: string[], by: 'you' | 'blocked' | 'overseer'): Promise<void> => {
     const run = fl.runRef.current
     const wf = fl.wfRef.current
     const c = run && wf ? wfCopyOf(wf, run.copyId) : undefined
@@ -1438,7 +1438,10 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     if (!run || !c || !step || !aiWorked(step)) return
     const place = runPlace(run, c)
     const label = place.detour?.label ?? place.node?.label ?? ''
-    const text = `${byYou ? 'I say' : 'The Overseer says'} "${label}" is not done yet: ${why}${missing.length ? ` Missing: ${missing.join('; ')}.` : ''} Fix it now, show what you changed (run it, show it), then call step_finished.`
+    const text =
+      by === 'blocked'
+        ? `"${label}" was blocked: ${why}${missing.length ? ` It needs: ${missing.join('; ')}.` : ''} Try once more another way that still meets what done looks like (no stand-in for the real thing); show the run, then call step_finished, or step_blocked if it still cannot be done.`
+        : `${by === 'you' ? 'I say' : 'The Overseer says'} "${label}" is not done yet: ${why}${missing.length ? ` Missing: ${missing.join('; ')}.` : ''} Fix it now, show what you changed (run it, show it), then call step_finished.`
     const lead = (step.roles ?? []).find((r) => r !== YOU)
     if (!lead) return void sendRef.current(text).catch(() => undefined)
     setTeamBusy(true)
@@ -1461,7 +1464,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   useEffect(() => {
     if (!latest || latest.verdict !== 'not_yet' || latest.progress || latestWait || latest.at <= reworked.current || pending || teamBusy) return
     reworked.current = latest.at
-    void reworkRef.current(latest.why, latest.missing ?? [], latest.by === 'you')
+    void reworkRef.current(latest.why, latest.missing ?? [], latest.by === 'you' ? 'you' : latest.blocked ? 'blocked' : 'overseer')
   }, [latest, latestWait, pending, teamBusy])
   const runTagged = async (ask?: TeamAlso[]): Promise<void> => {
     if (!p.model) return
@@ -1640,7 +1643,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     if (a.kind === 'notGood') return yourWord(false, a.text)
     if (a.kind === 'retry') {
       const k = run.at ? run.steps[run.at]?.checks?.at(-1) : undefined
-      void put(retryRun(run), { kind: 'retry', runId: run.id }).then(() => reworkRef.current(k?.why ?? 'It still fails.', k?.missing ?? [], k?.by === 'you'))
+      void put(retryRun(run), { kind: 'retry', runId: run.id }).then(() => reworkRef.current(k?.why ?? 'It still fails.', k?.missing ?? [], k?.by === 'you' ? 'you' : k?.blocked ? 'blocked' : 'overseer'))
       return
     }
     if (a.kind === 'note') return void put(noteRun(run, run.at!, a.text, 'you', now), { kind: 'note', runId: run.id, text: a.text, by: 'you' })
