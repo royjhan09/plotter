@@ -8,7 +8,7 @@ import { ZoomRail } from './diagram/controls'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { RolesContext } from './roles'
 import { PaneSideContext } from './Canvas'
-import { askFollow, canFollow, StepFaces, useFollowRun } from './Follow'
+import { askFollow, canFollow, StepFaces, useFollowRun, useProofRules } from './Follow'
 import {
   applyOps,
   backEdges,
@@ -55,7 +55,13 @@ import {
   type WorkflowStage,
   workflowStages,
   runStepId,
-  type StepCheck
+  type StepCheck,
+  PROOF_KINDS,
+  SIGN_OFF_LABEL,
+  proofKindOf,
+  ruleFor,
+  type ProofKind,
+  type ProofRule,
 } from '../../shared/workflow'
 
 /**
@@ -1739,7 +1745,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                 <div
                   key={n.id}
                   data-node={n.id}
-                  className={`wf-node kind-${n.kind} ${d !== undefined ? 'enter' : ''} ${pulse !== undefined && d === undefined ? 'pulse' : ''} ${sel?.node === n.id ? 'sel' : ''} ${picked === n.id ? 'picked' : ''} ${affected.has(n.id) ? `affected ${affected.get(n.id)!.gone ? 'gone' : ''}` : ''} ${n.pos ? 'pinned' : ''} ${pointedIds.has(n.id) ? 'pointed' : ''} ${questOf.has(n.id) ? `quest ${questOf.get(n.id)!.now ? 'quest-now' : ''}` : ''} ${cleared.has(n.id) ? 'quest-done' : ''} ${following ? (runAt === n.id ? `run-now ${following.steps[n.id]?.checks?.at(-1)?.verdict === 'not_yet' ? 'run-notyet' : ''}` : following.steps[n.id]?.state === 'done' ? 'run-done' : following.steps[n.id]?.state === 'skipped' ? 'run-skip' : 'run-fade') : ''}`}
+                  className={`wf-node kind-${n.kind} ${d !== undefined ? 'enter' : ''} ${pulse !== undefined && d === undefined ? 'pulse' : ''} ${sel?.node === n.id ? 'sel' : ''} ${picked === n.id ? 'picked' : ''} ${affected.has(n.id) ? `affected ${affected.get(n.id)!.gone ? 'gone' : ''}` : ''} ${n.pos ? 'pinned' : ''} ${pointedIds.has(n.id) ? 'pointed' : ''} ${questOf.has(n.id) ? `quest ${questOf.get(n.id)!.now ? 'quest-now' : ''}` : ''} ${cleared.has(n.id) ? 'quest-done' : ''} ${following ? (runAt === n.id ? `run-now ${following.steps[n.id]?.wait === 'stuck' ? 'run-stuck' : following.steps[n.id]?.checks?.at(-1)?.verdict === 'not_yet' ? 'run-notyet' : ''}` : following.steps[n.id]?.state === 'done' ? 'run-done' : following.steps[n.id]?.state === 'skipped' ? 'run-skip' : 'run-fade') : ''}`}
                   style={{ transform: `translate(${p.x}px, ${p.y}px)`, ...(d !== undefined ? { ['--d' as string]: `${d}ms` } : pulse !== undefined ? { ['--d' as string]: `${pulse}ms` } : {}) }}
                   onPointerDown={(e) => onNodeDown(e, n)}
                   onPointerEnter={() => setHover(n.id)}
@@ -1759,11 +1765,15 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                     </span>
                   )}
                   {following && runAt === n.id && <span className="wf-quest-ring" aria-hidden="true" />}
-                  {following && runAt === n.id && following.steps[n.id]?.checks?.at(-1)?.verdict === 'not_yet' && (
-                    <span className="wf-run-notyet" title={`Not yet: ${following.steps[n.id]!.checks!.at(-1)!.why}`}>
+                  {following && runAt === n.id && following.steps[n.id]?.wait === 'you' ? (
+                    <span className="wf-run-mark you" title="Waiting for your word">
+                      You
+                    </span>
+                  ) : following && runAt === n.id && (following.steps[n.id]?.wait === 'stuck' || following.steps[n.id]?.checks?.at(-1)?.verdict === 'not_yet') ? (
+                    <span className={`wf-run-mark ${following.steps[n.id]?.wait === 'stuck' ? 'stuck' : ''}`} title={`${following.steps[n.id]?.wait === 'stuck' ? 'Needs you: still not right' : 'Not yet'}: ${following.steps[n.id]!.checks?.at(-1)?.why ?? ''}`}>
                       !
                     </span>
-                  )}
+                  ) : null}
                   {following?.detours?.some((x) => x.from === n.id) && (
                     <span className="wf-run-fixes">
                       {following.detours
@@ -1939,6 +1949,64 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
 }
 
 /** One step in full: what it is, about how long, how much and how good, and the ideas for it. */
+/**
+ * What proves a step worked and how it is checked: its type of proof (from its kind unless set), and your word and
+ * tries for this step only (blank: as set for that type of proof in Settings, shown as the choice's name).
+ */
+function ProofPicks({ node, onApply }: { node: WorkflowNode; onApply: (patch: Partial<WorkflowNode>) => void }): React.JSX.Element {
+  const rules = useProofRules()
+  const kind = proofKindOf(node)
+  const set = ruleFor({ ...node, rule: undefined }, rules)
+  const own = (patch: Partial<ProofRule>): void => {
+    const next = { ...(node.rule ?? {}), ...patch }
+    for (const k of Object.keys(next) as (keyof ProofRule)[]) if (next[k] === undefined) delete next[k]
+    // null clears it (an update drops null and empty fields; undefined would not reach main at all)
+    onApply({ rule: Object.keys(next).length ? next : (null as unknown as undefined) })
+  }
+  const fixed = kind === 'decision' || kind === 'user'
+  return (
+    <div className="wf-ins-grid wf-ins-proof">
+      <label>
+        Proof
+        <select value={node.proof ?? ''} onChange={(e) => onApply({ proof: e.target.value as ProofKind })}>
+          <option value="">{PROOF_KINDS.find((k) => k.kind === proofKindOf({ ...node, proof: undefined }))!.label} (by its kind)</option>
+          {PROOF_KINDS.map((k) => (
+            <option key={k.kind} value={k.kind}>
+              {k.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {!fixed && (
+        <label>
+          Your word
+          <select value={node.rule?.signOff ?? ''} onChange={(e) => own({ signOff: (e.target.value || undefined) as ProofRule['signOff'] | undefined })}>
+            <option value="">{SIGN_OFF_LABEL[set.signOff]} (as set)</option>
+            {(['none', 'after', 'only'] as const).map((v) => (
+              <option key={v} value={v}>
+                {SIGN_OFF_LABEL[v]}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {!fixed && (
+        <label title="How many times the roles fix it themselves before you are told">
+          Tries
+          <select value={node.rule?.tries ?? ''} onChange={(e) => own({ tries: e.target.value === '' ? undefined : Number(e.target.value) })}>
+            <option value="">{set.tries} (as set)</option>
+            {[0, 1, 2, 3, 4, 5].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+    </div>
+  )
+}
+
 function Inspector({ node, copy, isPlan = false, startTab = 'details', focusIdea, onApply, onRemove, onUnpin, onClose, onTry, onFocusIdea, onAskIdeas, run }: { node: WorkflowNode; copy?: WorkflowCopy; isPlan?: boolean; startTab?: 'details' | 'ideas'; focusIdea?: string; onApply: (patch: Partial<WorkflowNode>) => void; onRemove: () => void; onUnpin?: () => void; onClose: () => void; onTry?: (idea: WorkflowIdea) => void; onFocusIdea?: (ideaId: string) => void; onAskIdeas?: (() => void) | undefined; run?: { notes: { text: string; at: number; by: string }[]; checks: StepCheck[]; here: boolean; go: () => void } }): React.JSX.Element {
   const roles = useContext(RolesContext).filter((r) => !r.builtin && !r.retired)
   // the step's details, and its ideas on a tab of their own
@@ -2067,6 +2135,7 @@ function Inspector({ node, copy, isPlan = false, startTab = 'details', focusIdea
           <input defaultValue={node.doneWhen ?? ''} placeholder="e.g. post drafted, under 100 words" onBlur={(e) => text('doneWhen', e.target.value)} />
         </label>
       )}
+      {node.kind !== 'start' && node.kind !== 'end' && <ProofPicks node={node} onApply={onApply} />}
       <label className="wf-ins-wide">
         Note
         <textarea rows={2} defaultValue={node.note ?? ''} onBlur={(e) => text('note', e.target.value)} />

@@ -67,3 +67,6 @@ export const workflowOps = (e: { workflowId: string; ops: WorkflowOp[] }): void 
 
 /** A run of a workflow being followed moved on, got a note or ended. */
 export const workflowRun = (e: { workflowId: string; run: FollowRun }): void => emitter('workflow:run', e)
+
+/** A followed step started or stopped waiting for the user (open: they clicked its notification). */
+export const needsYou = (e: { chatId: string; needs: string | null; open?: boolean }): void => emitter('chats:needsYou', e)

@@ -307,6 +307,16 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   const refreshList = useCallback(() => void api.chats.list().then(setChats), [])
   // a chat moved into a project by the main process (a Claude Code chat placed in one on its first run)
   useEffect(() => api.projects.onChanged(refreshList), [refreshList])
+  // a followed step waits for you (a dot on its chat); its notification clicked: open that chat
+  const openChatRef = useRef<(id: string) => void>(() => undefined)
+  useEffect(
+    () =>
+      api.chats.onNeedsYou((e) => {
+        setChats((list) => list.map((c) => (c.id !== e.chatId ? c : e.needs ? { ...c, needsYou: e.needs } : (({ needsYou: _n, ...rest }) => rest)(c))))
+        if (e.open) openChatRef.current(e.chatId)
+      }),
+    []
+  )
   // the pane the diagram is drawn in (a panel opening keeps one chat: the left pane)
   const diagramSlot = usePaneSlot(split ? (focus === 'right' ? 'right' : 'left') : 'left')
   const openProject = projectOpen ? projects.find((p) => p.id === projectOpen) : undefined
@@ -413,6 +423,8 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   }, [toast])
 
   /** Opens a chat on a side (the focused one unless given). Already open on the other side: just go there. */
+  // the latest openChat, for the notification above (called only after this render, once openChat exists)
+  openChatRef.current = (x) => openChat(x)
   const openChat = (id: string, where: 'left' | 'right' = side): void => {
     setSettingsOpen(false)
     setMarketOpen(false)

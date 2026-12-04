@@ -25,7 +25,7 @@ import { draftCombinedRole, draftRole, forgetModel, roleInterview, suggestRoleKi
 import { buildSetup, reply } from './assistant'
 import { forgetProjectTodos, listTodos, removeTodo, saveTodo } from './todos'
 import { createWorkflow, editWorkflow, followWorkflow, getWorkflow, importWorkflow, listWorkflows, removeWorkflow, undoInfo, undoWorkflow, workflowNote } from './workflow'
-import type { FollowChange, WorkflowEdit } from '../shared/workflow'
+import type { FollowChange, ProofRules, WorkflowEdit } from '../shared/workflow'
 import { hire, runRecruit, worthRecruiting } from './recruit'
 import { onPythonStatus, pythonStatus, PY_SCHEME } from './python'
 import { connect as connectService, disconnect as disconnectService, listConnectors, setEnabled as setConnectorEnabled, setGoogleClient, setNotionToken } from './connectors'
@@ -577,6 +577,8 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
 
   'features:get': () => readFeatures(),
   'features:set': (patch: Partial<Features>) => updateFeatures(patch ?? {}),
+  'proofRules:get': () => readSettings().proofRules ?? {},
+  'proofRules:set': (rules: ProofRules) => updateSettings({ proofRules: rules ?? {} }).proofRules ?? {},
   'memory:list': () => listMemories(),
   'memory:remove': (id: string) => removeMemory(String(id)),
   'memory:clear': () => clearMemories(),

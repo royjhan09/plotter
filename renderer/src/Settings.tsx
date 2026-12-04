@@ -6,10 +6,11 @@ import { ADVICE_LABEL, VISIBILITY } from './visibility'
 import { GetKey, KeyField, KeyStatus } from './KeyField'
 import { tint } from './tint'
 import { setFeatures, useFeatures } from './features'
+import { PROOF_DEFAULTS, RULED_PROOFS, SIGN_OFF_LABEL, STRICT_LABEL, ruleFor, type ProofKind, type ProofRule, type ProofRules } from '../../shared/workflow'
 
 const api = window.plotter
 
-export type Tab = 'account' | 'general' | 'features' | 'images' | 'memory' | 'connectors' | 'lab' | 'archived' | 'visibility'
+export type Tab = 'account' | 'general' | 'features' | 'checking' | 'images' | 'memory' | 'connectors' | 'lab' | 'archived' | 'visibility'
 
 const FEATURE_INFO: { key: keyof Features; name: string; text: string }[] = [
   { key: 'webSearch', name: 'Web search', text: 'Search the web and open links you give. Your question is sent to the web search.' },
@@ -59,6 +60,13 @@ export function NavIcon({ tab }: { tab: Tab | 'back' }): React.JSX.Element {
         <svg {...p}>
           <circle cx="12" cy="12" r="3" />
           <path d="M12 2.5v2.5M12 19v2.5M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M2.5 12H5M19 12h2.5M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8" />
+        </svg>
+      )
+    case 'checking':
+      return (
+        <svg {...p}>
+          <path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z" />
+          <path d="m9 12 2 2 4-4" />
         </svg>
       )
     case 'images':
@@ -119,6 +127,7 @@ export const NAV: { group: string; items: { tab: Tab; label: string; words: stri
     items: [
       { tab: 'general', label: 'General', words: 'theme appearance dark light mode' },
       { tab: 'features', label: 'Features', words: 'web search python canvas tools' },
+      { tab: 'checking', label: 'Checking work', words: 'overseer proof check sign off tries strict workflow follow tests picture animation' },
       { tab: 'images', label: 'Images', words: 'image picture photo generate draw openai google gemini nano banana flux api key gpt-image' },
       { tab: 'memory', label: 'Memory', words: 'remember forget memories' },
       { tab: 'connectors', label: 'Connections', words: 'connectors connections plugins google gmail calendar drive notion permissions sign in mcp' }
@@ -201,6 +210,7 @@ export function Settings(props: SettingsProps): React.JSX.Element {
           {tab === 'account' && <AccountTab {...props} />}
           {tab === 'general' && <GeneralTab theme={props.theme} setTheme={props.setTheme} />}
           {tab === 'features' && <FeaturesTab />}
+          {tab === 'checking' && <CheckingTab />}
           {tab === 'images' && <ImagesTab onOpenMarket={props.onOpenMarket} />}
           {tab === 'memory' && <MemoryTab />}
           {tab === 'connectors' && <ConnectorsTab onOpenMarket={props.onOpenMarket} />}
@@ -349,6 +359,74 @@ function FeaturesTab(): React.JSX.Element {
           <Toggle on={f[x.key]} label={x.name} onChange={(v) => void setFeatures({ [x.key]: v }).then(setF)} />
         </div>
       ))}
+    </>
+  )
+}
+
+/**
+ * How each type of proof is checked when a workflow is followed: whether you give the final word, how many times AI
+ * roles rework a not yet before you are told, and how strict the Overseer is. A step can override its own.
+ */
+function CheckingTab(): React.JSX.Element {
+  const [rules, setRules] = useState<ProofRules | null>(null)
+  useEffect(() => void api.proofRules.get().then(setRules), [])
+  if (!rules) return <div className="muted">Loading…</div>
+  const change = (kind: ProofKind, patch: Partial<ProofRule>): void => {
+    // only what differs from the default is kept
+    const merged = { ...PROOF_DEFAULTS[kind], ...(rules[kind] ?? {}), ...patch }
+    const own = Object.fromEntries(Object.entries(merged).filter(([k, v]) => PROOF_DEFAULTS[kind][k as keyof ProofRule] !== v)) as Partial<ProofRule>
+    const next: ProofRules = { ...rules }
+    if (Object.keys(own).length) next[kind] = own
+    else delete next[kind]
+    setRules(next)
+    void api.proofRules.set(next).then(setRules)
+  }
+  return (
+    <>
+      <h3>Checking work</h3>
+      {RULED_PROOFS.map((k) => {
+        const r = ruleFor({ proof: k.kind }, rules)
+        return (
+          <div key={k.kind} className="setting-row proof-rule">
+            <div className="setting-text">
+              <div className="setting-name">{k.label}</div>
+              <div className="setting-desc">{k.short}</div>
+            </div>
+            <div className="proof-rule-controls">
+              <label>
+                <span>Your word</span>
+                <span className="segmented" role="radiogroup" aria-label={`${k.label}: your word`}>
+                  {(['none', 'after', 'only'] as const).map((v) => (
+                    <button key={v} role="radio" aria-checked={r.signOff === v} className={r.signOff === v ? 'on' : ''} onClick={() => change(k.kind, { signOff: v })}>
+                      {SIGN_OFF_LABEL[v]}
+                    </button>
+                  ))}
+                </span>
+              </label>
+              <label title="How many times the roles fix it themselves before you are told">
+                <span>Tries</span>
+                <select value={r.tries} disabled={r.signOff === 'only'} onChange={(e) => change(k.kind, { tries: Number(e.target.value) })}>
+                  {[0, 1, 2, 3, 4, 5].map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>Strictness</span>
+                <span className="segmented" role="radiogroup" aria-label={`${k.label}: strictness`}>
+                  {(['light', 'normal', 'strict'] as const).map((v) => (
+                    <button key={v} role="radio" aria-checked={r.strict === v} disabled={r.signOff === 'only'} className={r.strict === v ? 'on' : ''} onClick={() => change(k.kind, { strict: v })}>
+                      {STRICT_LABEL[v]}
+                    </button>
+                  ))}
+                </span>
+              </label>
+            </div>
+          </div>
+        )
+      })}
     </>
   )
 }

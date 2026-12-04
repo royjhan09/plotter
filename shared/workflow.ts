@@ -115,6 +115,10 @@ export interface WorkflowNode {
   tips?: StepTip[]
   /** What shows it is done: a result that can be checked ("Post drafted, under 100 words"), not an activity. */
   doneWhen?: string
+  /** What counts as proof that it worked (unset: from its kind, see proofKindOf). */
+  proof?: ProofKind
+  /** This step's own checking rule, over the one set for its type of proof (a main asset: your word after). */
+  rule?: Partial<ProofRule>
   tool?: string
   note?: string
   measures?: WorkflowMeasures
@@ -216,6 +220,73 @@ export const LOG_CAP = 400
 
 // ---------------------------------------------------------------- following a workflow while doing the work
 
+/**
+ * What counts as proof that a step worked. Proof is only what Plotter recorded in the chat (a run's output, a
+ * picture, a file, your words), never a role saying it did something.
+ */
+export type ProofKind = 'decision' | 'text' | 'picture' | 'motion' | 'tests' | 'file' | 'user'
+
+export const PROOF_KINDS: { kind: ProofKind; label: string; short: string; means: string }[] = [
+  { kind: 'decision', label: 'Your decision', short: 'Your pick', means: 'your pick between the ways on' },
+  { kind: 'text', label: 'Writing', short: 'The text itself', means: 'the text itself, shown in the chat' },
+  { kind: 'picture', label: 'Picture', short: 'The picture, seen', means: 'the picture itself (made or attached in the chat), seen, not described' },
+  { kind: 'motion', label: 'Motion', short: 'Animation, interaction', means: 'the animation, video or interaction itself; frames cannot show how it feels' },
+  { kind: 'tests', label: 'Tests', short: 'A real test run', means: 'a real run of the tests or command, with its output and whether it passed' },
+  { kind: 'file', label: 'File or link', short: 'The file or link', means: 'the file or link itself, made or attached in the chat' },
+  { kind: 'user', label: 'Your check', short: 'Only you can judge', means: 'your own word: only you can judge it' }
+]
+
+/** The types of proof whose rule you can set (a decision and your own check are always yours alone). */
+export const RULED_PROOFS = PROOF_KINDS.filter((k) => k.kind !== 'decision' && k.kind !== 'user')
+
+export const SIGN_OFF_LABEL: Record<ProofRule['signOff'], string> = { none: 'No', after: 'After the Overseer', only: 'Only you' }
+export const STRICT_LABEL: Record<ProofRule['strict'], string> = { light: 'Light', normal: 'Normal', strict: 'Strict' }
+
+/**
+ * How a type of proof is checked. signOff: none (the Overseer's pass is enough), after (the Overseer, then you), only
+ * (you alone, no Overseer call). tries: how many times AI roles rework a not yet on their own before you are told.
+ */
+export interface ProofRule {
+  signOff: 'none' | 'after' | 'only'
+  tries: number
+  strict: 'light' | 'normal' | 'strict'
+}
+
+export const PROOF_DEFAULTS: Record<ProofKind, ProofRule> = {
+  decision: { signOff: 'only', tries: 0, strict: 'normal' },
+  text: { signOff: 'none', tries: 2, strict: 'normal' },
+  picture: { signOff: 'none', tries: 2, strict: 'normal' },
+  motion: { signOff: 'after', tries: 2, strict: 'strict' },
+  tests: { signOff: 'none', tries: 3, strict: 'strict' },
+  file: { signOff: 'none', tries: 2, strict: 'normal' },
+  user: { signOff: 'only', tries: 0, strict: 'normal' }
+}
+
+/** Your rules per type of proof (Settings), over the defaults. */
+export type ProofRules = Partial<Record<ProofKind, Partial<ProofRule>>>
+
+type Checked = { kind?: WorkflowNodeKind; roles?: string[]; proof?: ProofKind; rule?: Partial<ProofRule> }
+
+/** A step's type of proof: its own, else from its kind (a decision: yours; by hand: your check; else writing). */
+export const proofKindOf = (n: Checked): ProofKind =>
+  n.proof ?? (n.kind === 'decision' ? 'decision' : n.kind === 'manual' || (n.roles?.length && n.roles.every((r) => r === YOU)) ? 'user' : 'text')
+
+/** The rule a step is checked by: the default for its type of proof, your rules over it, the step's own over those. */
+export function ruleFor(n: Checked, rules?: ProofRules): ProofRule {
+  const kind = proofKindOf(n)
+  const r = { ...PROOF_DEFAULTS[kind], ...(rules?.[kind] ?? {}), ...(n.rule ?? {}) }
+  return { signOff: r.signOff, tries: Math.max(0, Math.min(9, Math.round(r.tries))), strict: r.strict }
+}
+
+/** AI roles (or Plotter) work it, so a not yet can be reworked without you. */
+export const aiWorked = (n: Checked): boolean => !n.roles?.length || n.roles.some((r) => r !== YOU)
+
+/** The step or fix step the run is on, as something with a rule. */
+export function placeChecked(run: FollowRun, c: WorkflowCopy): Checked | undefined {
+  const { node, detour } = runPlace(run, c)
+  return node ?? (detour ? { roles: detour.roles } : undefined)
+}
+
 /** The Overseer's verdict on a step: done, not yet (what is missing), or done but the plan should change. */
 export type Verdict = 'done' | 'not_yet' | 'change'
 
@@ -225,6 +296,10 @@ export interface StepCheck {
   missing?: string[]
   /** What to sort out before the next step. */
   beforeNext?: string[]
+  /** Your own word, not the Overseer's. */
+  by?: 'you'
+  /** Asked how it is going mid-step (Check): a not yet then is no try, and nothing is sent back to rework. */
+  progress?: boolean
   at: number
 }
 
@@ -239,6 +314,10 @@ export interface FollowStep {
   notes?: { text: string; at: number; by: string }[]
   /** The Overseer's checks of it, oldest first. */
   checks?: StepCheck[]
+  /** Times AI roles were sent back to rework it after a not yet. */
+  tries?: number
+  /** Waiting on you: your word after the Overseer passed it, or stuck (still not right past its tries). */
+  wait?: 'you' | 'stuck'
 }
 
 /** A fix step for this run only (the map is not changed): once judged done, the run goes back to the step it came from. */
@@ -289,6 +368,8 @@ export interface Judgement {
   to?: string
   /** A fix step for this run only. */
   detour?: { label: string; roles?: string[]; doneWhen?: string }
+  /** Asked how it is going, not claimed done. */
+  progress?: boolean
 }
 
 /** A change to a run, from the Next step card, the diagram or the reply's follow tools. */
@@ -299,6 +380,8 @@ export type FollowChange =
   | { kind: 'off'; runId: string; text: string }
   | { kind: 'judge'; runId: string; judgement: Judgement }
   | { kind: 'ask'; runId: string; by: string; text?: string }
+  | { kind: 'yourWord'; runId: string; ok: boolean; why?: string }
+  | { kind: 'retry'; runId: string }
   | { kind: 'offer'; runId: string; text: string; offer: MapOffer['kind']; nodeId?: string }
   | { kind: 'offerState'; runId: string; offerId: string; state: 'taken' | 'dropped' }
   | { kind: 'end'; runId: string }
@@ -355,7 +438,10 @@ export function moveRun(run: FollowRun, c: WorkflowCopy, m: { state?: 'done' | '
   const next: FollowRun = clone(run)
   delete next.ask
   const cur = next.at
-  if (cur && m.state) next.steps[cur] = { ...(next.steps[cur] ?? { state: 'doing' }), state: m.state, doneAt: m.now, ...(m.way ? { way: m.way } : {}) }
+  if (cur && m.state) {
+    next.steps[cur] = { ...(next.steps[cur] ?? { state: 'doing' }), state: m.state, doneAt: m.now, ...(m.way ? { way: m.way } : {}) }
+    delete next.steps[cur]!.wait
+  }
   const detour = next.detours?.find((d) => d.id === cur)
   let to: string | undefined = m.to && c.nodes.some((n) => n.id === m.to) ? m.to : undefined
   if (!to && detour && m.state) to = detour.from
@@ -383,20 +469,30 @@ export function moveRun(run: FollowRun, c: WorkflowCopy, m: { state?: 'done' | '
  * decision; a decision with no way given waits for the user's pick); not yet stays; change reroutes this run (another
  * way, a skip ahead) or puts a fix step in front (a detour). The map itself never changes here.
  */
-export function judgeRun(run: FollowRun, c: WorkflowCopy, j: Judgement, now: number, newId: () => string): FollowRun {
+export function judgeRun(run: FollowRun, c: WorkflowCopy, j: Judgement, now: number, newId: () => string, rules?: ProofRules): FollowRun {
   const at = run.at
   if (!at) return run
   const list = (v?: string[]): string[] | undefined => (v?.length ? v.map((x) => x.trim().slice(0, 200)).filter(Boolean).slice(0, 8) : undefined)
-  const check: StepCheck = { verdict: j.verdict, why: j.why.trim().slice(0, 600), ...(list(j.missing) ? { missing: list(j.missing)! } : {}), ...(list(j.beforeNext) ? { beforeNext: list(j.beforeNext)! } : {}), at: now }
+  const check: StepCheck = { verdict: j.verdict, why: j.why.trim().slice(0, 600), ...(list(j.missing) ? { missing: list(j.missing)! } : {}), ...(list(j.beforeNext) ? { beforeNext: list(j.beforeNext)! } : {}), ...(j.progress ? { progress: true } : {}), at: now }
   let next: FollowRun = clone(run)
   delete next.ask
   const st = next.steps[at] ?? { state: 'doing' as const }
   st.checks = [...(st.checks ?? []), check].slice(-CHECKS_PER_STEP)
+  delete st.wait
   next.steps[at] = st
   const ways = runPlace(next, c).node ? waysOut(c, at) : []
   const way = j.way ? ways.find((w) => w.edge.id === j.way) : undefined
-  if (j.verdict === 'done') return moveRun(next, c, { state: 'done', ...(way ? { way: way.edge.id } : {}), now })
-  if (j.verdict === 'not_yet') return next
+  const step = placeChecked(next, c)
+  const rule = step ? ruleFor(step, rules) : undefined
+  if (j.verdict === 'done') {
+    // passed, but this type of proof (or this step) needs your word too: it waits for you
+    if (rule?.signOff === 'after' && step?.kind !== 'decision') {
+      st.wait = 'you'
+      return next
+    }
+    return moveRun(next, c, { state: 'done', ...(way ? { way: way.edge.id } : {}), now })
+  }
+  if (j.verdict === 'not_yet') return step && rule && !j.progress ? tryAgain(next, at, step, rule) : next
   if (j.detour?.label.trim()) {
     const from = runStepId(next) ?? at
     const d: Detour = { id: `d${newId()}`, label: j.detour.label.trim().slice(0, 80), ...(j.detour.roles?.length ? { roles: j.detour.roles } : {}), ...(j.detour.doneWhen?.trim() ? { doneWhen: j.detour.doneWhen.trim().slice(0, 300) } : {}), from }
@@ -407,6 +503,41 @@ export function judgeRun(run: FollowRun, c: WorkflowCopy, j: Judgement, now: num
   }
   if (j.to && c.nodes.some((n) => n.id === j.to)) next = moveRun(next, c, { state: 'skipped', to: j.to, now })
   else if (way) next = moveRun(next, c, { state: 'done', way: way.edge.id, now })
+  return next
+}
+
+/** A not yet on a step AI roles work counts a try; past its tries it is stuck and waits for you. */
+function tryAgain(run: FollowRun, at: string, step: Checked, rule: ProofRule): FollowRun {
+  if (!aiWorked(step)) return run
+  const st = run.steps[at]!
+  st.tries = (st.tries ?? 0) + 1
+  if (st.tries > rule.tries) st.wait = 'stuck'
+  return run
+}
+
+/** Your own word on what the run is on: good moves on; not yet (with why) is kept as your check and sends it back. */
+export function yourWordRun(run: FollowRun, c: WorkflowCopy, ok: boolean, why: string | undefined, now: number, rules?: ProofRules): FollowRun {
+  const at = run.at
+  if (!at) return run
+  if (ok) return moveRun(run, c, { state: 'done', now })
+  const next: FollowRun = clone(run)
+  delete next.ask
+  const st = next.steps[at] ?? { state: 'doing' as const }
+  const text = (why ?? '').trim().slice(0, 600) || 'Not right yet.'
+  st.checks = [...(st.checks ?? []), { verdict: 'not_yet' as const, why: text, missing: [text.slice(0, 200)], by: 'you' as const, at: now }].slice(-CHECKS_PER_STEP)
+  delete st.wait
+  next.steps[at] = st
+  const step = placeChecked(next, c)
+  return step ? tryAgain(next, at, step, ruleFor(step, rules)) : next
+}
+
+/** Try again after it got stuck: its tries start over. */
+export function retryRun(run: FollowRun): FollowRun {
+  if (!run.at || !run.steps[run.at]) return run
+  const next: FollowRun = clone(run)
+  const st = next.steps[run.at]!
+  delete st.wait
+  delete st.tries
   return next
 }
 
@@ -446,12 +577,71 @@ export const wayLabel = (w: { edge: WorkflowEdge; to: WorkflowNode }): string =>
 export const FOLLOW_GUIDE = 'Guide the user through this step in a short reply that ends with the choice in front of them. When the step is yours or another AI role\'s, offer to do it and do it once they say yes. You never decide a step is done: that is the Overseer\'s call, made against what done looks like and what really happened. When you have finished the work of a step, show what you made and call step_finished (with any doubt you have); the Overseer then checks it. Keep something worth remembering about this step with follow_note, and record with follow_off what the user does that the map does not have: that is fine, never steer them back.'
 
 /** How the Overseer judges: fixed, so it is cached (checkBrief says what it is judging). */
-export const OVERSEER_GUIDE = `You are checking a step of a workflow the user is following. Judge it against what done looks like and the evidence in this chat (what was made and shown, numbers, files, what the user said), never on a claim that it is done; when the evidence is not in the chat, say what you need to see. Then record your verdict with judge_step:
+export const OVERSEER_GUIDE = `You are checking a step of a workflow the user is following. Judge only this step: its own result, against its done when (without one, against what the step's name asks for), from the evidence in this chat (what was made and shown, numbers, files, what the user said), never on a claim that it is done. Proof is only what Plotter recorded (the brief lists it, and pictures come attached): a role saying it made, ran or checked something is not proof. When the proof this step needs is not recorded, it is not yet, and missing names the proof needed (the run, the picture, the file). Judge as strictly as the brief says. Work that belongs to a later step is never missing here: name it in before_next. After a not yet, judge again against what you named then, and add something new only when it is broken or risky. Record your verdict with judge_step, which ends your reply (its reply is what the user reads, so write nothing before it):
 - done: it meets what done looks like (or the user is satisfied and nothing important is missing). At a decision, give the way to go on by when the chat settled it. Name in before_next anything to sort out before the next step (a risk, something to prepare).
 - not_yet: say exactly what is missing or wrong in missing, and how to get there; the step stays.
 - change: the project does not fit the plan here, as happens in practice: reroute this run with way (another way) or to (skip ahead to a step), or put a fix step in front with detour (label, who works it, done_when). The workflow itself is not changed by this.
-When what really happened should change the workflow for next time (a tip that worked, a missing step, a way that does not fit), offer it with offer_map_change: the user decides.
-Reply in a few short sentences: the verdict first, then why, then the one next move. Do not do the work yourself.`
+When what really happened should change the workflow for next time (a tip that worked, a missing step, a way that does not fit), offer it with offer_map_change in the same reply: the user decides.
+The reply is a few short sentences: the verdict first, then why, then the one next move. Do not do the work yourself.`
+
+/** A chat message as far as proof goes (shared/api ChatMessage has these). */
+export interface ProofMessage {
+  role: string
+  speaker?: string
+  attachments?: { kind: string; name: string; data: string }[]
+  toolRuns?: { kind: string; title: string; code?: string; output?: string; error?: string; figures?: string[] }[]
+  cc?: { steps: { kind: string; text: string; result?: { ok: boolean; out: string } }[] }
+}
+
+export interface Proof {
+  /** What was recorded, one line each, newest last. */
+  lines: string[]
+  /** Pictures made or attached (data URLs), newest last: the Overseer sees them. */
+  pictures: string[]
+}
+
+const PROOF_LINES = 12
+const PROOF_PICTURES = 4
+const clip = (t: string, n: number): string => (t.length > n ? `${t.slice(0, n)}…` : t)
+const tail = (t: string, n: number): string => (t.length > n ? `…${t.slice(-n)}` : t)
+
+/**
+ * What Plotter itself recorded in a step's span of the chat: runs with their output, Claude Code's commands with
+ * whether they passed, pictures and files made or attached. A role's words are not here: they are claims.
+ */
+export function proofOf(messages: ProofMessage[]): Proof {
+  const lines: string[] = []
+  const pictures: string[] = []
+  for (const m of messages) {
+    const who = m.role === 'user' ? 'You' : m.speaker || 'Plotter'
+    for (const a of m.attachments ?? []) {
+      lines.push(`${who} attached ${a.kind === 'image' ? 'the picture' : 'the file'} ${a.name}${a.kind === 'image' ? ' (attached below)' : ''}.`)
+      if (a.kind === 'image' && a.data.startsWith('data:image/')) pictures.push(a.data)
+    }
+    for (const r of m.toolRuns ?? []) {
+      if (r.kind === 'python') {
+        const head = (r.code ?? '').split('\n').find((l) => l.trim() && !l.trim().startsWith('#'))?.trim() ?? ''
+        lines.push(`${who} ran Python${head ? ` (${clip(head, 80)})` : ''}: ${r.error ? `failed: ${tail(r.error, 400)}` : `output: ${tail((r.output ?? '').trim() || '(none)', 400)}`}${r.figures?.length ? ` (${r.figures.length} figure${r.figures.length > 1 ? 's' : ''} below)` : ''}`)
+      } else if (r.kind === 'image') lines.push(r.error ? `${who} tried to make a picture and it failed: ${clip(r.error, 200)}` : `${who} made a picture${r.code ? ` from "${clip(r.code, 160)}"` : ''} (attached below).`)
+      else if (['page', 'prototype', 'flow', 'connector', 'side'].includes(r.kind)) lines.push(`${who}: ${clip(r.title, 120)}${r.error ? ` (failed: ${clip(r.error, 160)})` : ''}`)
+      for (const f of r.figures ?? []) if (f.startsWith('data:image/')) pictures.push(f)
+    }
+    const steps = m.cc?.steps ?? []
+    for (const st of steps) {
+      if (st.kind === 'tool' && st.result) lines.push(`${who} (Claude Code) ran ${clip(st.text, 120)}: ${st.result.ok ? 'passed' : 'failed'}${st.result.out.trim() ? `, output: ${tail(st.result.out.trim(), 500)}` : ''}`)
+      if (st.kind === 'image' && st.text.startsWith('data:image/')) pictures.push(st.text)
+    }
+    const changed = [...new Set(steps.filter((st) => st.kind === 'tool' && /^(Edit|Write) /.test(st.text)).map((st) => st.text.replace(/^(Edit|Write) /, '')))]
+    if (changed.length) lines.push(`${who} (Claude Code) changed ${changed.slice(0, 12).join(', ')}${changed.length > 12 ? ` and ${changed.length - 12} more` : ''}.`)
+  }
+  return { lines: lines.slice(-PROOF_LINES), pictures: pictures.slice(-PROOF_PICTURES) }
+}
+
+const STRICT: Record<ProofRule['strict'], string> = {
+  light: 'light: pass it when the core is shown; small gaps go to before_next',
+  normal: 'normal: what done looks like must be shown',
+  strict: 'strict: every point of what done looks like must be shown by recorded proof'
+}
 
 /** One step's line for a brief: its kind, who works it, tool and what done looks like. */
 function stepBrief(n: WorkflowNode | { label: string; roles?: string[]; doneWhen?: string; kind?: WorkflowNodeKind; tool?: string; who?: string }, roleName: (id: string) => string): string {
@@ -505,7 +695,7 @@ export function followNote(wf: Workflow, run: FollowRun, roleName: (id: string) 
  * checks, detours), what the user did off the map, and the next step with what done looks like there, so it can say
  * what to prepare. Sent after the history (it changes); the history itself is capped to this step's span.
  */
-export function checkBrief(wf: Workflow, run: FollowRun, roleName: (id: string) => string): string {
+export function checkBrief(wf: Workflow, run: FollowRun, roleName: (id: string) => string, proof?: Proof, rules?: ProofRules): string {
   const c = copyOf(wf, run.copyId)
   if (!c) return ''
   const { node, detour, from } = runPlace(run, c)
@@ -515,7 +705,13 @@ export function checkBrief(wf: Workflow, run: FollowRun, roleName: (id: string) 
   if (done.length) lines.push(`Done so far: ${done.slice(-12).join(', ')}.`)
   if (!node && !detour) return [...lines, 'The run is finished: say how it went against the goal, and offer what should change in the workflow for next time.'].join('\n')
   lines.push(detour ? `Checking a fix step for this run (from "${from?.label ?? detour.from}"): ${stepBrief(detour, roleName)}` : `Checking: ${stepBrief(node!, roleName)}`)
-  if (node && !node.doneWhen) lines.push('It has no "done when": judge by what the step is for and the goal, and offer one with offer_map_change.')
+  if (node && !node.doneWhen) lines.push('It has no "done when": judge by what the step\'s name asks for, and offer one with offer_map_change.')
+  const checked = placeChecked(run, c)
+  if (checked) {
+    const kind = proofKindOf(checked)
+    lines.push(`Proof needed: ${PROOF_KINDS.find((k) => k.kind === kind)!.means}. Strictness: ${STRICT[ruleFor(checked, rules).strict]}.`)
+  }
+  if (proof) lines.push(proof.lines.length ? `Recorded proof (by Plotter, newest last):\n${proof.lines.map((l) => `- ${l}`).join('\n')}` :'Recorded proof: nothing was recorded in this step (no runs, pictures or files).')
   if (node?.note) lines.push(`About it: ${node.note}`)
   const st = run.at ? run.steps[run.at] : undefined
   for (const n of (st?.notes ?? []).slice(-6)) lines.push(`Note (${n.by === 'you' ? 'the user' : roleName(n.by)}): ${n.text}`)
@@ -795,7 +991,7 @@ function measureText(m?: WorkflowMeasures): string {
 
 /** One step in a line, as the mapper reads it: id, name, kind, who, tool, measures, how many ideas. */
 export function stepLine(n: WorkflowNode): string {
-  return [`${n.id} ${n.label}`, n.kind !== 'step' ? n.kind : '', n.who ? `who: ${n.who}` : '', n.tool ? `tool: ${n.tool}` : '', n.roles?.length ? `roles: ${n.roles.join(', ')}` : '', n.doneWhen ? `done when: ${n.doneWhen}` : '', measureText(n.measures), n.tips?.length ? `${n.tips.length} tip${n.tips.length > 1 ? 's' : ''}` : '', n.ideas?.length ? `${n.ideas.length} idea${n.ideas.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' | ')
+  return [`${n.id} ${n.label}`, n.kind !== 'step' ? n.kind : '', n.who ? `who: ${n.who}` : '', n.tool ? `tool: ${n.tool}` : '', n.roles?.length ? `roles: ${n.roles.join(', ')}` : '', n.doneWhen ? `done when: ${n.doneWhen}` : '', n.proof ? `proof: ${n.proof}` : '', n.rule?.signOff === 'after' ? 'yours after' : '', measureText(n.measures), n.tips?.length ? `${n.tips.length} tip${n.tips.length > 1 ? 's' : ''}` : '', n.ideas?.length ? `${n.ideas.length} idea${n.ideas.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' | ')
 }
 
 /** One copy in a few lines: a line per step (id, name, kind, who, tool, measures), then the links. */

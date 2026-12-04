@@ -5,7 +5,7 @@ import type { Flow, FlowVersions } from './flow'
 import type { Asset, AssetDraft, AssetKind, MakeStatus, SoundOn } from './assets'
 /** What the window and the main process say to each other. */
 
-import type { FollowChange, FollowRun, Workflow, WorkflowEdit, WorkflowOp, WorkflowSummary } from './workflow'
+import type { FollowChange, FollowRun, ProofRules, Workflow, WorkflowEdit, WorkflowOp, WorkflowSummary } from './workflow'
 
 export type Role = 'user' | 'assistant'
 
@@ -159,6 +159,8 @@ export interface Chat {
   parentId?: string
   /** Claude Code working in this chat: its replies come here, its steps go to its log chat (nested under this one). */
   coder?: ChatCoder
+  /** A followed step waits for the user: what it needs (written by the main process, kept over window saves). */
+  needsYou?: string
 }
 
 /** Claude Code as a member of a Plotter chat. */
@@ -1044,6 +1046,8 @@ export interface ClaudeCodeStep {
   /** text = what Claude Code said; tool = what it did ("Edit src/App.tsx"); image = a picture a tool returned (text is a data URL). */
   kind: 'text' | 'tool' | 'image'
   text: string
+  /** A command it ran (Bash): whether it passed and the end of its output, recorded as proof. */
+  result?: { ok: boolean; out: string }
 }
 
 /** A Claude Code reply while it works and after. */
@@ -1351,6 +1355,8 @@ export interface ChatSummary {
   parentId?: string
   /** A Workflow mapper session (shown in the mapper's colour). */
   mapper?: boolean
+  /** A followed step in it waits for you (your word, or it kept failing). */
+  needsYou?: string
 }
 
 export interface Account {
@@ -1431,7 +1437,8 @@ export interface SendRequest {
   /** Plotter answers in a chat the Workflow mapper is in: the diagram it can read (opened on demand). */
   diagram?: { workflowId: string; copyId?: string }
   /** The chat is following a workflow: where it is goes with the reply, and its follow tools. check: the Overseer judging the step. */
-  follow?: { workflowId: string; runId: string; check?: boolean }
+  /** proof: what Plotter recorded in the step being checked (proofOf), with the check. */
+  follow?: { workflowId: string; runId: string; check?: boolean; progress?: boolean; proof?: { lines: string[]; pictures: string[] } }
   /** Plotter answers in a chat Claude Code is in (it builds in this folder). */
   coder?: { folder: string }
 }
@@ -1978,6 +1985,8 @@ export interface PlotterApi {
     update: (id: string, patch: ChatMetaPatch) => Promise<ChatSummary[]>
     /** A short title for a new chat, written by the model from the first exchange. */
     title: (userText: string, replyText: string) => Promise<string>
+    /** A followed step started or stopped waiting for you (needs: what it needs; open: you clicked its notification). */
+    onNeedsYou: (listener: (e: { chatId: string; needs: string | null; open?: boolean }) => void) => () => void
     /** A one-line guess at the user's next message, shown greyed out in an empty message box (Tab fills it in). */
     suggest: (kind: ChatKind, userText: string, replyText: string) => Promise<string>
   }
@@ -2010,6 +2019,11 @@ export interface PlotterApi {
   features: {
     get: () => Promise<Features>
     set: (patch: Partial<Features>) => Promise<Features>
+  }
+  /** How each type of proof is checked in followed workflows (yours, over the defaults); set replaces them all. */
+  proofRules: {
+    get: () => Promise<ProofRules>
+    set: (rules: ProofRules) => Promise<ProofRules>
   }
   memory: {
     list: () => Promise<Memory[]>

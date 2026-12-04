@@ -2,6 +2,7 @@ import { app, safeStorage } from 'electron'
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEFAULT_FEATURES, type Chat, type ChatMetaPatch, type ChatSummary, type Features, type Memory } from '../shared/api'
+import type { ProofRules } from '../shared/workflow'
 
 /** Plotter's files, all under its own user-data folder. */
 const root = (): string => app.getPath('userData')
@@ -49,6 +50,8 @@ export interface Settings {
   connectorsEnabled?: Partial<Record<'google' | 'notion', boolean>>
   /** Project folders recently sent to Claude Code, newest first. */
   ccFolders?: string[]
+  /** How each type of proof is checked in followed workflows, over the defaults (PROOF_DEFAULTS). */
+  proofRules?: ProofRules
 }
 
 const settingsPath = (): string => join(root(), 'settings.json')
@@ -82,7 +85,7 @@ export function listChats(): ChatSummary[] {
     if (!name.endsWith('.json')) continue
     try {
       const chat = JSON.parse(readFileSync(join(chatsDir(), name), 'utf8')) as Chat
-      out.push({ id: chat.id, title: chat.title, updatedAt: chat.updatedAt, pinned: !!chat.pinned, archived: !!chat.archived, kind: chat.kind ?? 'chatgpt', ...(chat.projectId ? { projectId: chat.projectId } : {}), ...(chat.roleId ? { roleId: chat.roleId } : {}), ...(chat.team ? { teamMembers: chat.team.members, ...(chat.team.companyId ? { teamCompanyId: chat.team.companyId } : {}) } : {}), ...(chat.parentId ? { parentId: chat.parentId } : {}), ...(chat.guest?.own ? { mapper: true } : {}) })
+      out.push({ id: chat.id, title: chat.title, updatedAt: chat.updatedAt, pinned: !!chat.pinned, archived: !!chat.archived, kind: chat.kind ?? 'chatgpt', ...(chat.projectId ? { projectId: chat.projectId } : {}), ...(chat.roleId ? { roleId: chat.roleId } : {}), ...(chat.team ? { teamMembers: chat.team.members, ...(chat.team.companyId ? { teamCompanyId: chat.team.companyId } : {}) } : {}), ...(chat.parentId ? { parentId: chat.parentId } : {}), ...(chat.guest?.own ? { mapper: true } : {}), ...(chat.needsYou ? { needsYou: chat.needsYou } : {}) })
     } catch {
       // a broken file is skipped, not fatal
     }
@@ -104,7 +107,7 @@ export function saveChat(chat: Chat): void {
   const before = getChat(chat.id)
   if (before) {
     // the project is changed through updateChatMeta too (a window holding an older copy must not undo a move)
-    chat = { ...chat, pinned: before.pinned, archived: before.archived, projectId: before.projectId, ...(chat.roleId ?? before.roleId ? { roleId: chat.roleId ?? before.roleId } : {}) }
+    chat = { ...chat, pinned: before.pinned, archived: before.archived, projectId: before.projectId, needsYou: before.needsYou, ...(chat.roleId ?? before.roleId ? { roleId: chat.roleId ?? before.roleId } : {}) }
     // A Claude Code chat's session id is written by the main process; keep it.
     // (A new folder starts a new session, so then it is not carried over.)
     if (before.cc?.sessionId && chat.cc && !chat.cc.sessionId && chat.cc.folder === before.cc.folder) chat = { ...chat, cc: { ...chat.cc, sessionId: before.cc.sessionId } }

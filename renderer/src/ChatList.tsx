@@ -245,6 +245,7 @@ export function ChatList({ chats, activeIds, focusId, query, visible, onOpen, on
           {c.title}
         </span>
       )}
+      {c.needsYou && renaming !== c.id && <span className="chat-needs" title={c.needsYou} aria-label={c.needsYou} />}
       {renaming !== c.id && (
         <span className="row-tools">
           {c.archived ? (

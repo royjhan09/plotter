@@ -304,6 +304,11 @@ const api: PlotterApi = {
     removeAll: () => ipcRenderer.invoke('chats:removeAll'),
     update: (id, patch) => ipcRenderer.invoke('chats:update', id, patch),
     title: (userText, replyText) => ipcRenderer.invoke('chats:title', userText, replyText),
+    onNeedsYou: (listener) => {
+      const handler = (_e: IpcRendererEvent, ev: Parameters<typeof listener>[0]): void => listener(ev)
+      ipcRenderer.on('chats:needsYou', handler)
+      return () => ipcRenderer.removeListener('chats:needsYou', handler)
+    },
     suggest: (kind, userText, replyText) => ipcRenderer.invoke('chats:suggest', kind, userText, replyText),
   },
   workflow: {
@@ -340,6 +345,10 @@ const api: PlotterApi = {
   features: {
     get: () => ipcRenderer.invoke('features:get'),
     set: (patch) => ipcRenderer.invoke('features:set', patch)
+  },
+  proofRules: {
+    get: () => ipcRenderer.invoke('proofRules:get'),
+    set: (rules) => ipcRenderer.invoke('proofRules:set', rules)
   },
   memory: {
     list: () => ipcRenderer.invoke('memory:list'),

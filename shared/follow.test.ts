@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyEdit, checkBrief, followNote, judgeRun, lastCheck, moveRun, newRun, noteRun, offerRun, offerStateRun, offMapRun, runStepId, YOU, type Workflow, type WorkflowCopy } from './workflow'
+import { applyEdit, checkBrief, followNote, judgeRun, lastCheck, moveRun, newRun, noteRun, offerRun, offerStateRun, offMapRun, proofKindOf, proofOf, retryRun, ruleFor, runStepId, yourWordRun, YOU, type Workflow, type WorkflowCopy } from './workflow'
 
 const copy = (): WorkflowCopy => ({
   id: 'c1',
@@ -130,5 +130,73 @@ describe('following a workflow', () => {
     expect(brief.length).toBeLessThan(1200)
     const at3 = moveRun(r, c, { state: 'done', now: 4 })
     expect(checkBrief(w, at3, (id) => id)).toContain('e3 final → "Polish in Aseprite"')
+  })
+
+  it('resolves a step’s rule: the default for its proof, your rules over it, the step’s own over those', () => {
+    const c = copy()
+    expect(proofKindOf(c.nodes[1]!)).toBe('text')
+    expect(proofKindOf(c.nodes[2]!)).toBe('decision')
+    expect(proofKindOf(c.nodes[3]!)).toBe('user')
+    expect(ruleFor({ proof: 'motion' })).toMatchObject({ signOff: 'after', tries: 2, strict: 'strict' })
+    expect(ruleFor({ proof: 'tests' }, { tests: { tries: 5 } })).toMatchObject({ signOff: 'none', tries: 5 })
+    expect(ruleFor({ proof: 'picture', rule: { signOff: 'after' } }, { picture: { signOff: 'none', strict: 'light' } })).toMatchObject({ signOff: 'after', strict: 'light' })
+  })
+  it('records as proof only what Plotter saw happen: runs, Claude Code’s commands, pictures and files, capped', () => {
+    const png = 'data:image/png;base64,AAAA'
+    const p = proofOf([
+      { role: 'assistant', speaker: 'Coder', text: 'All tests pass!' } as never,
+      { role: 'assistant', speaker: 'Coder', toolRuns: [{ kind: 'python', title: 'Ran Python', code: '# check\nprint(add(2, 2))', output: '4' }] },
+      { role: 'assistant', speaker: 'Coder', cc: { steps: [{ kind: 'tool', text: 'Run npm test', result: { ok: false, out: '1 failed' } }, { kind: 'tool', text: 'Edit src/a.ts' }] } },
+      { role: 'assistant', speaker: 'Artist', toolRuns: [{ kind: 'image', title: 'Made a picture', code: 'a fox', figures: [png] }] },
+      { role: 'user', attachments: [{ kind: 'image', name: 'shot.png', data: png }, { kind: 'pdf', name: 'brief.pdf', data: 'data:application/pdf;base64,' }] }
+    ])
+    expect(p.lines.join('\n')).not.toContain('All tests pass')
+    expect(p.lines[0]).toContain('ran Python (print(add(2, 2))): output: 4')
+    expect(p.lines[1]).toContain('ran Run npm test: failed, output: 1 failed')
+    expect(p.lines[2]).toContain('changed src/a.ts')
+    expect(p.lines.some((l) => l.includes('the file brief.pdf'))).toBe(true)
+    expect(p.pictures).toHaveLength(2)
+    const many = proofOf(Array.from({ length: 20 }, (_, i) => ({ role: 'assistant', toolRuns: [{ kind: 'image', title: 'x', figures: [`data:image/png;base64,${i}`] }] })))
+    expect(many.lines).toHaveLength(12)
+    expect(many.pictures).toHaveLength(4)
+    expect(many.pictures.at(-1)).toContain(',19')
+  })
+  it('a pass that needs your word waits for you; a not yet counts a try and is stuck past its tries', () => {
+    const c = copy()
+    c.nodes[1]!.rule = { signOff: 'after', tries: 1 }
+    let r = newRun('r1', c, 1)
+    r = judgeRun(r, c, { verdict: 'done', why: 'Sprite reads well.' }, 2, () => '9')
+    expect(r.at).toBe('s2')
+    expect(r.steps['s2']?.wait).toBe('you')
+    r = yourWordRun(r, c, false, 'The outline is too thin.', 3)
+    expect(r.steps['s2']).toMatchObject({ tries: 1 })
+    expect(r.steps['s2']?.wait).toBeUndefined()
+    expect(lastCheck(r)).toMatchObject({ verdict: 'not_yet', by: 'you', why: 'The outline is too thin.' })
+    r = judgeRun(r, c, { verdict: 'not_yet', why: 'Still thin.', progress: true }, 4, () => '9')
+    expect(r.steps['s2']?.tries).toBe(1)
+    r = judgeRun(r, c, { verdict: 'not_yet', why: 'Still thin.' }, 5, () => '9')
+    expect(r.steps['s2']).toMatchObject({ tries: 2, wait: 'stuck' })
+    r = retryRun(r)
+    expect(r.steps['s2']?.tries).toBeUndefined()
+    expect(r.steps['s2']?.wait).toBeUndefined()
+    r = yourWordRun(r, c, true, undefined, 6)
+    expect(r.at).toBe('s3')
+    expect(r.steps['s2']?.wait).toBeUndefined()
+  })
+  it('a not yet on a step you work by hand counts no tries', () => {
+    const c = copy()
+    let r = moveRun(moveRun(newRun('r1', c, 1), c, { state: 'done', now: 2 }), c, { state: 'done', way: 'e3', now: 3 })
+    expect(r.at).toBe('s4')
+    r = judgeRun(r, c, { verdict: 'not_yet', why: 'Not polished.' }, 4, () => '9')
+    expect(r.steps['s4']?.tries).toBeUndefined()
+  })
+  it('tells the Overseer what proof the step needs, how strict to be, and what was recorded', () => {
+    const w = wf()
+    const r = newRun('r1', w.copies[0]!, 1)
+    const b = checkBrief(w, r, () => 'Artist', { lines: ['Artist made a picture (attached below).'], pictures: [] }, { text: { strict: 'light' } })
+    expect(b).toContain('Proof needed: the text itself')
+    expect(b).toContain('Strictness: light')
+    expect(b).toContain('- Artist made a picture')
+    expect(checkBrief(w, r, () => 'Artist', { lines: [], pictures: [] })).toContain('nothing was recorded')
   })
 })

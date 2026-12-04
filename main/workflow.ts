@@ -1,9 +1,9 @@
-import { app } from 'electron'
+import { BrowserWindow, Notification, app, nativeImage } from 'electron'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { getChat, listChats, writeAtomic } from './store'
+import { getChat, listChats, readSettings, writeAtomic, writeChatFile } from './store'
 import { listProjects } from './projects'
-import { workflowOps, workflowRun } from './appEvents'
+import { needsYou, workflowOps, workflowRun } from './appEvents'
 import { companyIdOf } from '@private/main/company'
 import { listRoles } from '@private/main/roles'
 import type { LocalTool } from './openai'
@@ -24,6 +24,13 @@ import {
   followNote,
   checkBrief,
   judgeRun,
+  type Proof,
+  type ProofKind,
+  PROOF_KINDS,
+  placeChecked,
+  retryRun,
+  ruleFor,
+  yourWordRun,
   OVERSEER_GUIDE,
   offerRun,
   offerStateRun,
@@ -331,10 +338,22 @@ export function followWorkflow(id: string, change: FollowChange): FollowRun {
         run = offMapRun(was, change.text, now)
         break
       case 'judge':
-        run = judgeRun(was, c, change.judgement, now, () => String(++wf.seq))
+        run = judgeRun(was, c, change.judgement, now, () => String(++wf.seq), readSettings().proofRules)
         break
-      case 'ask':
-        run = was.at ? { ...was, ask: { at: now, by: change.by, ...(change.text ? { text: change.text.slice(0, 400) } : {}) } } : was
+      case 'ask': {
+        // a step only you can judge is not checked by the Overseer: it waits for your word
+        const step = placeChecked(was, c)
+        // a step waiting for you (your call, or stuck past its tries) is not checked again until you answer
+        if (was.at && was.steps[was.at]?.wait) run = was
+        else if (was.at && step && ruleFor(step, readSettings().proofRules).signOff === 'only') run = { ...was, steps: { ...was.steps, [was.at]: { ...(was.steps[was.at] ?? { state: 'doing' }), wait: 'you' } } }
+        else run = was.at ? { ...was, ask: { at: now, by: change.by, ...(change.text ? { text: change.text.slice(0, 400) } : {}) } } : was
+        break
+      }
+      case 'yourWord':
+        run = yourWordRun(was, c, change.ok, change.why, now, readSettings().proofRules)
+        break
+      case 'retry':
+        run = retryRun(was)
         break
       case 'offer':
         run = offerRun(was, { text: change.text, kind: change.offer, ...(change.nodeId ? { nodeId: change.nodeId } : {}) }, `o${++wf.seq}`)
@@ -349,7 +368,40 @@ export function followWorkflow(id: string, change: FollowChange): FollowRun {
   }
   write(wf)
   workflowRun({ workflowId: wf.id, run })
+  tellIfNeeded(wf, run)
   return run
+}
+
+/**
+ * What a run waits on you for, in a line (nothing: it does not wait). The chat keeps it (a dot in the list), and when
+ * it starts waiting while Plotter is not in front, a notification says so; clicking it opens the chat.
+ */
+function tellIfNeeded(wf: Workflow, run: FollowRun): void {
+  const chatId = run.chatId ?? wf.chatId
+  const chat = chatId ? getChat(chatId) : null
+  if (!chat) return
+  const c = copyOf(wf, run.copyId)
+  const st = run.at ? run.steps[run.at] : undefined
+  const place = c ? runPlace(run, c) : {}
+  const label = place.node?.label ?? place.detour?.label ?? ''
+  const needs = !st?.wait || run.endedAt ? undefined : st.wait === 'you' ? `Your call on "${label}"` : `"${label}" keeps failing`
+  if (needs === chat.needsYou) return
+  writeChatFile(needs ? { ...chat, needsYou: needs } : (({ needsYou: _drop, ...rest }) => rest)(chat))
+  needsYou({ chatId: chat.id, needs: needs ?? null })
+  if (!needs || !Notification.isSupported()) return
+  const win = BrowserWindow.getAllWindows()[0]
+  if (win?.isFocused()) return
+  const last = st?.checks?.at(-1)
+  const note = new Notification({ title: needs, body: last ? last.why.slice(0, 180) : wf.title })
+  note.on('click', () => {
+    if (win) {
+      if (win.isMinimized()) win.restore()
+      win.show()
+      win.focus()
+    }
+    needsYou({ chatId: chat.id, needs, open: true })
+  })
+  note.show()
 }
 
 /**
@@ -371,7 +423,7 @@ const roleNameOf = (id: string): string => (id === YOU ? 'you' : (listRoles().fi
  * answers (a role id, or plotter). check: the Overseer judging the step (its brief and its verdict tools) rather than a
  * role working it. Nothing when the run is gone or the chat stopped following it.
  */
-export function followSetup(workflowId: string, runId: string, by: string, check = false): { guide: string; note: string; tools: LocalTool[] } | null {
+export function followSetup(workflowId: string, runId: string, by: string, check = false, proof?: Proof, progress = false): { guide: string; note: string; tools: LocalTool[]; pictures: string[] } | null {
   const wf = getWorkflow(workflowId)
   const run = wf?.runs?.find((r) => r.id === runId)
   if (!wf || !run || (run.endedAt && run.at)) return null
@@ -391,7 +443,9 @@ export function followSetup(workflowId: string, runId: string, by: string, check
     label: () => label,
     run: async (args) => {
       try {
-        return { output: JSON.stringify({ ok: true, ...((act(args) as object | undefined) ?? {}) }) }
+        // say: the reply's message, when the tool ends it (the verdict), kept out of what goes back to the model
+        const { say, ...rest } = (act(args) as { say?: string } | undefined) ?? {}
+        return { output: JSON.stringify({ ok: true, ...rest }), ...(say ? { say } : {}) }
       } catch (e) {
         return fail(e)
       }
@@ -409,8 +463,9 @@ export function followSetup(workflowId: string, runId: string, by: string, check
     const strs = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => str(x, 200)).filter(Boolean) : [])
     const judge = tool(
       'judge_step',
-      'Record your verdict on the step being checked; the run follows it (done moves on, not_yet stays, change reroutes this run or puts a fix step in front).',
+      'Record your verdict on the step being checked; the run follows it (done moves on, not_yet stays, change reroutes this run or puts a fix step in front). It ends your reply: reply is what the user reads.',
       {
+        reply: { type: 'string', description: 'Your message to the user, in a few short sentences: the verdict first, then why, then the one next move.' },
         verdict: { type: 'string', enum: ['done', 'not_yet', 'change'] },
         why: { type: 'string', description: 'One or two sentences, from the evidence.' },
         missing: { type: 'array', items: { type: 'string' }, description: 'not_yet: what is missing or wrong.' },
@@ -419,7 +474,7 @@ export function followSetup(workflowId: string, runId: string, by: string, check
         to: { type: 'string', description: 'change: the id of a step to skip ahead to.' },
         detour: { type: 'object', description: 'change: a fix step for this run only.', properties: { label: { type: 'string' }, roles: { type: 'array', items: { type: 'string' }, description: 'Role names, or "you".' }, done_when: { type: 'string' } }, required: ['label'] }
       },
-      ['verdict', 'why'],
+      ['reply', 'verdict', 'why'],
       'Recording the verdict…',
       (args) => {
         const { c, run: r } = now()
@@ -439,6 +494,7 @@ export function followSetup(workflowId: string, runId: string, by: string, check
           runId,
           judgement: {
             verdict,
+            ...(progress ? { progress: true } : {}),
             why: str(args['why'], 600),
             missing: strs(args['missing']),
             beforeNext: strs(args['before_next']),
@@ -448,9 +504,10 @@ export function followSetup(workflowId: string, runId: string, by: string, check
           }
         })
         const place = runPlace(next, c)
-        return { now: place.detour ? `Fix step "${place.detour.label}"` : place.node ? `"${place.node.label}"` : 'finished' }
+        return { now: place.detour ? `Fix step "${place.detour.label}"` : place.node ? `"${place.node.label}"` : 'finished', say: str(args['reply'], 1500) }
       }
     )
+    judge.ends = true
     const offer = tool(
       'offer_map_change',
       'Offer a change to the workflow itself for next time, from what really happened (a tip that worked, a missing step, a way that does not fit, a step to drop). The user sees it and decides; it is never made by itself.',
@@ -465,7 +522,8 @@ export function followSetup(workflowId: string, runId: string, by: string, check
         followWorkflow(workflowId, { kind: 'offer', runId, text: str(args['text'], 400), offer: kind, ...(n ? { nodeId: n.id } : {}) })
       }
     )
-    return { guide: OVERSEER_GUIDE, note: checkBrief(wf, run, roleNameOf), tools: [judge, offer, note] }
+    const rules = readSettings().proofRules
+    return { guide: OVERSEER_GUIDE, note: checkBrief(wf, run, roleNameOf, proof ? { lines: proof.lines.slice(-12), pictures: [] } : undefined, rules), tools: [judge, offer, note], pictures: (proof?.pictures ?? []).slice(-4).map(proofPicture).filter(Boolean) }
   }
   const finished = tool(
     'step_finished',
@@ -487,7 +545,19 @@ export function followSetup(workflowId: string, runId: string, by: string, check
     'Noting it…',
     (args) => void followWorkflow(workflowId, { kind: 'off', runId, text: str(args['text'], 400) })
   )
-  return { guide: FOLLOW_GUIDE, note: followNote(wf, run, roleNameOf), tools: [finished, note, off] }
+  return { guide: FOLLOW_GUIDE, note: followNote(wf, run, roleNameOf), tools: [finished, note, off], pictures: [] }
+}
+
+/** A recorded picture as the Overseer sees it: at most 768 px wide, as JPEG (an SVG or unreadable one is left out). */
+function proofPicture(data: string): string {
+  try {
+    let img = nativeImage.createFromDataURL(data)
+    if (img.isEmpty()) return ''
+    if (img.getSize().width > 768) img = img.resize({ width: 768 })
+    return `data:image/jpeg;base64,${img.toJPEG(80).toString('base64')}`
+  } catch {
+    return ''
+  }
 }
 
 // ---------------------------------------------------------------- the Workflow mapper
@@ -586,6 +656,9 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
   const roleProp = { type: 'array', items: { type: 'string' }, description: `Who in Plotter works it, when it is clear: "you" (the user by hand)${roles.length ? ` or the user's roles: ${roles.map((r) => r.name).join(', ')}` : ''}; several work it together. Leave out for Plotter.` }
   const tipProp = { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, when: { type: 'string', description: 'The situation it is for.' }, source: { type: 'object', properties: { title: { type: 'string' }, url: { type: 'string' }, at: { type: 'number', description: 'Seconds into a video.' } }, required: ['url'] } }, required: ['text'] }, description: 'Ways to do it well (a tool, a trick), each for its situation, with where it was learned.' }
   const doneProp = { type: 'string', description: 'What shows it is done: a result that can be checked ("Post drafted, under 100 words, the benefit stated"), not an activity.' }
+  const proofProp = { type: 'string', enum: PROOF_KINDS.map((k) => k.kind), description: 'What proves it worked: decision (the user picks), text (the writing itself), picture (the picture itself), motion (an animation or interaction: frames cannot show it), tests (a real run of tests or a command), file (the file or link), user (only the user can judge).' }
+  const yoursProp = { type: 'boolean', description: 'The user gives the final word after the Overseer passes it: for key results (a main asset, the hero animation), not routine ones.' }
+  const proofOf = (v: unknown): ProofKind | undefined => PROOF_KINDS.find((k) => k.kind === v)?.kind
   const linkOf = (l: Record<string, unknown>, from: string, to: string): WorkflowEdge => ({ id: '', from, to, ...(str(l['label']) ? { label: str(l['label'], 60) } : {}), ...(l['back'] ? { loop: true } : {}), ...(str(l['tradeoff']) ? { tradeoff: str(l['tradeoff'], 160) } : {}) })
   return [
     {
@@ -609,6 +682,8 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
                 roles: roleProp,
                 tips: tipProp,
                 done_when: doneProp,
+                proof: proofProp,
+                yours: yoursProp,
                 after: { type: 'array', items: { type: 'string' }, description: 'The steps it follows (ids, or keys from this call).' },
                 after_label: { type: 'string', description: 'Label on the link from the step(s) it follows (e.g. "yes").' }
               },
@@ -637,6 +712,9 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
             const ts = tipsFrom(s['tips'])
             if (ts?.length) node.tips = ts
             if (str(s['done_when'])) node.doneWhen = str(s['done_when'], 300)
+            const pk = proofOf(s['proof'])
+            if (pk) node.proof = pk
+            if (s['yours'] === true) node.rule = { signOff: 'after' }
             edits.push({ op: 'add', copyId, node })
           }
           const ref = (x: unknown): string => keys.get(str(x)) ?? str(x)
@@ -657,10 +735,10 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
     },
     {
       name: 'change_steps',
-      description: 'Change steps: name, kind, who, tool, note, done_when (empty string clears it), roles and tips (each replaces the list; empty list clears it).',
+      description: 'Change steps: name, kind, who, tool, note, done_when (empty string clears it), proof, yours, roles and tips (each replaces the list; empty list clears it).',
       parameters: {
         type: 'object',
-        properties: { ...copyArg, changes: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, label: { type: 'string' }, kind: { type: 'string', enum: NODE_KINDS.map((k) => k.kind) }, who: { type: 'string' }, tool: { type: 'string' }, note: { type: 'string' }, done_when: doneProp, roles: roleProp, tips: tipProp }, required: ['id'] } } },
+        properties: { ...copyArg, changes: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, label: { type: 'string' }, kind: { type: 'string', enum: NODE_KINDS.map((k) => k.kind) }, who: { type: 'string' }, tool: { type: 'string' }, note: { type: 'string' }, done_when: doneProp, proof: proofProp, yours: yoursProp, roles: roleProp, tips: tipProp }, required: ['id'] } } },
         required: ['changes']
       },
       label: () => 'Changing the workflow…',
@@ -674,6 +752,10 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
             if (c['kind']) patch.kind = kindOf(c['kind'])
             for (const k of ['who', 'tool', 'note'] as const) if (typeof c[k] === 'string') (patch as Record<string, unknown>)[k] = str(c[k], k === 'note' ? 600 : 80)
             if (typeof c['done_when'] === 'string') patch.doneWhen = str(c['done_when'], 300)
+            const pk = proofOf(c['proof'])
+            if (pk) patch.proof = pk
+            // null clears it (an update drops null fields)
+            if (typeof c['yours'] === 'boolean') patch.rule = c['yours'] ? { signOff: 'after' } : (null as unknown as undefined)
             const rs = rolesFrom(c['roles'], roles)
             if (rs) patch.roles = rs
             const ts = tipsFrom(c['tips'])

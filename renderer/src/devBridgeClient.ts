@@ -55,6 +55,7 @@ const listeners = {
   approval: new Set<(a: ApprovalAsk) => void>(),
   workflow: new Set<(e: { workflowId: string; ops: WorkflowOp[] }) => void>(),
   workflowRun: new Set<(e: { workflowId: string; run: FollowRun }) => void>(),
+  needsYou: new Set<(e: { chatId: string; needs: string | null; open?: boolean }) => void>(),
   assets: new Set<() => void>()
 }
 
@@ -85,6 +86,7 @@ export function installDevBridge(): void {
   events.addEventListener('kits:changed', (e) => listeners.kits.forEach((l) => l(JSON.parse((e as MessageEvent).data).kitId)))
   events.addEventListener('workflow:ops', (e) => listeners.workflow.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('workflow:run', (e) => listeners.workflowRun.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
+  events.addEventListener('chats:needsYou', (e) => listeners.needsYou.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('speech:status', (e) => listeners.speech.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
 
   const api: PlotterApi = {
@@ -368,6 +370,7 @@ export function installDevBridge(): void {
       remove: (id) => call('chats:remove', id),
       removeAll: () => call('chats:removeAll'),
       update: (id, patch) => call('chats:update', id, patch),
+      onNeedsYou: (l) => (listeners.needsYou.add(l), () => void listeners.needsYou.delete(l)),
       title: (userText, replyText) => call('chats:title', userText, replyText),
       suggest: (kind, userText, replyText) => call('chats:suggest', kind, userText, replyText),
     },
@@ -402,6 +405,10 @@ export function installDevBridge(): void {
     features: {
       get: () => call('features:get'),
       set: (patch) => call('features:set', patch)
+    },
+    proofRules: {
+      get: () => call('proofRules:get'),
+      set: (rules) => call('proofRules:set', rules)
     },
     memory: {
       list: () => call('memory:list'),

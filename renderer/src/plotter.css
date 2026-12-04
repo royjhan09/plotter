@@ -19672,8 +19672,12 @@ input.proto-insp-label::placeholder {
   --quest: #e8a317;
   border-color: #e8a317;
 }
-/* the Overseer judged the step not yet */
-.wf-run-notyet {
+.wf-node.run-now.run-stuck {
+  --quest: #d9302c;
+  border-color: #d9302c;
+}
+/* the step's state while followed: not yet (amber !), stuck past its tries (red !), waiting for your word (You) */
+.wf-run-mark {
   position: absolute;
   right: -10px;
   top: -10px;
@@ -19687,6 +19691,16 @@ input.proto-insp-label::placeholder {
   font-size: var(--type-xs);
   font-weight: 800;
   z-index: 3;
+}
+.wf-run-mark.stuck {
+  background: #d9302c;
+}
+.wf-run-mark.you {
+  width: auto;
+  padding: 0 7px;
+  border-radius: 11px;
+  background: var(--orange);
+  font-size: var(--type-2xs);
 }
 /* fix steps added for this run only, as dashed tags under the step they came from */
 .wf-run-fixes {
@@ -19825,4 +19839,67 @@ input.proto-insp-label::placeholder {
   width: min(520px, 100%);
   margin: 16px auto 0;
   text-align: left;
+}
+
+/* a followed step that kept failing past its tries: it waits for you */
+.follow-needs {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, #d9302c 9%, var(--surface));
+  color: #b02420;
+  font-size: var(--type-sm);
+}
+.follow-needs b {
+  font-weight: 700;
+}
+/* a chat whose followed step waits for you (your word, or it kept failing) */
+.chat-needs {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--orange);
+  box-shadow: 0 0 0 2px var(--nav-panel, #1a1a1d);
+}
+/* Settings › Checking work: one row per type of proof */
+.setting-row.proof-rule {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+}
+.proof-rule-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+}
+.proof-rule-controls label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--type-sm);
+  color: var(--muted);
+}
+.proof-rule-controls select {
+  padding: 4px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--sand-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+.proof-rule-controls .segmented button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+/* the step card: what proves it worked, your word and tries for this step */
+.wf-ins-proof {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.wf-ins-proof > label:first-child {
+  grid-column: 1 / -1;
 }

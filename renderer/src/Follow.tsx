@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { OVERSEER_IDENTITY, type RoleEntity } from '../../shared/api'
-import { copyOf, firstStep, lastCheck, runPlace, waysOut, wayLabel, YOU, type FollowRun, type MapOffer, type StepCheck, type Workflow, type WorkflowCopy, type WorkflowNode } from '../../shared/workflow'
+import { copyOf, firstStep, lastCheck, placeChecked, ruleFor, runPlace, waysOut, wayLabel, YOU, type FollowRun, type MapOffer, type ProofRules, type StepCheck, type Workflow, type WorkflowCopy, type WorkflowNode } from '../../shared/workflow'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { SproutBot } from './SproutBot'
 
@@ -85,6 +85,18 @@ export function useFollowRun(workflowId: string | undefined, pick: { runId?: str
   return { wf, run, setRun, runRef, wfRef }
 }
 
+/** How each type of proof is checked (Settings): read on first use and whenever the window comes back. */
+export function useProofRules(): ProofRules {
+  const [rules, setRules] = useState<ProofRules>({})
+  useEffect(() => {
+    const load = (): void => void api.proofRules.get().then(setRules).catch(() => undefined)
+    load()
+    window.addEventListener('focus', load)
+    return () => window.removeEventListener('focus', load)
+  }, [])
+  return rules
+}
+
 /** Who works a step, as faces: the user's roles, You for a step done by hand, Plotter when nobody is set. */
 export function StepFaces({ n, roles, size = 18, plotter = true }: { n: WorkflowNode; roles: RoleEntity[]; size?: number; plotter?: boolean }): React.JSX.Element | null {
   const ids = n.roles ?? []
@@ -128,15 +140,20 @@ export type FollowAction =
   | { kind: 'stop' }
   | { kind: 'again' }
   | { kind: 'offer'; offerId: string; take: boolean }
+  | { kind: 'good' }
+  | { kind: 'notGood'; text: string }
+  | { kind: 'retry' }
 
 /**
  * The step being followed, under the chat: who does it, the Overseer's latest verdict on it (what is missing, or why the
  * run changed), what to sort out first, its tips, and the choices at this point as chips. Done is never a click: "I
  * think it's done" asks the Overseer, who judges it.
  */
-export function NextStep({ wf, run, roles, busy, onAct }: { wf: Workflow; run: FollowRun; roles: RoleEntity[]; busy: boolean; onAct: (a: FollowAction) => void }): React.JSX.Element | null {
+export function NextStep({ wf, run, roles, rules, busy, onAct }: { wf: Workflow; run: FollowRun; roles: RoleEntity[]; rules: ProofRules; busy: boolean; onAct: (a: FollowAction) => void }): React.JSX.Element | null {
   const [noting, setNoting] = useState(false)
   const [note, setNote] = useState('')
+  // "Not yet…" at your call: what is wrong, typed in the same field as a note
+  const [why, setWhy] = useState(false)
   const c: WorkflowCopy | undefined = copyOf(wf, run.copyId)
   if (!c) return null
   const { node, detour } = runPlace(run, c)
@@ -174,6 +191,13 @@ export function NextStep({ wf, run, roles, busy, onAct }: { wf: Workflow; run: F
   // a change already dealt with (its fix step done since) is not news any more
   const check = judged?.verdict === 'change' && node && run.detours?.some((d) => d.from === node.id && (run.steps[d.id]?.doneAt ?? 0) >= judged.at) ? undefined : judged
   const before = !detour && !check ? Object.values(run.steps).filter((s) => s.state === 'done').sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0))[0]?.checks?.at(-1)?.beforeNext : undefined
+  const checked = placeChecked(run, c)
+  const rule = checked ? ruleFor(checked, rules) : undefined
+  const wait = run.at ? run.steps[run.at]?.wait : undefined
+  const tries = run.at ? (run.steps[run.at]?.tries ?? 0) : 0
+  // only your word passes it: no Overseer to ask
+  const yoursOnly = rule?.signOff === 'only'
+  const typing = noting || why
   return (
     <div className="follow-card" style={lead ? { ['--role' as string]: lead.identity.color } : undefined}>
       <div className="follow-head">
@@ -192,7 +216,15 @@ export function NextStep({ wf, run, roles, busy, onAct }: { wf: Workflow; run: F
           ×
         </button>
       </div>
-      {check && check.verdict !== 'done' && <Verdict check={check} />}
+      {wait === 'stuck' ? (
+        <div className="follow-needs">
+          <b>Needs you</b>
+          <span>
+            Still not right after {tries} {tries === 1 ? 'try' : 'tries'}
+          </span>
+        </div>
+      ) : null}
+      {check && (check.verdict !== 'done' || wait === 'you') && <Verdict check={check} />}
       {before?.length ? <Verdict check={{ verdict: 'done', why: '', beforeNext: before, at: 0 }} /> : null}
       {tips.length > 0 && (
         <details className="follow-tips">
@@ -213,7 +245,25 @@ export function NextStep({ wf, run, roles, busy, onAct }: { wf: Workflow; run: F
         </details>
       )}
       <div className="follow-chips">
-        {pickWay ? (
+        {wait === 'you' ? (
+          <>
+            <button className="follow-chip main" disabled={busy} onClick={() => onAct({ kind: 'good' })}>
+              It’s good
+            </button>
+            <button className="follow-chip" disabled={busy} onClick={() => (setWhy(!why), setNoting(false))}>
+              Not yet…
+            </button>
+          </>
+        ) : wait === 'stuck' ? (
+          <>
+            <button className="follow-chip main" disabled={busy} title={`${lead?.name ?? 'Plotter'} tries again`} onClick={() => onAct({ kind: 'retry' })}>
+              Try again
+            </button>
+            <button className="follow-chip" disabled={busy} onClick={() => onAct({ kind: 'good' })}>
+              It’s fine as it is
+            </button>
+          </>
+        ) : pickWay ? (
           ways.map((w) => (
             <button key={w.edge.id} className="follow-chip main" disabled={busy} title={w.edge.tradeoff ? `Gives up: ${w.edge.tradeoff}` : `On to "${w.to.label}"`} onClick={() => onAct({ kind: 'way', edgeId: w.edge.id })}>
               {wayLabel(w)}
@@ -226,12 +276,14 @@ export function NextStep({ wf, run, roles, busy, onAct }: { wf: Workflow; run: F
                 Do it
               </button>
             )}
-            <button className={`follow-chip ${byHand ? 'main' : ''}`} disabled={busy} title="The Overseer checks it" onClick={() => onAct({ kind: 'claim' })}>
+            <button className={`follow-chip ${byHand ? 'main' : ''}`} disabled={busy} title={yoursOnly ? 'Your word passes it' : 'The Overseer checks it'} onClick={() => onAct({ kind: 'claim' })}>
               I think it’s done
             </button>
-            <button className="follow-chip quiet" disabled={busy} title="Ask the Overseer how it is going" onClick={() => onAct({ kind: 'check' })}>
-              Check
-            </button>
+            {!yoursOnly && (
+              <button className="follow-chip quiet" disabled={busy} title="Ask the Overseer how it is going" onClick={() => onAct({ kind: 'check' })}>
+                Check
+              </button>
+            )}
           </>
         )}
         <button className="follow-chip quiet" disabled={busy} onClick={() => onAct({ kind: 'skip' })}>
@@ -240,23 +292,24 @@ export function NextStep({ wf, run, roles, busy, onAct }: { wf: Workflow; run: F
         <button className="follow-chip quiet" disabled={busy} onClick={() => onAct({ kind: 'off' })}>
           Something else
         </button>
-        <button className="follow-chip quiet" onClick={() => setNoting(!noting)}>
+        <button className="follow-chip quiet" onClick={() => (setNoting(!noting), setWhy(false))}>
           Add a note
         </button>
       </div>
-      {noting && (
+      {typing && (
         <input
           className="follow-note-in"
           autoFocus
-          placeholder={`A note on "${step.label}"`}
+          placeholder={why ? 'What is not right yet?' : `A note on "${step.label}"`}
           value={note}
           onChange={(e) => setNote(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Escape') setNoting(false)
+            if (e.key === 'Escape') (setNoting(false), setWhy(false))
             if (e.key !== 'Enter' || !note.trim()) return
-            onAct({ kind: 'note', text: note.trim() })
+            onAct(why ? { kind: 'notGood', text: note.trim() } : { kind: 'note', text: note.trim() })
             setNote('')
             setNoting(false)
+            setWhy(false)
           }}
         />
       )}
@@ -271,9 +324,9 @@ function Verdict({ check }: { check: StepCheck }): React.JSX.Element {
     <div className={`follow-verdict ${check.verdict}`}>
       <span className="follow-verdict-who">
         <RoleBot identity={OVERSEER_IDENTITY} size={18} />
-        <b>{check.verdict === 'not_yet' ? 'Not yet' : check.verdict === 'change' ? 'Changed' : 'Before this'}</b>
+        <b>{check.verdict === 'not_yet' ? (check.by === 'you' ? 'You: not yet' : 'Not yet') : check.verdict === 'change' ? 'Changed' : check.why ? 'Passed · your call' : 'Before this'}</b>
       </span>
-      {check.verdict !== 'done' && check.why && <span className="follow-verdict-why">{check.why}</span>}
+      {check.why && <span className="follow-verdict-why">{check.why}</span>}
       {items.length > 0 && (
         <ul>
           {items.map((t, i) => (

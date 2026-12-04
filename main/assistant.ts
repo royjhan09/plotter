@@ -651,7 +651,7 @@ export interface SetupPart {
  * Everything a ChatGPT reply is set up with: the instruction parts and the tools, each labelled. reply() sends
  * them; the dev server reports their sizes (debug:setup), so what every message carries can be measured.
  */
-export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ parts: SetupPart[]; tools: (LocalTool & { pack: string })[]; webSearch: boolean; afterReply: ((text: string) => { title: string; output: string } | void)[]; role?: RoleEntity; team: string; chat?: Chat }> {
+export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ parts: SetupPart[]; tools: (LocalTool & { pack: string })[]; webSearch: boolean; afterReply: ((text: string) => { title: string; output: string } | void)[]; role?: RoleEntity; team: string; chat?: Chat; pictures?: string[] }> {
   const f = readFeatures()
   const chat = lab ? lab.chat : getChat(req.chatId)
   // a role decides which tools its chats get (the user's own picks for one message still count)
@@ -918,7 +918,7 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
   if (req.research) add('research', RESEARCH_INSTRUCTIONS)
   // a workflow being followed: where the chat is in it and what comes next (it changes: after the history)
   // a check: the Overseer judging the step, told what it is judging rather than where the work is
-  const follow = req.follow && !lab ? followSetup(req.follow.workflowId, req.follow.runId, role?.id ?? 'plotter', !!req.follow.check) : null
+  const follow = req.follow && !lab ? followSetup(req.follow.workflowId, req.follow.runId, role?.id ?? 'plotter', !!req.follow.check, req.follow.proof, !!req.follow.progress) : null
   if (follow) {
     add('follow', follow.guide)
     add(req.follow?.check ? 'follow-check' : 'follow-now', follow.note)
@@ -932,7 +932,7 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
   // shared, unchanging parts first (they are cached across messages and chats); this chat's and this turn's last
   const ORDER = ['base', 'web', 'workflow', 'python', 'pictures', 'canvas', 'lab', 'guests', 'follow', 'decide', 'brainstorm', 'capabilities', 'skills-always', 'skills', 'research', 'role', 'memory', 'project', 'side', 'team', 'build', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page']
   parts.sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name))
-  return { parts, tools, webSearch, afterReply, ...(role ? { role } : {}), team, ...(chat ? { chat } : {}) }
+  return { parts, tools, webSearch, afterReply, ...(role ? { role } : {}), team, ...(chat ? { chat } : {}), ...(follow?.pictures.length ? { pictures: follow.pictures } : {}) }
 }
 
 /**
@@ -980,7 +980,7 @@ Use it as background, quietly.` })
 const CHANGING_PARTS = new Set(['follow-now', 'follow-check', 'skills-open', 'memory', 'project', 'side', 'team', 'build', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page', 'research', 'coder'])
 
 export async function reply(req: SendRequest, handlers: ConversationHandlers, signal: AbortSignal, lab?: LabReply): Promise<void> {
-  const { parts, tools, webSearch, afterReply, role, team, chat } = await buildSetup(req, lab)
+  const { parts, tools, webSearch, afterReply, role, team, chat, pictures } = await buildSetup(req, lab)
   const fixed = parts.filter((x) => !CHANGING_PARTS.has(x.name))
   const changing = parts.filter((x) => CHANGING_PARTS.has(x.name))
   let text = ''
@@ -994,6 +994,8 @@ export async function reply(req: SendRequest, handlers: ConversationHandlers, si
       // in a team chat, the other members' messages are theirs, not this member's own
       history: team ? teamHistory(req.history, role!.id, req, chat?.team?.mode === 'tag') : req.history,
       ...(changing.length ? { context: `For this reply (what is current now; it follows the conversation):\n\n${changing.map((x) => x.text).join('\n\n')}` } : {}),
+      // a check's recorded pictures: the Overseer sees what was made, not what was said about it
+      ...(pictures?.length ? { contextPictures: pictures } : {}),
       // calls that share a prefix go to the same cache: a team member's turns, and each chat's own replies (its history
       // is the long part; without a key, rounds of one reply were often served from a cold cache)
       cacheKey: team ? `team:${chat!.id}:${role!.id}` : req.guest ? `mapper:${req.chatId}` : `chat:${req.chatId}`,
