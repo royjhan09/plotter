@@ -8915,6 +8915,7 @@ body.resizing-side webview {
   object-position: top center;
   background: var(--surface);
   user-select: none;
+  outline: none;
 }
 webview.bp-page:not(.on) {
   /* a hidden webview keeps its page; it just is not shown */
@@ -19351,6 +19352,12 @@ input.proto-insp-label::placeholder {
   white-space: pre-wrap;
 }
 
+/* the rows wrap (for the narrow layout below), and a wrapping row's line is as tall as its content: each piece
+   takes the row's full height so the chat and its panels scroll inside it */
+.panes > :is(.pane, .browser-pane),
+.pane-row > :is(.pane-col, .pane-slot, .board, .build, .decided) {
+  height: 100%;
+}
 /* Too narrow for a panel beside the chat (a diagram, a board, Build, Decided, the browser): it goes under the chat,
    each taking half the height, so neither is squeezed. Each kind goes when the chat (360px) and its narrowest no
    longer fit side by side. */

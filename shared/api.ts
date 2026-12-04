@@ -59,6 +59,9 @@ export interface BrowserMirror {
   opened: boolean
 }
 
+/** What the user does on the dev page's picture, passed on to the page. */
+export type MirrorInput = { kind: 'wheel'; x: number; y: number; dx: number; dy: number } | { kind: 'click'; x: number; y: number } | { kind: 'key'; key: string; text?: string }
+
 export interface ChatMessage {
   id: string
   role: Role
@@ -2136,6 +2139,8 @@ export interface PlotterApi {
     onMirror: (listener: (m: BrowserMirror) => void) => () => void
     /** The dev browser mode: the size that page is shown at. */
     mirrorSize: (width: number, height: number) => Promise<void>
+    /** The dev browser mode: the user scrolls, clicks or types on that page's picture (at the page's own pixels). */
+    mirrorInput: (input: MirrorInput) => Promise<void>
   }
   ui: {
     /** live: a page that shows a preview while it is being written (post { plotterUiLive: html } to it). */
