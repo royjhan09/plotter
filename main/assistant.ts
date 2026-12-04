@@ -36,6 +36,17 @@ import type { Attachment, BesideChat, Chat, SendRequest } from '../shared/api'
  * connected services) and what it is told (memories, deep research, the open canvas).
  */
 
+/** How many of the latest replies a skill they opened stays open for. */
+const SKILL_KEEP_REPLIES = 4
+
+/** The skills the latest replies opened (their Followed a skill cards), newest first, each once. */
+export function openedRecently(messages: { role: string; toolRuns?: { kind: string; title: string; output?: string }[] }[]): string[] {
+  const out: string[] = []
+  for (const m of messages.filter((x) => x.role === 'assistant').slice(-SKILL_KEEP_REPLIES).reverse())
+    for (const r of m.toolRuns ?? []) if (r.kind === 'skill' && r.title === 'Followed a skill' && r.output && !out.includes(r.output)) out.push(r.output)
+  return out.slice(0, 3)
+}
+
 /** The Workflow mapper's method, sent with its ability's guide (see buildSetup). */
 const WORKFLOW_SKILL = 'workflow-mapping'
 /** A skill's instructions, to send already open ('' when it is missing or switched off in the Market). */
@@ -762,6 +773,20 @@ ${method}` : WORKFLOW_GUIDE)
     add('skills-always', skills.always)
     add('skills', skills.instructions)
     use('skills', skills.tools)
+    // a skill a recent reply opened stays open: sent already open (after the history: it changes as the talk does)
+    // with its tools, rather than opened again with a round of its own each reply
+    const open = skills.tools.find((t) => t.name === 'open_skill')
+    const recent = openedRecently(chat?.messages ?? [])
+    if (open && recent.length) {
+      const opened: string[] = []
+      for (const name of recent) {
+        const r = await open.run({ name }, new AbortController().signal)
+        if (!r.run) continue
+        opened.push(r.output)
+        if (r.addTools) use('skills', r.addTools)
+      }
+      if (opened.length) add('skills-open', `Already open from your last replies (follow them; do not open them again):\n\n${opened.join('\n\n')}`)
+    }
   }
   const title = chat?.title || 'ChatGPT chat'
   const project = chat ? projectContext(chat) : null
@@ -944,7 +969,7 @@ Use it as background, quietly.` })
  * Set-up parts that change between messages: sent after the history (as a note for this reply), not in the
  * instructions, so the fixed instructions and the history stay one cached prefix. Each is still measured by name.
  */
-const CHANGING_PARTS = new Set(['memory', 'project', 'side', 'team', 'build', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page', 'research', 'coder'])
+const CHANGING_PARTS = new Set(['skills-open', 'memory', 'project', 'side', 'team', 'build', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page', 'research', 'coder'])
 
 export async function reply(req: SendRequest, handlers: ConversationHandlers, signal: AbortSignal, lab?: LabReply): Promise<void> {
   const { parts, tools, webSearch, afterReply, role, team, chat } = await buildSetup(req, lab)
