@@ -24,7 +24,7 @@ import { pythonTool } from './python'
 import { connectorTools } from './connectors'
 import { marketTools } from './marketChat'
 import { pageSetup } from './pageChat'
-import { GUEST_OFFER, WORKFLOW_GUIDE, WORKFLOW_ROLE, followSetup, getWorkflow, workflowTools } from './workflow'
+import { GUEST_OFFER, WORKFLOW_GUIDE, WORKFLOW_ROLE, followSetup, getWorkflow, treesNote, workflowTools } from './workflow'
 import { compactWorkflow } from '../shared/workflow'
 import { pagePicturesTool } from './webPictures'
 import { decidedNote } from '../shared/decisions'
@@ -579,7 +579,7 @@ export function labIdeaIn(text: string): { title: string; claim: string; conside
 }
 
 /** Tools that change the user's things: in a Lab test they answer as if done and change nothing. */
-const WRITES = new Set(['prototype_edit', 'flow_edit', 'browser_open', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back', 'save_memory', 'forget_memory', 'save_project_note', 'forget_project_note', 'skill_save', 'skill_pick', 'kit_save_component', 'kit_record_use', 'send_to_side_chat', 'generate_image', 'draw_picture', 'draw_steps', 'change_steps', 'remove_steps', 'link_steps', 'measure', 'add_ideas', 'make_copy', 'set_goal'])
+const WRITES = new Set(['prototype_edit', 'flow_edit', 'browser_open', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back', 'save_memory', 'forget_memory', 'save_project_note', 'forget_project_note', 'skill_save', 'skill_pick', 'kit_save_component', 'kit_record_use', 'send_to_side_chat', 'generate_image', 'draw_picture', 'draw_steps', 'change_steps', 'remove_steps', 'link_steps', 'measure', 'add_ideas', 'make_copy', 'set_goal', 'use_tree'])
 function dryRun(t: LocalTool): LocalTool {
   if (WRITES.has(t.name)) return { ...t, run: async () => ({ output: JSON.stringify({ ok: true, note: 'Lab test: nothing was saved or sent.' }) }) }
   if (t.name === 'open_capability')
@@ -708,6 +708,7 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
 Your skill ${WORKFLOW_SKILL}, already open (follow it):
 ${method}` : WORKFLOW_GUIDE)
     use('workflow', workflowTools(req.guest.workflowId, req.guest.copyId))
+    add('trees', treesFor(req, chat ?? undefined))
   }
   if (can('python', f.python)) {
     add('python', PYTHON_INSTRUCTIONS)
@@ -966,6 +967,8 @@ async function guestSetup(req: SendRequest, chat: Chat | undefined, web: boolean
   if (project) parts.push({ name: 'project', text: `${project.text}
 Use it as background, quietly.` })
   tools.push(...workflowTools(req.guest!.workflowId, req.guest!.copyId).map((t) => ({ ...t, pack: 'workflow' })))
+  const trees = treesFor(req, chat)
+  if (trees) parts.push({ name: 'trees', text: trees })
   // what the session settled so far (it changes: last)
   const decided = decidedNote(chat?.decisions)
   if (decided) parts.push({ name: 'decided-now', text: decided })
@@ -974,10 +977,22 @@ Use it as background, quietly.` })
 }
 
 /**
+ * The user's trees, on the mapper's first reply on a new, empty workflow only (nothing once it has replied there or
+ * drawn anything), so asking for a map someone already has offers that tree first.
+ */
+function treesFor(req: SendRequest, chat: Chat | undefined): string {
+  const g = req.guest
+  if (!g || !chat?.guest || chat.guest.workflowId !== g.workflowId) return ''
+  const since = chat.guest.joinedAt
+  if (chat.messages.some((m) => m.role === 'assistant' && m.speaker === 'workflow' && m.at >= since && m.text)) return ''
+  return treesNote(g.workflowId)
+}
+
+/**
  * Set-up parts that change between messages: sent after the history (as a note for this reply), not in the
  * instructions, so the fixed instructions and the history stay one cached prefix. Each is still measured by name.
  */
-const CHANGING_PARTS = new Set(['follow-now', 'follow-check', 'skills-open', 'memory', 'project', 'side', 'team', 'build', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page', 'research', 'coder'])
+const CHANGING_PARTS = new Set(['trees', 'follow-now', 'follow-check', 'skills-open', 'memory', 'project', 'side', 'team', 'build', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page', 'research', 'coder'])
 
 export async function reply(req: SendRequest, handlers: ConversationHandlers, signal: AbortSignal, lab?: LabReply): Promise<void> {
   const { parts, tools, webSearch, afterReply, role, team, chat, pictures } = await buildSetup(req, lab)

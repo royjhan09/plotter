@@ -175,7 +175,7 @@ export type WorkflowEdit =
   | { op: 'copy'; copyId: string; from?: string; name: string; about?: string }
   | { op: 'copyMeta'; copyId: string; name?: string; about?: string; tried?: WorkflowMeasures; applied?: WorkflowCopy['applied'] }
   | { op: 'removeCopy'; copyId: string }
-  | { op: 'goal'; title?: string; goal?: string }
+  | { op: 'goal'; title?: string; goal?: string; area?: string }
   /** Undo or redo: the whole workflow went back (or forward) to how it was at version `to` (only Plotter makes it). */
   | { op: 'restore'; to: number; redo?: boolean; label?: string }
 
@@ -186,6 +186,8 @@ export interface Workflow {
   id: string
   title: string
   goal: string
+  /** The type of work it is a tree for ("Mobile game"): the Market groups by it, and the mapper reuses one in use. */
+  area?: string
   chatId?: string
   projectId?: string
   companyId?: string
@@ -238,6 +240,7 @@ export interface WorkflowSummary {
   id: string
   title: string
   goal: string
+  area?: string
   chatId?: string
   chatTitle?: string
   projectId?: string
@@ -991,6 +994,11 @@ export function applyEdit(wf: Workflow, e: WorkflowEdit): WorkflowOp['before'] |
     const was = wf.title
     if (typeof e.title === 'string' && e.title.trim()) wf.title = e.title.trim().slice(0, 120)
     if (typeof e.goal === 'string') wf.goal = e.goal.trim().slice(0, 600)
+    if (typeof e.area === 'string') {
+      const area = e.area.trim().slice(0, 60)
+      if (area) wf.area = area
+      else delete wf.area
+    }
     return wf.title !== was ? { label: was } : {}
   }
   if (e.op === 'copy') {
@@ -1255,7 +1263,7 @@ export function compactWorkflow(wf: Workflow, copyId?: string): string {
   const open = copyOf(wf, copyId) ?? wf.copies[0]
   const others = wf.copies.filter((c) => c !== open)
   return [
-    `[Workflow "${wf.title}" v${wf.version}${wf.goal ? `. Goal: ${wf.goal}` : ''}]`,
+    `[Workflow "${wf.title}" v${wf.version}${wf.goal ? `. Goal: ${wf.goal}` : ''}${wf.area ? `. Type of work: ${wf.area}` : ''}]`,
     open ? compactCopy(open) : '(no copies)',
     others.length ? `Other copies: ${others.map((c) => `"${c.name}" (${c.id}, ${c.nodes.length} steps)`).join(', ')}. Read one with read_steps.` : ''
   ]
@@ -1274,7 +1282,7 @@ export function describeOp(op: WorkflowOp, wf?: Workflow): string {
     case 'restore':
       return `The user ${op.redo ? 'redid' : 'undid'} a change${op.label ? ` (${op.label})` : ''}: the diagram is as it was at v${op.to}`
     case 'goal':
-      return `${who} set the goal${op.title ? ` (title "${op.title}")` : ''}${op.goal ? `: ${op.goal}` : ''}`
+      return `${who} set the goal${op.title ? ` (title "${op.title}")` : ''}${op.goal ? `: ${op.goal}` : ''}${op.area ? ` (type of work: ${op.area})` : ''}`
     case 'copy':
       return `${who} made the copy "${op.name}" (${op.copyId})${op.from ? ` from ${copyName(op.from)}` : ''}`
     case 'copyMeta':

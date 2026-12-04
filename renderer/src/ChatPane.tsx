@@ -550,6 +550,20 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         }
         if (ev.type === 'tool') {
           msgs[msgs.length - 1] = { ...last, text: `${last.text}\n\n[[tool:${ev.run.id}]]\n\n`, toolRuns: [...(last.toolRuns ?? []), ev.run] }
+          // the mapper moved to an existing tree (its new, empty workflow is gone): the chat and the diagram follow it
+          const sw = ev.run.switch
+          if (sw && current.guest?.workflowId === sw.from) {
+            chatRef.current = { ...current, messages: msgs, guest: { ...current.guest, workflowId: sw.to, seen: -1 }, workflows: [...new Set([...(current.workflows ?? []).filter((id) => id !== sw.from), sw.to])] }
+            setChat(chatRef.current)
+            workflow.open(sw.to, undefined, paneSide)
+            // it read the tree with the tool: from here it is told only what changes
+            void api.workflow.get(sw.to).then((w) => {
+              const cur = chatRef.current
+              if (w && cur?.guest?.workflowId === w.id) chatRef.current = { ...cur, guest: { ...cur.guest, seen: w.version } }
+            })
+            saveSoon()
+            return
+          }
           chatRef.current = { ...current, messages: msgs }
           setChat(chatRef.current)
           saveSoon()

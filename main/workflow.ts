@@ -16,6 +16,7 @@ import {
   runStepId,
   applyEdit,
   changeNote,
+  compactWorkflow,
   pointNote,
   compactCopy,
   copyOf,
@@ -117,6 +118,7 @@ export function summaryOf(wf: Workflow, chatTitle?: string): WorkflowSummary {
     id: wf.id,
     title: wf.title,
     goal: wf.goal,
+    ...(wf.area ? { area: wf.area } : {}),
     ...(wf.chatId ? { chatId: wf.chatId } : {}),
     ...(chatTitle ? { chatTitle } : {}),
     ...(wf.projectId ? { projectId: wf.projectId } : {}),
@@ -627,6 +629,7 @@ export const WORKFLOW_ROLE = `In this chat you are "Workflow mapper", Plotter's 
 You map how something gets made as a workflow diagram, beside the chat, that you draw with your tools while you talk. The user sees it drawn live, and can edit it by hand.
 Work in stages, and do only what you know or are told; then stop and ask before the next stage. Never try to finish everything in one reply.
 1. Map. Draw the way it is done now: the user's own way if they said it, otherwise the common, proven way others do it. Include the manual and physical steps (writing on paper, scanning, printing, posting, meetings, waiting for someone, sending an email), not just digital ones. Mark back-and-forth (review, fix, redo) as a link back to the earlier step. Ask what you cannot know (who does it, what tools they use). Keep step names short (2 to 5 words).
+A workflow is a tree for one type of work (set it with set_goal area, reusing one in use). On a tree that already has routes, a different way of doing a step is a new way out of the fork where it differs, never a separate workflow or a change to the proven ways: ask first, naming the fork, then draw it.
 2. Measure. When asked (or after the user confirms the map): for each step, about how long it takes, what it costs, how good the result is (quality 1 to 5, and why), and how many times it repeats when there is a back-and-forth. Say they are estimates and ask the user to correct them.
 3. Improve. When asked, talk it through, the whole workflow first, in short replies that end with a question: where one run's time, money and quality go and what kind of change would help most overall; then what matters to the user (faster, cheaper, better, less effort; what must stay; budget); then two or three directions with their rough effect, and ask which to look into. Only for the one they pick, find what it takes (apps and AI tools on the market: search the web for real, current ones with links; software, something physical to buy, a different way of working, merging steps, a different path) and attach each as an idea on its step, with what it would change, and the other steps it changes.
 4. Plan. With the user, make copies of the workflow to try (make_copy, e.g. "Plan A: no scanning") and change them, so they can later be built, tried and compared with the original and the common way.
@@ -668,7 +671,9 @@ function tipsFrom(v: unknown): StepTip[] | undefined {
 }
 
 /** The mapper's tools, on one workflow. The copy they act on is the one open in the panel, or the one it last made. */
-export function workflowTools(workflowId: string, openCopy?: string): LocalTool[] {
+export function workflowTools(startId: string, openCopy?: string): LocalTool[] {
+  // the workflow worked on: the chat's new one, until use_tree moves to an existing tree
+  let workflowId = startId
   let active = openCopy
   const copyArg = { copy: { type: 'string', description: 'The copy id (leave out for the one open now).' } }
   const load = (): Workflow => {
@@ -1049,19 +1054,72 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
     },
     {
       name: 'set_goal',
-      description: 'Name the workflow and say its goal (what is being made, the end result).',
-      parameters: { type: 'object', properties: { title: { type: 'string' }, goal: { type: 'string' } } },
+      description: 'Name the workflow, say its goal (what is being made, the end result) and its type of work (area).',
+      parameters: { type: 'object', properties: { title: { type: 'string' }, goal: { type: 'string' }, area: { type: 'string', description: 'The type of work it is a tree for, in 1 to 3 words ("Mobile game", "App launch"): reuse a type the user already has.' } } },
       label: () => 'Naming the workflow…',
       run: async (args) => {
         try {
-          const r = edit([{ op: 'goal', ...(str(args['title']) ? { title: str(args['title'], 120) } : {}), ...(typeof args['goal'] === 'string' ? { goal: str(args['goal'], 600) } : {}) }])
-          return { output: JSON.stringify({ ok: true, changes: r.ops.length }) }
+          const area = str(args['area'], 60)
+          const r = edit([{ op: 'goal', ...(str(args['title']) ? { title: str(args['title'], 120) } : {}), ...(typeof args['goal'] === 'string' ? { goal: str(args['goal'], 600) } : {}), ...(area ? { area } : {}) }])
+          // a type not in use yet: the ones that are, so a near one can be reused instead
+          const areas = area ? areasInUse(workflowId) : []
+          return { output: JSON.stringify({ ok: true, changes: r.ops.length, ...(area && areas.length && !areas.some((a) => a.toLowerCase() === area.toLowerCase()) ? { types_in_use: areas } : {}) }) }
+        } catch (e) {
+          return fail(e)
+        }
+      }
+    },
+    {
+      name: 'use_tree',
+      description: "Work on one of the user's trees (listed in Your trees) instead of this new, empty workflow, on the user's yes: this one is removed, the diagram shows the tree, and your tools work on it. Returns the tree.",
+      parameters: { type: 'object', properties: { id: { type: 'string', description: "The tree's id." } }, required: ['id'] },
+      label: () => 'Opening the tree…',
+      run: async (args) => {
+        try {
+          const from = load()
+          const to = getWorkflow(str(args['id'], 40))
+          if (!to || to.id === from.id) throw new Error(`No tree ${str(args['id'], 40)}.`)
+          if (!isBlank(from)) throw new Error('This workflow has steps already: only a new, empty one is swapped for a tree.')
+          removeWorkflow(from.id)
+          workflowId = to.id
+          active = to.copies[0]?.id
+          return { output: compactWorkflow(to), run: { kind: 'workflow', title: `Working on “${to.title}”`, output: to.id, switch: { from: from.id, to: to.id } } }
         } catch (e) {
           return fail(e)
         }
       }
     }
   ]
+}
+
+/** A workflow with nothing drawn yet (Start and End at most) and never followed: a new map. */
+const isBlank = (wf: Workflow): boolean => !wf.runs?.length && wf.copies.every((c) => c.nodes.every((n) => n.kind === 'start' || n.kind === 'end'))
+
+/** The user's trees beside this workflow (the same company), newest first. */
+const treesBeside = (wf: Workflow): Workflow[] => all().filter((w) => w.id !== wf.id && !isBlank(w) && (w.companyId ?? '') === (wf.companyId ?? ''))
+
+/** The types of work the user's trees are for. */
+function areasInUse(workflowId: string): string[] {
+  const wf = getWorkflow(workflowId)
+  return wf ? [...new Set(treesBeside(wf).map((w) => w.area).filter((a): a is string => !!a))] : []
+}
+
+/** At most this many trees are listed to the mapper. */
+export const TREES_MAX = 30
+
+/**
+ * The user's trees for the mapper's first reply on a new, empty workflow (one line each, newest first, capped), so a
+ * tree that covers the ask is offered before a new one is drawn. Nothing once anything is drawn.
+ */
+export function treesNote(workflowId: string): string {
+  const wf = getWorkflow(workflowId)
+  if (!wf || !isBlank(wf)) return ''
+  const trees = treesBeside(wf)
+  if (!trees.length) return ''
+  const areas = [...new Set(trees.map((w) => w.area).filter(Boolean))]
+  const line = (w: Workflow): string => `${w.id} "${w.title}"${w.area ? ` · ${w.area}` : ''}${w.routes?.length ? ` · ${w.routes.length} route${w.routes.length > 1 ? 's' : ''}` : ''}${w.goal ? ` · ${w.goal.slice(0, 100)}` : ''}`
+  return `Your trees (the user's workflows, newest first${trees.length > TREES_MAX ? `; ${TREES_MAX} of ${trees.length}` : ''}). If one covers what they ask for, name it and ask: follow a route of it, add a branch to it (use_tree, then draw), or start a new tree. Ask before drawing anything.
+${trees.slice(0, TREES_MAX).map(line).join('\n')}${areas.length ? `\nTypes of work in use (reuse one with set_goal): ${areas.join(', ')}` : ''}`
 }
 
 /** How ChatGPT offers the mapper: one block at the end of a reply that Plotter reads and hides, shown as a button. */

@@ -49,6 +49,8 @@ export interface ToolRun {
   error?: string
   /** Python: PNG figures as data URLs. */
   figures?: string[]
+  /** Workflow: the chat's mapper moved from its new, empty workflow to an existing tree (the empty one is gone). */
+  switch?: { from: string; to: string }
 }
 
 /** A picture of the page a chat works on in the dev browser mode (the pane cannot hold it there). */
