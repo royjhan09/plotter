@@ -19270,3 +19270,91 @@ input.proto-insp-label::placeholder {
   overflow-y: auto;
   padding: 16px 20px;
 }
+
+/* what you could take from a source: cards to talk over, in the kind's hue (a ```takeaways block in a reply) */
+.takeaways {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0 16px;
+}
+.takeaway {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border-radius: 16px;
+}
+.takeaway.skip {
+  opacity: 0.72;
+}
+.takeaway-body {
+  flex: 1;
+  min-width: 0;
+}
+.md .takeaway h4 {
+  margin: 0 0 4px;
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+  line-height: 1.35;
+}
+.md .takeaway p {
+  margin: 0 0 8px;
+  font-size: var(--role-body);
+  line-height: 1.5;
+}
+.takeaway-take {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font-size: var(--type-sm);
+}
+.take-chip {
+  padding: 1px 10px;
+  border-radius: 999px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.take-chip.yes {
+  background: color-mix(in srgb, var(--leaf) 14%, var(--surface));
+  color: color-mix(in srgb, var(--leaf) 80%, var(--ink));
+}
+.take-chip.maybe {
+  background: color-mix(in srgb, #f08c00 16%, var(--surface));
+  color: color-mix(in srgb, #f08c00 75%, var(--ink));
+}
+.take-chip.skip {
+  background: var(--cream);
+  color: var(--muted);
+}
+.take-why {
+  color: var(--muted);
+}
+.takeaway-act {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.takeaway-act button {
+  padding: 5px 12px;
+  border: 1px solid color-mix(in srgb, var(--kind) 35%, var(--sand));
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--type-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.takeaway-act button:hover {
+  background: color-mix(in srgb, var(--kind) 10%, var(--surface));
+}
+.takeaway-act button.quiet {
+  border-color: transparent;
+  color: var(--muted);
+  font-weight: 500;
+}
+.takeaways-raw {
+  white-space: pre-wrap;
+}

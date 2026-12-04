@@ -1,4 +1,5 @@
 import type { AssetKind } from '../../shared/assets'
+import type { IdeaBecomes } from '../../shared/api'
 /**
  * Plotter's colour language: every kind of thing has a hue and a white line icon on a gradient tile, the same on every
  * page (a project is always red with its folder, a skill blue with its book), so what something is shows before it is
@@ -116,6 +117,24 @@ export const LOOK = {
 
 /** each kind of asset in its hue: the library page, its picker and the Library menu */
 export const ASSET_LOOK: Record<AssetKind, Look> = { piece: LOOK.sprite, picture: LOOK.picture, sound: LOOK.sound, music: LOOK.music, voice: LOOK.voice }
+
+/**
+ * Each kind a suggestion can become has a hue and a line icon of its own, the same on its card and on the Build sheet,
+ * so what it becomes is seen before it is read (the families follow the sheet's groups: cool for adding to what you
+ * have, bright for a new piece, warm for something bigger).
+ */
+export const BECOMES_LOOK: Record<IdeaBecomes, Look> = {
+  line: { hue: HUE.purple, icon: 'M4 7h16M4 12h10M4 17h6M17.5 14.5v6M14.5 17.5h6' },
+  change: { hue: HUE.grape, icon: 'M8.5 8 4.5 12l4 4M15.5 8l4 4-4 4M13.5 5.5l-3 13' },
+  skill: LOOK.skill,
+  role: LOOK.role,
+  tool: { hue: HUE.teal, icon: LOOK.build.icon },
+  plugin: LOOK.plugin,
+  screen: { hue: HUE.cyan, icon: 'M5.5 5h13a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3.5 9h17M8 13.5h5' },
+  workflow: LOOK.workflow,
+  project: LOOK.project,
+  decide: { hue: HUE.gold, icon: 'M12 4v16M8 20h8M5 8h14M5 8l-2.5 6a2.7 2.7 0 0 0 5 0zM19 8l-2.5 6a2.7 2.7 0 0 0 5 0z' }
+}
 export type LookKey = keyof typeof LOOK
 
 export const hueStyle = (hue: string): CSSProperties => ({ '--kind': hue }) as CSSProperties

@@ -1509,7 +1509,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     const list = t.members.map((id) => roleById(id)).filter((r): r is RoleEntity => !!r && r.name.toLowerCase().startsWith(q.trimStart()) && r.name.toLowerCase() !== q.trim())
     return list.length ? list : null
   })()
-  const kitScope = useMemo(() => ({ projectId: chat?.projectId ?? newProject ?? null, chatTitle: chat?.title }), [chat?.projectId, chat?.title, newProject])
+  const kitScope = useMemo(() => ({ projectId: chat?.projectId ?? newProject ?? null, chatTitle: chat?.title, chatId: p.chatId }), [chat?.projectId, chat?.title, newProject, p.chatId])
   // left alone on the welcome, the mascot's world grows around it, stage by stage; anything you do folds it back
   const welcomeWorld = !p.bubble && messages.length === 0 && !team && !role && !isClaude
   // the asked-for tools card looks again after each message and when a Claude Code turn ends (it may have asked for one)
