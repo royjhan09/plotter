@@ -739,11 +739,11 @@ ${method}` : WORKFLOW_GUIDE)
         description: t.description,
         parameters: t.parameters,
         label: t.label,
-        run: async (args: Record<string, unknown>, signal: AbortSignal) => {
+        run: async (args: Record<string, unknown>, signal: AbortSignal, progress?: (label: string) => void) => {
           // clicking and typing ask first when the browser's approval level says so (Market › Plugins › Browser)
           const ok = await approveCall(builtinApprovals()['browser'], browserRisk(t.name), { who: role?.name ?? 'ChatGPT', tool: 'Browser', what: t.label(args), args: JSON.stringify(args, null, 2).slice(0, 2000) }, signal)
           if (!ok) return { output: 'The user did not allow this.' }
-          const out = await t.run(args, 'ChatGPT')
+          const out = await t.run(args, 'ChatGPT', progress)
           return { output: out.text, ...(out.images?.length ? { images: out.images } : {}) }
         }
       }))

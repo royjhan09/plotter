@@ -258,7 +258,7 @@ export function Message({
               <circle cx="11" cy="11" r="6.5" />
               <path d="m20 20-4.2-4.2" />
             </svg>
-            {activity}
+            <span className="activity-text">{activity}</span>
           </div>
         )}
         {m.text ? <Markdown text={m.text} streaming={typing} runs={shownRuns(m.toolRuns)} /> : null}
@@ -298,7 +298,7 @@ function TeamMessage({ m, role, typing, activity, first, chatId }: { m: ChatMess
         )}
         <div className={`team-bubble ${m.cc ? 'cc' : ''}`}>
           {m.speakerTo && m.speakerTo !== 'you' && <span className="team-mention">@{m.speakerTo}</span>}
-          {typing && activity && <div className="activity">{activity}</div>}
+          {typing && activity && <div className="activity"><span className="activity-text">{activity}</span></div>}
           {m.cc ? (
             // a Claude Code member: what it did (steps folded), then its answer
             <ClaudeTurn m={m} chatId={memberKey(chatId, m.speaker ?? '')} />

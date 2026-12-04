@@ -150,9 +150,10 @@ export interface LocalTool {
    * output goes back to the model; images (optional, data URLs) go back with it, as a picture the model sees (a
    * function's output is text only, so they follow the round's outputs as one message); run (optional) is shown to the
    * user; addTools (optional) become available for the rest of this reply (a capability loaded on demand: see
-   * open_capability in assistant.ts).
+   * open_capability in assistant.ts). progress (optional) replaces the label while a long run goes on (watching a
+   * video: which one and how far).
    */
-  run: (args: Record<string, unknown>, signal: AbortSignal) => Promise<{ output: string; images?: string[]; run?: Omit<ToolRun, 'id'>; addTools?: LocalTool[] }>
+  run: (args: Record<string, unknown>, signal: AbortSignal, progress?: (label: string) => void) => Promise<{ output: string; images?: string[]; run?: Omit<ToolRun, 'id'>; addTools?: LocalTool[] }>
 }
 
 type SearchAction = { type?: string; query?: string; url?: string; queries?: string[] }
@@ -448,7 +449,7 @@ export async function runConversation(
       else {
         handlers.onActivity(tool.label(args))
         try {
-          const r = await tool.run(args, signal)
+          const r = await tool.run(args, signal, (l) => handlers.onActivity(l))
           result = r.output
           seen.push(...(r.images ?? []))
           // a capability opened mid-reply: its tools can be called from the next round on
