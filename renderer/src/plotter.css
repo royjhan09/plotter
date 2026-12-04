@@ -12871,6 +12871,59 @@ a.pop-item {
   overflow-y: auto;
   z-index: 30;
 }
+.wf-routes {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.wf-plan-btn.on {
+  border-color: var(--leaf);
+}
+.wf-route-icon {
+  flex: none;
+  color: var(--muted);
+}
+.wf-plan-btn.on .wf-route-icon {
+  color: var(--leaf);
+}
+/* routes through the tree: Follow's menu and the diagram's Route picker, the most followed first */
+.wf-route-menu,
+.follow-routes {
+  top: calc(100% + 6px);
+  bottom: auto;
+  width: 280px;
+  max-height: 60vh;
+  overflow-y: auto;
+  z-index: 30;
+}
+.wf-route-menu {
+  right: 0;
+  width: 250px;
+}
+.follow-routes {
+  right: 0;
+}
+.wf-route-menu .pop-item b,
+.follow-routes .pop-item b {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+.wf-route-menu .pop-item span,
+.follow-routes .pop-item span {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--type-xs);
+}
+.wf-route-menu .pop-item.on {
+  background: var(--cream);
+  color: var(--ink);
+}
+.follow-routes .pop-item.quiet {
+  color: var(--muted);
+}
+.follow-pick {
+  display: inline-flex;
+}
 .wf-plan-row {
   display: flex;
   align-items: flex-start;

@@ -5,7 +5,7 @@ import type { Flow, FlowVersions } from './flow'
 import type { Asset, AssetDraft, AssetKind, MakeStatus, SoundOn } from './assets'
 /** What the window and the main process say to each other. */
 
-import type { FollowChange, FollowRun, ProofRules, Workflow, WorkflowEdit, WorkflowOp, WorkflowSummary } from './workflow'
+import type { FollowChange, FollowRun, ProofRules, Route, Workflow, WorkflowEdit, WorkflowOp, WorkflowSummary } from './workflow'
 
 export type Role = 'user' | 'assistant'
 
@@ -2008,7 +2008,7 @@ export interface PlotterApi {
     importFile: (text: string, projectId?: string) => Promise<Workflow>
     /** Following it: start a run, move on, note, go off the map, end. Returns the run as it is now. */
     follow: (id: string, change: FollowChange) => Promise<FollowRun>
-    onRun: (listener: (e: { workflowId: string; run: FollowRun }) => void) => () => void
+    onRun: (listener: (e: { workflowId: string; run: FollowRun; routes?: Route[] }) => void) => () => void
     onOps: (listener: (e: { workflowId: string; ops: WorkflowOp[] }) => void) => () => void
   }
   reply: {

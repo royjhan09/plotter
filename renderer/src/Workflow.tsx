@@ -8,7 +8,7 @@ import { ZoomRail } from './diagram/controls'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { RolesContext } from './roles'
 import { PaneSideContext } from './Canvas'
-import { askFollow, canFollow, StepFaces, useFollowRun, useProofRules } from './Follow'
+import { canFollow, FollowButton, StepFaces, useFollowRun, useProofRules } from './Follow'
 import {
   applyOps,
   crossedOut,
@@ -58,6 +58,8 @@ import {
   type WorkflowStage,
   workflowStages,
   runStepId,
+  liveRoutes,
+  routeSpan,
   type StepCheck,
   PROOF_KINDS,
   SIGN_OFF_LABEL,
@@ -852,6 +854,12 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   const [menu, setMenu] = useState(false)
   const [copyName, setCopyName] = useState<{ id: string; name: string } | null>(null)
   const [plans, setPlans] = useState(false)
+  // a route through the tree on show: its steps and ways lit, the rest faded (none: the whole live tree)
+  const [routeId, setRouteId] = useState<string | null>(null)
+  const [routeMenu, setRouteMenu] = useState(false)
+  const routes = useMemo(() => (wf && whole ? liveRoutes(wf, whole.id) : []), [wf, whole])
+  const route = following ? undefined : routes.find((r) => r.id === routeId)
+  const span = useMemo(() => (route && copy ? routeSpan(copy, route.picks) : null), [route, copy])
   const viewRef = useRef<HTMLDivElement>(null)
   // Point: clicking steps (or dragging a box around them) picks them for the next message to the mapper
   const [pointing, setPointing] = useState(false)
@@ -1013,6 +1021,17 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
       live = false
     }
   }, [target.id, startView])
+
+  // a run that ended may have added a route: the Route picker counts it at once
+  useEffect(
+    () =>
+      api.workflow.onRun((e) => {
+        if (e.workflowId !== target.id || !e.routes || !wfRef.current) return
+        wfRef.current = { ...wfRef.current, routes: e.routes }
+        setWf(wfRef.current)
+      }),
+    [target.id]
+  )
 
   // a new copy opened: show all of it
   useEffect(() => {
@@ -1522,7 +1541,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   }
 
   return (
-    <aside className="canvas-panel wf-panel" onClick={() => (setMenu(false), setPlans(false))} onKeyDown={(e) => e.key === 'Escape' && plans && (e.stopPropagation(), setPlans(false))}>
+    <aside className="canvas-panel wf-panel" onClick={() => (setMenu(false), setPlans(false), setRouteMenu(false))} onKeyDown={(e) => e.key === 'Escape' && (plans || routeMenu) && (e.stopPropagation(), setPlans(false), setRouteMenu(false))}>
       <SplitHandle kind="workflow" />
       <header className="canvas-head wf-head">
         <MapperAvatar size={22} />
@@ -1530,11 +1549,11 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
           {wf.title}
         </span>
         {!following && canFollow(copy) && (
-          <button className="canvas-btn wf-follow" title="Follow it while you work: one step at a time in the chat" aria-label="Follow" onClick={() => askFollow({ workflowId: wf.id, copyId: copy.id, ...(wf.chatId ? { chatId: wf.chatId } : {}) })}>
+          <FollowButton className="canvas-btn wf-follow" title="Follow it while you work: one step at a time in the chat" label="Follow" ask={{ workflowId: wf.id, copyId: copy.id, ...(wf.chatId ? { chatId: wf.chatId } : {}) }} routes={liveRoutes(wf, copy.id)}>
             <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
               <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" />
             </svg>
-          </button>
+          </FollowButton>
         )}
         <button className="canvas-btn wf-undo" title={undoable.undo ? `Undo: ${undoable.undo} (Ctrl+Z)` : 'Nothing to undo'} aria-label="Undo" disabled={!undoable.undo} onClick={() => undo()}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1610,6 +1629,43 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
             )}
           </div>
         )}
+        {!following && routes.length > 0 && (
+          <div className="pop-anchor wf-routes">
+            <button
+              className={`wf-plan-btn ${routeMenu ? 'open' : ''} ${route ? 'on' : ''}`}
+              aria-haspopup="menu"
+              aria-expanded={routeMenu}
+              title="Light one route through the tree"
+              onClick={(e) => (e.stopPropagation(), setPlans(false), setMenu(false), setRouteMenu(!routeMenu))}
+            >
+              <svg className="wf-route-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="6" cy="5" r="2" />
+                <circle cx="18" cy="19" r="2" />
+                <path d="M6 7v3a4 4 0 0 0 4 4h4a4 4 0 0 1 4 4v-1" />
+              </svg>
+              <span className="wf-plan-name">{route ? route.name : 'All routes'}</span>
+              <svg className="wf-plan-caret" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+            {routeMenu && (
+              <div className="pop wf-route-menu" role="menu" onClick={(e) => e.stopPropagation()}>
+                <button className={`pop-item ${route ? '' : 'on'}`} role="menuitemradio" aria-checked={!route} onClick={() => (setRouteMenu(false), setRouteId(null))}>
+                  <b>All routes</b>
+                </button>
+                {routes.map((r) => (
+                  <button key={r.id} className={`pop-item ${route?.id === r.id ? 'on' : ''}`} role="menuitemradio" aria-checked={route?.id === r.id} onClick={() => (setRouteMenu(false), setRouteId(r.id))}>
+                    <b>{r.name}</b>
+                    <span title={`Followed ${r.followed} ${r.followed === 1 ? 'time' : 'times'}, finished ${r.finished}`}>
+                      ×{r.followed}
+                      {r.finished ? ` · ${r.finished} done` : ''}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         {menu && (
           <div className="pop wf-download" onClick={(e) => e.stopPropagation()}>
             {WORKFLOW_FORMATS.map((x) => (
@@ -1649,7 +1705,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                 const reps = copy.nodes.find((n) => n.id === ed.from)?.measures?.repeats
                 const tip = p.tip
                 const lit = lights.touches(ed)
-                const runEdge = !following ? '' : following.steps[ed.from]?.way === ed.id || (following.steps[ed.from]?.state && following.steps[ed.from]?.state !== 'doing' && !following.steps[ed.from]?.way && following.steps[ed.to]) ? 'run-way' : runAt === ed.from ? 'run-next' : 'run-fade'
+                const runEdge = !following ? (span ? (span.edges.has(ed.id) ? 'run-way' : 'run-fade') : '') : following.steps[ed.from]?.way === ed.id || (following.steps[ed.from]?.state && following.steps[ed.from]?.state !== 'doing' && !following.steps[ed.from]?.way && following.steps[ed.to]) ? 'run-way' : runAt === ed.from ? 'run-next' : 'run-fade'
                 return (
                   <g key={ed.id} className={`wf-edge ${ed.crossed || (liveIds && (!liveIds.has(ed.from) || !liveIds.has(ed.to))) ? 'crossed' : ''} ${isBack ? 'back' : ''} ${d !== undefined ? 'enter' : ''} ${sel?.edge === ed.id ? 'sel' : ''} ${lit ? 'lit' : ''} ${runEdge}`} style={d !== undefined ? { ['--d' as string]: `${d}ms` } : undefined}>
                     <path className="wf-edge-line" d={p.d} {...(d !== undefined ? { pathLength: 1 } : {})} />
@@ -1754,7 +1810,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                 <div
                   key={n.id}
                   data-node={n.id}
-                  className={`wf-node kind-${n.kind} ${liveIds && !liveIds.has(n.id) ? 'crossed' : ''} ${d !== undefined ? 'enter' : ''} ${pulse !== undefined && d === undefined ? 'pulse' : ''} ${sel?.node === n.id ? 'sel' : ''} ${picked === n.id ? 'picked' : ''} ${affected.has(n.id) ? `affected ${affected.get(n.id)!.gone ? 'gone' : ''}` : ''} ${n.pos ? 'pinned' : ''} ${pointedIds.has(n.id) ? 'pointed' : ''} ${questOf.has(n.id) ? `quest ${questOf.get(n.id)!.now ? 'quest-now' : ''}` : ''} ${cleared.has(n.id) ? 'quest-done' : ''} ${following ? (runAt === n.id ? `run-now ${following.steps[n.id]?.wait === 'stuck' ? 'run-stuck' : following.steps[n.id]?.checks?.at(-1)?.verdict === 'not_yet' ? 'run-notyet' : ''}` : following.steps[n.id]?.state === 'done' ? 'run-done' : following.steps[n.id]?.state === 'skipped' ? 'run-skip' : 'run-fade') : ''}`}
+                  className={`wf-node kind-${n.kind} ${liveIds && !liveIds.has(n.id) ? 'crossed' : ''} ${d !== undefined ? 'enter' : ''} ${pulse !== undefined && d === undefined ? 'pulse' : ''} ${sel?.node === n.id ? 'sel' : ''} ${picked === n.id ? 'picked' : ''} ${affected.has(n.id) ? `affected ${affected.get(n.id)!.gone ? 'gone' : ''}` : ''} ${n.pos ? 'pinned' : ''} ${pointedIds.has(n.id) ? 'pointed' : ''} ${questOf.has(n.id) ? `quest ${questOf.get(n.id)!.now ? 'quest-now' : ''}` : ''} ${cleared.has(n.id) ? 'quest-done' : ''} ${span && !span.nodes.has(n.id) ? 'run-fade' : ''} ${following ? (runAt === n.id ? `run-now ${following.steps[n.id]?.wait === 'stuck' ? 'run-stuck' : following.steps[n.id]?.checks?.at(-1)?.verdict === 'not_yet' ? 'run-notyet' : ''}` : following.steps[n.id]?.state === 'done' ? 'run-done' : following.steps[n.id]?.state === 'skipped' ? 'run-skip' : 'run-fade') : ''}`}
                   style={{ transform: `translate(${p.x}px, ${p.y}px)`, ...(d !== undefined ? { ['--d' as string]: `${d}ms` } : pulse !== undefined ? { ['--d' as string]: `${pulse}ms` } : {}) }}
                   onPointerDown={(e) => onNodeDown(e, n)}
                   onPointerEnter={() => setHover(n.id)}
@@ -2384,7 +2440,7 @@ export function WorkflowList({ filter, projectId, onOpen, empty }: { filter: { p
     try {
       const wf = await api.workflow.importFile(await file.text(), projectId)
       load()
-      onOpen({ id: wf.id, title: wf.title, goal: wf.goal, copies: [], updatedAt: wf.updatedAt })
+      onOpen({ id: wf.id, title: wf.title, goal: wf.goal, copies: [], routes: [], updatedAt: wf.updatedAt })
     } catch (e) {
       alert(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
     }
@@ -2409,11 +2465,11 @@ export function WorkflowList({ filter, projectId, onOpen, empty }: { filter: { p
             </span>
           </button>
           {main && main.steps > 0 && (
-            <button className="canvas-btn wf-follow wf-card-follow" title="Follow it while you work" aria-label={`Follow ${w.title}`} onClick={() => (onOpen(w), askFollow({ workflowId: w.id, ...(w.copies[0] ? { copyId: w.copies[0].id } : {}), ...(w.chatId ? { chatId: w.chatId } : {}) }))}>
+            <FollowButton className="canvas-btn wf-follow wf-card-follow" title="Follow it while you work" label={`Follow ${w.title}`} onGo={() => onOpen(w)} ask={{ workflowId: w.id, ...(w.copies[0] ? { copyId: w.copies[0].id } : {}), ...(w.chatId ? { chatId: w.chatId } : {}) }} routes={w.routes}>
               <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
                 <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" />
               </svg>
-            </button>
+            </FollowButton>
           )}
           </div>
         )

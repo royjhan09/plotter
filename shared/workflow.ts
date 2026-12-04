@@ -200,7 +200,28 @@ export interface Workflow {
   updatedAt: number
   /** Times it was followed while doing the work (newest last, capped at RUN_CAP): beside the map, never in its log. */
   runs?: FollowRun[]
+  /** The routes taken through its forks, from real runs (capped at ROUTE_CAP, the least used dropped): beside the map, never in its log. */
+  routes?: Route[]
 }
+
+/** A route as a list shows it (Follow's menu). */
+export type RouteSummary = Pick<Route, 'id' | 'copyId' | 'name' | 'followed'>
+
+/** A route through the tree: the way taken at each fork, learned from runs that went that way. */
+export interface Route {
+  id: string
+  copyId: string
+  /** Fork (decision) id → the way taken there. */
+  picks: Record<string, string>
+  /** From its picks ("3D · bought art"). */
+  name: string
+  /** Runs that went this way, and how many of them reached the end. */
+  followed: number
+  finished: number
+  lastAt: number
+}
+
+export const ROUTE_CAP = 12
 
 export interface WorkflowTotals {
   steps: number
@@ -222,6 +243,8 @@ export interface WorkflowSummary {
   projectId?: string
   companyId?: string
   copies: { id: string; name: string; totals: WorkflowTotals }[]
+  /** The routes you can follow (none through a crossed-out way), the most followed first. */
+  routes: RouteSummary[]
   updatedAt: number
 }
 
@@ -366,6 +389,8 @@ export interface FollowRun {
   offers?: MapOffer[]
   /** A role finished the work of what the run is on and asked the Overseer to check it (cleared by a check or a move). */
   ask?: { at: number; by: string; text?: string }
+  /** The route picked when it started: its way at each fork is taken unless another is picked. */
+  route?: { id: string; name: string; picks: Record<string, string> }
 }
 
 /** The Overseer's judgement as its tool gives it. */
@@ -388,7 +413,7 @@ export interface Judgement {
 
 /** A change to a run, from the Next step card, the diagram or the reply's follow tools. */
 export type FollowChange =
-  | { kind: 'start'; copyId: string; chatId?: string }
+  | { kind: 'start'; copyId: string; chatId?: string; routeId?: string }
   | { kind: 'move'; runId: string; state?: 'done' | 'skipped'; way?: string; to?: string }
   | { kind: 'note'; runId: string; text: string; by: string; nodeId?: string }
   | { kind: 'off'; runId: string; text: string }
@@ -467,6 +492,84 @@ const bare = (t: string): string => t.trim().replace(/[.\s]+$/, '')
 export const crossedLines = (c: WorkflowCopy, nodeId: string): string[] =>
   crossedOut(c, nodeId).map(({ edge: e, to }) => `"${e.label || to?.label || e.to}": ${bare(e.crossed!.why)}${e.crossed!.unless ? ` (worth trying again if ${e.crossed!.unless})` : ''}`)
 
+// ---------------------------------------------------------------- routes: one way through the tree
+
+/** The forks in the order the tree reaches them (from Start down). */
+function forkOrder(c: WorkflowCopy): string[] {
+  const order: string[] = []
+  const seen = new Set<string>()
+  const todo = roots(c)
+  while (todo.length) {
+    const id = todo.shift()!
+    if (seen.has(id)) continue
+    seen.add(id)
+    order.push(id)
+    for (const e of c.edges) if (e.from === id && !e.loop) todo.push(e.to)
+  }
+  return order
+}
+
+/** A step with more than one way on (crossed-out ways count: a route that took one is still that route). */
+const isFork = (c: WorkflowCopy, id: string): boolean => c.edges.filter((e) => e.from === id && !e.loop).length > 1
+
+/** The ways a run took at the forks. */
+export function routeOf(run: FollowRun, c: WorkflowCopy): Record<string, string> {
+  const picks: Record<string, string> = {}
+  for (const [id, s] of Object.entries(run.steps)) if (s.way && isFork(c, id) && c.edges.some((e) => e.id === s.way && e.from === id)) picks[id] = s.way
+  return picks
+}
+
+/** A route's name from its picks, in tree order: each way's label (or the step it leads to). */
+export function routeName(c: WorkflowCopy, picks: Record<string, string>): string {
+  const label = (edgeId: string): string => {
+    const e = c.edges.find((x) => x.id === edgeId)
+    return e?.label || c.nodes.find((n) => n.id === e?.to)?.label || edgeId
+  }
+  return forkOrder(c).filter((id) => picks[id]).map((id) => label(picks[id]!)).join(' · ').slice(0, 80)
+}
+
+/** The routes you can follow on a copy: none through a crossed-out way, the most followed first. */
+export function liveRoutes(wf: Pick<Workflow, 'routes' | 'copies'>, copyId: string): Route[] {
+  const c = wf.copies.find((x) => x.id === copyId)
+  if (!c) return []
+  return (wf.routes ?? [])
+    .filter((r) => r.copyId === copyId && Object.entries(r.picks).every(([f, e]) => c.edges.some((x) => x.id === e && x.from === f && !x.crossed)))
+    .sort((a, b) => b.followed - a.followed || b.lastAt - a.lastAt)
+}
+
+/**
+ * A run that ended, kept as a route: the same picks are the same route (followed once more); a run stopped part way
+ * counts for the route it was on. A run that took no fork is no route.
+ */
+export function recordRoute(routes: Route[] | undefined, run: FollowRun, c: WorkflowCopy, now: number, newId: () => string): Route[] {
+  const list = [...(routes ?? [])]
+  const picks = routeOf(run, c)
+  const keys = Object.keys(picks)
+  if (!keys.length) return list
+  const finished = c.nodes.some((n) => n.kind === 'end' && run.steps[n.id]?.state === 'done')
+  const mine = list.filter((r) => r.copyId === c.id)
+  const same = mine.find((r) => Object.keys(r.picks).length === keys.length && keys.every((k) => r.picks[k] === picks[k]))
+  const part = finished ? undefined : (mine.filter((r) => keys.every((k) => r.picks[k] === picks[k])).sort((a, b) => b.followed - a.followed)[0] ?? undefined)
+  const hit = same ?? part
+  if (hit) list[list.indexOf(hit)] = { ...hit, name: routeName(c, hit.picks), followed: hit.followed + 1, finished: hit.finished + (finished ? 1 : 0), lastAt: now }
+  else list.push({ id: newId(), copyId: c.id, picks, name: routeName(c, picks), followed: 1, finished: finished ? 1 : 0, lastAt: now })
+  if (list.length <= ROUTE_CAP) return list
+  const keep = new Set([...list].sort((a, b) => b.followed - a.followed || b.lastAt - a.lastAt).slice(0, ROUTE_CAP))
+  return list.filter((r) => keep.has(r))
+}
+
+/** The steps and ways a route goes through: at its forks only its way, elsewhere every way on (live ones only). */
+export function routeSpan(c: WorkflowCopy, picks: Record<string, string>): { nodes: Set<string>; edges: Set<string> } {
+  const live = liveCopy(c)
+  const edges = new Set<string>()
+  const nodes = reach(live, roots(live), (e) => {
+    const ok = !picks[e.from] || picks[e.from] === e.id
+    if (ok) edges.add(e.id)
+    return !ok
+  })
+  return { nodes, edges }
+}
+
 /**
  * The fork a step hangs from: the nearest decision above it, and its way that leads to the step. None when the step
  * is on a straight line (nothing to choose between above it).
@@ -525,6 +628,8 @@ export function crossRun(run: FollowRun, c: WorkflowCopy, nodeId: string, forkId
   if (!c.nodes.some((n) => n.id === forkId)) return next
   next.at = forkId
   next.steps[forkId] = { ...(next.steps[forkId] ?? {}), state: 'done', doneAt: now }
+  // the way taken there failed: it is no longer this run's pick (nor its route's)
+  delete next.steps[forkId]!.way
   delete next.endedAt
   return next
 }
@@ -539,9 +644,9 @@ export function firstStep(full: WorkflowCopy): WorkflowNode | undefined {
 }
 
 /** A new run on a copy, on its first step. */
-export function newRun(id: string, c: WorkflowCopy, now: number, chatId?: string): FollowRun {
+export function newRun(id: string, c: WorkflowCopy, now: number, chatId?: string, route?: Route): FollowRun {
   const first = firstStep(c)
-  return { id, copyId: c.id, ...(chatId ? { chatId } : {}), startedAt: now, at: first?.id ?? null, steps: first ? { [first.id]: { state: 'doing', startedAt: now } } : {}, offMap: [] }
+  return { id, copyId: c.id, ...(chatId ? { chatId } : {}), startedAt: now, at: first?.id ?? null, steps: first ? { [first.id]: { state: 'doing', startedAt: now } } : {}, offMap: [], ...(route ? { route: { id: route.id, name: route.name, picks: { ...route.picks } } } : {}) }
 }
 
 /** What the run is on: a step of the map, or a detour (with the step it came from). */
@@ -576,7 +681,9 @@ export function moveRun(run: FollowRun, c: WorkflowCopy, m: { state?: 'done' | '
   if (!to && detour && m.state) to = detour.from
   else if (!to && cur && m.state) {
     const ways = waysOut(liveCopy(c), cur)
-    to = (m.way ? ways.find((w) => w.edge.id === m.way) : ways.length === 1 ? ways[0] : undefined)?.to.id
+    const pick = m.way ?? next.route?.picks[cur]
+    to = (pick ? ways.find((w) => w.edge.id === pick) : ways.length === 1 ? ways[0] : undefined)?.to.id
+    if (to && !m.way && pick) next.steps[cur]!.way = pick
   }
   if (!to) return next
   const node = c.nodes.find((n) => n.id === to)!
@@ -818,6 +925,9 @@ export function followNote(wf: Workflow, run: FollowRun, roleName: (id: string) 
       lines.push(`Next: "${ways[0]!.to.label}"${after ? `, then "${after.label}"` : ''}.`)
     } else lines.push(crossed.length ? 'No way on is left here: a new way needs drawing (the user can ask the Workflow mapper).' : 'This is the last step.')
     for (const l of crossed) lines.push(`Crossed out here: ${l}`)
+    const pick = run.route?.picks[step.id]
+    const routeWay = pick ? ways.find((w) => w.edge.id === pick) : undefined
+    if (routeWay && ways.length > 1) lines.push(`The user picked the route "${run.route!.name}": it goes "${wayLabel(routeWay)}" here; another way is their call.`)
   }
   return lines.join('\n')
 }

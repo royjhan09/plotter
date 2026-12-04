@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { OVERSEER_IDENTITY, type RoleEntity } from '../../shared/api'
-import { copyOf, crossedOut, firstStep, lastCheck, liveCopy, placeChecked, ruleFor, runPlace, waysOut, wayLabel, YOU, type FollowRun, type MapOffer, type ProofRules, type StepCheck, type Workflow, type WorkflowCopy, type WorkflowNode } from '../../shared/workflow'
+import { copyOf, crossedOut, firstStep, lastCheck, liveCopy, placeChecked, ruleFor, runPlace, waysOut, wayLabel, YOU, type FollowRun, type MapOffer, type RouteSummary, type ProofRules, type StepCheck, type Workflow, type WorkflowCopy, type WorkflowNode } from '../../shared/workflow'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { SproutBot } from './SproutBot'
 
@@ -14,7 +14,7 @@ const api = window.plotter
 
 /** Asks the chat beside a diagram to follow it (the Follow buttons). The chat the workflow belongs to answers first. */
 export const FOLLOW_EVENT = 'plotter-follow'
-export type FollowAsk = { workflowId: string; copyId?: string; chatId?: string; claimed: boolean }
+export type FollowAsk = { workflowId: string; copyId?: string; chatId?: string; routeId?: string; claimed: boolean }
 let pending: FollowAsk | null = null
 export function askFollow(d: Omit<FollowAsk, 'claimed'>): void {
   const ask: FollowAsk = { ...d, claimed: false }
@@ -25,9 +25,53 @@ export function askFollow(d: Omit<FollowAsk, 'claimed'>): void {
   window.setTimeout(() => {
     if (pending !== ask) return
     pending = null
-    if (!ask.claimed) askFollow({ workflowId: ask.workflowId, ...(ask.copyId ? { copyId: ask.copyId } : {}) })
+    if (!ask.claimed) askFollow({ workflowId: ask.workflowId, ...(ask.copyId ? { copyId: ask.copyId } : {}), ...(ask.routeId ? { routeId: ask.routeId } : {}) })
   }, 1500)
 }
+/**
+ * A Follow button: on a tree with more than one route, it first asks which (the most followed first, or Let Plotter
+ * ask, where the AI asks at each fork); otherwise it follows at once.
+ */
+export function FollowButton({ ask, routes, className, title, label, onGo, children }: { ask: Omit<FollowAsk, 'claimed' | 'routeId'>; routes: RouteSummary[]; className: string; title: string; label?: string; onGo?: () => void; children: React.ReactNode }): React.JSX.Element {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLSpanElement>(null)
+  const mine = routes.filter((r) => !ask.copyId || r.copyId === ask.copyId)
+  const go = (routeId?: string): void => {
+    setOpen(false)
+    onGo?.()
+    askFollow({ ...ask, ...(routeId ? { routeId } : {}) })
+  }
+  useEffect(() => {
+    if (!open) return
+    const away = (e: PointerEvent): void => void (ref.current?.contains(e.target as Node) || setOpen(false))
+    const esc = (e: KeyboardEvent): void => void (e.key === 'Escape' && setOpen(false))
+    document.addEventListener('pointerdown', away)
+    document.addEventListener('keydown', esc)
+    return () => (document.removeEventListener('pointerdown', away), document.removeEventListener('keydown', esc))
+  }, [open])
+  return (
+    <span ref={ref} className="pop-anchor follow-pick">
+      <button className={className} title={title} aria-label={label} aria-haspopup={mine.length > 1 ? 'menu' : undefined} aria-expanded={mine.length > 1 ? open : undefined} onClick={(e) => (e.stopPropagation(), mine.length > 1 ? setOpen(!open) : go())}>
+        {children}
+      </button>
+      {open && (
+        <div className="pop follow-routes" role="menu" onClick={(e) => e.stopPropagation()}>
+          <div className="pop-title">Which route?</div>
+          {mine.map((r) => (
+            <button key={r.id} className="pop-item" role="menuitem" onClick={() => go(r.id)}>
+              <b>{r.name}</b>
+              <span title={`Followed ${r.followed} ${r.followed === 1 ? 'time' : 'times'}`}>×{r.followed}</span>
+            </button>
+          ))}
+          <button className="pop-item quiet" role="menuitem" onClick={() => go()}>
+            Let Plotter ask
+          </button>
+        </div>
+      )}
+    </span>
+  )
+}
+
 /** A chat that just opened takes a Follow meant for it. */
 export function takePendingFollow(chatId: string | undefined): FollowAsk | null {
   const a = pending
@@ -179,7 +223,7 @@ export function NextStep({ wf, run, roles, rules, busy, onAct }: { wf: Workflow;
         </span>
         <span className="follow-step">
           <b>{wf.title}</b>
-          <span className="follow-count">Finished · {doneCount} steps</span>
+          <span className="follow-count">Finished · {doneCount} {doneCount === 1 ? 'step' : 'steps'}</span>
         </span>
         <button className="btn small" disabled={busy} onClick={() => onAct({ kind: 'again' })}>
           Go again
@@ -194,6 +238,7 @@ export function NextStep({ wf, run, roles, rules, busy, onAct }: { wf: Workflow;
   // judged done at a decision (or back at its fork after a cross-out), with the way left to the user
   const pickWay = !!node && run.steps[node.id]?.state === 'done' && (ways.length > 1 || node.kind === 'decision')
   const tried = node && pickWay ? crossedOut(c, node.id) : []
+  const routePick = node && ways.some((w) => w.edge.id === run.route?.picks[node.id]) ? run.route!.picks[node.id] : undefined
   const tips = node?.tips ?? []
   // on a fix step not checked yet, why the Overseer put it there (its verdict on the step it came from)
   const judged = lastCheck(run) ?? (detour ? run.steps[detour.from]?.checks?.at(-1) : undefined)
@@ -284,8 +329,9 @@ export function NextStep({ wf, run, roles, rules, busy, onAct }: { wf: Workflow;
             Find another way
           </button>
         ) : pickWay ? (
-          ways.map((w) => (
-            <button key={w.edge.id} className="follow-chip main" disabled={busy} title={w.edge.tradeoff ? `Gives up: ${w.edge.tradeoff}` : `On to "${w.to.label}"`} onClick={() => onAct({ kind: 'way', edgeId: w.edge.id })}>
+          // on a route, its way here goes first and is the main one; the others stay a click away
+          [...ways].sort((a, b) => Number(b.edge.id === routePick) - Number(a.edge.id === routePick)).map((w) => (
+            <button key={w.edge.id} className={`follow-chip ${!routePick || w.edge.id === routePick ? 'main' : ''}`} disabled={busy} title={[w.edge.id === routePick ? `Your route “${run.route!.name}”` : '', w.edge.tradeoff ? `Gives up: ${w.edge.tradeoff}` : `On to "${w.to.label}"`].filter(Boolean).join(' · ')} onClick={() => onAct({ kind: 'way', edgeId: w.edge.id })}>
               {wayLabel(w)}
             </button>
           ))

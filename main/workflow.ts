@@ -11,6 +11,8 @@ import {
   crossEdits,
   crossRun,
   liveCopy,
+  liveRoutes,
+  recordRoute,
   runStepId,
   applyEdit,
   changeNote,
@@ -120,6 +122,7 @@ export function summaryOf(wf: Workflow, chatTitle?: string): WorkflowSummary {
     ...(wf.projectId ? { projectId: wf.projectId } : {}),
     ...(wf.companyId ? { companyId: wf.companyId } : {}),
     copies: wf.copies.map((c) => ({ id: c.id, name: c.name, totals: totals(c) })),
+    routes: wf.copies.flatMap((c) => liveRoutes(wf, c.id)).map((r) => ({ id: r.id, copyId: r.copyId, name: r.name, followed: r.followed })),
     updatedAt: wf.updatedAt
   }
 }
@@ -323,7 +326,8 @@ export function followWorkflow(id: string, change: FollowChange): FollowRun {
   if (change.kind === 'start') {
     const c = copyOf(wf, change.copyId) ?? wf.copies[0]
     if (!c) throw new Error('That workflow has no steps yet.')
-    run = newRun(`r${++wf.seq}`, c, now, change.chatId)
+    const route = change.routeId ? liveRoutes(wf, c.id).find((r) => r.id === change.routeId) : undefined
+    run = newRun(`r${++wf.seq}`, c, now, change.chatId, route)
     wf.runs = [...runs, run].slice(-RUN_CAP)
   } else {
     const i = runs.findIndex((r) => r.id === change.runId)
@@ -370,9 +374,12 @@ export function followWorkflow(id: string, change: FollowChange): FollowRun {
         run = { ...was, at: null, endedAt: was.endedAt ?? now }
     }
     wf.runs = runs.map((r, k) => (k === i ? run : r))
+    // a run that ended is kept as a route through the tree (the same ways at the forks: the same route)
+    if (run.endedAt && !was.endedAt) wf.routes = recordRoute(wf.routes, run, c, now, () => `u${++wf.seq}`)
   }
   write(wf)
-  workflowRun({ workflowId: wf.id, run })
+  // with the routes: a run that ended may have added one, and the diagram's Route picker counts them
+  workflowRun({ workflowId: wf.id, run, routes: wf.routes ?? [] })
   tellIfNeeded(wf, run)
   return run
 }

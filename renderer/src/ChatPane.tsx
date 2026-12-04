@@ -1554,13 +1554,13 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   sendRef.current = sendMessage
 
   /** Starts following a workflow in this chat (a new chat when there is none): its first step shows under the chat. */
-  const startFollow = async (workflowId: string, copyId?: string): Promise<void> => {
+  const startFollow = async (workflowId: string, copyId?: string, routeId?: string): Promise<void> => {
     try {
       const wf = await api.workflow.get(workflowId)
       if (!wf || !p.model) return
       const now = Date.now()
       const base: Chat = chatRef.current ?? { id: newId(), title: wf.title.slice(0, 60), titled: true, model: p.model.slug, messages: [], createdAt: now, updatedAt: now, ...(newProject ? { projectId: newProject } : {}) }
-      const run = await api.workflow.follow(workflowId, { kind: 'start', copyId: copyId ?? wf.copies[0]!.id, chatId: base.id })
+      const run = await api.workflow.follow(workflowId, { kind: 'start', copyId: copyId ?? wf.copies[0]!.id, chatId: base.id, ...(routeId ? { routeId } : {}) })
       fl.setRun(run)
       const next: Chat = { ...base, follow: { workflowId, copyId: run.copyId, runId: run.id }, workflows: [...new Set([...(base.workflows ?? []), workflowId])], updatedAt: now }
       chatRef.current = next
@@ -1581,7 +1581,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       const take = (): void => {
         if (d.claimed) return
         d.claimed = true
-        void startFollowRef.current(d.workflowId, d.copyId)
+        void startFollowRef.current(d.workflowId, d.copyId, d.routeId)
       }
       if (d.chatId ? chatRef.current?.id === d.chatId : !isClaude && !chatRef.current?.team) queueMicrotask(take)
     }
@@ -1590,7 +1590,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   }, [isClaude])
   useEffect(() => {
     const a = takePendingFollow(chat?.id)
-    if (a) void startFollowRef.current(a.workflowId, a.copyId)
+    if (a) void startFollowRef.current(a.workflowId, a.copyId, a.routeId)
   }, [chat?.id])
 
   /** A choice on the Next step card: the run changes at once (saved after), then a short message tells whoever answers. */
@@ -1616,7 +1616,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       void api.chats.save(rest)
       return
     }
-    if (a.kind === 'again') return void startFollow(id, run.copyId)
+    if (a.kind === 'again') return void startFollow(id, run.copyId, run.route?.id)
     if (a.kind === 'offer') {
       const o = run.offers?.find((x) => x.id === a.offerId)
       if (!o || !c) return

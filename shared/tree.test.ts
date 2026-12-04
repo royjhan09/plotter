@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyEdit, branchOf, checkBrief, compactWorkflow, crossEdits, crossRun, crossedOut, firstStep, followNote, forkOf, liveCopy, moveRun, newRun, type Crossed, type Workflow, type WorkflowCopy } from './workflow'
+import { applyEdit, branchOf, checkBrief, compactWorkflow, crossEdits, crossRun, crossedOut, firstStep, followNote, liveRoutes, recordRoute, routeName, routeOf, routeSpan, ROUTE_CAP, type Route, forkOf, liveCopy, moveRun, newRun, type Crossed, type Workflow, type WorkflowCopy } from './workflow'
 
 // Idea → Art style? → (bought) Buy a pack → Import → Ship
 //                   → (made)   Draw sprites → Import
@@ -90,6 +90,7 @@ describe('a workflow as a tree', () => {
     expect(run.at).toBe('s2')
     expect(run.steps['s4']?.state).toBe('skipped')
     expect(run.steps['s2']?.state).toBe('done')
+    expect(run.steps['s2']?.way).toBeUndefined()
     // one live way left: done at the fork goes on by it
     expect(moveRun(run, c, { state: 'done', now: 4 }).at).toBe('s3')
     expect(firstStep(c)?.id).toBe('s2')
@@ -114,5 +115,53 @@ describe('a workflow as a tree', () => {
     const on = moveRun(run, c, { state: 'done', now: 4 })
     expect(followNote(wf, on, (x) => x)).not.toContain('Crossed out')
     expect(compactWorkflow(wf)).toContain('s2→s4 "made" (crossed out: No image key; worth trying again if an image key)')
+  })
+})
+
+describe('routes through the tree', () => {
+  // a run that goes the given way at the fork and on to the end
+  const runBy = (way: 'e2' | 'e3', to = true): ReturnType<typeof newRun> => {
+    let run = newRun('r1', copy(), 1)
+    run = moveRun(run, copy(), { state: 'done', way, now: 2 })
+    if (!to) return run
+    for (let i = 0; i < 2; i++) run = moveRun(run, copy(), { state: 'done', now: 3 + i })
+    run = moveRun(run, copy(), { state: 'done', way: 'e7', now: 6 })
+    return run
+  }
+  let n = 0
+  const id = (): string => `u${++n}`
+  it('a run’s picks are the ways it took at the forks, named in tree order', () => {
+    const run = runBy('e2')
+    expect(run.endedAt).toBeTruthy()
+    expect(routeOf(run, copy())).toEqual({ s2: 'e2' })
+    expect(routeName(copy(), { s2: 'e3' })).toBe('made')
+  })
+  it('the same picks are the same route; a run stopped part way counts for its route; no fork, no route', () => {
+    let routes = recordRoute(undefined, runBy('e2'), copy(), 10, id)
+    routes = recordRoute(routes, runBy('e2'), copy(), 11, id)
+    routes = recordRoute(routes, runBy('e3'), copy(), 12, id)
+    expect(routes.map((r) => [r.name, r.followed, r.finished])).toEqual([['bought', 2, 2], ['made', 1, 1]])
+    routes = recordRoute(routes, runBy('e3', false), copy(), 13, id)
+    expect(routes.find((r) => r.name === 'made')).toMatchObject({ followed: 2, finished: 1 })
+    expect(recordRoute(routes, newRun('r2', copy(), 1), copy(), 14, id)).toHaveLength(2)
+  })
+  it('keeps the most used routes up to the cap, and never offers one through a crossed-out way', () => {
+    const many: Route[] = Array.from({ length: ROUTE_CAP }, (_, i) => ({ id: `x${i}`, copyId: 'c1', picks: { [`f${i}`]: 'e' }, name: `${i}`, followed: 5, finished: 0, lastAt: i }))
+    const routes = recordRoute(many, runBy('e2'), copy(), 20, id)
+    expect(routes).toHaveLength(ROUTE_CAP)
+    expect(routes.some((r) => r.name === 'bought')).toBe(false)
+    const two = recordRoute(recordRoute(undefined, runBy('e2'), copy(), 10, id), runBy('e3'), copy(), 11, id)
+    const c = play(copy(), crossEdits(copy(), 's4', crossed, ids()))
+    expect(liveRoutes({ routes: two, copies: [c] }, 'c1').map((r) => r.name)).toEqual(['bought'])
+  })
+  it('a route lights only its way at each fork, and a run on it takes that way by itself', () => {
+    const span = routeSpan(copy(), { s2: 'e3' })
+    expect([...span.nodes].sort()).toEqual(['s1', 's2', 's4', 's5', 's6', 's7'])
+    expect(span.edges.has('e2')).toBe(false)
+    expect(span.edges.has('e3')).toBe(true)
+    const route: Route = { id: 'u9', copyId: 'c1', picks: { s2: 'e3' }, name: 'made', followed: 1, finished: 1, lastAt: 1 }
+    const run = moveRun(newRun('r3', copy(), 1, undefined, route), copy(), { state: 'done', now: 2 })
+    expect(run.at).toBe('s4')
+    expect(run.steps['s2']?.way).toBe('e3')
   })
 })
