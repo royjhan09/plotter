@@ -26,6 +26,7 @@ import { MapperAvatar, PointedChip, setPointed, useWorkflow, useWorkflowAsker, u
 import { guestOfferIn } from '../../shared/workflow'
 import { TAKEAWAYS_ASK, TakeawaysIcon } from './Takeaways'
 import { FOLLOW_EVENT, FollowOffers, NextStep, stepAiRoles, takePendingFollow, useFollowRun, useProofRules, type FollowAction, type FollowAsk } from './Follow'
+import { asSeen } from './Figure'
 import { aiWorked, copyOf as wfCopyOf, moveRun, noteRun, offerStateRun, placeChecked, proofOf, retryRun, ruleFor, runPlace, waysOut, wayLabel, yourWordRun, YOU, type FollowRun } from '../../shared/workflow'
 import { applyDecided, decidedIn, type Decision } from '../../shared/decisions'
 import { DecidedIcon, DecidedPanel } from './Decided'
@@ -1368,7 +1369,9 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     }
     const hist = check ? groupHistory({ ...cur, messages: spanOf(cur) }) : groupHistory(cur)
     // a check carries what Plotter recorded in the step (runs, Claude Code's commands, pictures): proof, not claims
-    const proof = check ? proofOf(spanOf(cur)) : undefined
+    const found = check ? proofOf(spanOf(cur)) : undefined
+    // a drawn picture is an SVG, which the model cannot see: it goes as a JPEG drawn here
+    const proof = found ? { ...found, pictures: (await Promise.all(found.pictures.map((x) => asSeen(x)))).filter(Boolean) } : undefined
     const reply: ChatMessage = { id: newId(), role: 'assistant', text: '', at: now, partial: true, speaker: roleId, speakerTo: by }
     const next: Chat = { ...cur, messages: [...cur.messages, reply], updatedAt: now }
     chatRef.current = next

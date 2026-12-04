@@ -1,8 +1,7 @@
 import { useState } from 'react'
 
-/** A picture as a PNG data: URL (an SVG is drawn onto a canvas at twice its size first). */
-export async function asPng(src: string): Promise<string> {
-  if (!src.startsWith('data:image/svg')) return src
+/** An SVG drawn onto a canvas, its longest side as long as `longest` says (on white when it is for a JPEG). */
+async function drawSvg(src: string, longest: (w: number, h: number) => number, white: boolean): Promise<HTMLCanvasElement> {
   const img = new Image()
   img.src = src
   await img.decode()
@@ -19,12 +18,34 @@ export async function asPng(src: string): Promise<string> {
   } catch {
     // keep the image's size
   }
-  const scale = Math.max(1, Math.min(4, 2048 / Math.max(w, h)))
+  const scale = longest(w, h) / Math.max(w, h)
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(w * scale)
   canvas.height = Math.round(h * scale)
-  canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height)
+  const g = canvas.getContext('2d')!
+  if (white) {
+    g.fillStyle = '#fff'
+    g.fillRect(0, 0, canvas.width, canvas.height)
+  }
+  g.drawImage(img, 0, 0, canvas.width, canvas.height)
+  return canvas
+}
+
+/** A picture as a PNG data: URL (an SVG is drawn onto a canvas at twice its size first). */
+export async function asPng(src: string): Promise<string> {
+  if (!src.startsWith('data:image/svg')) return src
+  const canvas = await drawSvg(src, (w, h) => Math.max(w, h) * Math.max(1, Math.min(4, 2048 / Math.max(w, h))), false)
   return canvas.toDataURL('image/png')
+}
+
+/** A picture a model can see: an SVG drawn as a JPEG on white, at most `max` px wide or high (others as they are). */
+export async function asSeen(src: string, max = 768): Promise<string> {
+  if (!src.startsWith('data:image/svg')) return src
+  try {
+    return (await drawSvg(src, (w, h) => Math.min(max, Math.max(w, h)), true)).toDataURL('image/jpeg', 0.85)
+  } catch {
+    return ''
+  }
 }
 
 /** A picture in a reply (drawn, made by the image model, or from a tool), with a Save PNG button. */
