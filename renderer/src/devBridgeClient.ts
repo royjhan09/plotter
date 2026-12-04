@@ -1,5 +1,5 @@
 import type { WorkflowOp } from '../../shared/workflow'
-import type { ApprovalAsk, ChatMessage, ClaudeCodeUpdate, PlotterApi, PythonStatus, ReplyEvent, SideDelivery, SpeechStatus } from '../../shared/api'
+import type { ApprovalAsk, BrowserMirror, ChatMessage, ClaudeCodeUpdate, PlotterApi, PythonStatus, ReplyEvent, SideDelivery, SpeechStatus } from '../../shared/api'
 
 /**
  * Development only: when the UI is opened in an ordinary browser (no Electron preload), stand in for
@@ -49,6 +49,7 @@ const listeners = {
   todos: new Set<() => void>(),
   browserOpen: new Set<(url: string) => void>(),
   browserAgent: new Set<(a: { who: string; what: string }) => void>(),
+  browserMirror: new Set<(m: BrowserMirror) => void>(),
   skills: new Set<() => void>(),
   plugins: new Set<() => void>(),
   approval: new Set<(a: ApprovalAsk) => void>(),
@@ -75,6 +76,7 @@ export function installDevBridge(): void {
   events.addEventListener('todos:changed', () => listeners.todos.forEach((l) => l()))
   events.addEventListener('browser:open', (e) => listeners.browserOpen.forEach((l) => l(JSON.parse((e as MessageEvent).data).url)))
   events.addEventListener('browser:agent', (e) => listeners.browserAgent.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
+  events.addEventListener('browser:mirror', (e) => listeners.browserMirror.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('skills:changed', () => listeners.skills.forEach((l) => l()))
   events.addEventListener('plugins:changed', () => listeners.plugins.forEach((l) => l()))
   events.addEventListener('approval:ask', (e) => listeners.approval.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
@@ -173,7 +175,12 @@ export function installDevBridge(): void {
       onAgent: (l) => {
         listeners.browserAgent.add(l)
         return () => listeners.browserAgent.delete(l)
-      }
+      },
+      onMirror: (l) => {
+        listeners.browserMirror.add(l)
+        return () => listeners.browserMirror.delete(l)
+      },
+      mirrorSize: (width, height) => call('browser:mirrorSize', width, height)
     },
     todos: {
       list: (filter) => call('todos:list', filter),

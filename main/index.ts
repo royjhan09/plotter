@@ -14,7 +14,7 @@ import { activeCompanyId, combineSuggestions, createCompany, setCompanyAbout, di
 import { addPieceFromReply } from '@private/main/kitOps'
 import { BROWSER, captureUrl, capturePage, saveMarkup, setupBrowser } from '@private/main/browser'
 import { runIdeaSave, startProject } from '@private/main/ideaTools'
-import { browserDoing, debugBrowserShot, debugBrowserTool, setBrowserEmitter, setBrowserState, type BrowserTabState } from '@private/main/browserControl'
+import { debugBrowserTool, setBrowserEmitter, setBrowserState, setMirrorSize, useDevPage, type BrowserTabState } from '@private/main/browserControl'
 import { compareKitChange, dropOwnKitChange, mergeKitChangeWithAI, offerKitChange, projectKit, skipKitChange, takeKitChange } from '@private/main/kits'
 import { getPerfKit, removePerfItem, savePerfBudget, savePerfPattern, savePerfRule } from '@private/main/perfKit'
 import { addUseWhen, forgetProjectInKits, createBrand, createKit, getBrand, getKit, kitFolder, listBrands, removeBrand, removeBrandRule, saveBrandRule, setDefaultBrand, updateBrand, kitFor, listKits, listUsage, removeComponent, removeKit, removeRule, restoreVersion, saveComponent, saveRule, setDefaultKit, updateKit, versionCode } from '@private/main/kits'
@@ -128,6 +128,7 @@ const emitters = new Set<Emit>()
 const emit: Emit = (channel, payload) => emitters.forEach((e) => e(channel, payload))
 setAppEmitter(emit)
 setBrowserEmitter(emit)
+if (BROWSER_ONLY) useDevPage()
 
 const running = new Map<string, AbortController>()
 const sendReply = (event: ReplyEvent): void => emit('reply:event', event)
@@ -250,7 +251,6 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'debug:libraryTool': (name: string, args: Record<string, unknown>, folder?: string) => (BROWSER_ONLY ? runLibraryTool(String(name ?? ''), args ?? {}, folder ? String(folder) : undefined) : null),
   // the browser tools on a hidden page (this mode has no pane): url opens it first
   'debug:browserTool': (name: string, args: Record<string, unknown>, url?: string) => (BROWSER_ONLY ? debugBrowserTool(String(name ?? ''), args ?? {}, url ? String(url) : undefined) : null),
-  'debug:browserShot': async () => (BROWSER_ONLY ? { image: await debugBrowserShot(), doing: browserDoing() } : null),
   // keeps suggestions in the Lab as a chat's idea_save would (to check the Lab and Build without a model call)
   'debug:ideaSave': (args: Record<string, unknown>) => (BROWSER_ONLY ? runIdeaSave(args ?? {}, undefined, 'debug').output : null),
   'debug:routeTest': (times?: number) => (BROWSER_ONLY ? runRouteTests(Math.min(5, Math.max(1, Number(times) || 2))) : null),
@@ -503,6 +503,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'browser:saveMarkup': (dataUrl: string) => saveMarkup(String(dataUrl)),
   'browser:show': (url: string) => void (/^https?:\/\//.test(String(url)) && emit('browser:open', { url: String(url) })),
   'browser:state': (s: { open: boolean; active: number | null; tabs: BrowserTabState[] }) => setBrowserState(s),
+  'browser:mirrorSize': (w: number, h: number) => setMirrorSize(Number(w), Number(h)),
   'kits:addFromReply': (projectId: string | null, piece: KitPieceOffer, chatTitle?: string) => {
     const kit = kitFor(listProjects().find((p) => p.id === projectId)?.kitId, projectId ?? undefined)
     if (!kit) throw new Error('There is no design kit to add it to.')

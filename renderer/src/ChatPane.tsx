@@ -24,6 +24,7 @@ import icon from '../../assets/sprout.svg'
 import { KitScope } from './kitScope'
 import { MapperAvatar, PointedChip, setPointed, useWorkflow, useWorkflowAsker, usePointed } from './Workflow'
 import { guestOfferIn } from '../../shared/workflow'
+import { TAKEAWAYS_ASK, TakeawaysIcon } from './Takeaways'
 import { applyDecided, decidedIn, type Decision } from '../../shared/decisions'
 import { DecidedIcon, DecidedPanel } from './Decided'
 import { applyBoard, boardIn, type Board } from '../../shared/board'
@@ -566,6 +567,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         // Plotter's notes (kit-uses, role-wish, lab-idea) were read when the reply finished: not kept in it
         // ChatGPT's offer to call in the Workflow mapper: a button under the reply (not while the mapper is here)
         const offer = !current.guest && !last.speaker ? guestOfferIn(last.text) : null
+        // talking a source through: a button under the reply asks for the takeaway cards
+        const takeOffer = ev.type !== 'error' && /```[ 	]*takeaways-offer/i.test(last.text)
         // Brainstorm on: the ideas in the user's message go on the board (from Plotter's replies, not the mapper's)
         const noted = ev.type === 'error' || last.speaker || !current.board?.on ? [] : boardIn(last.text)
         let board = current.board
@@ -582,8 +585,9 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           decisions = r.list
           if (r.fresh.length) setFreshDecided(r.fresh)
         }
-        if (/```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer|decided|board)/i.test(last.text)) msgs[msgs.length - 1] = { ...last, text: last.text.replace(/\n*```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer|decided|board)[ \t]*\n[\s\S]*?```/gi, '').replace(/\n*```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer|decided|board)[ \t]*\n[\s\S]*$/i, '') }
+        if (/```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer|takeaways-offer|decided|board)/i.test(last.text)) msgs[msgs.length - 1] = { ...last, text: last.text.replace(/\n*```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer|takeaways-offer|decided|board)[ \t]*\n[\s\S]*?```/gi, '').replace(/\n*```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer|takeaways-offer|decided|board)[ \t]*\n[\s\S]*$/i, '') }
         if (offer) msgs[msgs.length - 1] = { ...msgs[msgs.length - 1]!, offer }
+        if (takeOffer) msgs[msgs.length - 1] = { ...msgs[msgs.length - 1]!, offerTakeaways: true }
         // the speaker labels each reads the other's replies with are not part of a reply (a model sometimes copies one)
         if (/^\[(Workflow mapper|Plotter|Claude Code)\][ \t]*/m.test(msgs[msgs.length - 1]!.text)) msgs[msgs.length - 1] = { ...msgs[msgs.length - 1]!, text: msgs[msgs.length - 1]!.text.replace(/^\[(Workflow mapper|Plotter|Claude Code)\][ \t]*\n?/gm, '') }
         // finished (or stopped, or failed with a reason): no longer being written
@@ -1820,6 +1824,17 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
               />
               )
             )}
+            {(() => {
+              const last = messages[messages.length - 1]
+              return !pending && last?.role === 'assistant' && last.offerTakeaways ? (
+                <div className="takeaways-offer">
+                  <button className="btn small" onClick={() => void sendRef.current(TAKEAWAYS_ASK).catch(() => undefined)}>
+                    <TakeawaysIcon />
+                    Show what I’d take
+                  </button>
+                </div>
+              ) : null
+            })()}
             {(() => {
               const last = messages[messages.length - 1]
               return !chat?.guest && !pending && last?.role === 'assistant' && last.offer ? (

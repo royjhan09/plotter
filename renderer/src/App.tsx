@@ -221,17 +221,20 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   // a chat opens an address while the pane is closed: open the pane with it (an open pane takes it itself)
   const browserOpenRef = useRef(browserOpen)
   browserOpenRef.current = browserOpen
-  useEffect(
-    () =>
-      BROWSER
-        ? api.browser.onOpen((url) => {
-            if (browserOpenRef.current) return
-            queueBrowserOpen(url)
-            setBrowserOpen(true)
-          })
-        : undefined,
-    []
-  )
+  useEffect(() => {
+    if (!BROWSER) return
+    const offOpen = api.browser.onOpen((url) => {
+      if (browserOpenRef.current) return
+      queueBrowserOpen(url)
+      setBrowserOpen(true)
+    })
+    // the dev browser mode: a chat opened a page off screen; the pane opens on its tab
+    const offMirror = api.browser.onMirror((m) => void (m.opened && !browserOpenRef.current && setBrowserOpen(true)))
+    return () => {
+      offOpen()
+      offMirror()
+    }
+  }, [])
   const [roles, setRoles] = useState<RoleEntity[]>([])
   useEffect(() => {
     const load = (): void => void api.roles.list().then(setRoles, () => setRoles([]))

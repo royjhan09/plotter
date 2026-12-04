@@ -51,6 +51,14 @@ export interface ToolRun {
   figures?: string[]
 }
 
+/** A picture of the page a chat works on in the dev browser mode (the pane cannot hold it there). */
+export interface BrowserMirror {
+  image: string
+  url: string
+  title: string
+  opened: boolean
+}
+
 export interface ChatMessage {
   id: string
   role: Role
@@ -85,6 +93,8 @@ export interface ChatMessage {
   pointed?: { copy: string; steps: string[] }
   /** A reply offered to call in a guest role (shown as a button under it). */
   offer?: { guest: 'workflow'; why: string }
+  /** A reply talking a source through (learning from it): a button under it asks for the takeaway cards. */
+  offerTakeaways?: boolean
   /**
    * A line in the chat, not a message: a guest joined or left; a mapper session was started from this chat
    * (session, with its chat id and title), or this session was started from a chat (started, with that chat's).
@@ -2122,6 +2132,10 @@ export interface PlotterApi {
     onMarkShortcut: (listener: () => void) => () => void
     /** A chat is using the browser (who, and what it is doing). */
     onAgent: (listener: (a: { who: string; what: string }) => void) => () => void
+    /** The dev browser mode: pictures of the page a chat works on (opened: a chat just opened it), shown as a tab. */
+    onMirror: (listener: (m: BrowserMirror) => void) => () => void
+    /** The dev browser mode: the size that page is shown at. */
+    mirrorSize: (width: number, height: number) => Promise<void>
   }
   ui: {
     /** live: a page that shows a preview while it is being written (post { plotterUiLive: html } to it). */

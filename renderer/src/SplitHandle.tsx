@@ -8,7 +8,7 @@
  * brainstorm board, the Build panel (flow, prototype) and Decided, each its own width).
  */
 
-export type SideKind = 'workflow' | 'canvas'
+export type SideKind = 'workflow' | 'canvas' | 'browser'
 export type PanelKind = 'board' | 'build' | 'decided'
 
 /** The narrowest the chat may get beside a panel, and the narrowest a panel may get. */
@@ -19,10 +19,10 @@ const PANEL_MIN: Record<PanelKind, number> = { board: 280, build: 420, decided: 
 const sideKey = (kind: SideKind): string => `plotter.sideShare.${kind}`
 const panelKey = (kind: PanelKind): string => `plotter.panelShare.${kind}`
 /** Each kind's share variable on the shell: the canvas is a grid column, the diagram sits in the chat's slot. */
-const sideVar = (kind: SideKind): string => (kind === 'workflow' ? '--slot-frac' : '--side-frac')
+const sideVar = (kind: SideKind): string => (kind === 'workflow' ? '--slot-frac' : kind === 'browser' ? '--browser-frac' : '--side-frac')
 
 /** Widths kept in pixels before shares are dropped (they cannot be turned into a share without the window they were set in), and the prototype's share, which now sits in the Build panel. */
-for (const old of ['plotter.sideWidth', 'plotter.sideWidth.workflow2', 'plotter.panelWidth.prototype', 'plotter.panelWidth.board', 'plotter.panelWidth.decided', 'plotter.panelShare.prototype']) localStorage.removeItem(old)
+for (const old of ['plotter.sideWidth', 'plotter.sideWidth.workflow2', 'plotter.panelWidth.prototype', 'plotter.panelWidth.board', 'plotter.panelWidth.decided', 'plotter.panelShare.prototype', 'plotter-browser-width']) localStorage.removeItem(old)
 
 const share = (key: string): number | null => {
   const f = Number(localStorage.getItem(key))
@@ -69,12 +69,14 @@ function dragEdge(e: React.PointerEvent<HTMLDivElement>, panel: HTMLElement, roo
   handle.addEventListener('pointercancel', up)
 }
 
-/** The edge of a panel beside the chat (the canvas, the workflow diagram). */
+/** The edge of a panel beside the chat (the canvas, the workflow diagram, the browser). */
 export function SplitHandle({ kind }: { kind: SideKind }): React.JSX.Element {
   const down = (e: React.PointerEvent<HTMLDivElement>): void => {
     const shell = e.currentTarget.closest<HTMLElement>('.shell')
     const panel = e.currentTarget.parentElement
     if (!shell || !panel) return
+    // the browser pane keeps its share on itself, of the chats' room beside it
+    const holder = kind === 'browser' ? panel : shell
     // the room the share is of: the chat's area for the diagram (it sits in the chat's slot); for the canvas, the
     // chat and the canvas together (the grid's room beside the rail and a docked list)
     const row = kind === 'workflow' ? panel.closest('.pane-row')?.getBoundingClientRect() : null
@@ -82,10 +84,10 @@ export function SplitHandle({ kind }: { kind: SideKind }): React.JSX.Element {
     const right = panel.getBoundingClientRect().right
     const room = row ? { left: row.left, width: row.width } : chat ? { left: chat.left, width: right - chat.left } : null
     if (!room) return
-    dragEdge(e, panel, room, MIN_SIDE, (f) => shell.style.setProperty(sideVar(kind), f.toFixed(4)), sideKey(kind))
+    dragEdge(e, panel, room, MIN_SIDE, (f) => holder.style.setProperty(sideVar(kind), f.toFixed(4)), sideKey(kind))
   }
   const reset = (e: React.MouseEvent<HTMLDivElement>): void => {
-    e.currentTarget.closest<HTMLElement>('.shell')?.style.removeProperty(sideVar(kind))
+    ;(kind === 'browser' ? e.currentTarget.parentElement : e.currentTarget.closest<HTMLElement>('.shell'))?.style.removeProperty(sideVar(kind))
     localStorage.removeItem(sideKey(kind))
   }
   return <div className="split-handle" role="separator" aria-orientation="vertical" title="Drag to resize · double-click for the usual size" onPointerDown={down} onDoubleClick={reset} />

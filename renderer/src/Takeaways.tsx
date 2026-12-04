@@ -18,6 +18,20 @@ interface Takeaway {
   why: string
 }
 
+/** What the button under a reply that talks a source through sends (the learning skill answers it with the cards). */
+export const TAKEAWAYS_ASK = 'Show me the takeaways.'
+
+/** Two stacked cards: the takeaways. */
+export function TakeawaysIcon(): React.JSX.Element {
+  return (
+    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3.5" y="8" width="13" height="12" rx="2.5" />
+      <path d="M8 4.5h10a2.5 2.5 0 0 1 2.5 2.5v9" />
+      <path d="m7 14 2 2 4-4" />
+    </svg>
+  )
+}
+
 const TAKE: Record<Takeaway['take'], string> = { yes: 'I’d take it', maybe: 'Maybe', skip: 'I’d skip it' }
 
 /** The block's items, or null when it is not a list of them (shown as plain text then). */

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { ChatMessage, ClaudeCodeUpdate, PlotterApi, PythonStatus, ReplyEvent, SideDelivery, SpeechStatus } from '../shared/api'
+import type { BrowserMirror, ChatMessage, ClaudeCodeUpdate, PlotterApi, PythonStatus, ReplyEvent, SideDelivery, SpeechStatus } from '../shared/api'
 
 const fromBase64 = (b64: string): Uint8Array => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
 
@@ -102,7 +102,13 @@ const api: PlotterApi = {
       const handler = (_e: unknown, a: { who: string; what: string }): void => listener(a)
       ipcRenderer.on('browser:agent', handler)
       return () => ipcRenderer.removeListener('browser:agent', handler)
-    }
+    },
+    onMirror: (listener) => {
+      const handler = (_e: unknown, m: BrowserMirror): void => listener(m)
+      ipcRenderer.on('browser:mirror', handler)
+      return () => ipcRenderer.removeListener('browser:mirror', handler)
+    },
+    mirrorSize: (width, height) => ipcRenderer.invoke('browser:mirrorSize', width, height)
   },
   todos: {
     list: (filter) => ipcRenderer.invoke('todos:list', filter),
