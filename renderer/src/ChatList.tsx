@@ -3,7 +3,7 @@ import { RoleBot } from '@private/renderer/RoleBot'
 import { RolesContext } from './roles'
 import type { ChatMetaPatch, ChatSummary, CompanySummary, Project, RoleEntity } from '../../shared/api'
 import { tint } from './tint'
-import { ProjectIcon } from './Projects'
+import { HueIcon, LOOK } from './hue'
 import { ClaudeBuddy } from './ClaudeBuddy'
 import icon from '../../assets/sprout.svg'
 import { MapperAvatar } from './Workflow'
@@ -324,7 +324,7 @@ export function ChatList({ chats, activeIds, focusId, query, visible, onOpen, on
                   <Icon name="chevron" />
                 </button>
                 <span className="chat-kind">
-                  <ProjectIcon />
+                  <HueIcon look={LOOK.project} />
                 </span>
                 <span className="chat-title">{p.name}</span>
                 <span className="project-count">{own.length}</span>
@@ -375,13 +375,13 @@ export function ChatList({ chats, activeIds, focusId, query, visible, onOpen, on
             .filter((p) => p.id !== menuChat.projectId)
             .map((p) => (
               <button key={p.id} role="menuitem" className="row-menu-item" onClick={(e) => (e.stopPropagation(), setMenu(null), onUpdate(menuChat.id, { projectId: p.id }))}>
-                <ProjectIcon />
+                <HueIcon look={LOOK.project} />
                 <span>Move to {p.name}</span>
               </button>
             ))}
           {menuChat.projectId && known.has(menuChat.projectId) && item('unarchive', 'Take out of the project', '', () => onUpdate(menuChat.id, { projectId: null }))}
           <button role="menuitem" className="row-menu-item" onClick={(e) => (e.stopPropagation(), setMenu(null), onNewProject(menuChat.id))}>
-            <ProjectIcon />
+            <HueIcon look={LOOK.project} />
             <span>New project with this chat</span>
           </button>
           <div className="row-menu-sep" />

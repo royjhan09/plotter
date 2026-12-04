@@ -9,7 +9,7 @@ import { CanvasContext, PaneSideContext } from './Canvas'
 import { PDF_EXPORT, PdfBadge } from '@private/renderer/PdfPreview'
 import { BROWSER, BrowserIcon, type BrowserAttach } from '@private/renderer/Browser'
 import { Arrow, HandOffCard, Message, sideName, type HandTo } from './Message'
-import { ProjectIcon } from './Projects'
+import { HUE, HueIcon, LOOK, hueStyle } from './hue'
 import { RailIcon, ThemeButton } from './RailIcon'
 import { useClaudeTheme, type Theme } from './theme'
 import { ClaudeBuddy, folderName } from './ClaudeBuddy'
@@ -1583,7 +1583,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         )}
         {projectOf && (
           <button className="project-chip" title={`Open the project “${projectOf.name}”`} onClick={() => p.onOpenProject(projectOf.id)}>
-            <ProjectIcon />
+            <HueIcon look={LOOK.project} />
             <span>{projectOf.name}</span>
           </button>
         )}
@@ -1601,6 +1601,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         {!isClaude && feats.mapper && (!!chat?.workflows?.length || !team) && (
           <button
             className={`theme-btn topbar-icon ${workflow.current && chat?.workflows?.includes(workflow.current.id) ? 'on' : ''}`}
+            style={hueStyle(LOOK.workflow.hue)}
             title={chat?.workflows?.length ? (workflow.current && chat.workflows.includes(workflow.current.id) ? 'Hide the workflow diagram' : 'Show this chat’s workflow diagram') : 'Workflow mapper: map how something gets made, beside the chat, then make it faster, cheaper, better'}
             disabled={!chat?.workflows?.length && !!pending}
             onClick={() => {
@@ -1616,6 +1617,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         {!isClaude && (!!chat?.board || !team) && (
           <button
             className={`theme-btn topbar-icon board-toggle ${boardShown ? 'on' : ''} ${chat?.board?.on ? 'live' : ''}`}
+            style={hueStyle(HUE.pink)}
             title={chat?.board ? (boardShown ? 'Hide the brainstorm board' : 'Show the brainstorm board') : 'Brainstorm: brain-dump freely; every idea lands as a note on a board beside the chat'}
             onClick={toggleBoard}
           >
@@ -1624,13 +1626,14 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           </button>
         )}
         {!isClaude && !team && feats.prototypes && (
-          <button className={`theme-btn topbar-icon ${buildShown ? 'on' : ''}`} title={buildShown ? 'Put Build away' : 'Build: the flow, then a prototype'} onClick={toggleBuild}>
+          <button className={`theme-btn topbar-icon ${buildShown ? 'on' : ''}`} style={hueStyle(LOOK.build.hue)} title={buildShown ? 'Put Build away' : 'Build: the flow, then a prototype'} onClick={toggleBuild}>
             <BuildIcon />
           </button>
         )}
         {!isClaude && (
           <button
             className={`theme-btn topbar-icon decided-toggle ${decidedShown ? 'on' : ''} ${freshDecided.length && !decidedShown ? 'news' : ''}`}
+            style={hueStyle(HUE.green)}
             title={decidedShown ? 'Hide what was decided' : 'Show what was decided in this chat'}
             onClick={() => {
               const next = decidedShown ? 'closed' : 'open'
@@ -1654,7 +1657,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           </button>
         )}
         {BROWSER && p.onToggleBrowser && (
-          <button className={`theme-btn topbar-icon ${p.browserOpen ? 'on' : ''}`} title={p.browserOpen ? 'Close the browser' : 'Open the browser beside the chat'} onClick={p.onToggleBrowser}>
+          <button className={`theme-btn topbar-icon ${p.browserOpen ? 'on' : ''}`} style={hueStyle(HUE.blue)} title={p.browserOpen ? 'Close the browser' : 'Open the browser beside the chat'} onClick={p.onToggleBrowser}>
             <BrowserIcon />
           </button>
         )}

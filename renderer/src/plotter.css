@@ -8755,8 +8755,8 @@ body.resizing-side webview {
   opacity: 0.45;
 }
 .topbar-icon.on {
-  background: var(--sand);
-  color: var(--ink);
+  background: color-mix(in srgb, var(--kind, var(--muted)) 15%, var(--surface));
+  color: color-mix(in srgb, var(--kind, var(--ink)) 90%, var(--ink));
 }
 
 /* the browser pane, beside the chats */

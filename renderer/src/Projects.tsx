@@ -17,14 +17,6 @@ import { HueTab, LOOK, Tile, type Look } from './hue'
 
 const api = window.plotter
 
-/** A project: a folder with a small sprout. */
-export const ProjectIcon = ({ size = 16 }: { size?: number }): React.JSX.Element => (
-  <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
-    <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.6l2 2.2h7.4A2.5 2.5 0 0 1 21 9.7v7.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5Z" />
-    <path d="M12 17v-4.5M12 12.5c0-1.6 1.2-2.6 2.8-2.6 0 1.6-1.2 2.6-2.8 2.6ZM12 14c0-1.3-1-2.1-2.3-2.1 0 1.3 1 2.1 2.3 2.1Z" />
-  </svg>
-)
-
 const when = (t: number): string => {
   const d = (Date.now() - t) / 1000
   if (d < 60) return 'just now'
