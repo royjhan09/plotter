@@ -8076,18 +8076,80 @@ body.resizing-side webview {
 .lab-card:hover .lab-x {
   opacity: 1;
 }
-/* a suggestion: what it becomes (a quiet pill by its name), how it would be built, and where it was learned */
+/* a suggestion: what it becomes (its kind's tile and a pill in its hue, --kind), how it would be built, and where it
+   was learned */
+.lab-card.is-suggestion {
+  border-color: color-mix(in srgb, var(--kind) 22%, var(--sand));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--kind) 6%, var(--surface)), var(--surface) 70%);
+}
 .lab-kind {
   display: inline-block;
   margin-left: 8px;
-  padding: 1px 8px;
-  border: 1px solid var(--line-strong);
+  padding: 1px 9px;
   border-radius: 999px;
-  color: var(--muted);
+  background: color-mix(in srgb, var(--kind) 14%, var(--surface));
+  color: color-mix(in srgb, var(--kind) 85%, #000);
   font-size: var(--type-2xs);
-  font-weight: 600;
+  font-weight: 700;
   vertical-align: 2px;
   white-space: nowrap;
+}
+.lab-kind-tile {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--kind) 70%, #fff), var(--kind));
+  color: #fff;
+}
+.lab-kind-tile svg {
+  width: 19px;
+  height: 19px;
+}
+.lab-kind-tile.is-sm {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+}
+.lab-kind-tile.is-sm svg {
+  width: 15px;
+  height: 15px;
+}
+/* built: a green tick on the tile's corner */
+.lab-kind-done {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--leaf);
+  color: #fff;
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 800;
+}
+.lab-done {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 2px 0 8px;
+  font-size: var(--type-sm);
+  color: var(--muted);
+}
+.lab-done-chip {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--leaf) 13%, var(--surface));
+  color: color-mix(in srgb, var(--leaf) 80%, #000);
+  font-weight: 600;
 }
 .lab-how {
   margin: 0 0 6px;
@@ -8133,6 +8195,66 @@ body.resizing-side webview {
 }
 .lab-build select.lab-task {
   resize: none;
+}
+/* the sheet's kinds: each a tile of its icon and hue; the picked one fills with its hue's tint */
+.lab-build .lab-kinds button {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+  transition: border-color 0.12s, background-color 0.12s, transform 0.12s;
+}
+.lab-build .lab-kinds button:hover {
+  border-color: color-mix(in srgb, var(--kind) 45%, var(--sand));
+  transform: translateY(-1px);
+}
+.lab-build .lab-kinds button.on {
+  border-color: var(--kind);
+  background: color-mix(in srgb, var(--kind) 10%, var(--surface));
+  box-shadow: inset 0 0 0 1px var(--kind);
+}
+.lab-build .lab-kinds button.on b {
+  color: color-mix(in srgb, var(--kind) 85%, #000);
+}
+.lab-kinds button .lab-kind-tile {
+  color: #fff;
+}
+.lab-kind-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.lab-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 4px;
+}
+.lab-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lab-field > span {
+  font-size: var(--role-label);
+  font-weight: var(--role-label-weight);
+  color: var(--muted);
+}
+.lab-fields .lab-task:focus {
+  outline: none;
+  border-color: var(--kind);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--kind) 18%, transparent);
+}
+/* who makes it, beside the kind's tile */
+.lab-maker {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--type-sm);
+  font-weight: 600;
+  color: color-mix(in srgb, var(--kind) 80%, #000);
 }
 .lab-badge {
   flex: none;
