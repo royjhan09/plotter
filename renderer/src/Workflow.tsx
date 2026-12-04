@@ -8,6 +8,7 @@ import { ZoomRail } from './diagram/controls'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { RolesContext } from './roles'
 import { PaneSideContext } from './Canvas'
+import { askFollow, canFollow, StepFaces, useFollowRun } from './Follow'
 import {
   applyOps,
   backEdges,
@@ -20,6 +21,7 @@ import {
   IDEA_KINDS,
   layoutCopy,
   nextMove,
+  YOU,
   minutesLabel,
   NODE_H,
   NODE_KINDS,
@@ -811,6 +813,10 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   const wfRef = useRef<Workflow | null>(null)
   wfRef.current = wf
   const copy = wf ? (copyOf(wf, target.copyId) ?? wf.copies[0]) : undefined
+  // being followed in a chat: done steps ticked, the one you are on ringed, the ways on lit
+  const { run } = useFollowRun(target.id, { ...(copy ? { copyId: copy.id } : {}) })
+  const following = run && run.copyId === copy?.id && !run.endedAt ? run : null
+  const roles = useContext(RolesContext)
   // while a step is dragged to a new place: the copy as it will be, so the others make room (null: as it is)
   const [preview, setPreview] = useState<WorkflowCopy | null>(null)
   // the line a dragged step is over: lit at once (with a dot where it would land); the steps make room only once it rests
@@ -1476,7 +1482,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   const focusId = hover ?? sel?.node
   const lights = focusAround(focusId ? [focusId] : [], [])
   const questOf = new Map(
-    showMove && !pointing && view === 'diagram'
+    showMove && !following && !pointing && view === 'diagram'
       ? move!.steps
           .filter((x) => x.id !== sel?.node && x.id !== picked && !affected.has(x.id))
           .sort((a, b) => (nums.get(a.id) ?? 999) - (nums.get(b.id) ?? 999))
@@ -1504,6 +1510,13 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
         <span className="canvas-title" title={wf.goal || wf.title}>
           {wf.title}
         </span>
+        {!following && canFollow(copy) && (
+          <button className="canvas-btn wf-follow" title="Follow it while you work: one step at a time in the chat" aria-label="Follow" onClick={() => askFollow({ workflowId: wf.id, copyId: copy.id, ...(wf.chatId ? { chatId: wf.chatId } : {}) })}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+              <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" />
+            </svg>
+          </button>
+        )}
         <button className="canvas-btn wf-undo" title={undoable.undo ? `Undo: ${undoable.undo} (Ctrl+Z)` : 'Nothing to undo'} aria-label="Undo" disabled={!undoable.undo} onClick={() => undo()}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M9 14 4 9l5-5" />
@@ -1617,8 +1630,9 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                 const reps = copy.nodes.find((n) => n.id === ed.from)?.measures?.repeats
                 const tip = p.tip
                 const lit = lights.touches(ed)
+                const runEdge = !following ? '' : following.steps[ed.from]?.way === ed.id || (following.steps[ed.from]?.state && following.steps[ed.from]?.state !== 'doing' && !following.steps[ed.from]?.way && following.steps[ed.to]) ? 'run-way' : following.at === ed.from ? 'run-next' : 'run-fade'
                 return (
-                  <g key={ed.id} className={`wf-edge ${isBack ? 'back' : ''} ${d !== undefined ? 'enter' : ''} ${sel?.edge === ed.id ? 'sel' : ''} ${lit ? 'lit' : ''}`} style={d !== undefined ? { ['--d' as string]: `${d}ms` } : undefined}>
+                  <g key={ed.id} className={`wf-edge ${isBack ? 'back' : ''} ${d !== undefined ? 'enter' : ''} ${sel?.edge === ed.id ? 'sel' : ''} ${lit ? 'lit' : ''} ${runEdge}`} style={d !== undefined ? { ['--d' as string]: `${d}ms` } : undefined}>
                     <path className="wf-edge-line" d={p.d} {...(d !== undefined ? { pathLength: 1 } : {})} />
                     {lit && <path className="wf-edge-flow" d={p.d} />}
                     <polygon className="wf-edge-tip" points={tip} />
@@ -1721,7 +1735,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                 <div
                   key={n.id}
                   data-node={n.id}
-                  className={`wf-node kind-${n.kind} ${d !== undefined ? 'enter' : ''} ${pulse !== undefined && d === undefined ? 'pulse' : ''} ${sel?.node === n.id ? 'sel' : ''} ${picked === n.id ? 'picked' : ''} ${affected.has(n.id) ? `affected ${affected.get(n.id)!.gone ? 'gone' : ''}` : ''} ${n.pos ? 'pinned' : ''} ${pointedIds.has(n.id) ? 'pointed' : ''} ${questOf.has(n.id) ? `quest ${questOf.get(n.id)!.now ? 'quest-now' : ''}` : ''} ${cleared.has(n.id) ? 'quest-done' : ''}`}
+                  className={`wf-node kind-${n.kind} ${d !== undefined ? 'enter' : ''} ${pulse !== undefined && d === undefined ? 'pulse' : ''} ${sel?.node === n.id ? 'sel' : ''} ${picked === n.id ? 'picked' : ''} ${affected.has(n.id) ? `affected ${affected.get(n.id)!.gone ? 'gone' : ''}` : ''} ${n.pos ? 'pinned' : ''} ${pointedIds.has(n.id) ? 'pointed' : ''} ${questOf.has(n.id) ? `quest ${questOf.get(n.id)!.now ? 'quest-now' : ''}` : ''} ${cleared.has(n.id) ? 'quest-done' : ''} ${following ? (following.at === n.id ? 'run-now' : following.steps[n.id]?.state === 'done' ? 'run-done' : following.steps[n.id]?.state === 'skipped' ? 'run-skip' : 'run-fade') : ''}`}
                   style={{ transform: `translate(${p.x}px, ${p.y}px)`, ...(d !== undefined ? { ['--d' as string]: `${d}ms` } : pulse !== undefined ? { ['--d' as string]: `${pulse}ms` } : {}) }}
                   onPointerDown={(e) => onNodeDown(e, n)}
                   onPointerEnter={() => setHover(n.id)}
@@ -1738,6 +1752,17 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                   {cleared.has(n.id) && (
                     <span className="wf-quest-check" aria-hidden="true">
                       ✓
+                    </span>
+                  )}
+                  {following?.at === n.id && <span className="wf-quest-ring" aria-hidden="true" />}
+                  {following && following.at !== n.id && following.steps[n.id]?.state === 'done' && (
+                    <span className="wf-run-check" aria-hidden="true">
+                      ✓
+                    </span>
+                  )}
+                  {n.roles && n.roles.length > 0 && (
+                    <span className="wf-node-faces">
+                      <StepFaces n={n} roles={roles} size={18} plotter={false} />
                     </span>
                   )}
                   <StepMark n={n} num={nums.get(n.id)} />
@@ -1866,7 +1891,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
               Fit all
             </button>
           </div>
-          {selNode && <Inspector key={`${selNode.id}-${sel?.tab ?? ''}-${selNode.label}`} node={selNode} copy={copy} isPlan={isPlan} onAskIdeas={canAsk ? () => askIdeas(`Ideas for "${selNode.label}": `) : undefined} onTry={(idea) => tryIdea(selNode.id, idea)} onFocusIdea={(ideaId) => setSel({ node: selNode.id, tab: 'ideas', idea: ideaId })} {...(sel?.tab ? { startTab: sel.tab } : {})} {...(sel?.idea ? { focusIdea: sel.idea } : {})} onApply={(patch) => void apply([{ op: 'update', copyId: copy.id, nodeId: selNode.id, patch }])} onRemove={() => (void apply([{ op: 'remove', copyId: copy.id, nodeId: selNode.id }]), setSel(null))} onUnpin={() => void apply([{ op: 'move', copyId: copy.id, nodeId: selNode.id, pos: null }])} onClose={() => setSel(null)} />}
+          {selNode && <Inspector key={`${selNode.id}-${sel?.tab ?? ''}-${selNode.label}`} node={selNode} copy={copy} isPlan={isPlan} onAskIdeas={canAsk ? () => askIdeas(`Ideas for "${selNode.label}": `) : undefined} onTry={(idea) => tryIdea(selNode.id, idea)} onFocusIdea={(ideaId) => setSel({ node: selNode.id, tab: 'ideas', idea: ideaId })} {...(sel?.tab ? { startTab: sel.tab } : {})} {...(sel?.idea ? { focusIdea: sel.idea } : {})} onApply={(patch) => void apply([{ op: 'update', copyId: copy.id, nodeId: selNode.id, patch }])} onRemove={() => (void apply([{ op: 'remove', copyId: copy.id, nodeId: selNode.id }]), setSel(null))} onUnpin={() => void apply([{ op: 'move', copyId: copy.id, nodeId: selNode.id, pos: null }])} onClose={() => setSel(null)} {...(following ? { run: { notes: following.steps[selNode.id]?.notes ?? [], here: following.at === selNode.id, go: () => void api.workflow.follow(wf.id, { kind: 'move', runId: following.id, to: selNode.id }) } } : {})} />}
           {selEdge && (
             <div className="wf-float wf-edgebar">
               <input
@@ -1893,7 +1918,8 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
 }
 
 /** One step in full: what it is, about how long, how much and how good, and the ideas for it. */
-function Inspector({ node, copy, isPlan = false, startTab = 'details', focusIdea, onApply, onRemove, onUnpin, onClose, onTry, onFocusIdea, onAskIdeas }: { node: WorkflowNode; copy?: WorkflowCopy; isPlan?: boolean; startTab?: 'details' | 'ideas'; focusIdea?: string; onApply: (patch: Partial<WorkflowNode>) => void; onRemove: () => void; onUnpin?: () => void; onClose: () => void; onTry?: (idea: WorkflowIdea) => void; onFocusIdea?: (ideaId: string) => void; onAskIdeas?: (() => void) | undefined }): React.JSX.Element {
+function Inspector({ node, copy, isPlan = false, startTab = 'details', focusIdea, onApply, onRemove, onUnpin, onClose, onTry, onFocusIdea, onAskIdeas, run }: { node: WorkflowNode; copy?: WorkflowCopy; isPlan?: boolean; startTab?: 'details' | 'ideas'; focusIdea?: string; onApply: (patch: Partial<WorkflowNode>) => void; onRemove: () => void; onUnpin?: () => void; onClose: () => void; onTry?: (idea: WorkflowIdea) => void; onFocusIdea?: (ideaId: string) => void; onAskIdeas?: (() => void) | undefined; run?: { notes: { text: string; at: number; by: string }[]; here: boolean; go: () => void } }): React.JSX.Element {
+  const roles = useContext(RolesContext).filter((r) => !r.builtin && !r.retired)
   // the step's details, and its ideas on a tab of their own
   const [tab, setTab] = useState<'details' | 'ideas'>(startTab)
   // the idea picked (in the list, or here) is brought into view once, when it changes (the card can be scrolled freely)
@@ -1984,10 +2010,53 @@ function Inspector({ node, copy, isPlan = false, startTab = 'details', focusIdea
         Why this quality
         <input defaultValue={m.qualityWhy ?? ''} onBlur={(e) => e.target.value.trim() !== (m.qualityWhy ?? '') && measure({ qualityWhy: e.target.value.trim() || undefined })} />
       </label>
+      <div className="wf-ins-wide wf-ins-roles">
+        <span className="wf-ins-lab">Works it</span>
+        <span className="wf-role-picks">
+          {[{ id: YOU, name: 'You' }, ...roles].map((r) => {
+            const on = (node.roles ?? []).includes(r.id)
+            return (
+              <button key={r.id} className={`wf-role-pick ${on ? 'on' : ''}`} aria-pressed={on} title={on ? `${r.name} works it` : `Give it to ${r.name}`} onClick={() => onApply({ roles: on ? (node.roles ?? []).filter((x) => x !== r.id) : [...(node.roles ?? []), r.id] })}>
+                {'identity' in r ? <RoleBot identity={r.identity} replies={r.replies} size={18} /> : null}
+                {r.name}
+              </button>
+            )
+          })}
+        </span>
+      </div>
+      {node.tips && node.tips.length > 0 && (
+        <div className="wf-ins-wide wf-ins-tips">
+          <span className="wf-ins-lab">Tips</span>
+          {node.tips.map((t, i) => (
+            <p key={i}>
+              {t.text}
+              {t.when && <span className="muted"> · when {t.when}</span>}
+              {t.source && (
+                <a href={t.source.url} target="_blank" rel="noreferrer">
+                  {t.source.title}
+                </a>
+              )}
+            </p>
+          ))}
+        </div>
+      )}
       <label className="wf-ins-wide">
         Note
         <textarea rows={2} defaultValue={node.note ?? ''} onBlur={(e) => text('note', e.target.value)} />
       </label>
+      {run && (
+        <div className="wf-ins-wide wf-ins-run">
+          {run.notes.length > 0 && <span className="wf-ins-lab">While doing it</span>}
+          {run.notes.map((x) => (
+            <p key={x.at}>{x.text}</p>
+          ))}
+          {!run.here && (
+            <button className="btn small" onClick={run.go}>
+              Go here
+            </button>
+          )}
+        </div>
+      )}
       <div className="wf-ins-foot">
         {node.pos && onUnpin && (
           <button className="link" title="It was dragged out of place: back to where the layout puts it" onClick={onUnpin}>
@@ -2187,7 +2256,8 @@ export function WorkflowList({ filter, projectId, onOpen, empty }: { filter: { p
       {(list ?? []).map((w) => {
         const main = w.copies[0]?.totals
         return (
-          <button key={w.id} className="wf-card" onClick={() => onOpen(w)}>
+          <div key={w.id} className="wf-card-wrap">
+          <button className="wf-card" onClick={() => onOpen(w)}>
             <span className="wf-card-head">
               <MapperAvatar size={22} />
               <b>{w.title}</b>
@@ -2199,6 +2269,14 @@ export function WorkflowList({ filter, projectId, onOpen, empty }: { filter: { p
               {w.chatTitle ? ` · in “${w.chatTitle}”` : ''}
             </span>
           </button>
+          {main && main.steps > 0 && (
+            <button className="canvas-btn wf-follow wf-card-follow" title="Follow it while you work" aria-label={`Follow ${w.title}`} onClick={() => (onOpen(w), askFollow({ workflowId: w.id, ...(w.copies[0] ? { copyId: w.copies[0].id } : {}), ...(w.chatId ? { chatId: w.chatId } : {}) }))}>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+                <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" />
+              </svg>
+            </button>
+          )}
+          </div>
         )
       })}
       <input

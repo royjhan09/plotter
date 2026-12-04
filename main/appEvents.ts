@@ -1,5 +1,5 @@
 import type { SideDelivery } from '../shared/api'
-import type { WorkflowOp } from '../shared/workflow'
+import type { FollowRun, WorkflowOp } from '../shared/workflow'
 
 /** Events the main process sends to the window from deep inside a reply (set up once by index.ts). */
 let emitter: (channel: string, payload: unknown) => void = () => undefined
@@ -64,3 +64,6 @@ export const askApproval = (ask: unknown): void => emitter('approval:ask', ask)
 
 /** A workflow changed (the mapper drew, or you edited it): the windows play the changes. */
 export const workflowOps = (e: { workflowId: string; ops: WorkflowOp[] }): void => emitter('workflow:ops', e)
+
+/** A run of a workflow being followed moved on, got a note or ended. */
+export const workflowRun = (e: { workflowId: string; run: FollowRun }): void => emitter('workflow:run', e)

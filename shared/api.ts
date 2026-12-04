@@ -5,7 +5,7 @@ import type { Flow, FlowVersions } from './flow'
 import type { Asset, AssetDraft, AssetKind, MakeStatus, SoundOn } from './assets'
 /** What the window and the main process say to each other. */
 
-import type { Workflow, WorkflowEdit, WorkflowOp, WorkflowSummary } from './workflow'
+import type { FollowChange, FollowRun, Workflow, WorkflowEdit, WorkflowOp, WorkflowSummary } from './workflow'
 
 export type Role = 'user' | 'assistant'
 
@@ -147,6 +147,8 @@ export interface Chat {
   guest?: ChatGuest
   /** The chat's workflows (kept after the mapper is dismissed). */
   workflows?: string[]
+  /** The workflow this chat is following while doing the work (its run keeps where it is). */
+  follow?: { workflowId: string; copyId: string; runId: string }
   /** A chat started from a Lab suggestion's Build: the idea it builds (its plan and tools come with each reply). */
   build?: string
   /** What was decided in it (shown beside it; the reply notes them, the user edits them). */
@@ -1423,6 +1425,8 @@ export interface SendRequest {
   guest?: { id: 'workflow'; workflowId: string; copyId?: string; own?: boolean }
   /** Plotter answers in a chat the Workflow mapper is in: the diagram it can read (opened on demand). */
   diagram?: { workflowId: string; copyId?: string }
+  /** The chat is following a workflow: where it is goes with the reply, and its follow tools. */
+  follow?: { workflowId: string; runId: string }
   /** Plotter answers in a chat Claude Code is in (it builds in this folder). */
   coder?: { folder: string }
 }
@@ -1988,6 +1992,9 @@ export interface PlotterApi {
     note: (id: string, seen: number, copyId?: string, point?: { copyId: string; ids: string[] }) => Promise<{ note: string; version: number }>
     /** Opens a .plotter-workflow.json file as a new workflow. */
     importFile: (text: string, projectId?: string) => Promise<Workflow>
+    /** Following it: start a run, move on, note, go off the map, end. Returns the run as it is now. */
+    follow: (id: string, change: FollowChange) => Promise<FollowRun>
+    onRun: (listener: (e: { workflowId: string; run: FollowRun }) => void) => () => void
     onOps: (listener: (e: { workflowId: string; ops: WorkflowOp[] }) => void) => () => void
   }
   reply: {

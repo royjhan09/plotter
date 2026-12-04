@@ -3,8 +3,9 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:f
 import { join } from 'node:path'
 import { getChat, listChats, writeAtomic } from './store'
 import { listProjects } from './projects'
-import { workflowOps } from './appEvents'
+import { workflowOps, workflowRun } from './appEvents'
 import { companyIdOf } from '@private/main/company'
+import { listRoles } from '@private/main/roles'
 import type { LocalTool } from './openai'
 import {
   applyEdit,
@@ -19,6 +20,17 @@ import {
   MEASURE_FIELDS,
   type MeasureField,
   LOG_CAP,
+  FOLLOW_GUIDE,
+  followNote,
+  moveRun,
+  newRun,
+  waysOut,
+  wayLabel,
+  noteRun,
+  offMapRun,
+  RUN_CAP,
+  type FollowChange,
+  type FollowRun,
   NODE_KINDS,
   parseWorkflowFile,
   runSummary,
@@ -31,7 +43,10 @@ import {
   type WorkflowIdeaKind,
   type WorkflowMeasures,
   type WorkflowNode,
+  type WorkflowEdge,
   type WorkflowNodeKind,
+  type StepTip,
+  YOU,
   type WorkflowOp,
   type WorkflowSummary
 } from '../shared/workflow'
@@ -276,6 +291,43 @@ export function editWorkflow(id: string, edits: WorkflowEdit[], by: 'role' | 'us
 }
 
 /**
+ * Following a workflow: one change to a run (start, move on, note, off the map, end). Runs are kept beside the map,
+ * never in its log, so following never changes the map and undoing a map edit never drops what was noted.
+ */
+export function followWorkflow(id: string, change: FollowChange): FollowRun {
+  const wf = getWorkflow(id)
+  if (!wf) throw new Error('That workflow is gone.')
+  const now = Date.now()
+  const runs = wf.runs ?? []
+  let run: FollowRun
+  if (change.kind === 'start') {
+    const c = copyOf(wf, change.copyId) ?? wf.copies[0]
+    if (!c) throw new Error('That workflow has no steps yet.')
+    run = newRun(`r${++wf.seq}`, c, now, change.chatId)
+    wf.runs = [...runs, run].slice(-RUN_CAP)
+  } else {
+    const i = runs.findIndex((r) => r.id === change.runId)
+    if (i < 0) throw new Error('That run is gone.')
+    const was = runs[i]!
+    const c = copyOf(wf, was.copyId)
+    if (!c) throw new Error('That version of the workflow is gone.')
+    run =
+      change.kind === 'move'
+        ? moveRun(was, c, { ...(change.state ? { state: change.state } : {}), ...(change.way ? { way: change.way } : {}), ...(change.to ? { to: change.to } : {}), now })
+        : change.kind === 'note'
+          ? noteRun(was, change.nodeId ?? was.at ?? '', change.text, change.by, now)
+          : change.kind === 'off'
+            ? offMapRun(was, change.text, now)
+            : { ...was, at: null, endedAt: was.endedAt ?? now }
+    if (change.kind === 'note' && !(change.nodeId ?? was.at)) throw new Error('No step to note on.')
+    wf.runs = runs.map((r, k) => (k === i ? run : r))
+  }
+  write(wf)
+  workflowRun({ workflowId: wf.id, run })
+  return run
+}
+
+/**
  * What the mapper should be told with the next message (changes since it last looked, then the steps the user is
  * pointing at, if any), and the version it then knows.
  */
@@ -284,6 +336,87 @@ export function workflowNote(id: string, seen: number, copyId?: string, point?: 
   if (!wf) return { note: '', version: seen }
   const note = [changeNote(wf, Number.isFinite(seen) ? seen : 0, copyId), point?.ids.length ? pointNote(wf, point.copyId, point.ids) : ''].filter(Boolean).join('\n\n')
   return { note, version: wf.version }
+}
+
+/** A role id's name for the follow note (you: the user). */
+const roleNameOf = (id: string): string => (id === YOU ? 'you' : (listRoles().find((r) => r.id === id)?.name ?? 'a role'))
+
+/**
+ * A chat following a workflow: what this reply is told (where it is and what comes next) and its tools to record
+ * progress. by: who answers (a role id, or plotter). Nothing when the run is gone or the chat stopped following it.
+ */
+export function followSetup(workflowId: string, runId: string, by: string): { guide: string; note: string; tools: LocalTool[] } | null {
+  const wf = getWorkflow(workflowId)
+  const run = wf?.runs?.find((r) => r.id === runId)
+  if (!wf || !run || (run.endedAt && run.at)) return null
+  const now = (): { wf: Workflow; run: FollowRun } => {
+    const w = getWorkflow(workflowId)
+    const r = w?.runs?.find((x) => x.id === runId)
+    if (!w || !r) throw new Error('The workflow being followed is gone.')
+    return { wf: w, run: r }
+  }
+  const where = (r: FollowRun, w: Workflow): string => {
+    const c = copyOf(w, r.copyId)
+    const node = r.at ? c?.nodes.find((n) => n.id === r.at) : undefined
+    return node ? `Now on "${node.label}".` : 'The workflow is finished.'
+  }
+  const fail = (e: unknown): { output: string } => ({ output: JSON.stringify({ error: e instanceof Error ? e.message : String(e) }) })
+  const tools: LocalTool[] = [
+    {
+      name: 'follow_step',
+      description: "Record that the step the user is on is done or skipped, and which way they went on (a way out's words, or the step it goes to). to: go to another step instead (its name), when the user jumps.",
+      parameters: { type: 'object', properties: { state: { type: 'string', enum: ['done', 'skipped'] }, way: { type: 'string' }, to: { type: 'string' }, note: { type: 'string', description: 'Worth keeping about how this step went.' } }, required: ['state'] },
+      final: true,
+      label: () => 'Moving on in the workflow…',
+      run: async (args) => {
+        try {
+          const { wf: w, run: r } = now()
+          const c = copyOf(w, r.copyId)
+          if (!c) throw new Error('That version of the workflow is gone.')
+          const want = str(args['way'], 80).toLowerCase()
+          const way = r.at && want ? waysOut(c, r.at).find((x) => x.edge.id === want || wayLabel(x).toLowerCase() === want || x.to.label.toLowerCase() === want || (x.edge.label ?? '').toLowerCase() === want) : undefined
+          const wantTo = str(args['to'], 80).toLowerCase()
+          const to = wantTo ? c.nodes.find((n) => n.id.toLowerCase() === wantTo || n.label.toLowerCase() === wantTo) : undefined
+          if (str(args['note'])) followWorkflow(workflowId, { kind: 'note', runId, text: str(args['note'], 600), by })
+          const next = followWorkflow(workflowId, { kind: 'move', runId, state: args['state'] === 'skipped' ? 'skipped' : 'done', ...(way ? { way: way.edge.id } : {}), ...(to ? { to: to.id } : {}) })
+          return { output: JSON.stringify({ ok: true, now: where(next, w) }) }
+        } catch (e) {
+          return fail(e)
+        }
+      }
+    },
+    {
+      name: 'follow_note',
+      description: 'Keep a note on the step the user is on (what worked, a problem, a number): it shows on that step while following and next time.',
+      parameters: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
+      final: true,
+      label: () => 'Noting it on the step…',
+      run: async (args) => {
+        try {
+          followWorkflow(workflowId, { kind: 'note', runId, text: str(args['text'], 600), by })
+          return { output: JSON.stringify({ ok: true }) }
+        } catch (e) {
+          return fail(e)
+        }
+      }
+    },
+    {
+      name: 'follow_off',
+      description: 'Record something the user did that the workflow does not have (off the map), so it can be added later.',
+      parameters: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
+      final: true,
+      label: () => 'Noting it…',
+      run: async (args) => {
+        try {
+          followWorkflow(workflowId, { kind: 'off', runId, text: str(args['text'], 400) })
+          return { output: JSON.stringify({ ok: true }) }
+        } catch (e) {
+          return fail(e)
+        }
+      }
+    }
+  ]
+  return { guide: FOLLOW_GUIDE, note: followNote(wf, run, roleNameOf), tools }
 }
 
 // ---------------------------------------------------------------- the Workflow mapper
@@ -316,6 +449,34 @@ const str = (v: unknown, max = 200): string => String(v ?? '').trim().slice(0, m
 const num = (v: unknown): number | undefined => (typeof v === 'number' && isFinite(v) ? v : typeof v === 'string' && v.trim() && isFinite(Number(v)) ? Number(v) : undefined)
 const kindOf = (v: unknown): WorkflowNodeKind => (NODE_KINDS.some((k) => k.kind === v) ? (v as WorkflowNodeKind) : 'step')
 
+/** The user's roles a step can be given (the mapper and the recruiter work on maps, not in them). */
+const stepRoles = (): { id: string; name: string }[] => listRoles().filter((r) => !r.builtin && !r.retired).slice(0, 16).map((r) => ({ id: r.id, name: r.name }))
+
+/** Who works a step, from names or ids ("you" for the user by hand); unknown names are dropped. */
+function rolesFrom(v: unknown, roles: { id: string; name: string }[]): string[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  const out: string[] = []
+  for (const x of v.slice(0, 6)) {
+    const t = str(x, 60).toLowerCase()
+    const id = t === YOU || t === 'user' ? YOU : roles.find((r) => r.id.toLowerCase() === t || r.name.toLowerCase() === t)?.id
+    if (id && !out.includes(id)) out.push(id)
+  }
+  return out
+}
+
+/** Tips as given ({ text, when?, source? }), trimmed. */
+function tipsFrom(v: unknown): StepTip[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  return v.slice(0, 8).flatMap((t): StepTip[] => {
+    const o: Record<string, unknown> = t && typeof t === 'object' ? (t as Record<string, unknown>) : { text: t }
+    const text = str(o['text'], 300)
+    if (!text) return []
+    const src = o['source'] && typeof o['source'] === 'object' ? (o['source'] as Record<string, unknown>) : null
+    const url = src ? str(src['url'], 400) : ''
+    return [{ text, ...(str(o['when']) ? { when: str(o['when'], 160) } : {}), ...(url ? { source: { title: str(src!['title'], 120) || url, url, ...(num(src!['at']) !== undefined ? { at: num(src!['at'])! } : {}) } } : {}) }]
+  })
+}
+
 /** The mapper's tools, on one workflow. The copy they act on is the one open in the panel, or the one it last made. */
 export function workflowTools(workflowId: string, openCopy?: string): LocalTool[] {
   let active = openCopy
@@ -343,7 +504,17 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
     ...(ops.length ? { run: { kind: 'workflow' as const, title, output: last ? JSON.stringify(runSummary(workflowId, last.before, last.after, ops)) : workflowId } } : {})
   })
   const fail = (e: unknown): { output: string } => ({ output: JSON.stringify({ error: e instanceof Error ? e.message : String(e) }) })
-  const linkProps = { from: { type: 'string' }, to: { type: 'string' }, label: { type: 'string', description: 'e.g. "yes", "fix needed"' }, back: { type: 'boolean', description: 'A back-and-forth: goes back to an earlier step.' } }
+  const linkProps = {
+    from: { type: 'string' },
+    to: { type: 'string' },
+    label: { type: 'string', description: 'e.g. "yes", "fix needed"; out of a decision: the situation for this way ("just testing")' },
+    back: { type: 'boolean', description: 'A back-and-forth: goes back to an earlier step.' },
+    tradeoff: { type: 'string', description: 'Out of a decision: what taking this way gives up.' }
+  }
+  const roles = stepRoles()
+  const roleProp = { type: 'array', items: { type: 'string' }, description: `Who in Plotter works it, when it is clear: "you" (the user by hand)${roles.length ? ` or the user's roles: ${roles.map((r) => r.name).join(', ')}` : ''}; several work it together. Leave out for Plotter.` }
+  const tipProp = { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, when: { type: 'string', description: 'The situation it is for.' }, source: { type: 'object', properties: { title: { type: 'string' }, url: { type: 'string' }, at: { type: 'number', description: 'Seconds into a video.' } }, required: ['url'] } }, required: ['text'] }, description: 'Ways to do it well (a tool, a trick), each for its situation, with where it was learned.' }
+  const linkOf = (l: Record<string, unknown>, from: string, to: string): WorkflowEdge => ({ id: '', from, to, ...(str(l['label']) ? { label: str(l['label'], 60) } : {}), ...(l['back'] ? { loop: true } : {}), ...(str(l['tradeoff']) ? { tradeoff: str(l['tradeoff'], 160) } : {}) })
   return [
     {
       name: 'draw_steps',
@@ -363,6 +534,8 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
                 who: { type: 'string' },
                 tool: { type: 'string' },
                 note: { type: 'string' },
+                roles: roleProp,
+                tips: tipProp,
                 after: { type: 'array', items: { type: 'string' }, description: 'The steps it follows (ids, or keys from this call).' },
                 after_label: { type: 'string', description: 'Label on the link from the step(s) it follows (e.g. "yes").' }
               },
@@ -386,6 +559,10 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
             const id = `s${++seq}`
             if (str(s['key'])) keys.set(str(s['key']), id)
             const node: WorkflowNode = { id, label: str(s['label'], 80) || 'Step', kind: kindOf(s['kind']), ...(str(s['who']) ? { who: str(s['who'], 80) } : {}), ...(str(s['tool']) ? { tool: str(s['tool'], 80) } : {}), ...(str(s['note']) ? { note: str(s['note'], 600) } : {}) }
+            const rs = rolesFrom(s['roles'], roles)
+            if (rs?.length) node.roles = rs
+            const ts = tipsFrom(s['tips'])
+            if (ts?.length) node.tips = ts
             edits.push({ op: 'add', copyId, node })
           }
           const ref = (x: unknown): string => keys.get(str(x)) ?? str(x)
@@ -393,7 +570,7 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
             const to = (edits[i] as { node: WorkflowNode }).node.id
             for (const from of Array.isArray(s['after']) ? (s['after'] as unknown[]) : []) edits.push({ op: 'connect', copyId, edge: { id: '', from: ref(from), to, ...(str(s['after_label']) ? { label: str(s['after_label'], 60) } : {}) } })
           })
-          for (const l of Array.isArray(args['links']) ? (args['links'] as Record<string, unknown>[]) : []) edits.push({ op: 'connect', copyId, edge: { id: '', from: ref(l['from']), to: ref(l['to']), ...(str(l['label']) ? { label: str(l['label'], 60) } : {}), ...(l['back'] ? { loop: true } : {}) } })
+          for (const l of Array.isArray(args['links']) ? (args['links'] as Record<string, unknown>[]) : []) edits.push({ op: 'connect', copyId, edge: linkOf(l, ref(l['from']), ref(l['to'])) })
           // the store moves its counter past the ids taken here
           const r = edit(edits)
           const made = Object.fromEntries([...keys.entries()])
@@ -406,10 +583,10 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
     },
     {
       name: 'change_steps',
-      description: 'Change steps: name, kind, who, tool, note (empty string clears it).',
+      description: 'Change steps: name, kind, who, tool, note (empty string clears it), roles and tips (each replaces the list; empty list clears it).',
       parameters: {
         type: 'object',
-        properties: { ...copyArg, changes: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, label: { type: 'string' }, kind: { type: 'string', enum: NODE_KINDS.map((k) => k.kind) }, who: { type: 'string' }, tool: { type: 'string' }, note: { type: 'string' } }, required: ['id'] } } },
+        properties: { ...copyArg, changes: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, label: { type: 'string' }, kind: { type: 'string', enum: NODE_KINDS.map((k) => k.kind) }, who: { type: 'string' }, tool: { type: 'string' }, note: { type: 'string' }, roles: roleProp, tips: tipProp }, required: ['id'] } } },
         required: ['changes']
       },
       label: () => 'Changing the workflow…',
@@ -422,6 +599,10 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
             if (typeof c['label'] === 'string' && c['label'].trim()) patch.label = str(c['label'], 80)
             if (c['kind']) patch.kind = kindOf(c['kind'])
             for (const k of ['who', 'tool', 'note'] as const) if (typeof c[k] === 'string') (patch as Record<string, unknown>)[k] = str(c[k], k === 'note' ? 600 : 80)
+            const rs = rolesFrom(c['roles'], roles)
+            if (rs) patch.roles = rs
+            const ts = tipsFrom(c['tips'])
+            if (ts) patch.tips = ts
             return { op: 'update', copyId, nodeId: str(c['id']), patch }
           })
           const r = edit(edits)
@@ -449,7 +630,7 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
     },
     {
       name: 'link_steps',
-      description: 'Add links between steps, or remove them.',
+      description: 'Add links between steps, or remove them; change a link\'s situation or trade-off by adding it again.',
       parameters: {
         type: 'object',
         properties: { ...copyArg, add: { type: 'array', items: { type: 'object', properties: linkProps, required: ['from', 'to'] } }, remove: { type: 'array', items: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' } }, required: ['from', 'to'] } } }
@@ -465,7 +646,12 @@ export function workflowTools(workflowId: string, openCopy?: string): LocalTool[
             const e = c.edges.find((x) => x.from === str(l['from']) && x.to === str(l['to']))
             if (e) edits.push({ op: 'disconnect', copyId, edgeId: e.id })
           }
-          for (const l of Array.isArray(args['add']) ? (args['add'] as Record<string, unknown>[]) : []) edits.push({ op: 'connect', copyId, edge: { id: '', from: str(l['from']), to: str(l['to']), ...(str(l['label']) ? { label: str(l['label'], 60) } : {}), ...(l['back'] ? { loop: true } : {}) } })
+          for (const l of Array.isArray(args['add']) ? (args['add'] as Record<string, unknown>[]) : []) {
+            const was = c.edges.find((x) => x.from === str(l['from']) && x.to === str(l['to']))
+            const e = linkOf(l, str(l['from']), str(l['to']))
+            if (was) edits.push({ op: 'edge', copyId, edgeId: was.id, patch: { ...(e.label ? { label: e.label } : {}), ...(e.tradeoff ? { tradeoff: e.tradeoff } : {}), ...(e.loop ? { loop: true } : {}) } })
+            else edits.push({ op: 'connect', copyId, edge: e })
+          }
           const r = edit(edits)
           return done('Linked steps', r.ops)
         } catch (e) {

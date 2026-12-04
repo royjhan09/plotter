@@ -24,7 +24,7 @@ import { pythonTool } from './python'
 import { connectorTools } from './connectors'
 import { marketTools } from './marketChat'
 import { pageSetup } from './pageChat'
-import { GUEST_OFFER, WORKFLOW_GUIDE, WORKFLOW_ROLE, getWorkflow, workflowTools } from './workflow'
+import { GUEST_OFFER, WORKFLOW_GUIDE, WORKFLOW_ROLE, followSetup, getWorkflow, workflowTools } from './workflow'
 import { compactWorkflow } from '../shared/workflow'
 import { pagePicturesTool } from './webPictures'
 import { decidedNote } from '../shared/decisions'
@@ -916,13 +916,20 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
     if (pg.tools.length) use('page', pg.tools)
   }
   if (req.research) add('research', RESEARCH_INSTRUCTIONS)
+  // a workflow being followed: where the chat is in it and what comes next (it changes: after the history)
+  const follow = req.follow && !lab ? followSetup(req.follow.workflowId, req.follow.runId, role?.id ?? 'plotter') : null
+  if (follow) {
+    add('follow', follow.guide)
+    add('follow-now', follow.note)
+    use('follow', follow.tools)
+  }
   // the Build chat's plan, and only the tools what it becomes needs
   if (building) {
     add('build', buildBrief(building))
     use('build', buildTools(building.plan?.becomes ?? building.becomes ?? 'skill', chat!.id))
   }
   // shared, unchanging parts first (they are cached across messages and chats); this chat's and this turn's last
-  const ORDER = ['base', 'web', 'workflow', 'python', 'pictures', 'canvas', 'lab', 'guests', 'decide', 'brainstorm', 'capabilities', 'skills-always', 'skills', 'research', 'role', 'memory', 'project', 'side', 'team', 'build', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page']
+  const ORDER = ['base', 'web', 'workflow', 'python', 'pictures', 'canvas', 'lab', 'guests', 'follow', 'decide', 'brainstorm', 'capabilities', 'skills-always', 'skills', 'research', 'role', 'memory', 'project', 'side', 'team', 'build', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page']
   parts.sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name))
   return { parts, tools, webSearch, afterReply, ...(role ? { role } : {}), team, ...(chat ? { chat } : {}) }
 }
@@ -969,7 +976,7 @@ Use it as background, quietly.` })
  * Set-up parts that change between messages: sent after the history (as a note for this reply), not in the
  * instructions, so the fixed instructions and the history stay one cached prefix. Each is still measured by name.
  */
-const CHANGING_PARTS = new Set(['skills-open', 'memory', 'project', 'side', 'team', 'build', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page', 'research', 'coder'])
+const CHANGING_PARTS = new Set(['follow-now', 'skills-open', 'memory', 'project', 'side', 'team', 'build', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page', 'research', 'coder'])
 
 export async function reply(req: SendRequest, handlers: ConversationHandlers, signal: AbortSignal, lab?: LabReply): Promise<void> {
   const { parts, tools, webSearch, afterReply, role, team, chat } = await buildSetup(req, lab)

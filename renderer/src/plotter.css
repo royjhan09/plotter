@@ -19441,3 +19441,244 @@ input.proto-insp-label::placeholder {
   align-items: center;
   gap: 7px;
 }
+
+/* following a workflow: the step you are on, under the chat (in its role's colour), with the choices as chips */
+.follow-card {
+  --role: var(--orange);
+  margin: 4px 0 12px 44px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--role) 40%, var(--sand));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--role) 6%, var(--surface));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.follow-card.done {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  --role: var(--leaf);
+}
+.follow-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.follow-step {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+.follow-step b {
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+  color: var(--ink);
+}
+.follow-count {
+  font-size: var(--role-label);
+  color: var(--muted);
+}
+.follow-check {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--leaf);
+  color: #fff;
+  font-weight: 800;
+}
+.follow-tips summary {
+  cursor: pointer;
+  font-size: var(--type-sm);
+  color: var(--muted);
+}
+.follow-tips ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: var(--type-sm);
+}
+.follow-tip-when {
+  color: var(--muted);
+}
+.follow-tip-src {
+  margin-left: 6px;
+}
+.follow-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.follow-chip {
+  border: 1px solid color-mix(in srgb, var(--role) 45%, var(--sand));
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font: inherit;
+  font-size: var(--type-sm);
+  cursor: pointer;
+}
+.follow-chip:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--role) 12%, var(--surface));
+}
+.follow-chip.main {
+  background: var(--orange);
+  border-color: var(--orange);
+  color: #fff;
+}
+.follow-chip.quiet {
+  border-color: var(--sand);
+  color: var(--muted);
+}
+.follow-chip:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.follow-note-in {
+  font: inherit;
+  font-size: var(--type-sm);
+  padding: 6px 10px;
+  border: 1px solid var(--sand-strong);
+  border-radius: 10px;
+}
+
+/* who works a step: faces in a row (You for a step done by hand) */
+.step-faces {
+  display: inline-flex;
+  align-items: center;
+}
+.step-face {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+}
+.step-face + .step-face {
+  margin-left: -6px;
+}
+.step-face.you {
+  background: var(--ink);
+  color: #fff;
+  font-size: var(--type-2xs);
+  font-weight: 600;
+  padding: 0 4px;
+  border-radius: 999px;
+  width: auto !important;
+  border: 1.5px solid var(--surface);
+}
+.wf-node-faces {
+  position: absolute;
+  right: 18px;
+  top: -10px;
+  z-index: 2;
+}
+.wf-follow {
+  color: var(--leaf);
+}
+
+/* the diagram while it is followed: done steps ticked, the one you are on ringed, the rest faded until reached */
+.wf-node.run-now {
+  --quest: var(--orange);
+  border-color: color-mix(in srgb, var(--orange) 80%, var(--sand-strong));
+}
+.wf-node.run-fade {
+  opacity: 0.55;
+}
+.wf-node.run-skip {
+  opacity: 0.45;
+  border-style: dashed;
+}
+.wf-run-check {
+  position: absolute;
+  right: -10px;
+  top: -10px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--leaf);
+  color: #fff;
+  font-size: var(--type-xs);
+  font-weight: 800;
+  z-index: 3;
+}
+.wf-edge.run-way .wf-edge-line {
+  stroke: var(--leaf);
+  stroke-width: 2.6;
+}
+.wf-edge.run-way .wf-edge-tip {
+  fill: var(--leaf);
+}
+.wf-edge.run-next .wf-edge-line {
+  stroke: var(--orange);
+  stroke-width: 2.4;
+}
+.wf-edge.run-next .wf-edge-tip {
+  fill: var(--orange);
+}
+.wf-edge.run-fade {
+  opacity: 0.45;
+}
+
+/* the step card: who works it, its tips, and notes written while following */
+.wf-role-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.wf-role-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--sand);
+  background: var(--surface);
+  border-radius: 999px;
+  padding: 2px 8px 2px 4px;
+  font: inherit;
+  font-size: var(--type-xs);
+  color: var(--muted);
+  cursor: pointer;
+}
+.wf-role-pick.on {
+  border-color: var(--ink);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 6%, var(--surface));
+}
+.wf-ins-tips p,
+.wf-ins-run p {
+  margin: 4px 0;
+  font-size: var(--type-sm);
+}
+.wf-ins-tips a {
+  margin-left: 6px;
+}
+.wf-ins-run {
+  display: flex;
+  flex-direction: column;
+}
+.wf-ins-run .btn {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+.wf-card-wrap {
+  position: relative;
+  display: flex;
+}
+.wf-card-wrap > .wf-card {
+  flex: 1;
+}
+.wf-card-follow {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+.hello .follow-card {
+  width: min(520px, 100%);
+  margin: 16px auto 0;
+  text-align: left;
+}

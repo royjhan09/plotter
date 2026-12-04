@@ -1,4 +1,4 @@
-import type { WorkflowOp } from '../../shared/workflow'
+import type { FollowRun, WorkflowOp } from '../../shared/workflow'
 import type { ApprovalAsk, BrowserMirror, ChatMessage, ClaudeCodeUpdate, PlotterApi, PythonStatus, ReplyEvent, SideDelivery, SpeechStatus } from '../../shared/api'
 
 /**
@@ -54,6 +54,7 @@ const listeners = {
   plugins: new Set<() => void>(),
   approval: new Set<(a: ApprovalAsk) => void>(),
   workflow: new Set<(e: { workflowId: string; ops: WorkflowOp[] }) => void>(),
+  workflowRun: new Set<(e: { workflowId: string; run: FollowRun }) => void>(),
   assets: new Set<() => void>()
 }
 
@@ -83,6 +84,7 @@ export function installDevBridge(): void {
   events.addEventListener('roles:changed', () => listeners.roles.forEach((l) => l()))
   events.addEventListener('kits:changed', (e) => listeners.kits.forEach((l) => l(JSON.parse((e as MessageEvent).data).kitId)))
   events.addEventListener('workflow:ops', (e) => listeners.workflow.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
+  events.addEventListener('workflow:run', (e) => listeners.workflowRun.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('speech:status', (e) => listeners.speech.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
 
   const api: PlotterApi = {
@@ -379,6 +381,11 @@ export function installDevBridge(): void {
       undoInfo: (id) => call('workflow:undoInfo', id),
       note: (id, seen, copyId, point) => call('workflow:note', id, seen, copyId, point),
       importFile: (text, projectId) => call('workflow:import', text, projectId),
+      follow: (id, change) => call('workflow:follow', id, change),
+      onRun: (listener) => {
+        listeners.workflowRun.add(listener)
+        return () => listeners.workflowRun.delete(listener)
+      },
       onOps: (listener) => {
         listeners.workflow.add(listener)
         return () => listeners.workflow.delete(listener)

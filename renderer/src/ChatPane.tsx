@@ -25,6 +25,8 @@ import { KitScope } from './kitScope'
 import { MapperAvatar, PointedChip, setPointed, useWorkflow, useWorkflowAsker, usePointed } from './Workflow'
 import { guestOfferIn } from '../../shared/workflow'
 import { TAKEAWAYS_ASK, TakeawaysIcon } from './Takeaways'
+import { FOLLOW_EVENT, NextStep, stepAiRoles, takePendingFollow, useFollowRun, type FollowAction, type FollowAsk } from './Follow'
+import { copyOf as wfCopyOf, moveRun, noteRun, waysOut, wayLabel, type FollowRun } from '../../shared/workflow'
 import { applyDecided, decidedIn, type Decision } from '../../shared/decisions'
 import { DecidedIcon, DecidedPanel } from './Decided'
 import { applyBoard, boardIn, type Board } from '../../shared/board'
@@ -203,6 +205,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const openWorkflowRef = useRef(workflow.open)
   openWorkflowRef.current = workflow.open
   const chatRef = useRef<Chat | null>(null)
+  // the workflow this chat follows, and where it is in it
+  const fl = useFollowRun(chat?.follow?.workflowId, { runId: chat?.follow?.runId })
   chatRef.current = chat
   const pendingRef = useRef(pending)
   pendingRef.current = pending
@@ -911,6 +915,13 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     // Plotter answering while the mapper is in the chat: it can read the diagram (on demand)
     const diagram = !guest && !isClaude && base.guest ? { workflowId: base.guest.workflowId, ...(workflowRef.current?.id === base.guest.workflowId && workflowRef.current.copyId ? { copyId: workflowRef.current.copyId } : {}) } : undefined
     const guestCopy = guest && workflowRef.current?.id === guest.workflowId ? workflowRef.current.copyId : undefined
+    // following a workflow: the step's own roles answer (one as itself, several in turn), else Plotter guides
+    const following = !guest && !isClaude && !base.team && base.follow ? base.follow : undefined
+    const followRun = following && fl.runRef.current?.id === following.runId ? fl.runRef.current : null
+    const followWf = following && fl.wfRef.current?.id === following.workflowId ? fl.wfRef.current : null
+    const followNode = followRun?.at && followWf ? wfCopyOf(followWf, followRun.copyId)?.nodes.find((n) => n.id === followRun.at) : undefined
+    const stepRoles = toMain ? [] : stepAiRoles(followNode).filter((id) => roleById(id))
+    if (following && typed && /^off the map:/i.test(text)) void api.workflow.follow(following.workflowId, { kind: 'off', runId: following.runId, text: text.replace(/^off the map:\s*/i, '') }).catch(() => undefined)
     // the steps the user is pointing at in the diagram go with this message (their details in its hidden note)
     const point = typed && user && guest && pointed?.workflowId === guest.workflowId ? pointed : null
     if (point && user) {
@@ -925,8 +936,30 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         base = { ...base, guest: { ...guest, seen: n.version } }
       }
     }
-    const reply: ChatMessage = { id: newId(), role: 'assistant', text: '', at: now, partial: true, ...(guest ? { speaker: 'workflow' } : {}) }
+    const asRole = stepRoles.length === 1 ? stepRoles[0] : undefined
+    const reply: ChatMessage = { id: newId(), role: 'assistant', text: '', at: now, partial: true, ...(guest ? { speaker: 'workflow' } : asRole ? { speaker: asRole } : {}) }
     const history = [...base.messages.filter((m) => !(m.role === 'assistant' && !m.text)), ...(user ? [user] : [])]
+    if (stepRoles.length > 1) {
+      // a step several roles work: each answers in turn, like a group chat
+      const next: Chat = { ...base, model: p.model.slug, messages: history, updatedAt: now }
+      chatRef.current = next
+      setChat(next)
+      if (typed) {
+        setDraft('')
+        setAttachments([])
+        setModes({})
+      }
+      await api.chats.save(next)
+      if (!current) onChatId(next.id)
+      refreshList()
+      setTeamBusy(true)
+      try {
+        for (const id of stepRoles.slice(0, GROUP_TURNS)) await memberTurn(id, 'you')
+      } finally {
+        setTeamBusy(false)
+      }
+      return ''
+    }
     if (base.team) {
       // a team chat: the members take turns on it (runTeam), not one reply
       const next: Chat = { ...base, model: p.model.slug, messages: history, updatedAt: now }
@@ -974,6 +1007,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         ...(p.page ? { page: p.page } : {}),
         ...(guest ? { guest: { id: 'workflow' as const, workflowId: guest.workflowId, ...(guestCopy ? { copyId: guestCopy } : {}), ...(guest.own ? { own: true } : {}) } } : {}),
         ...(diagram ? { diagram } : {}),
+        ...(asRole ? { asRole } : {}),
+        ...(following ? { follow: { workflowId: following.workflowId, runId: following.runId } } : {}),
         ...(base.coder ? { coder: { folder: base.coder.folder } } : {}),
         // only a message the user typed or spoke may send something to the chat beside (no ping-pong)
         ...(p.beside && typed ? { beside: p.beside, ...(toSide ? { toSide: true } : {}) } : {})
@@ -1331,7 +1366,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     pendingRef.current = { requestId, chatId: next.id }
     setPending(pendingRef.current)
     const finished = new Promise<string>((resolve, reject) => waiters.current.set(requestId, { resolve, reject }))
-    await api.reply.send({ requestId, chatId: next.id, model: p.model.slug, effort: p.effort, history: hist, asRole: roleId, speakTo: by, ...(note ? { teamNote: note } : {}) })
+    await api.reply.send({ requestId, chatId: next.id, model: p.model.slug, effort: p.effort, history: hist, asRole: roleId, speakTo: by, ...(note ? { teamNote: note } : {}), ...(cur.follow ? { follow: { workflowId: cur.follow.workflowId, runId: cur.follow.runId } } : {}) })
     return finished
   }
   const runTagged = async (ask?: TeamAlso[]): Promise<void> => {
@@ -1420,6 +1455,87 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
 
   const sendRef = useRef(sendMessage)
   sendRef.current = sendMessage
+
+  /** Starts following a workflow in this chat (a new chat when there is none): its first step shows under the chat. */
+  const startFollow = async (workflowId: string, copyId?: string): Promise<void> => {
+    try {
+      const wf = await api.workflow.get(workflowId)
+      if (!wf || !p.model) return
+      const now = Date.now()
+      const base: Chat = chatRef.current ?? { id: newId(), title: wf.title.slice(0, 60), model: p.model.slug, messages: [], createdAt: now, updatedAt: now, ...(newProject ? { projectId: newProject } : {}) }
+      const run = await api.workflow.follow(workflowId, { kind: 'start', copyId: copyId ?? wf.copies[0]!.id, chatId: base.id })
+      fl.setRun(run)
+      const next: Chat = { ...base, follow: { workflowId, copyId: run.copyId, runId: run.id }, workflows: [...new Set([...(base.workflows ?? []), workflowId])], updatedAt: now }
+      chatRef.current = next
+      setChat(next)
+      await api.chats.save(next)
+      if (!base.messages.length) onChatId(next.id)
+      refreshList()
+    } catch (e) {
+      toast(cleanError(e))
+    }
+  }
+  const startFollowRef = useRef(startFollow)
+  startFollowRef.current = startFollow
+  // a Follow button asks: the chat the workflow belongs to takes it; otherwise the first chat on screen
+  useEffect(() => {
+    const on = (e: Event): void => {
+      const d = (e as CustomEvent<FollowAsk>).detail
+      const take = (): void => {
+        if (d.claimed) return
+        d.claimed = true
+        void startFollowRef.current(d.workflowId, d.copyId)
+      }
+      if (d.chatId ? chatRef.current?.id === d.chatId : !isClaude && !chatRef.current?.team) queueMicrotask(take)
+    }
+    window.addEventListener(FOLLOW_EVENT, on)
+    return () => window.removeEventListener(FOLLOW_EVENT, on)
+  }, [isClaude])
+  useEffect(() => {
+    const a = takePendingFollow(chat?.id)
+    if (a) void startFollowRef.current(a.workflowId, a.copyId)
+  }, [chat?.id])
+
+  /** A choice on the Next step card: the run changes at once (saved after), then a short message tells whoever answers. */
+  const followAct = (a: FollowAction): void => {
+    const cur = chatRef.current
+    const run = fl.runRef.current
+    const wf = fl.wfRef.current
+    if (!cur?.follow || !run || !wf) return
+    const id = cur.follow.workflowId
+    const c = wfCopyOf(wf, run.copyId)
+    const node = run.at && c ? c.nodes.find((n) => n.id === run.at) : undefined
+    const put = (next: FollowRun, change: Parameters<typeof api.workflow.follow>[1]): Promise<unknown> => {
+      fl.setRun(next)
+      return api.workflow.follow(id, change).catch((e) => (fl.setRun(run), toast(cleanError(e))))
+    }
+    const say = (text: string): void => void sendRef.current(text).catch(() => undefined)
+    const ways = c && node ? waysOut(c, node.id) : []
+    if (a.kind === 'stop') {
+      void api.workflow.follow(id, { kind: 'end', runId: run.id }).catch(() => undefined)
+      const { follow: _f, ...rest } = cur
+      chatRef.current = rest
+      setChat(rest)
+      void api.chats.save(rest)
+      return
+    }
+    if (a.kind === 'again') return void startFollow(id, run.copyId)
+    if (!c || !node) return
+    const now = Date.now()
+    if (a.kind === 'note') return void put(noteRun(run, node.id, a.text, 'you', now), { kind: 'note', runId: run.id, text: a.text, by: 'you' })
+    if (a.kind === 'off') {
+      setDraft('Off the map: ')
+      setTimeout(() => paneRef.current?.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus(), 30)
+      return
+    }
+    if (a.kind === 'do') return say(`Do "${node.label}".`)
+    if (a.kind === 'skip' && ways.length > 1) return say(`Skip "${node.label}". Which way on?`)
+    const way = a.kind === 'way' ? ways.find((w) => w.edge.id === a.edgeId) : undefined
+    const state = a.kind === 'skip' ? 'skipped' : 'done'
+    void put(moveRun(run, c, { state, ...(way ? { way: way.edge.id } : {}), now }), { kind: 'move', runId: run.id, state, ...(way ? { way: way.edge.id } : {}) }).then(() =>
+      say(state === 'skipped' ? `Skipped "${node.label}".` : `Done: "${node.label}"${way ? ` (${wayLabel(way)})` : ''}.`)
+    )
+  }
   const ask = useCallback((text: string) => sendRef.current(text), [])
   // a stage pressed in this chat's diagram asks the mapper here (not while it is still answering)
   const askMapper = useCallback((text: string) => {
@@ -1701,7 +1817,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                 ))}
               </div>
             ) : isClaude && !role ? <ClaudeBuddy size={84} /> : role ? <RoleBot identity={role.identity} replies={role.replies} size={72} className="hello-bot" /> : <MascotScene size={72}><SproutBot size={58} className="hello-bot" /></MascotScene>}
-            <h2>{team ? 'Team chat' : role ? role.name : isClaude ? 'What shall we build?' : 'What shall we grow today?'}</h2>
+            <h2>{chat?.follow && fl.wf ? fl.wf.title : team ? 'Team chat' : role ? role.name : isClaude ? 'What shall we build?' : 'What shall we grow today?'}</h2>
+            {chat?.follow && fl.wf && fl.run && <NextStep wf={fl.wf} run={fl.run} roles={roles} busy={!!pending || teamBusy} onAct={followAct} />}
             {team && (
               <div className="role-hello">
                 <p>{team.purpose}</p>
@@ -1852,6 +1969,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                 </div>
               ) : null
             })()}
+            {chat?.follow && fl.wf && fl.run && <NextStep wf={fl.wf} run={fl.run} roles={roles} busy={!!pending || teamBusy} onAct={followAct} />}
             {team && teamBusy && !pending && !ccMember.current && <div className="team-status working">{team.mode === 'tag' ? (activity ?? 'Working out who this is for…') : 'Deciding who speaks next…'}</div>}
             {team && !teamBusy && teamDone && <div className="team-status">{teamDone}</div>}
             {team && !teamBusy && also.length > 0 && (

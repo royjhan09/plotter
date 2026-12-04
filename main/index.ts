@@ -24,8 +24,8 @@ import { usageLog } from './openai'
 import { draftCombinedRole, draftRole, forgetModel, roleInterview, suggestRoleKit, suggestRoleTools, generateSuggestion, generateTitle, primaryModel, ReplyError } from './openai'
 import { buildSetup, reply } from './assistant'
 import { forgetProjectTodos, listTodos, removeTodo, saveTodo } from './todos'
-import { createWorkflow, editWorkflow, getWorkflow, importWorkflow, listWorkflows, removeWorkflow, undoInfo, undoWorkflow, workflowNote } from './workflow'
-import type { WorkflowEdit } from '../shared/workflow'
+import { createWorkflow, editWorkflow, followWorkflow, getWorkflow, importWorkflow, listWorkflows, removeWorkflow, undoInfo, undoWorkflow, workflowNote } from './workflow'
+import type { FollowChange, WorkflowEdit } from '../shared/workflow'
 import { hire, runRecruit, worthRecruiting } from './recruit'
 import { onPythonStatus, pythonStatus, PY_SCHEME } from './python'
 import { connect as connectService, disconnect as disconnectService, listConnectors, setEnabled as setConnectorEnabled, setGoogleClient, setNotionToken } from './connectors'
@@ -234,7 +234,8 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   // workflowId: as the Workflow mapper (a guest in the chat) is set up on that workflow
   'debug:setup': async (chatId: string, part?: string, workflowId?: string) => {
     if (!BROWSER_ONLY) return null
-    const { parts, tools } = await buildSetup({ requestId: 'measure', chatId: String(chatId ?? ''), model: '', effort: '', history: [], ...(workflowId ? { guest: { id: 'workflow' as const, workflowId: String(workflowId) } } : {}) })
+    const follow = getChat(String(chatId ?? ''))?.follow
+    const { parts, tools } = await buildSetup({ requestId: 'measure', chatId: String(chatId ?? ''), model: '', effort: '', history: [], ...(workflowId ? { guest: { id: 'workflow' as const, workflowId: String(workflowId) } } : {}), ...(follow ? { follow: { workflowId: follow.workflowId, runId: follow.runId } } : {}) })
     // one part's whole text, to check what it says
     if (part) return parts.filter((p) => p.name === part).map((p) => p.text).join('\n\n')
     const byPack = new Map<string, { tools: number; chars: number }>()
@@ -655,6 +656,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
       copyId ? String(copyId) : undefined,
       point && Array.isArray(point.ids) ? { copyId: String(point.copyId ?? ''), ids: point.ids.map(String).slice(0, 30) } : undefined
     ),
+  'workflow:follow': (id: string, change: FollowChange) => followWorkflow(String(id), change),
   'workflow:import': (text: string, projectId?: string) => importWorkflow(String(text ?? ''), projectId ? String(projectId) : undefined),
 
   'reply:send': (req: SendRequest) => {

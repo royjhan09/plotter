@@ -93,11 +93,26 @@ export interface IdeaAffect {
   effect?: { minutes?: number; cost?: number; quality?: number }
 }
 
+/** A way to do a step well (a tool, a trick), for a situation, and where it was learned. */
+export interface StepTip {
+  text: string
+  when?: string
+  source?: { title: string; url: string; at?: number }
+}
+
+/** Who works a step besides people: you yourself, or Plotter's roles (their ids); none means Plotter. */
+export const YOU = 'you'
+
 export interface WorkflowNode {
   id: string
   label: string
   kind: WorkflowNodeKind
+  /** People outside Plotter who do it (a client, a supplier). */
   who?: string
+  /** Who does it in Plotter: role ids (several answer together), or YOU for a step done by hand; unset: Plotter. */
+  roles?: string[]
+  /** Ways to do it well, each for its situation. */
+  tips?: StepTip[]
   tool?: string
   note?: string
   measures?: WorkflowMeasures
@@ -113,6 +128,8 @@ export interface WorkflowEdge {
   label?: string
   /** A back-and-forth (goes back to an earlier step). */
   loop?: boolean
+  /** What taking this way gives up (a decision's ways compared). */
+  tradeoff?: string
 }
 
 /** One version of the workflow: yours, the common way, or a plan to try. */
@@ -137,7 +154,7 @@ export type WorkflowEdit =
   | { op: 'remove'; copyId: string; nodeId: string }
   | { op: 'connect'; copyId: string; edge: WorkflowEdge }
   | { op: 'disconnect'; copyId: string; edgeId: string }
-  | { op: 'edge'; copyId: string; edgeId: string; patch: { label?: string; loop?: boolean } }
+  | { op: 'edge'; copyId: string; edgeId: string; patch: { label?: string; loop?: boolean; tradeoff?: string } }
   | { op: 'move'; copyId: string; nodeId: string; pos: { x: number; y: number } | null }
   | { op: 'copy'; copyId: string; from?: string; name: string; about?: string }
   | { op: 'copyMeta'; copyId: string; name?: string; about?: string; tried?: WorkflowMeasures; applied?: WorkflowCopy['applied'] }
@@ -165,6 +182,8 @@ export interface Workflow {
   seq: number
   createdAt: number
   updatedAt: number
+  /** Times it was followed while doing the work (newest last, capped at RUN_CAP): beside the map, never in its log. */
+  runs?: FollowRun[]
 }
 
 export interface WorkflowTotals {
@@ -192,6 +211,145 @@ export interface WorkflowSummary {
 
 /** The ops kept in a workflow's log. */
 export const LOG_CAP = 400
+
+// ---------------------------------------------------------------- following a workflow while doing the work
+
+/** One step as it went while following. */
+export interface FollowStep {
+  state: 'doing' | 'done' | 'skipped'
+  startedAt?: number
+  doneAt?: number
+  /** The way taken out of it. */
+  way?: string
+  /** Notes written while doing it (by you or the role that answered). */
+  notes?: { text: string; at: number; by: string }[]
+}
+
+/** Following one copy of a workflow in a chat: where you are, how each step went, what was done off the map. */
+export interface FollowRun {
+  id: string
+  copyId: string
+  chatId?: string
+  startedAt: number
+  endedAt?: number
+  /** The step you are on (null: finished or not started). */
+  at: string | null
+  steps: Record<string, FollowStep>
+  offMap: { text: string; at: number; after?: string }[]
+}
+
+/** A change to a run, from the Next step card, the diagram or the reply's follow tools. */
+export type FollowChange =
+  | { kind: 'start'; copyId: string; chatId?: string }
+  | { kind: 'move'; runId: string; state?: 'done' | 'skipped'; way?: string; to?: string }
+  | { kind: 'note'; runId: string; text: string; by: string; nodeId?: string }
+  | { kind: 'off'; runId: string; text: string }
+  | { kind: 'end'; runId: string }
+
+export const RUN_CAP = 20
+const NOTES_PER_STEP = 30
+const OFF_MAP_CAP = 60
+
+/** The ways out of a step, with where each goes. */
+export function waysOut(c: WorkflowCopy, nodeId: string): { edge: WorkflowEdge; to: WorkflowNode }[] {
+  return c.edges.filter((e) => e.from === nodeId).flatMap((edge) => {
+    const to = c.nodes.find((n) => n.id === edge.to)
+    return to ? [{ edge, to }] : []
+  })
+}
+
+/** Where following starts: the first step after Start (or the first step there is). */
+export function firstStep(c: WorkflowCopy): WorkflowNode | undefined {
+  const start = c.nodes.find((n) => n.kind === 'start')
+  if (start) return waysOut(c, start.id)[0]?.to ?? c.nodes.find((n) => n.kind !== 'start')
+  const targets = new Set(c.edges.map((e) => e.to))
+  return c.nodes.find((n) => !targets.has(n.id)) ?? c.nodes[0]
+}
+
+/** A new run on a copy, on its first step. */
+export function newRun(id: string, c: WorkflowCopy, now: number, chatId?: string): FollowRun {
+  const first = firstStep(c)
+  return { id, copyId: c.id, ...(chatId ? { chatId } : {}), startedAt: now, at: first?.id ?? null, steps: first ? { [first.id]: { state: 'doing', startedAt: now } } : {}, offMap: [] }
+}
+
+/**
+ * Moves a run on: the step it is on is done or skipped (by a way out when given), and it goes to that way's step, the
+ * only way out, or a step picked (to: go there freely). Reaching End (or nowhere left) finishes it.
+ */
+export function moveRun(run: FollowRun, c: WorkflowCopy, m: { state?: 'done' | 'skipped'; way?: string; to?: string; now: number }): FollowRun {
+  const next: FollowRun = clone(run)
+  const cur = next.at
+  if (cur && m.state) next.steps[cur] = { ...(next.steps[cur] ?? { state: 'doing' }), state: m.state, doneAt: m.now, ...(m.way ? { way: m.way } : {}) }
+  let to: string | undefined = m.to && c.nodes.some((n) => n.id === m.to) ? m.to : undefined
+  if (!to && cur && m.state) {
+    const ways = waysOut(c, cur)
+    to = (m.way ? ways.find((w) => w.edge.id === m.way) : ways.length === 1 ? ways[0] : undefined)?.to.id
+  }
+  if (!to) return next
+  const node = c.nodes.find((n) => n.id === to)!
+  if (node.kind === 'end') {
+    next.steps[to] = { state: 'done', doneAt: m.now }
+    next.at = null
+    next.endedAt = m.now
+    return next
+  }
+  next.at = to
+  const was = next.steps[to]
+  next.steps[to] = { ...(was ?? {}), state: 'doing', startedAt: was?.startedAt ?? m.now }
+  delete next.endedAt
+  return next
+}
+
+export function noteRun(run: FollowRun, nodeId: string, text: string, by: string, now: number): FollowRun {
+  const next: FollowRun = clone(run)
+  const st = next.steps[nodeId] ?? { state: 'doing' as const }
+  st.notes = [...(st.notes ?? []), { text: text.trim().slice(0, 600), at: now, by }].slice(-NOTES_PER_STEP)
+  next.steps[nodeId] = st
+  return next
+}
+
+export function offMapRun(run: FollowRun, text: string, now: number): FollowRun {
+  const next: FollowRun = clone(run)
+  next.offMap = [...next.offMap, { text: text.trim().slice(0, 400), at: now, ...(run.at ? { after: run.at } : {}) }].slice(-OFF_MAP_CAP)
+  return next
+}
+
+/** A way's words as a choice: its situation, or the step it goes to. */
+export const wayLabel = (w: { edge: WorkflowEdge; to: WorkflowNode }): string => w.edge.label || w.to.label
+
+/** How to guide a chat that follows a workflow: fixed, so it is sent with the cached instructions (followNote says where it is). */
+export const FOLLOW_GUIDE = 'Guide the user through this step in a short reply that ends with the choice in front of them (the chips under the chat offer the ways on, Skip and Something else). When the step is yours or another AI role\'s, offer to do it and do it once they say yes. The user’s chips record themselves (a message like "Done: …", "Skipped …" or "Off the map: …" is already recorded, and Now is where they are). Otherwise record progress with follow_step when a step gets done or skipped in the chat (which way), follow_note for something worth keeping about this step, and follow_off when the user does something the map does not have: that is fine, never steer them back; offer to add it as a step when it looks like it belongs.'
+
+/**
+ * What a chat following a workflow is told each reply: where it is and what comes next, never the whole map (it is
+ * sent after the history, so the fixed instructions stay cached). roleName: a role id's name.
+ */
+export function followNote(wf: Workflow, run: FollowRun, roleName: (id: string) => string): string {
+  const c = copyOf(wf, run.copyId)
+  if (!c) return ''
+  const name = (id: string): string => c.nodes.find((n) => n.id === id)?.label ?? id
+  const done = Object.entries(run.steps).filter(([, s]) => s.state === 'done' || s.state === 'skipped').map(([id, s]) => `${name(id)}${s.state === 'skipped' ? ' (skipped)' : ''}`)
+  const lines = [`You are following the workflow "${wf.title}"${wf.goal ? ` (goal: ${wf.goal})` : ''} with the user${c.name && wf.copies.length > 1 ? `, its version "${c.name}"` : ''}.`]
+  if (done.length) lines.push(`Done so far: ${done.slice(-12).join(', ')}${done.length > 12 ? ` and ${done.length - 12} before` : ''}.`)
+  const node = run.at ? c.nodes.find((n) => n.id === run.at) : undefined
+  if (!node) {
+    lines.push('It is finished. Help with what the user asks; if they want to go again, they can start it again.')
+    return lines.join('\n')
+  }
+  const doers = (node.roles ?? []).map((r) => (r === YOU ? 'the user, by hand' : roleName(r)))
+  lines.push(`Now: "${node.label}"${node.kind === 'decision' ? ' (a decision)' : node.kind === 'manual' ? ' (done by hand)' : node.kind === 'wait' ? ' (waiting)' : ''}. Done by: ${doers.length ? doers.join(', ') : 'Plotter (you)'}${node.who ? `, with ${node.who}` : ''}${node.tool ? `. Tool: ${node.tool}` : ''}.`)
+  if (node.note) lines.push(`About it: ${node.note}`)
+  for (const t of (node.tips ?? []).slice(0, 5)) lines.push(`Tip: ${t.text}${t.when ? ` (when ${t.when})` : ''}${t.source ? ` [from ${t.source.title}]` : ''}`)
+  const notes = run.steps[node.id]?.notes ?? []
+  for (const n of notes.slice(-3)) lines.push(`Note on it so far: ${n.text}`)
+  const ways = waysOut(c, node.id)
+  if (ways.length > 1) lines.push(`Ways on: ${ways.map((w) => `${wayLabel(w)} → "${w.to.label}"${w.edge.tradeoff ? ` (gives up: ${w.edge.tradeoff})` : ''}`).join('; ')}.`)
+  else if (ways.length === 1) {
+    const after = waysOut(c, ways[0]!.to.id)[0]?.to
+    lines.push(`Next: "${ways[0]!.to.label}"${after ? `, then "${after.label}"` : ''}.`)
+  } else lines.push('This is the last step.')
+  return lines.join('\n')
+}
 
 // ---------------------------------------------------------------- applying changes
 
@@ -277,6 +435,10 @@ export function applyEdit(wf: Workflow, e: WorkflowEdit): WorkflowOp['before'] |
       if (typeof e.patch.loop === 'boolean') {
         if (e.patch.loop) ed.loop = true
         else delete ed.loop
+      }
+      if (typeof e.patch.tradeoff === 'string') {
+        if (e.patch.tradeoff.trim()) ed.tradeoff = e.patch.tradeoff.trim().slice(0, 160)
+        else delete ed.tradeoff
       }
       return { edge: before }
     }
@@ -449,13 +611,13 @@ function measureText(m?: WorkflowMeasures): string {
 
 /** One step in a line, as the mapper reads it: id, name, kind, who, tool, measures, how many ideas. */
 export function stepLine(n: WorkflowNode): string {
-  return [`${n.id} ${n.label}`, n.kind !== 'step' ? n.kind : '', n.who ? `who: ${n.who}` : '', n.tool ? `tool: ${n.tool}` : '', measureText(n.measures), n.ideas?.length ? `${n.ideas.length} idea${n.ideas.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' | ')
+  return [`${n.id} ${n.label}`, n.kind !== 'step' ? n.kind : '', n.who ? `who: ${n.who}` : '', n.tool ? `tool: ${n.tool}` : '', n.roles?.length ? `roles: ${n.roles.join(', ')}` : '', measureText(n.measures), n.tips?.length ? `${n.tips.length} tip${n.tips.length > 1 ? 's' : ''}` : '', n.ideas?.length ? `${n.ideas.length} idea${n.ideas.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' | ')
 }
 
 /** One copy in a few lines: a line per step (id, name, kind, who, tool, measures), then the links. */
 export function compactCopy(c: WorkflowCopy): string {
   const steps = c.nodes.map(stepLine)
-  const links = c.edges.map((e) => `${e.from}→${e.to}${e.loop ? ' (back)' : ''}${e.label ? ` "${e.label}"` : ''}`)
+  const links = c.edges.map((e) => `${e.from}→${e.to}${e.loop ? ' (back)' : ''}${e.label ? ` "${e.label}"` : ''}${e.tradeoff ? ` (gives up: ${e.tradeoff})` : ''}`)
   return `Copy "${c.name}" (${c.id})${c.about ? `: ${c.about}` : ''}\n${steps.join('\n') || '(no steps yet)'}${links.length ? `\nLinks: ${links.join(', ')}` : ''}`
 }
 
