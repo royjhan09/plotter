@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { OVERSEER_IDENTITY, type RoleEntity } from '../../shared/api'
-import { copyOf, firstStep, lastCheck, placeChecked, ruleFor, runPlace, waysOut, wayLabel, YOU, type FollowRun, type MapOffer, type ProofRules, type StepCheck, type Workflow, type WorkflowCopy, type WorkflowNode } from '../../shared/workflow'
+import { copyOf, crossedOut, firstStep, lastCheck, liveCopy, placeChecked, ruleFor, runPlace, waysOut, wayLabel, YOU, type FollowRun, type MapOffer, type ProofRules, type StepCheck, type Workflow, type WorkflowCopy, type WorkflowNode } from '../../shared/workflow'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { SproutBot } from './SproutBot'
 
@@ -143,6 +143,10 @@ export type FollowAction =
   | { kind: 'good' }
   | { kind: 'notGood'; text: string }
   | { kind: 'retry' }
+  /** Cross out the way the step was done (you confirmed it), with why and when it is worth trying again. */
+  | { kind: 'cross'; why: string; unless?: string }
+  /** A fork with no way left on: ask for another way to be drawn. */
+  | { kind: 'another' }
 
 /**
  * The step being followed, under the chat: who does it, the Overseer's latest verdict on it (what is missing, or why the
@@ -154,10 +158,13 @@ export function NextStep({ wf, run, roles, rules, busy, onAct }: { wf: Workflow;
   const [note, setNote] = useState('')
   // "Not yet…" at your call: what is wrong, typed in the same field as a note
   const [why, setWhy] = useState(false)
+  // crossing out the way this step was done: proposed (filled in from what was recorded), confirmed by you
+  const [crossing, setCrossing] = useState<{ why: string; unless: string; skip: boolean } | null>(null)
   const c: WorkflowCopy | undefined = copyOf(wf, run.copyId)
   if (!c) return null
   const { node, detour } = runPlace(run, c)
-  const counted = c.nodes.filter((n) => n.kind !== 'start' && n.kind !== 'end')
+  // crossed-out ways are not steps of this route
+  const counted = liveCopy(c).nodes.filter((n) => n.kind !== 'start' && n.kind !== 'end')
   const doneCount = counted.filter((n) => n.id !== run.at && (run.steps[n.id]?.state === 'done' || run.steps[n.id]?.state === 'skipped')).length
   // a fix step works like a step of its own (its label, who works it), for this run only
   const step = detour ? { id: detour.id, label: detour.label, roles: detour.roles, kind: 'step' as const } : node
@@ -182,9 +189,11 @@ export function NextStep({ wf, run, roles, rules, busy, onAct }: { wf: Workflow;
         </button>
       </div>
     )
-  const ways = node ? waysOut(c, node.id) : []
-  // judged done at a decision, with the way left to the user
-  const pickWay = !!node && run.steps[node.id]?.state === 'done' && ways.length > 1
+  // only the ways not crossed out are offered (a crossed-out way is never a chip)
+  const ways = node ? waysOut(liveCopy(c), node.id) : []
+  // judged done at a decision (or back at its fork after a cross-out), with the way left to the user
+  const pickWay = !!node && run.steps[node.id]?.state === 'done' && (ways.length > 1 || node.kind === 'decision')
+  const tried = node && pickWay ? crossedOut(c, node.id) : []
   const tips = node?.tips ?? []
   // on a fix step not checked yet, why the Overseer put it there (its verdict on the step it came from)
   const judged = lastCheck(run) ?? (detour ? run.steps[detour.from]?.checks?.at(-1) : undefined)
@@ -198,6 +207,13 @@ export function NextStep({ wf, run, roles, rules, busy, onAct }: { wf: Workflow;
   // only your word passes it: no Overseer to ask
   const yoursOnly = rule?.signOff === 'only'
   const typing = noting || why
+  // what the cross-out card starts with: the last check's why, and what a Blocked report said it needs
+  const proposeCross = (skip: boolean): void => {
+    const k = check ?? lastCheck(run)
+    setCrossing({ why: k?.why ?? '', unless: k?.blocked ? (k.missing?.[0] ?? '') : '', skip })
+    setNoting(false)
+    setWhy(false)
+  }
   return (
     <div className="follow-card" style={lead ? { ['--role' as string]: lead.identity.color } : undefined}>
       <div className="follow-head">
@@ -263,6 +279,10 @@ export function NextStep({ wf, run, roles, rules, busy, onAct }: { wf: Workflow;
               It’s fine as it is
             </button>
           </>
+        ) : pickWay && !ways.length ? (
+          <button className="follow-chip main" disabled={busy} title="Ask for another way to be drawn here" onClick={() => onAct({ kind: 'another' })}>
+            Find another way
+          </button>
         ) : pickWay ? (
           ways.map((w) => (
             <button key={w.edge.id} className="follow-chip main" disabled={busy} title={w.edge.tradeoff ? `Gives up: ${w.edge.tradeoff}` : `On to "${w.to.label}"`} onClick={() => onAct({ kind: 'way', edgeId: w.edge.id })}>
@@ -286,7 +306,12 @@ export function NextStep({ wf, run, roles, rules, busy, onAct }: { wf: Workflow;
             )}
           </>
         )}
-        <button className="follow-chip quiet" disabled={busy} onClick={() => onAct({ kind: 'skip' })}>
+        {check?.verdict === 'change' && !wait && (
+          <button className="follow-chip quiet" disabled={busy} onClick={() => proposeCross(false)}>
+            Cross out this way…
+          </button>
+        )}
+        <button className="follow-chip quiet" disabled={busy} onClick={() => (wait === 'stuck' ? proposeCross(true) : onAct({ kind: 'skip' }))}>
           Skip
         </button>
         <button className="follow-chip quiet" disabled={busy} onClick={() => onAct({ kind: 'off' })}>
@@ -296,6 +321,29 @@ export function NextStep({ wf, run, roles, rules, busy, onAct }: { wf: Workflow;
           Add a note
         </button>
       </div>
+      {tried.length > 0 && (
+        <details className="follow-tips follow-tried">
+          <summary>{tried.length} tried here</summary>
+          <ul>
+            {tried.map((t) => (
+              <li key={t.edge.id}>
+                <s>{t.edge.label || t.to?.label}</s> {t.edge.crossed!.why}
+                {t.edge.crossed!.unless && <span className="follow-tip-when"> · worth trying again if {t.edge.crossed!.unless}</span>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {crossing && (
+        <CrossCard
+          label={step.label}
+          start={crossing}
+          busy={busy}
+          onCross={(v) => (setCrossing(null), onAct({ kind: 'cross', why: v.why, ...(v.unless ? { unless: v.unless } : {}) }))}
+          onSkip={crossing.skip ? () => (setCrossing(null), onAct({ kind: 'skip' })) : undefined}
+          onClose={() => setCrossing(null)}
+        />
+      )}
       {typing && (
         <input
           className="follow-note-in"
@@ -313,6 +361,48 @@ export function NextStep({ wf, run, roles, rules, busy, onAct }: { wf: Workflow;
           }}
         />
       )}
+    </div>
+  )
+}
+
+/**
+ * Crossing out the way a step was done: Plotter proposes it with why (and when it is worth trying again) filled in from
+ * what was recorded; you confirm or reword it. Crossed out, it is hidden from you and never suggested again.
+ */
+function CrossCard({ label, start, busy, onCross, onSkip, onClose }: { label: string; start: { why: string; unless: string }; busy: boolean; onCross: (v: { why: string; unless: string }) => void; onSkip?: (() => void) | undefined; onClose: () => void }): React.JSX.Element {
+  const [why, setWhy] = useState(start.why)
+  const [unless, setUnless] = useState(start.unless)
+  const ok = !!why.trim()
+  return (
+    <div
+      className="follow-cross"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onClose()
+        if (e.key === 'Enter' && ok && !busy) onCross({ why: why.trim(), unless: unless.trim() })
+      }}
+    >
+      <b>Cross out “{label}”?</b>
+      <label>
+        <span>Why</span>
+        <input autoFocus value={why} placeholder="What went wrong" onChange={(e) => setWhy(e.target.value)} />
+      </label>
+      <label>
+        <span>Worth trying again if</span>
+        <input value={unless} placeholder="Never" onChange={(e) => setUnless(e.target.value)} />
+      </label>
+      <div className="follow-cross-actions">
+        <button className="follow-chip main" disabled={busy || !ok} onClick={() => onCross({ why: why.trim(), unless: unless.trim() })}>
+          Cross out
+        </button>
+        {onSkip && (
+          <button className="follow-chip" disabled={busy} onClick={onSkip}>
+            Just skip
+          </button>
+        )}
+        <button className="follow-chip quiet" onClick={onClose}>
+          Not now
+        </button>
+      </div>
     </div>
   )
 }

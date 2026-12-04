@@ -11,6 +11,8 @@ import { PaneSideContext } from './Canvas'
 import { askFollow, canFollow, StepFaces, useFollowRun, useProofRules } from './Follow'
 import {
   applyOps,
+  crossedOut,
+  liveCopy,
   backEdges,
   copyOf,
   costLabel,
@@ -34,6 +36,7 @@ import {
   type Placed,
   type Workflow,
   type WorkflowCopy,
+  type WorkflowEdge,
   type WorkflowEdit,
   type WorkflowIdea,
   type WorkflowIdeaKind,
@@ -820,7 +823,11 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   const [missing, setMissing] = useState(false)
   const wfRef = useRef<Workflow | null>(null)
   wfRef.current = wf
-  const copy = wf ? (copyOf(wf, target.copyId) ?? wf.copies[0]) : undefined
+  const whole = wf ? (copyOf(wf, target.copyId) ?? wf.copies[0]) : undefined
+  // ways crossed out (and the steps reached only through them) are hidden until you ask to see them on the map
+  const [reveal, setReveal] = useState(false)
+  const copy = useMemo(() => (whole && !reveal ? liveCopy(whole) : whole), [whole, reveal])
+  const liveIds = useMemo(() => (reveal && whole ? new Set(liveCopy(whole).nodes.map((n) => n.id)) : null), [whole, reveal])
   // being followed in a chat: done steps ticked, the one you are on ringed, the ways on lit
   const { run } = useFollowRun(target.id, { ...(copy ? { copyId: copy.id } : {}) })
   const following = run && run.copyId === copy?.id && !run.endedAt ? run : null
@@ -1251,6 +1258,8 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   }
   const onBackgroundDown = (e: React.PointerEvent): void => {
     if ((e.target as HTMLElement).closest('.wf-node, .wf-inspector, .wf-float')) return
+    // a click away puts the crossed-out ways out of sight again
+    setReveal(false)
     if (pointing) return pointBox(e)
     if ((e.target as HTMLElement).closest('.wf-edge-hit')) return
     // a drag pans the diagram: it never starts a text selection (on the page or the buttons over it)
@@ -1642,7 +1651,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                 const lit = lights.touches(ed)
                 const runEdge = !following ? '' : following.steps[ed.from]?.way === ed.id || (following.steps[ed.from]?.state && following.steps[ed.from]?.state !== 'doing' && !following.steps[ed.from]?.way && following.steps[ed.to]) ? 'run-way' : runAt === ed.from ? 'run-next' : 'run-fade'
                 return (
-                  <g key={ed.id} className={`wf-edge ${isBack ? 'back' : ''} ${d !== undefined ? 'enter' : ''} ${sel?.edge === ed.id ? 'sel' : ''} ${lit ? 'lit' : ''} ${runEdge}`} style={d !== undefined ? { ['--d' as string]: `${d}ms` } : undefined}>
+                  <g key={ed.id} className={`wf-edge ${ed.crossed || (liveIds && (!liveIds.has(ed.from) || !liveIds.has(ed.to))) ? 'crossed' : ''} ${isBack ? 'back' : ''} ${d !== undefined ? 'enter' : ''} ${sel?.edge === ed.id ? 'sel' : ''} ${lit ? 'lit' : ''} ${runEdge}`} style={d !== undefined ? { ['--d' as string]: `${d}ms` } : undefined}>
                     <path className="wf-edge-line" d={p.d} {...(d !== undefined ? { pathLength: 1 } : {})} />
                     {lit && <path className="wf-edge-flow" d={p.d} />}
                     <polygon className="wf-edge-tip" points={tip} />
@@ -1745,7 +1754,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                 <div
                   key={n.id}
                   data-node={n.id}
-                  className={`wf-node kind-${n.kind} ${d !== undefined ? 'enter' : ''} ${pulse !== undefined && d === undefined ? 'pulse' : ''} ${sel?.node === n.id ? 'sel' : ''} ${picked === n.id ? 'picked' : ''} ${affected.has(n.id) ? `affected ${affected.get(n.id)!.gone ? 'gone' : ''}` : ''} ${n.pos ? 'pinned' : ''} ${pointedIds.has(n.id) ? 'pointed' : ''} ${questOf.has(n.id) ? `quest ${questOf.get(n.id)!.now ? 'quest-now' : ''}` : ''} ${cleared.has(n.id) ? 'quest-done' : ''} ${following ? (runAt === n.id ? `run-now ${following.steps[n.id]?.wait === 'stuck' ? 'run-stuck' : following.steps[n.id]?.checks?.at(-1)?.verdict === 'not_yet' ? 'run-notyet' : ''}` : following.steps[n.id]?.state === 'done' ? 'run-done' : following.steps[n.id]?.state === 'skipped' ? 'run-skip' : 'run-fade') : ''}`}
+                  className={`wf-node kind-${n.kind} ${liveIds && !liveIds.has(n.id) ? 'crossed' : ''} ${d !== undefined ? 'enter' : ''} ${pulse !== undefined && d === undefined ? 'pulse' : ''} ${sel?.node === n.id ? 'sel' : ''} ${picked === n.id ? 'picked' : ''} ${affected.has(n.id) ? `affected ${affected.get(n.id)!.gone ? 'gone' : ''}` : ''} ${n.pos ? 'pinned' : ''} ${pointedIds.has(n.id) ? 'pointed' : ''} ${questOf.has(n.id) ? `quest ${questOf.get(n.id)!.now ? 'quest-now' : ''}` : ''} ${cleared.has(n.id) ? 'quest-done' : ''} ${following ? (runAt === n.id ? `run-now ${following.steps[n.id]?.wait === 'stuck' ? 'run-stuck' : following.steps[n.id]?.checks?.at(-1)?.verdict === 'not_yet' ? 'run-notyet' : ''}` : following.steps[n.id]?.state === 'done' ? 'run-done' : following.steps[n.id]?.state === 'skipped' ? 'run-skip' : 'run-fade') : ''}`}
                   style={{ transform: `translate(${p.x}px, ${p.y}px)`, ...(d !== undefined ? { ['--d' as string]: `${d}ms` } : pulse !== undefined ? { ['--d' as string]: `${pulse}ms` } : {}) }}
                   onPointerDown={(e) => onNodeDown(e, n)}
                   onPointerEnter={() => setHover(n.id)}
@@ -1795,6 +1804,11 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                     <span className="wf-node-faces">
                       <StepFaces n={n} roles={roles} size={18} plotter={false} />
                     </span>
+                  )}
+                  {whole && crossedOut(whole, n.id).length > 0 && (
+                    <button className="wf-tried" title="Ways tried here and crossed out" onPointerDown={(e) => e.stopPropagation()} onClick={() => setSel({ node: n.id })}>
+                      {crossedOut(whole, n.id).length} tried
+                    </button>
                   )}
                   <StepMark n={n} num={nums.get(n.id)} />
                   <div className="wf-node-body">
@@ -1922,7 +1936,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
               Fit all
             </button>
           </div>
-          {selNode && <Inspector key={`${selNode.id}-${sel?.tab ?? ''}-${selNode.label}`} node={selNode} copy={copy} isPlan={isPlan} onAskIdeas={canAsk ? () => askIdeas(`Ideas for "${selNode.label}": `) : undefined} onTry={(idea) => tryIdea(selNode.id, idea)} onFocusIdea={(ideaId) => setSel({ node: selNode.id, tab: 'ideas', idea: ideaId })} {...(sel?.tab ? { startTab: sel.tab } : {})} {...(sel?.idea ? { focusIdea: sel.idea } : {})} onApply={(patch) => void apply([{ op: 'update', copyId: copy.id, nodeId: selNode.id, patch }])} onRemove={() => (void apply([{ op: 'remove', copyId: copy.id, nodeId: selNode.id }]), setSel(null))} onUnpin={() => void apply([{ op: 'move', copyId: copy.id, nodeId: selNode.id, pos: null }])} onClose={() => setSel(null)} {...(following ? { run: { notes: following.steps[selNode.id]?.notes ?? [], checks: following.steps[selNode.id]?.checks ?? [], here: runAt === selNode.id, go: () => void api.workflow.follow(wf.id, { kind: 'move', runId: following.id, to: selNode.id }) } } : {})} />}
+          {selNode && <Inspector key={`${selNode.id}-${sel?.tab ?? ''}-${selNode.label}`} node={selNode} copy={copy} tried={whole ? { list: crossedOut(whole, selNode.id), shown: reveal, onShow: () => setReveal(!reveal), onBack: (edgeId) => void apply([{ op: 'edge', copyId: copy.id, edgeId, patch: { crossed: null } }]) } : undefined} isPlan={isPlan} onAskIdeas={canAsk ? () => askIdeas(`Ideas for "${selNode.label}": `) : undefined} onTry={(idea) => tryIdea(selNode.id, idea)} onFocusIdea={(ideaId) => setSel({ node: selNode.id, tab: 'ideas', idea: ideaId })} {...(sel?.tab ? { startTab: sel.tab } : {})} {...(sel?.idea ? { focusIdea: sel.idea } : {})} onApply={(patch) => void apply([{ op: 'update', copyId: copy.id, nodeId: selNode.id, patch }])} onRemove={() => (void apply([{ op: 'remove', copyId: copy.id, nodeId: selNode.id }]), setSel(null))} onUnpin={() => void apply([{ op: 'move', copyId: copy.id, nodeId: selNode.id, pos: null }])} onClose={() => setSel(null)} {...(following ? { run: { notes: following.steps[selNode.id]?.notes ?? [], checks: following.steps[selNode.id]?.checks ?? [], here: runAt === selNode.id, go: () => void api.workflow.follow(wf.id, { kind: 'move', runId: following.id, to: selNode.id }) } } : {})} />}
           {selEdge && (
             <div className="wf-float wf-edgebar">
               <input
@@ -2007,7 +2021,7 @@ function ProofPicks({ node, onApply }: { node: WorkflowNode; onApply: (patch: Pa
   )
 }
 
-function Inspector({ node, copy, isPlan = false, startTab = 'details', focusIdea, onApply, onRemove, onUnpin, onClose, onTry, onFocusIdea, onAskIdeas, run }: { node: WorkflowNode; copy?: WorkflowCopy; isPlan?: boolean; startTab?: 'details' | 'ideas'; focusIdea?: string; onApply: (patch: Partial<WorkflowNode>) => void; onRemove: () => void; onUnpin?: () => void; onClose: () => void; onTry?: (idea: WorkflowIdea) => void; onFocusIdea?: (ideaId: string) => void; onAskIdeas?: (() => void) | undefined; run?: { notes: { text: string; at: number; by: string }[]; checks: StepCheck[]; here: boolean; go: () => void } }): React.JSX.Element {
+function Inspector({ node, copy, tried, isPlan = false, startTab = 'details', focusIdea, onApply, onRemove, onUnpin, onClose, onTry, onFocusIdea, onAskIdeas, run }: { node: WorkflowNode; copy?: WorkflowCopy; tried?: { list: { edge: WorkflowEdge; to?: WorkflowNode }[]; shown: boolean; onShow: () => void; onBack: (edgeId: string) => void } | undefined; isPlan?: boolean; startTab?: 'details' | 'ideas'; focusIdea?: string; onApply: (patch: Partial<WorkflowNode>) => void; onRemove: () => void; onUnpin?: () => void; onClose: () => void; onTry?: (idea: WorkflowIdea) => void; onFocusIdea?: (ideaId: string) => void; onAskIdeas?: (() => void) | undefined; run?: { notes: { text: string; at: number; by: string }[]; checks: StepCheck[]; here: boolean; go: () => void } }): React.JSX.Element {
   const roles = useContext(RolesContext).filter((r) => !r.builtin && !r.retired)
   // the step's details, and its ideas on a tab of their own
   const [tab, setTab] = useState<'details' | 'ideas'>(startTab)
@@ -2054,6 +2068,30 @@ function Inspector({ node, copy, isPlan = false, startTab = 'details', focusIdea
       </div>
       {tab === 'details' && (
       <>
+      {tried && tried.list.length > 0 && (
+        <div className="wf-ins-wide wf-tried-list">
+          <span className="wf-ins-lab">
+            Tried here
+            <button className="link" onClick={tried.onShow}>
+              {tried.shown ? 'Hide on the map' : 'Show on the map'}
+            </button>
+          </span>
+          {tried.list.map((t) => (
+            <div key={t.edge.id} className="wf-tried-row">
+              <span>
+                <s>{t.edge.label || t.to?.label || 'A way'}</s>
+                <span className="wf-tried-why">
+                  {t.edge.crossed!.why}
+                  {t.edge.crossed!.unless ? ` · worth trying again if ${t.edge.crossed!.unless}` : ''}
+                </span>
+              </span>
+              <button className="btn small" onClick={() => tried.onBack(t.edge.id)}>
+                Try it again
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="wf-ins-grid">
         <label>
           Who

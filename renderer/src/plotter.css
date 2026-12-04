@@ -19882,6 +19882,105 @@ input.proto-insp-label::placeholder {
 .follow-needs b {
   font-weight: 700;
 }
+/* crossing out the way a step was done: proposed from what was recorded, confirmed by you */
+.follow-cross {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--sand-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: var(--type-sm);
+}
+.follow-cross label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: var(--type-xs);
+}
+.follow-cross input {
+  font: inherit;
+  font-size: var(--type-sm);
+  padding: 6px 10px;
+  border: 1px solid var(--sand-strong);
+  border-radius: 10px;
+  color: var(--ink);
+}
+.follow-cross-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.follow-tried s,
+.wf-tried-row s {
+  color: var(--muted);
+}
+/* a fork with ways crossed out: a quiet chip at its corner; the ways show in its card only when asked for */
+.wf-tried {
+  position: absolute;
+  left: 14px;
+  top: -10px;
+  z-index: 2;
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--sand-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--type-2xs);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.wf-tried:hover {
+  color: var(--ink);
+}
+.wf-tried-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--sand);
+}
+.wf-tried-list .wf-ins-lab {
+  display: flex;
+  justify-content: space-between;
+}
+.wf-tried-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+  font-size: var(--type-sm);
+}
+.wf-tried-row > span {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.wf-tried-row .btn {
+  flex: none;
+  white-space: nowrap;
+}
+.wf-tried-why {
+  color: var(--muted);
+  font-size: var(--type-xs);
+}
+/* shown on the map when asked for: faded and struck through */
+.wf-node.crossed {
+  opacity: 0.45;
+}
+.wf-node.crossed .wf-node-label {
+  text-decoration: line-through;
+}
+.wf-edge.crossed .wf-edge-line {
+  stroke-dasharray: 4 5;
+  opacity: 0.45;
+}
 /* a chat whose followed step waits for you (your word, or it kept failing) */
 .chat-needs {
   flex: none;

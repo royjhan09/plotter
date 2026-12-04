@@ -8,6 +8,9 @@ import { companyIdOf } from '@private/main/company'
 import { listRoles } from '@private/main/roles'
 import type { LocalTool } from './openai'
 import {
+  crossEdits,
+  crossRun,
+  runStepId,
   applyEdit,
   changeNote,
   pointNote,
@@ -315,6 +318,7 @@ export function followWorkflow(id: string, change: FollowChange): FollowRun {
   const now = Date.now()
   const runs = wf.runs ?? []
   let run: FollowRun
+  if (change.kind === 'cross') return crossWay(wf, change, now)
   if (change.kind === 'start') {
     const c = copyOf(wf, change.copyId) ?? wf.copies[0]
     if (!c) throw new Error('That workflow has no steps yet.')
@@ -369,6 +373,32 @@ export function followWorkflow(id: string, change: FollowChange): FollowRun {
   write(wf)
   workflowRun({ workflowId: wf.id, run })
   tellIfNeeded(wf, run)
+  return run
+}
+
+/**
+ * Crossing out the way a step was done (you confirmed it): the map changes as one change of yours (one Undo), and the
+ * run waits at the fork for another way.
+ */
+function crossWay(wf: Workflow, change: Extract<FollowChange, { kind: 'cross' }>, now: number): FollowRun {
+  const was = (wf.runs ?? []).find((r) => r.id === change.runId)
+  if (!was) throw new Error('That run is gone.')
+  const c = copyOf(wf, was.copyId)
+  if (!c) throw new Error('That version of the workflow is gone.')
+  const nodeId = change.nodeId ?? runStepId(was)
+  if (!nodeId) throw new Error('No step to cross out.')
+  let seq = wf.seq
+  const why = String(change.why ?? '').trim()
+  const r = crossEdits(c, nodeId, { why: why || 'It did not work.', ...(change.unless?.trim() ? { unless: change.unless.trim() } : {}), at: now, runId: was.id }, (p) => `${p}${++seq}`)
+  if (!r) throw new Error('That step cannot be crossed out.')
+  editWorkflow(wf.id, r.edits, 'user')
+  const after = getWorkflow(wf.id)!
+  const c2 = copyOf(after, was.copyId)!
+  const run = crossRun(was, c2, nodeId, r.forkId, now)
+  after.runs = (after.runs ?? []).map((x) => (x.id === run.id ? run : x))
+  write(after)
+  workflowRun({ workflowId: after.id, run })
+  tellIfNeeded(after, run)
   return run
 }
 

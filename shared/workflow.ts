@@ -136,6 +136,16 @@ export interface WorkflowEdge {
   loop?: boolean
   /** What taking this way gives up (a decision's ways compared). */
   tradeoff?: string
+  /** Tried and crossed out: hidden from you (until you ask), always known to Plotter, which never suggests it again. */
+  crossed?: Crossed
+}
+
+/** Why a way was crossed out, and what would make it worth trying again (none: it is wrong in itself). */
+export interface Crossed {
+  why: string
+  unless?: string
+  at: number
+  runId?: string
 }
 
 /** One version of the workflow: yours, the common way, or a plan to try. */
@@ -160,7 +170,7 @@ export type WorkflowEdit =
   | { op: 'remove'; copyId: string; nodeId: string }
   | { op: 'connect'; copyId: string; edge: WorkflowEdge }
   | { op: 'disconnect'; copyId: string; edgeId: string }
-  | { op: 'edge'; copyId: string; edgeId: string; patch: { label?: string; loop?: boolean; tradeoff?: string } }
+  | { op: 'edge'; copyId: string; edgeId: string; patch: { label?: string; loop?: boolean; tradeoff?: string; crossed?: Crossed | null } }
   | { op: 'move'; copyId: string; nodeId: string; pos: { x: number; y: number } | null }
   | { op: 'copy'; copyId: string; from?: string; name: string; about?: string }
   | { op: 'copyMeta'; copyId: string; name?: string; about?: string; tried?: WorkflowMeasures; applied?: WorkflowCopy['applied'] }
@@ -388,6 +398,8 @@ export type FollowChange =
   | { kind: 'retry'; runId: string }
   | { kind: 'offer'; runId: string; text: string; offer: MapOffer['kind']; nodeId?: string }
   | { kind: 'offerState'; runId: string; offerId: string; state: 'taken' | 'dropped' }
+  /** Cross out the way a step was done (the one the run is on, unless nodeId), with why and when to try it again. */
+  | { kind: 'cross'; runId: string; nodeId?: string; why: string; unless?: string }
   | { kind: 'end'; runId: string }
 
 export const RUN_CAP = 20
@@ -405,8 +417,114 @@ export function waysOut(c: WorkflowCopy, nodeId: string): { edge: WorkflowEdge; 
   })
 }
 
+// ---------------------------------------------------------------- a tree: forks and the ways crossed out of them
+
+/** Steps reached from these, forward only (never along a way back), not through the ways left out. */
+function reach(c: WorkflowCopy, from: string[], skip: (e: WorkflowEdge) => boolean): Set<string> {
+  const seen = new Set(from)
+  const todo = [...from]
+  while (todo.length) {
+    const id = todo.pop()!
+    for (const e of c.edges) if (e.from === id && !e.loop && !skip(e) && !seen.has(e.to)) (seen.add(e.to), todo.push(e.to))
+  }
+  return seen
+}
+/** Where the tree begins: Start, and any step no way leads into. */
+function roots(c: WorkflowCopy): string[] {
+  const into = new Set(c.edges.filter((e) => !e.loop).map((e) => e.to))
+  return c.nodes.filter((n) => n.kind === 'start' || !into.has(n.id)).map((n) => n.id)
+}
+
+/** The steps reached only through a way (hidden with it when it is crossed out). */
+export function branchOf(c: WorkflowCopy, edgeId: string): Set<string> {
+  const e = c.edges.find((x) => x.id === edgeId)
+  if (!e) return new Set()
+  const other = reach(c, roots(c), (x) => x.id === edgeId)
+  return new Set([...reach(c, [e.to], () => false)].filter((id) => !other.has(id)))
+}
+
+/**
+ * The tree as you see it: without the ways crossed out and the steps reached only through them. The same copy when
+ * nothing is crossed out.
+ */
+export function liveCopy(c: WorkflowCopy): WorkflowCopy {
+  if (!c.edges.some((e) => e.crossed)) return c
+  const live = reach(c, roots(c), (e) => !!e.crossed)
+  // the goal always stays: with every way to it crossed out, it waits for a new one
+  const goals = new Set(c.nodes.filter((n) => n.kind === 'end').map((n) => n.id))
+  const hidden = new Set([...reach(c, c.edges.filter((e) => e.crossed).map((e) => e.to), () => false)].filter((id) => !live.has(id) && !goals.has(id)))
+  return { ...c, nodes: c.nodes.filter((n) => !hidden.has(n.id)), edges: c.edges.filter((e) => !e.crossed && !hidden.has(e.from) && !hidden.has(e.to)) }
+}
+
+/** The ways crossed out of a step. */
+export const crossedOut = (c: WorkflowCopy, nodeId: string): { edge: WorkflowEdge; to?: WorkflowNode }[] =>
+  c.edges.filter((e) => e.from === nodeId && e.crossed).map((edge) => ({ edge, to: c.nodes.find((n) => n.id === edge.to) }))
+
+/**
+ * The fork a step hangs from: the nearest decision above it, and its way that leads to the step. None when the step
+ * is on a straight line (nothing to choose between above it).
+ */
+export function forkOf(c: WorkflowCopy, nodeId: string): { fork: WorkflowNode; edge: WorkflowEdge } | undefined {
+  const seen = new Set([nodeId])
+  let level = [nodeId]
+  while (level.length) {
+    const next: string[] = []
+    for (const id of level)
+      for (const e of c.edges) {
+        if (e.to !== id || e.loop || e.crossed || seen.has(e.from)) continue
+        const from = c.nodes.find((n) => n.id === e.from)
+        if (!from) continue
+        if (from.kind === 'decision' && waysOut(c, from.id).length > 1) return { fork: from, edge: e }
+        seen.add(e.from)
+        next.push(e.from)
+      }
+    level = next
+  }
+  return undefined
+}
+
+/**
+ * Crossing out the way a step is done: the way into it from its fork; on a straight line the step becomes a way of a
+ * new fork ("How to …") put in front of it, so another way can be drawn beside it. Ids for the new fork come from
+ * newId. Returns the edits and the fork the run goes back to.
+ */
+export function crossEdits(c: WorkflowCopy, nodeId: string, crossed: Crossed, newId: (prefix: 's' | 'e') => string): { edits: WorkflowEdit[]; forkId: string; made: boolean } | null {
+  const node = c.nodes.find((n) => n.id === nodeId)
+  if (!node || node.kind === 'start' || node.kind === 'end') return null
+  const f = forkOf(c, nodeId)
+  // a step the ways join again at is not one fork's: it gets a fork of its own
+  if (f && branchOf(c, f.edge.id).has(nodeId)) return { edits: [{ op: 'edge', copyId: c.id, edgeId: f.edge.id, patch: { crossed } }], forkId: f.fork.id, made: false }
+  const forkId = newId('s')
+  const into = c.edges.filter((e) => e.to === nodeId)
+  const edits: WorkflowEdit[] = [{ op: 'add', copyId: c.id, node: { id: forkId, label: `How to ${node.label.charAt(0).toLowerCase()}${node.label.slice(1)}`.slice(0, 80), kind: 'decision' } }]
+  for (const e of into) {
+    edits.push({ op: 'disconnect', copyId: c.id, edgeId: e.id })
+    edits.push({ op: 'connect', copyId: c.id, edge: { ...e, id: newId('e'), to: forkId } })
+  }
+  edits.push({ op: 'connect', copyId: c.id, edge: { id: newId('e'), from: forkId, to: nodeId, label: node.label.slice(0, 60), crossed } })
+  return { edits, forkId, made: true }
+}
+
+/**
+ * The run after a way was crossed out: the step it was on is skipped, and it waits at the fork for a way on (another
+ * one, or a new one to be drawn). c is the copy with the way already crossed out.
+ */
+export function crossRun(run: FollowRun, c: WorkflowCopy, nodeId: string, forkId: string, now: number): FollowRun {
+  const next: FollowRun = clone(run)
+  delete next.ask
+  if (next.at && next.at !== nodeId) next.steps[next.at] = { ...(next.steps[next.at] ?? { state: 'doing' }), state: 'skipped', doneAt: now }
+  next.steps[nodeId] = { ...(next.steps[nodeId] ?? { state: 'doing' }), state: 'skipped', doneAt: now }
+  delete next.steps[nodeId]!.wait
+  if (!c.nodes.some((n) => n.id === forkId)) return next
+  next.at = forkId
+  next.steps[forkId] = { ...(next.steps[forkId] ?? {}), state: 'done', doneAt: now }
+  delete next.endedAt
+  return next
+}
+
 /** Where following starts: the first step after Start (or the first step there is). */
-export function firstStep(c: WorkflowCopy): WorkflowNode | undefined {
+export function firstStep(full: WorkflowCopy): WorkflowNode | undefined {
+  const c = liveCopy(full)
   const start = c.nodes.find((n) => n.kind === 'start')
   if (start) return waysOut(c, start.id)[0]?.to ?? c.nodes.find((n) => n.kind !== 'start')
   const targets = new Set(c.edges.map((e) => e.to))
@@ -450,7 +568,7 @@ export function moveRun(run: FollowRun, c: WorkflowCopy, m: { state?: 'done' | '
   let to: string | undefined = m.to && c.nodes.some((n) => n.id === m.to) ? m.to : undefined
   if (!to && detour && m.state) to = detour.from
   else if (!to && cur && m.state) {
-    const ways = waysOut(c, cur)
+    const ways = waysOut(liveCopy(c), cur)
     to = (m.way ? ways.find((w) => w.edge.id === m.way) : ways.length === 1 ? ways[0] : undefined)?.to.id
   }
   if (!to) return next
@@ -824,6 +942,9 @@ export function applyEdit(wf: Workflow, e: WorkflowEdit): WorkflowOp['before'] |
         if (e.patch.tradeoff.trim()) ed.tradeoff = e.patch.tradeoff.trim().slice(0, 160)
         else delete ed.tradeoff
       }
+      if (e.patch.crossed === null) delete ed.crossed
+      else if (e.patch.crossed && typeof e.patch.crossed.why === 'string')
+        ed.crossed = { why: e.patch.crossed.why.trim().slice(0, 300) || 'It did not work.', ...(e.patch.crossed.unless?.trim() ? { unless: e.patch.crossed.unless.trim().slice(0, 160) } : {}), at: Number(e.patch.crossed.at) || 0, ...(e.patch.crossed.runId ? { runId: String(e.patch.crossed.runId) } : {}) }
       return { edge: before }
     }
     case 'move': {

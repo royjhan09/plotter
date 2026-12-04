@@ -27,7 +27,7 @@ import { guestOfferIn } from '../../shared/workflow'
 import { TAKEAWAYS_ASK, TakeawaysIcon } from './Takeaways'
 import { FOLLOW_EVENT, FollowOffers, NextStep, stepAiRoles, takePendingFollow, useFollowRun, useProofRules, type FollowAction, type FollowAsk } from './Follow'
 import { asSeen } from './Figure'
-import { aiWorked, copyOf as wfCopyOf, moveRun, noteRun, offerStateRun, placeChecked, proofOf, retryRun, ruleFor, runPlace, waysOut, wayLabel, yourWordRun, YOU, type FollowRun } from '../../shared/workflow'
+import { aiWorked, copyOf as wfCopyOf, crossedOut, liveCopy, moveRun, noteRun, offerStateRun, placeChecked, proofOf, retryRun, ruleFor, runPlace, waysOut, wayLabel, yourWordRun, YOU, type FollowRun } from '../../shared/workflow'
 import { applyDecided, decidedIn, type Decision } from '../../shared/decisions'
 import { DecidedIcon, DecidedPanel } from './Decided'
 import { applyBoard, boardIn, type Board } from '../../shared/board'
@@ -1607,7 +1607,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       return api.workflow.follow(id, change).catch((e) => (fl.setRun(run), toast(cleanError(e))))
     }
     const say = (text: string): void => void sendRef.current(text).catch(() => undefined)
-    const ways = c && node ? waysOut(c, node.id) : []
+    const ways = c && node ? waysOut(liveCopy(c), node.id) : []
     if (a.kind === 'stop') {
       void api.workflow.follow(id, { kind: 'end', runId: run.id }).catch(() => undefined)
       const { follow: _f, ...rest } = cur
@@ -1653,6 +1653,18 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       return
     }
     if (a.kind === 'do') return say(`Do "${label}".`)
+    // crossed out (you confirmed it): the map and the run change in main, and the run waits at the fork; no reply needed
+    if (a.kind === 'cross')
+      return void api.workflow
+        .follow(id, { kind: 'cross', runId: run.id, why: a.why, ...(a.unless ? { unless: a.unless } : {}) })
+        .then((r) => fl.setRun(r))
+        .catch((e) => toast(cleanError(e)))
+    // a fork with no way left on: the Workflow mapper draws another one (it edits the map)
+    if (a.kind === 'another' && node) {
+      const tried = crossedOut(c, node.id).map((t) => `"${t.edge.label || t.to?.label}" (${t.edge.crossed!.why})`)
+      const text = `@Workflow Draw another way on from "${node.label}"${tried.length ? `: crossed out there so far: ${tried.join('; ')}` : ''}.`
+      return void (cur.guest?.workflowId === id ? say(text) : callIn(text))
+    }
     if (a.kind === 'skip' && ways.length > 1) return say(`Skip "${label}". Which way on?`)
     // a way is picked only where the Overseer judged the step done at a decision and left the way to the user
     const way = a.kind === 'way' ? ways.find((w) => w.edge.id === a.edgeId) : undefined
