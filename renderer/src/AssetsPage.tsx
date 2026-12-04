@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ASSET_KINDS, type Asset, type AssetKind } from '../../shared/assets'
 import { AssetTile, clean, crisp, useAiFind, useAssetImport } from './AssetLibrary'
+import { ASSET_LOOK, HueTab, hueStyle } from './hue'
 import { playAsset } from './sfx'
 import './assetLibrary.css'
 import { LibraryTitles, type LibraryPage } from './LibraryTitles'
@@ -87,11 +88,11 @@ export function AssetsPage({ start, toast, onLibrary }: { start: AssetKind | nul
             </span>
           </span>
         </div>
-        <nav className="kit-tabs" role="tablist">
+        <nav className="kit-tabs hue-tabs" role="tablist" aria-label="Kinds">
           {ASSET_KINDS.map((k) => (
-            <button key={k.id} role="tab" aria-selected={kind === k.id} className={kind === k.id ? 'on' : ''} onClick={() => (setKind(k.id), setPickedId(null))}>
-              {k.label} · {counts[k.id] ?? 0}
-            </button>
+            <HueTab key={k.id} hue={ASSET_LOOK[k.id].hue} on={kind === k.id} {...(counts[k.id] ? { n: counts[k.id] } : {})} onClick={() => (setKind(k.id), setPickedId(null))}>
+              {k.label}
+            </HueTab>
           ))}
         </nav>
         <div className="ap-filters">
@@ -104,7 +105,7 @@ export function AssetsPage({ start, toast, onLibrary }: { start: AssetKind | nul
           {ai.button}
         </div>
         <div className={`ap-body ${picked ? 'with-card' : ''}`}>
-          <div className="ap-groups">
+          <div className="ap-groups" style={hueStyle(ASSET_LOOK[kind].hue)}>
             {shown.length === 0 && <p className="assets-none">{query ? 'Nothing matches' : 'None yet: drop files here'}</p>}
             {groups.map((g) => (
               <section key={g.area || 'found'} className="ap-group">

@@ -59,10 +59,14 @@
   font-weight: 600;
   cursor: pointer;
 }
+.assets-kinds button {
+  border-color: color-mix(in srgb, var(--kind) 30%, var(--line));
+  color: color-mix(in srgb, var(--kind) 85%, var(--ink));
+}
 .assets-kinds button.on {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--surface);
+  border-color: var(--kind);
+  background: var(--kind);
+  color: #fff;
 }
 .assets-list {
   flex: 1;
@@ -360,8 +364,8 @@
 .ap-group h3 i {
   padding: 1px 8px;
   border-radius: 99px;
-  background: var(--cream);
-  color: var(--muted);
+  background: color-mix(in srgb, var(--kind, var(--muted)) 14%, var(--surface));
+  color: color-mix(in srgb, var(--kind, var(--muted)) 85%, var(--ink));
   font-style: normal;
   font-size: var(--type-2xs);
   font-weight: 600;

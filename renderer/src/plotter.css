@@ -5809,8 +5809,8 @@ body.resizing-side webview {
   padding: 4px 10px;
   border-radius: 8px;
   line-height: 1.4;
-  background: var(--leaf-tint);
-  color: var(--leaf-text);
+  background: color-mix(in srgb, var(--kind) 14%, var(--surface));
+  color: color-mix(in srgb, var(--kind) 80%, var(--ink));
   font-size: var(--type-sm);
   font-weight: 700;
 }
@@ -6181,11 +6181,21 @@ body.resizing-side webview {
   font-size: var(--type-sm);
   cursor: pointer;
 }
+/* a level chip in its level's hue (All stays ink) */
+.kit-levels button[style],
+.kit-level-pick button {
+  border-color: color-mix(in srgb, var(--kind) 30%, var(--line));
+  color: color-mix(in srgb, var(--kind) 85%, var(--ink));
+}
 .kit-levels button.on,
 .kit-level-pick button.on {
-  background: var(--ink);
-  border-color: var(--ink);
+  background: var(--kind, var(--ink));
+  border-color: var(--kind, var(--ink));
   color: var(--paper);
+}
+.kit-levels button[style].on,
+.kit-level-pick button.on {
+  color: #fff;
 }
 .kit-level-pick {
   display: flex;
@@ -6203,16 +6213,8 @@ body.resizing-side webview {
   letter-spacing: 0.04em;
   padding: 1px 6px;
   border-radius: 5px;
-  border: 1px solid var(--sand-strong);
-  color: var(--muted);
-}
-.kit-level.pattern {
-  color: var(--ink);
-  border-color: var(--ink);
-}
-.kit-level.feature {
-  color: var(--orange);
-  border-color: var(--orange);
+  background: color-mix(in srgb, var(--kind, var(--muted)) 13%, var(--surface));
+  color: color-mix(in srgb, var(--kind, var(--muted)) 85%, var(--ink));
 }
 .kit-uses {
   display: flex;

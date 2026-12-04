@@ -1,3 +1,4 @@
+import type { AssetKind } from '../../shared/assets'
 /**
  * Plotter's colour language: every kind of thing has a hue and a white line icon on a gradient tile, the same on every
  * page (a project is always red with its folder, a skill blue with its book), so what something is shows before it is
@@ -112,6 +113,9 @@ export const LOOK = {
   feature: { hue: HUE.amber, icon: ICON.feature },
   tokens: { hue: HUE.pink, icon: ICON.tokens }
 } satisfies Record<string, Look>
+
+/** each kind of asset in its hue: the library page, its picker and the Library menu */
+export const ASSET_LOOK: Record<AssetKind, Look> = { piece: LOOK.sprite, picture: LOOK.picture, sound: LOOK.sound, music: LOOK.music, voice: LOOK.voice }
 export type LookKey = keyof typeof LOOK
 
 export const hueStyle = (hue: string): CSSProperties => ({ '--kind': hue }) as CSSProperties

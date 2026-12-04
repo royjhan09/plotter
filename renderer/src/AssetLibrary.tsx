@@ -3,6 +3,7 @@ import { ART_STYLES, ASSET_KINDS, DEFAULT_SOUND, GAME_MOMENTS, isLicenceFile, li
 import type { Prototype } from '../../shared/prototype'
 import { playAsset, playSynth } from './sfx'
 import './assetLibrary.css'
+import { ASSET_LOOK, HueTab } from './hue'
 
 /**
  * The asset library beside a prototype: search it, pick a kind (pieces, pictures, sounds, music, voice) and drag what you
@@ -100,11 +101,11 @@ export function AssetsPanel({ proto, onClose, onPlace, onSounds, toast, startKin
         </button>
       </div>
       <input className="assets-search" type="search" autoFocus value={query} placeholder="Search: coin, door, jump…" aria-label="Search the library" onChange={(e) => setQuery(e.target.value)} />
-      <div className="assets-kinds" role="tablist">
+      <div className="assets-kinds" role="tablist" aria-label="Kinds">
         {ASSET_KINDS.map((k) => (
-          <button key={k.id} role="tab" aria-selected={kind === k.id} className={kind === k.id ? 'on' : ''} onClick={() => setKind(k.id)}>
+          <HueTab key={k.id} hue={ASSET_LOOK[k.id].hue} on={kind === k.id} onClick={() => setKind(k.id)}>
             {k.label}
-          </button>
+          </HueTab>
         ))}
       </div>
       {query.trim() && draws && (
