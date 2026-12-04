@@ -25,8 +25,8 @@ import { KitScope } from './kitScope'
 import { MapperAvatar, PointedChip, setPointed, useWorkflow, useWorkflowAsker, usePointed } from './Workflow'
 import { guestOfferIn } from '../../shared/workflow'
 import { TAKEAWAYS_ASK, TakeawaysIcon } from './Takeaways'
-import { FOLLOW_EVENT, NextStep, stepAiRoles, takePendingFollow, useFollowRun, type FollowAction, type FollowAsk } from './Follow'
-import { copyOf as wfCopyOf, moveRun, noteRun, waysOut, wayLabel, type FollowRun } from '../../shared/workflow'
+import { FOLLOW_EVENT, FollowOffers, NextStep, stepAiRoles, takePendingFollow, useFollowRun, type FollowAction, type FollowAsk } from './Follow'
+import { copyOf as wfCopyOf, moveRun, noteRun, offerStateRun, runPlace, waysOut, wayLabel, type FollowRun } from '../../shared/workflow'
 import { applyDecided, decidedIn, type Decision } from '../../shared/decisions'
 import { DecidedIcon, DecidedPanel } from './Decided'
 import { applyBoard, boardIn, type Board } from '../../shared/board'
@@ -1334,7 +1334,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
    * After the round, members who did not take part but may be needed are offered, never left out silently.
    */
   const GROUP_TURNS = 4
-  const memberTurn = async (roleId: string, by: string, note?: string): Promise<string> => {
+  const memberTurn = async (roleId: string, by: string, note?: string, check = false): Promise<string> => {
     const cur = chatRef.current
     const r = roleById(roleId)
     if (!cur || !r || !p.model) return ''
@@ -1365,7 +1365,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       }
       return chatRef.current?.messages.find((m) => m.id === msg.id)?.text ?? ''
     }
-    const hist = groupHistory(cur)
+    const hist = check ? stepSpan(cur) : groupHistory(cur)
     const reply: ChatMessage = { id: newId(), role: 'assistant', text: '', at: now, partial: true, speaker: roleId, speakerTo: by }
     const next: Chat = { ...cur, messages: [...cur.messages, reply], updatedAt: now }
     chatRef.current = next
@@ -1374,9 +1374,51 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     pendingRef.current = { requestId, chatId: next.id }
     setPending(pendingRef.current)
     const finished = new Promise<string>((resolve, reject) => waiters.current.set(requestId, { resolve, reject }))
-    await api.reply.send({ requestId, chatId: next.id, model: p.model.slug, effort: p.effort, history: hist, asRole: roleId, speakTo: by, ...(note ? { teamNote: note } : {}), ...(cur.follow ? { follow: { workflowId: cur.follow.workflowId, runId: cur.follow.runId } } : {}) })
+    await api.reply.send({ requestId, chatId: next.id, model: p.model.slug, effort: p.effort, history: hist, asRole: roleId, speakTo: by, ...(note ? { teamNote: note } : {}), ...(cur.follow ? { follow: { workflowId: cur.follow.workflowId, runId: cur.follow.runId, ...(check ? { check: true } : {}) } } : {}) })
     return finished
   }
+  /** What the Overseer reads when it checks: this step's span of the chat (from when it started, a few before), capped. */
+  const stepSpan = (c: Chat): HistoryItem[] => {
+    const run = fl.runRef.current
+    const since = run?.at ? (run.steps[run.at]?.startedAt ?? 0) : 0
+    const first = c.messages.findIndex((m) => m.at >= since)
+    return groupHistory({ ...c, messages: c.messages.slice(Math.max(0, (first < 0 ? c.messages.length : first) - 4)).slice(-30) })
+  }
+  /**
+   * The Overseer checks the step being followed (one turn as itself, told what done looks like): after "I think it's
+   * done" (claim: the user's words go first), Check, or a role that finished the work. Its verdict moves the run or not.
+   */
+  const checkStep = async (claim?: string): Promise<void> => {
+    const ov = roles.find((r) => r.builtin === 'overseer')
+    const cur = chatRef.current
+    if (!ov || !cur?.follow || pendingRef.current) return
+    if (claim) {
+      const next: Chat = { ...cur, messages: [...cur.messages, { id: newId(), role: 'user', text: claim, at: Date.now() }], updatedAt: Date.now() }
+      chatRef.current = next
+      setChat(next)
+      await api.chats.save(next)
+    }
+    setTeamBusy(true)
+    stepRound.current = true
+    try {
+      await memberTurn(ov.id, 'you', undefined, true)
+    } catch (e) {
+      toast(cleanError(e))
+    } finally {
+      stepRound.current = false
+      setTeamBusy(false)
+    }
+  }
+  const checkRef = useRef(checkStep)
+  checkRef.current = checkStep
+  // a role (or Plotter) finished a step's work and asked for a check: once the reply is in, the Overseer checks it
+  const askedAt = fl.run?.ask?.at
+  const checked = useRef(0)
+  useEffect(() => {
+    if (!askedAt || askedAt <= checked.current || pending || teamBusy) return
+    checked.current = askedAt
+    void checkRef.current()
+  }, [askedAt, pending, teamBusy])
   const runTagged = async (ask?: TeamAlso[]): Promise<void> => {
     if (!p.model) return
     teamStop.current = false
@@ -1528,20 +1570,37 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       return
     }
     if (a.kind === 'again') return void startFollow(id, run.copyId)
-    if (!c || !node) return
+    if (a.kind === 'offer') {
+      const o = run.offers?.find((x) => x.id === a.offerId)
+      if (!o || !c) return
+      void put(offerStateRun(run, o.id, a.take ? 'taken' : 'dropped'), { kind: 'offerState', runId: run.id, offerId: o.id, state: a.take ? 'taken' : 'dropped' })
+      if (!a.take) return
+      const on = o.nodeId ? c.nodes.find((n) => n.id === o.nodeId) : undefined
+      // a tip is added to its step at once; a change to steps or ways goes to the Workflow mapper, which edits the map
+      if (o.kind === 'tip' && on) return void api.workflow.apply(id, [{ op: 'update', copyId: c.id, nodeId: on.id, patch: { tips: [...(on.tips ?? []), { text: o.text }] } }]).catch((e) => toast(cleanError(e)))
+      const ask = `@Workflow ${o.text}${on ? ` (step "${on.label}")` : ''}`
+      return void (cur.guest?.workflowId === id ? say(ask) : callIn(ask))
+    }
+    const place = c ? runPlace(run, c) : {}
+    const label = place.detour?.label ?? node?.label
+    if (!c || !label) return
     const now = Date.now()
-    if (a.kind === 'note') return void put(noteRun(run, node.id, a.text, 'you', now), { kind: 'note', runId: run.id, text: a.text, by: 'you' })
+    if (a.kind === 'claim') return void checkStep(`I think "${label}" is done.`)
+    if (a.kind === 'check') return void checkStep(`How is "${label}" going?`)
+    if (a.kind === 'note') return void put(noteRun(run, run.at!, a.text, 'you', now), { kind: 'note', runId: run.id, text: a.text, by: 'you' })
     if (a.kind === 'off') {
       setDraft('Off the map: ')
       setTimeout(() => paneRef.current?.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus(), 30)
       return
     }
-    if (a.kind === 'do') return say(`Do "${node.label}".`)
-    if (a.kind === 'skip' && ways.length > 1) return say(`Skip "${node.label}". Which way on?`)
+    if (a.kind === 'do') return say(`Do "${label}".`)
+    if (a.kind === 'skip' && ways.length > 1) return say(`Skip "${label}". Which way on?`)
+    // a way is picked only where the Overseer judged the step done at a decision and left the way to the user
     const way = a.kind === 'way' ? ways.find((w) => w.edge.id === a.edgeId) : undefined
+    if (a.kind === 'way' && !way) return
     const state = a.kind === 'skip' ? 'skipped' : 'done'
     void put(moveRun(run, c, { state, ...(way ? { way: way.edge.id } : {}), now }), { kind: 'move', runId: run.id, state, ...(way ? { way: way.edge.id } : {}) }).then(() =>
-      say(state === 'skipped' ? `Skipped "${node.label}".` : `Done: "${node.label}"${way ? ` (${wayLabel(way)})` : ''}.`)
+      say(state === 'skipped' ? `Skipped "${label}".` : `Going on by "${wayLabel(way!)}".`)
     )
   }
   const ask = useCallback((text: string) => sendRef.current(text), [])
@@ -1826,7 +1885,12 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
               </div>
             ) : isClaude && !role ? <ClaudeBuddy size={84} /> : role ? <RoleBot identity={role.identity} replies={role.replies} size={72} className="hello-bot" /> : <MascotScene size={72}><SproutBot size={58} className="hello-bot" /></MascotScene>}
             <h2>{chat?.follow && fl.wf ? fl.wf.title : team ? 'Team chat' : role ? role.name : isClaude ? 'What shall we build?' : 'What shall we grow today?'}</h2>
-            {chat?.follow && fl.wf && fl.run && <NextStep wf={fl.wf} run={fl.run} roles={roles} busy={!!pending || teamBusy} onAct={followAct} />}
+            {chat?.follow && fl.wf && fl.run && (
+              <>
+                <FollowOffers run={fl.run} busy={!!pending || teamBusy} onAct={followAct} />
+                <NextStep wf={fl.wf} run={fl.run} roles={roles} busy={!!pending || teamBusy} onAct={followAct} />
+              </>
+            )}
             {team && (
               <div className="role-hello">
                 <p>{team.purpose}</p>
@@ -1977,7 +2041,12 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                 </div>
               ) : null
             })()}
-            {chat?.follow && fl.wf && fl.run && <NextStep wf={fl.wf} run={fl.run} roles={roles} busy={!!pending || teamBusy} onAct={followAct} />}
+            {chat?.follow && fl.wf && fl.run && (
+              <>
+                <FollowOffers run={fl.run} busy={!!pending || teamBusy} onAct={followAct} />
+                <NextStep wf={fl.wf} run={fl.run} roles={roles} busy={!!pending || teamBusy} onAct={followAct} />
+              </>
+            )}
             {team && teamBusy && !pending && !ccMember.current && <div className="team-status working">{team.mode === 'tag' ? (activity ?? 'Working out who this is for…') : 'Deciding who speaks next…'}</div>}
             {team && !teamBusy && teamDone && <div className="team-status">{teamDone}</div>}
             {team && !teamBusy && also.length > 0 && (

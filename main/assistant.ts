@@ -19,7 +19,7 @@ import { listTodos, saveTodo, TODO_MODEL_CAP, todoLine } from './todos'
 import { companyIdOf, getCompany, roleTeam } from '@private/main/company'
 import { getIdea, labCapture, noteIdea } from '@private/main/lab'
 import { memberLine } from './team'
-import { OWN_ROLE_TOOLS, ROLE_TOOL_INFO, type Kit, type RoleEntity, type RoleTool } from '../shared/api'
+import { OWN_ROLE_TOOLS, ROLE_TOOL_INFO, lockedRole, type Kit, type RoleEntity, type RoleTool } from '../shared/api'
 import { pythonTool } from './python'
 import { connectorTools } from './connectors'
 import { marketTools } from './marketChat'
@@ -524,7 +524,7 @@ const ROLE_PROMPT = (r: RoleEntity, companyId?: string): string =>
     teamLine(r, companyId),
     `Your tools: ${r.tools.length ? r.tools.map((t) => ROLE_TOOL_INFO[t].label).join(', ') : 'none (answer from what you know)'}.${r.skillIds?.length ? ' Your skills are in these instructions (a list to open from, or already open): follow the one that matches a job, as a professional follows their own practice.' : ''} Stay in this role in every reply. When asked for something outside it, say so in a line and help as far as the role allows, or say who or what would be better placed.`,
     // Plotter's own locked roles cannot be given tools, so they are not asked to wish for any
-    r.builtin === 'workflow-mapper' ? '' : wishLine(r)
+    lockedRole(r) ? '' : wishLine(r)
   ]
     .filter(Boolean)
     .join('\n')
@@ -660,7 +660,7 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
   const guestRole = req.guest?.id === 'workflow' && !lab ? workflowMapper() : undefined
   const base = guestRole ?? getRole(req.asRole ?? chat?.roleId)
   // Plotter's locked roles are used as they ship (a project does not change their tools)
-  const dep = base && base.builtin !== 'workflow-mapper' ? roleInProject(chat?.projectId, base.id) : undefined
+  const dep = base && !lockedRole(base) ? roleInProject(chat?.projectId, base.id) : undefined
   // in a project, the role uses the part of its own skills and tools the project picked (all of them if it picked none)
   const role =
     base && dep
@@ -917,10 +917,11 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
   }
   if (req.research) add('research', RESEARCH_INSTRUCTIONS)
   // a workflow being followed: where the chat is in it and what comes next (it changes: after the history)
-  const follow = req.follow && !lab ? followSetup(req.follow.workflowId, req.follow.runId, role?.id ?? 'plotter') : null
+  // a check: the Overseer judging the step, told what it is judging rather than where the work is
+  const follow = req.follow && !lab ? followSetup(req.follow.workflowId, req.follow.runId, role?.id ?? 'plotter', !!req.follow.check) : null
   if (follow) {
     add('follow', follow.guide)
-    add('follow-now', follow.note)
+    add(req.follow?.check ? 'follow-check' : 'follow-now', follow.note)
     use('follow', follow.tools)
   }
   // the Build chat's plan, and only the tools what it becomes needs
@@ -976,7 +977,7 @@ Use it as background, quietly.` })
  * Set-up parts that change between messages: sent after the history (as a note for this reply), not in the
  * instructions, so the fixed instructions and the history stay one cached prefix. Each is still measured by name.
  */
-const CHANGING_PARTS = new Set(['follow-now', 'skills-open', 'memory', 'project', 'side', 'team', 'build', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page', 'research', 'coder'])
+const CHANGING_PARTS = new Set(['follow-now', 'follow-check', 'skills-open', 'memory', 'project', 'side', 'team', 'build', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page', 'research', 'coder'])
 
 export async function reply(req: SendRequest, handlers: ConversationHandlers, signal: AbortSignal, lab?: LabReply): Promise<void> {
   const { parts, tools, webSearch, afterReply, role, team, chat } = await buildSetup(req, lab)

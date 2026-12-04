@@ -19546,6 +19546,87 @@ input.proto-insp-label::placeholder {
   border-radius: 10px;
 }
 
+.follow-fix {
+  color: #b7791f;
+  font-weight: 600;
+}
+/* the Overseer's word on the step: not yet (amber, what is missing), changed (its own violet), before this (quiet) */
+.follow-verdict {
+  --verdict: #5f3dc4;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--verdict) 8%, var(--surface));
+  border-left: 3px solid var(--verdict);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--type-sm);
+}
+.follow-verdict.not_yet {
+  --verdict: #e8a317;
+}
+.follow-verdict.done {
+  --verdict: var(--sand-strong);
+}
+.follow-verdict-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+}
+.follow-verdict-why {
+  color: var(--ink);
+}
+.follow-verdict ul {
+  margin: 0;
+  padding-left: 18px;
+}
+/* changes to the workflow itself the Overseer offered: made only on the user's OK */
+.follow-offers {
+  margin: 0 0 8px 44px;
+  padding: 8px 12px;
+  border: 1px dashed color-mix(in srgb, #5f3dc4 45%, var(--sand));
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.follow-offers-title {
+  font-size: var(--role-label);
+  font-weight: var(--role-label-weight);
+  color: var(--muted);
+}
+.follow-offer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--type-sm);
+}
+.follow-offer-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+}
+.follow-offer-kind {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: var(--type-2xs);
+  font-weight: 600;
+  background: color-mix(in srgb, #5f3dc4 12%, var(--surface));
+  color: #5f3dc4;
+}
+.follow-offer .btn,
+.follow-offer .link {
+  flex: none;
+  white-space: nowrap;
+}
+.hello .follow-offers {
+  width: min(520px, 100%);
+  margin: 16px auto 0;
+  text-align: left;
+}
+
 /* who works a step: faces in a row (You for a step done by hand) */
 .step-faces {
   display: inline-flex;
@@ -19586,6 +19667,69 @@ input.proto-insp-label::placeholder {
 }
 .wf-node.run-fade {
   opacity: 0.55;
+}
+.wf-node.run-now.run-notyet {
+  --quest: #e8a317;
+  border-color: #e8a317;
+}
+/* the Overseer judged the step not yet */
+.wf-run-notyet {
+  position: absolute;
+  right: -10px;
+  top: -10px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #e8a317;
+  color: #fff;
+  font-size: var(--type-xs);
+  font-weight: 800;
+  z-index: 3;
+}
+/* fix steps added for this run only, as dashed tags under the step they came from */
+.wf-run-fixes {
+  position: absolute;
+  left: 50%;
+  bottom: -12px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  z-index: 3;
+  pointer-events: none;
+}
+.wf-run-fix {
+  white-space: nowrap;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 1px 8px;
+  border: 1px dashed #5f3dc4;
+  border-radius: 999px;
+  background: var(--surface);
+  color: #5f3dc4;
+  font-size: var(--type-2xs);
+  font-weight: 600;
+}
+.wf-run-fix.now {
+  background: color-mix(in srgb, #5f3dc4 12%, var(--surface));
+}
+.wf-run-fix.done {
+  border-color: var(--leaf);
+  color: var(--leaf);
+}
+.wf-ins-verdict {
+  margin-right: 6px;
+  font-size: var(--type-2xs);
+  text-transform: uppercase;
+  color: #5f3dc4;
+}
+.wf-ins-verdict.not_yet {
+  color: #b7791f;
+}
+.wf-ins-verdict.done {
+  color: var(--leaf);
 }
 .wf-node.run-skip {
   opacity: 0.45;

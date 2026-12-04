@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyEdit, followNote, moveRun, newRun, noteRun, offMapRun, YOU, type Workflow, type WorkflowCopy } from './workflow'
+import { applyEdit, checkBrief, followNote, judgeRun, lastCheck, moveRun, newRun, noteRun, offerRun, offerStateRun, offMapRun, runStepId, YOU, type Workflow, type WorkflowCopy } from './workflow'
 
 const copy = (): WorkflowCopy => ({
   id: 'c1',
@@ -74,5 +74,61 @@ describe('following a workflow', () => {
     expect(w.copies[0]!.edges[0]!.tradeoff).toBe('slower')
     applyEdit(w, { op: 'edge', copyId: 'c1', edgeId: 'e1', patch: { tradeoff: '' } })
     expect(w.copies[0]!.edges[0]!.tradeoff).toBeUndefined()
+  })
+
+  it('an Overseer verdict moves the run on only when done, and keeps what is missing', () => {
+    const c = copy()
+    const r0 = { ...newRun('r1', c, 1), ask: { at: 2, by: 'r1', text: 'Drew it' } }
+    const held = judgeRun(r0, c, { verdict: 'not_yet', why: 'No sprite shown', missing: ['Show the sprite', ' '] }, 3, () => '9')
+    expect(held.at).toBe('s2')
+    expect(held.ask).toBeUndefined()
+    expect(lastCheck(held)).toMatchObject({ verdict: 'not_yet', missing: ['Show the sprite'] })
+    const on = judgeRun(held, c, { verdict: 'done', why: 'Shown and reads well', beforeNext: ['Decide the size'] }, 4, () => '9')
+    expect(on.at).toBe('s3')
+    expect(on.steps['s2']?.checks).toHaveLength(2)
+    // at a decision with no way given, it waits for the user's pick (the step is done, the run stays)
+    const wait = judgeRun(on, c, { verdict: 'done', why: 'Fine' }, 5, () => '9')
+    expect(wait.at).toBe('s3')
+    expect(wait.steps['s3']?.state).toBe('done')
+    expect(judgeRun(on, c, { verdict: 'done', why: 'Fine', way: 'e3' }, 5, () => '9').at).toBe('s4')
+  })
+  it('a fix step becomes current for this run only, and done goes back to the step it came from', () => {
+    const c = copy()
+    const r = judgeRun(newRun('r1', c, 1), c, { verdict: 'change', why: 'The palette is missing', detour: { label: 'Pick a palette', roles: [YOU], doneWhen: 'four colours chosen' } }, 2, () => '7')
+    expect(r.at).toBe('d7')
+    expect(r.detours?.[0]).toMatchObject({ label: 'Pick a palette', from: 's2', doneWhen: 'four colours chosen' })
+    expect(runStepId(r)).toBe('s2')
+    expect(c.nodes.find((n) => n.id === 'd7')).toBeUndefined()
+    const back = judgeRun(r, c, { verdict: 'done', why: 'Chosen' }, 3, () => '8')
+    expect(back.at).toBe('s2')
+    expect(back.steps['d7']?.state).toBe('done')
+    expect(back.steps['s2']?.state).toBe('doing')
+    // change by skipping ahead
+    const skip = judgeRun(newRun('r1', c, 1), c, { verdict: 'change', why: 'Art is already final', to: 's4' }, 2, () => '9')
+    expect(skip.at).toBe('s4')
+    expect(skip.steps['s2']?.state).toBe('skipped')
+  })
+  it('offers to change the workflow are kept once each, and taken or dropped by the user', () => {
+    let r = newRun('r1', copy(), 1)
+    r = offerRun(r, { text: 'Add a palette step', kind: 'step' }, 'o1')
+    r = offerRun(r, { text: 'add a palette step', kind: 'step' }, 'o2')
+    expect(r.offers).toHaveLength(1)
+    r = offerStateRun(r, 'o1', 'taken')
+    expect(r.offers?.[0]?.state).toBe('taken')
+  })
+  it('briefs the Overseer with the step, what done looks like, way ids and steps it can skip to', () => {
+    const w = wf()
+    const c = w.copies[0]!
+    c.nodes[1]!.doneWhen = 'a sprite shown that reads at 32px'
+    let r = noteRun(newRun('r1', c, 1), 's2', 'Used PixelLab', 'r1', 2)
+    r = judgeRun(r, c, { verdict: 'not_yet', why: 'Too blurry' }, 3, () => '9')
+    const brief = checkBrief(w, r, (id) => (id === 'r1' ? 'Artist' : id))
+    expect(brief).toContain('Done when: a sprite shown that reads at 32px.')
+    expect(brief).toContain('Note (Artist): Used PixelLab')
+    expect(brief).toContain('Your earlier check: not yet: Too blurry')
+    expect(brief).toContain('s4 "Polish in Aseprite"')
+    expect(brief.length).toBeLessThan(1200)
+    const at3 = moveRun(r, c, { state: 'done', now: 4 })
+    expect(checkBrief(w, at3, (id) => id)).toContain('e3 final → "Polish in Aseprite"')
   })
 })

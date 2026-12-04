@@ -53,7 +53,9 @@ import {
   type StepSlot,
   type WorkflowSummary,
   type WorkflowStage,
-  workflowStages
+  workflowStages,
+  runStepId,
+  type StepCheck
 } from '../../shared/workflow'
 
 /**
@@ -816,6 +818,8 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   // being followed in a chat: done steps ticked, the one you are on ringed, the ways on lit
   const { run } = useFollowRun(target.id, { ...(copy ? { copyId: copy.id } : {}) })
   const following = run && run.copyId === copy?.id && !run.endedAt ? run : null
+  // the map step the run is on (a fix step rings the step it came from)
+  const runAt = following ? runStepId(following) : null
   const roles = useContext(RolesContext)
   // while a step is dragged to a new place: the copy as it will be, so the others make room (null: as it is)
   const [preview, setPreview] = useState<WorkflowCopy | null>(null)
@@ -1630,7 +1634,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                 const reps = copy.nodes.find((n) => n.id === ed.from)?.measures?.repeats
                 const tip = p.tip
                 const lit = lights.touches(ed)
-                const runEdge = !following ? '' : following.steps[ed.from]?.way === ed.id || (following.steps[ed.from]?.state && following.steps[ed.from]?.state !== 'doing' && !following.steps[ed.from]?.way && following.steps[ed.to]) ? 'run-way' : following.at === ed.from ? 'run-next' : 'run-fade'
+                const runEdge = !following ? '' : following.steps[ed.from]?.way === ed.id || (following.steps[ed.from]?.state && following.steps[ed.from]?.state !== 'doing' && !following.steps[ed.from]?.way && following.steps[ed.to]) ? 'run-way' : runAt === ed.from ? 'run-next' : 'run-fade'
                 return (
                   <g key={ed.id} className={`wf-edge ${isBack ? 'back' : ''} ${d !== undefined ? 'enter' : ''} ${sel?.edge === ed.id ? 'sel' : ''} ${lit ? 'lit' : ''} ${runEdge}`} style={d !== undefined ? { ['--d' as string]: `${d}ms` } : undefined}>
                     <path className="wf-edge-line" d={p.d} {...(d !== undefined ? { pathLength: 1 } : {})} />
@@ -1735,7 +1739,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                 <div
                   key={n.id}
                   data-node={n.id}
-                  className={`wf-node kind-${n.kind} ${d !== undefined ? 'enter' : ''} ${pulse !== undefined && d === undefined ? 'pulse' : ''} ${sel?.node === n.id ? 'sel' : ''} ${picked === n.id ? 'picked' : ''} ${affected.has(n.id) ? `affected ${affected.get(n.id)!.gone ? 'gone' : ''}` : ''} ${n.pos ? 'pinned' : ''} ${pointedIds.has(n.id) ? 'pointed' : ''} ${questOf.has(n.id) ? `quest ${questOf.get(n.id)!.now ? 'quest-now' : ''}` : ''} ${cleared.has(n.id) ? 'quest-done' : ''} ${following ? (following.at === n.id ? 'run-now' : following.steps[n.id]?.state === 'done' ? 'run-done' : following.steps[n.id]?.state === 'skipped' ? 'run-skip' : 'run-fade') : ''}`}
+                  className={`wf-node kind-${n.kind} ${d !== undefined ? 'enter' : ''} ${pulse !== undefined && d === undefined ? 'pulse' : ''} ${sel?.node === n.id ? 'sel' : ''} ${picked === n.id ? 'picked' : ''} ${affected.has(n.id) ? `affected ${affected.get(n.id)!.gone ? 'gone' : ''}` : ''} ${n.pos ? 'pinned' : ''} ${pointedIds.has(n.id) ? 'pointed' : ''} ${questOf.has(n.id) ? `quest ${questOf.get(n.id)!.now ? 'quest-now' : ''}` : ''} ${cleared.has(n.id) ? 'quest-done' : ''} ${following ? (runAt === n.id ? `run-now ${following.steps[n.id]?.checks?.at(-1)?.verdict === 'not_yet' ? 'run-notyet' : ''}` : following.steps[n.id]?.state === 'done' ? 'run-done' : following.steps[n.id]?.state === 'skipped' ? 'run-skip' : 'run-fade') : ''}`}
                   style={{ transform: `translate(${p.x}px, ${p.y}px)`, ...(d !== undefined ? { ['--d' as string]: `${d}ms` } : pulse !== undefined ? { ['--d' as string]: `${pulse}ms` } : {}) }}
                   onPointerDown={(e) => onNodeDown(e, n)}
                   onPointerEnter={() => setHover(n.id)}
@@ -1754,8 +1758,25 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                       ✓
                     </span>
                   )}
-                  {following?.at === n.id && <span className="wf-quest-ring" aria-hidden="true" />}
-                  {following && following.at !== n.id && following.steps[n.id]?.state === 'done' && (
+                  {following && runAt === n.id && <span className="wf-quest-ring" aria-hidden="true" />}
+                  {following && runAt === n.id && following.steps[n.id]?.checks?.at(-1)?.verdict === 'not_yet' && (
+                    <span className="wf-run-notyet" title={`Not yet: ${following.steps[n.id]!.checks!.at(-1)!.why}`}>
+                      !
+                    </span>
+                  )}
+                  {following?.detours?.some((x) => x.from === n.id) && (
+                    <span className="wf-run-fixes">
+                      {following.detours
+                        .filter((x) => x.from === n.id)
+                        .slice(-2)
+                        .map((x) => (
+                          <span key={x.id} className={`wf-run-fix ${following.at === x.id ? 'now' : following.steps[x.id]?.state === 'done' ? 'done' : ''}`} title="A fix step for this run only">
+                            + Fix: {x.label}
+                          </span>
+                        ))}
+                    </span>
+                  )}
+                  {following && runAt !== n.id && following.steps[n.id]?.state === 'done' && (
                     <span className="wf-run-check" aria-hidden="true">
                       ✓
                     </span>
@@ -1891,7 +1912,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
               Fit all
             </button>
           </div>
-          {selNode && <Inspector key={`${selNode.id}-${sel?.tab ?? ''}-${selNode.label}`} node={selNode} copy={copy} isPlan={isPlan} onAskIdeas={canAsk ? () => askIdeas(`Ideas for "${selNode.label}": `) : undefined} onTry={(idea) => tryIdea(selNode.id, idea)} onFocusIdea={(ideaId) => setSel({ node: selNode.id, tab: 'ideas', idea: ideaId })} {...(sel?.tab ? { startTab: sel.tab } : {})} {...(sel?.idea ? { focusIdea: sel.idea } : {})} onApply={(patch) => void apply([{ op: 'update', copyId: copy.id, nodeId: selNode.id, patch }])} onRemove={() => (void apply([{ op: 'remove', copyId: copy.id, nodeId: selNode.id }]), setSel(null))} onUnpin={() => void apply([{ op: 'move', copyId: copy.id, nodeId: selNode.id, pos: null }])} onClose={() => setSel(null)} {...(following ? { run: { notes: following.steps[selNode.id]?.notes ?? [], here: following.at === selNode.id, go: () => void api.workflow.follow(wf.id, { kind: 'move', runId: following.id, to: selNode.id }) } } : {})} />}
+          {selNode && <Inspector key={`${selNode.id}-${sel?.tab ?? ''}-${selNode.label}`} node={selNode} copy={copy} isPlan={isPlan} onAskIdeas={canAsk ? () => askIdeas(`Ideas for "${selNode.label}": `) : undefined} onTry={(idea) => tryIdea(selNode.id, idea)} onFocusIdea={(ideaId) => setSel({ node: selNode.id, tab: 'ideas', idea: ideaId })} {...(sel?.tab ? { startTab: sel.tab } : {})} {...(sel?.idea ? { focusIdea: sel.idea } : {})} onApply={(patch) => void apply([{ op: 'update', copyId: copy.id, nodeId: selNode.id, patch }])} onRemove={() => (void apply([{ op: 'remove', copyId: copy.id, nodeId: selNode.id }]), setSel(null))} onUnpin={() => void apply([{ op: 'move', copyId: copy.id, nodeId: selNode.id, pos: null }])} onClose={() => setSel(null)} {...(following ? { run: { notes: following.steps[selNode.id]?.notes ?? [], checks: following.steps[selNode.id]?.checks ?? [], here: runAt === selNode.id, go: () => void api.workflow.follow(wf.id, { kind: 'move', runId: following.id, to: selNode.id }) } } : {})} />}
           {selEdge && (
             <div className="wf-float wf-edgebar">
               <input
@@ -1918,7 +1939,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
 }
 
 /** One step in full: what it is, about how long, how much and how good, and the ideas for it. */
-function Inspector({ node, copy, isPlan = false, startTab = 'details', focusIdea, onApply, onRemove, onUnpin, onClose, onTry, onFocusIdea, onAskIdeas, run }: { node: WorkflowNode; copy?: WorkflowCopy; isPlan?: boolean; startTab?: 'details' | 'ideas'; focusIdea?: string; onApply: (patch: Partial<WorkflowNode>) => void; onRemove: () => void; onUnpin?: () => void; onClose: () => void; onTry?: (idea: WorkflowIdea) => void; onFocusIdea?: (ideaId: string) => void; onAskIdeas?: (() => void) | undefined; run?: { notes: { text: string; at: number; by: string }[]; here: boolean; go: () => void } }): React.JSX.Element {
+function Inspector({ node, copy, isPlan = false, startTab = 'details', focusIdea, onApply, onRemove, onUnpin, onClose, onTry, onFocusIdea, onAskIdeas, run }: { node: WorkflowNode; copy?: WorkflowCopy; isPlan?: boolean; startTab?: 'details' | 'ideas'; focusIdea?: string; onApply: (patch: Partial<WorkflowNode>) => void; onRemove: () => void; onUnpin?: () => void; onClose: () => void; onTry?: (idea: WorkflowIdea) => void; onFocusIdea?: (ideaId: string) => void; onAskIdeas?: (() => void) | undefined; run?: { notes: { text: string; at: number; by: string }[]; checks: StepCheck[]; here: boolean; go: () => void } }): React.JSX.Element {
   const roles = useContext(RolesContext).filter((r) => !r.builtin && !r.retired)
   // the step's details, and its ideas on a tab of their own
   const [tab, setTab] = useState<'details' | 'ideas'>(startTab)
@@ -1928,7 +1949,7 @@ function Inspector({ node, copy, isPlan = false, startTab = 'details', focusIdea
     if (focusIdea) cardRef.current?.querySelector(`[data-idea="${focusIdea}"]`)?.scrollIntoView({ block: 'nearest' })
   }, [focusIdea])
   const m = node.measures ?? {}
-  const text = (k: 'label' | 'who' | 'tool' | 'note', v: string): void => {
+  const text = (k: 'label' | 'who' | 'tool' | 'note' | 'doneWhen', v: string): void => {
     if ((node[k] ?? '') !== v.trim()) onApply({ [k]: v.trim() } as Partial<WorkflowNode>)
   }
   const measure = (patch: Partial<WorkflowMeasures>): void => {
@@ -2040,16 +2061,27 @@ function Inspector({ node, copy, isPlan = false, startTab = 'details', focusIdea
           ))}
         </div>
       )}
+      {node.kind !== 'start' && node.kind !== 'end' && (
+        <label className="wf-ins-wide">
+          Done when
+          <input defaultValue={node.doneWhen ?? ''} placeholder="e.g. post drafted, under 100 words" onBlur={(e) => text('doneWhen', e.target.value)} />
+        </label>
+      )}
       <label className="wf-ins-wide">
         Note
         <textarea rows={2} defaultValue={node.note ?? ''} onBlur={(e) => text('note', e.target.value)} />
       </label>
       {run && (
         <div className="wf-ins-wide wf-ins-run">
-          {run.notes.length > 0 && <span className="wf-ins-lab">While doing it</span>}
-          {run.notes.map((x) => (
-            <p key={x.at}>{x.text}</p>
-          ))}
+          {run.notes.length + run.checks.length > 0 && <span className="wf-ins-lab">While doing it</span>}
+          {[...run.notes.map((x) => ({ at: x.at, text: x.text })), ...run.checks.map((k) => ({ at: k.at, verdict: k.verdict, text: [k.why, ...(k.missing ?? [])].join(' · ') }))]
+            .sort((a, b) => a.at - b.at)
+            .map((x) => (
+              <p key={x.at}>
+                {'verdict' in x && <b className={`wf-ins-verdict ${x.verdict}`}>{x.verdict === 'done' ? 'Done' : x.verdict === 'not_yet' ? 'Not yet' : 'Changed'}</b>}
+                {x.text}
+              </p>
+            ))}
           {!run.here && (
             <button className="btn small" onClick={run.go}>
               Go here

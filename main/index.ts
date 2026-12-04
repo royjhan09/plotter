@@ -231,11 +231,12 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   // dev measurements only (the browser-mode server): token use per ChatGPT call
   'debug:usage': () => (BROWSER_ONLY ? usageLog : []),
   // dev measurements only: what a ChatGPT message in this chat is set up with, part by part (characters)
-  // workflowId: as the Workflow mapper (a guest in the chat) is set up on that workflow
-  'debug:setup': async (chatId: string, part?: string, workflowId?: string) => {
+  // workflowId: as the Workflow mapper (a guest in the chat) is set up on that workflow; check: as the Overseer checking its step
+  'debug:setup': async (chatId: string, part?: string, workflowId?: string, check?: boolean) => {
     if (!BROWSER_ONLY) return null
     const follow = getChat(String(chatId ?? ''))?.follow
-    const { parts, tools } = await buildSetup({ requestId: 'measure', chatId: String(chatId ?? ''), model: '', effort: '', history: [], ...(workflowId ? { guest: { id: 'workflow' as const, workflowId: String(workflowId) } } : {}), ...(follow ? { follow: { workflowId: follow.workflowId, runId: follow.runId } } : {}) })
+    const overseer = check ? listRoles().find((r) => r.builtin === 'overseer') : undefined
+    const { parts, tools } = await buildSetup({ requestId: 'measure', chatId: String(chatId ?? ''), model: '', effort: '', history: [], ...(overseer ? { asRole: overseer.id } : {}), ...(workflowId ? { guest: { id: 'workflow' as const, workflowId: String(workflowId) } } : {}), ...(follow ? { follow: { workflowId: follow.workflowId, runId: follow.runId, ...(check ? { check: true } : {}) } } : {}) })
     // one part's whole text, to check what it says
     if (part) return parts.filter((p) => p.name === part).map((p) => p.text).join('\n\n')
     const byPack = new Map<string, { tools: number; chars: number }>()

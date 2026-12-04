@@ -801,8 +801,13 @@ export interface RoleIdentity {
 
 /** The Workflow mapper's look: it ships with Plotter, so its face is right before the roles have loaded. */
 export const MAPPER_IDENTITY: RoleIdentity = { color: '#2f9e44', hat: 'none', eyes: 'square', neck: 'none', hand: 'chart' }
+/** The Overseer's look, known before roles load (it judges steps while a workflow is followed). */
+export const OVERSEER_IDENTITY: RoleIdentity = { color: '#5f3dc4', hat: 'none', eyes: 'monocle', neck: 'tie', hand: 'magnifier' }
 
 /** A ChatGPT chat with a job: who it is, what it is responsible for, and which tools it gets. */
+/** Plotter's own roles that ship as they are and cannot be changed, combined or given tools. */
+export const lockedRole = (r: { builtin?: string } | undefined): boolean => r?.builtin === 'workflow-mapper' || r?.builtin === 'overseer'
+
 export interface RoleEntity {
   id: string
   name: string
@@ -837,7 +842,7 @@ export interface RoleEntity {
   /** Retired (combined into another role): hidden from the lists, its old chats keep its look. */
   retired?: boolean
   /** One of Plotter's own roles, made for you: the Recruiter (yours to edit), the Workflow mapper (locked). */
-  builtin?: 'recruiter' | 'workflow-mapper'
+  builtin?: 'recruiter' | 'workflow-mapper' | 'overseer'
   createdAt: number
   updatedAt: number
 }
@@ -1425,8 +1430,8 @@ export interface SendRequest {
   guest?: { id: 'workflow'; workflowId: string; copyId?: string; own?: boolean }
   /** Plotter answers in a chat the Workflow mapper is in: the diagram it can read (opened on demand). */
   diagram?: { workflowId: string; copyId?: string }
-  /** The chat is following a workflow: where it is goes with the reply, and its follow tools. */
-  follow?: { workflowId: string; runId: string }
+  /** The chat is following a workflow: where it is goes with the reply, and its follow tools. check: the Overseer judging the step. */
+  follow?: { workflowId: string; runId: string; check?: boolean }
   /** Plotter answers in a chat Claude Code is in (it builds in this folder). */
   coder?: { folder: string }
 }

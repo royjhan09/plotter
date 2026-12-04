@@ -113,6 +113,8 @@ export interface WorkflowNode {
   roles?: string[]
   /** Ways to do it well, each for its situation. */
   tips?: StepTip[]
+  /** What shows it is done: a result that can be checked ("Post drafted, under 100 words"), not an activity. */
+  doneWhen?: string
   tool?: string
   note?: string
   measures?: WorkflowMeasures
@@ -214,6 +216,18 @@ export const LOG_CAP = 400
 
 // ---------------------------------------------------------------- following a workflow while doing the work
 
+/** The Overseer's verdict on a step: done, not yet (what is missing), or done but the plan should change. */
+export type Verdict = 'done' | 'not_yet' | 'change'
+
+export interface StepCheck {
+  verdict: Verdict
+  why: string
+  missing?: string[]
+  /** What to sort out before the next step. */
+  beforeNext?: string[]
+  at: number
+}
+
 /** One step as it went while following. */
 export interface FollowStep {
   state: 'doing' | 'done' | 'skipped'
@@ -223,6 +237,26 @@ export interface FollowStep {
   way?: string
   /** Notes written while doing it (by you or the role that answered). */
   notes?: { text: string; at: number; by: string }[]
+  /** The Overseer's checks of it, oldest first. */
+  checks?: StepCheck[]
+}
+
+/** A fix step for this run only (the map is not changed): once judged done, the run goes back to the step it came from. */
+export interface Detour {
+  id: string
+  label: string
+  roles?: string[]
+  doneWhen?: string
+  from: string
+}
+
+/** A change to the workflow itself the Overseer suggests from what really happened: never made without the user. */
+export interface MapOffer {
+  id: string
+  text: string
+  kind: 'tip' | 'step' | 'way' | 'skip'
+  nodeId?: string
+  state: 'open' | 'taken' | 'dropped'
 }
 
 /** Following one copy of a workflow in a chat: where you are, how each step went, what was done off the map. */
@@ -232,10 +266,29 @@ export interface FollowRun {
   chatId?: string
   startedAt: number
   endedAt?: number
-  /** The step you are on (null: finished or not started). */
+  /** The step (or detour) you are on (null: finished or not started). */
   at: string | null
+  /** Steps and detours by id. */
   steps: Record<string, FollowStep>
   offMap: { text: string; at: number; after?: string }[]
+  detours?: Detour[]
+  offers?: MapOffer[]
+  /** A role finished the work of what the run is on and asked the Overseer to check it (cleared by a check or a move). */
+  ask?: { at: number; by: string; text?: string }
+}
+
+/** The Overseer's judgement as its tool gives it. */
+export interface Judgement {
+  verdict: Verdict
+  why: string
+  missing?: string[]
+  beforeNext?: string[]
+  /** At a decision (or to reroute): the way to go on by. */
+  way?: string
+  /** Reroute: skip ahead to this step. */
+  to?: string
+  /** A fix step for this run only. */
+  detour?: { label: string; roles?: string[]; doneWhen?: string }
 }
 
 /** A change to a run, from the Next step card, the diagram or the reply's follow tools. */
@@ -244,11 +297,18 @@ export type FollowChange =
   | { kind: 'move'; runId: string; state?: 'done' | 'skipped'; way?: string; to?: string }
   | { kind: 'note'; runId: string; text: string; by: string; nodeId?: string }
   | { kind: 'off'; runId: string; text: string }
+  | { kind: 'judge'; runId: string; judgement: Judgement }
+  | { kind: 'ask'; runId: string; by: string; text?: string }
+  | { kind: 'offer'; runId: string; text: string; offer: MapOffer['kind']; nodeId?: string }
+  | { kind: 'offerState'; runId: string; offerId: string; state: 'taken' | 'dropped' }
   | { kind: 'end'; runId: string }
 
 export const RUN_CAP = 20
 const NOTES_PER_STEP = 30
 const OFF_MAP_CAP = 60
+const CHECKS_PER_STEP = 12
+const DETOUR_CAP = 20
+const OFFER_CAP = 30
 
 /** The ways out of a step, with where each goes. */
 export function waysOut(c: WorkflowCopy, nodeId: string): { edge: WorkflowEdge; to: WorkflowNode }[] {
@@ -272,16 +332,34 @@ export function newRun(id: string, c: WorkflowCopy, now: number, chatId?: string
   return { id, copyId: c.id, ...(chatId ? { chatId } : {}), startedAt: now, at: first?.id ?? null, steps: first ? { [first.id]: { state: 'doing', startedAt: now } } : {}, offMap: [] }
 }
 
+/** What the run is on: a step of the map, or a detour (with the step it came from). */
+export function runPlace(run: FollowRun, c: WorkflowCopy): { node?: WorkflowNode; detour?: Detour; from?: WorkflowNode } {
+  if (!run.at) return {}
+  const detour = run.detours?.find((d) => d.id === run.at)
+  if (detour) return { detour, from: c.nodes.find((n) => n.id === detour.from) }
+  return { node: c.nodes.find((n) => n.id === run.at) }
+}
+
+/** The map step the run is on or came from (a detour's own step), for the diagram's ring. */
+export const runStepId = (run: FollowRun): string | null => run.detours?.find((d) => d.id === run.at)?.from ?? run.at
+
+/** The latest check of what the run is on. */
+export const lastCheck = (run: FollowRun): StepCheck | undefined => (run.at ? run.steps[run.at]?.checks?.at(-1) : undefined)
+
 /**
  * Moves a run on: the step it is on is done or skipped (by a way out when given), and it goes to that way's step, the
- * only way out, or a step picked (to: go there freely). Reaching End (or nowhere left) finishes it.
+ * only way out, or a step picked (to: go there freely). Reaching End (or nowhere left) finishes it. On a detour, done
+ * or skipped goes back to the step it came from.
  */
 export function moveRun(run: FollowRun, c: WorkflowCopy, m: { state?: 'done' | 'skipped'; way?: string; to?: string; now: number }): FollowRun {
   const next: FollowRun = clone(run)
+  delete next.ask
   const cur = next.at
   if (cur && m.state) next.steps[cur] = { ...(next.steps[cur] ?? { state: 'doing' }), state: m.state, doneAt: m.now, ...(m.way ? { way: m.way } : {}) }
+  const detour = next.detours?.find((d) => d.id === cur)
   let to: string | undefined = m.to && c.nodes.some((n) => n.id === m.to) ? m.to : undefined
-  if (!to && cur && m.state) {
+  if (!to && detour && m.state) to = detour.from
+  else if (!to && cur && m.state) {
     const ways = waysOut(c, cur)
     to = (m.way ? ways.find((w) => w.edge.id === m.way) : ways.length === 1 ? ways[0] : undefined)?.to.id
   }
@@ -300,6 +378,38 @@ export function moveRun(run: FollowRun, c: WorkflowCopy, m: { state?: 'done' | '
   return next
 }
 
+/**
+ * The Overseer's judgement on what the run is on: kept with it, and the run follows it. Done moves on (by its way at a
+ * decision; a decision with no way given waits for the user's pick); not yet stays; change reroutes this run (another
+ * way, a skip ahead) or puts a fix step in front (a detour). The map itself never changes here.
+ */
+export function judgeRun(run: FollowRun, c: WorkflowCopy, j: Judgement, now: number, newId: () => string): FollowRun {
+  const at = run.at
+  if (!at) return run
+  const list = (v?: string[]): string[] | undefined => (v?.length ? v.map((x) => x.trim().slice(0, 200)).filter(Boolean).slice(0, 8) : undefined)
+  const check: StepCheck = { verdict: j.verdict, why: j.why.trim().slice(0, 600), ...(list(j.missing) ? { missing: list(j.missing)! } : {}), ...(list(j.beforeNext) ? { beforeNext: list(j.beforeNext)! } : {}), at: now }
+  let next: FollowRun = clone(run)
+  delete next.ask
+  const st = next.steps[at] ?? { state: 'doing' as const }
+  st.checks = [...(st.checks ?? []), check].slice(-CHECKS_PER_STEP)
+  next.steps[at] = st
+  const ways = runPlace(next, c).node ? waysOut(c, at) : []
+  const way = j.way ? ways.find((w) => w.edge.id === j.way) : undefined
+  if (j.verdict === 'done') return moveRun(next, c, { state: 'done', ...(way ? { way: way.edge.id } : {}), now })
+  if (j.verdict === 'not_yet') return next
+  if (j.detour?.label.trim()) {
+    const from = runStepId(next) ?? at
+    const d: Detour = { id: `d${newId()}`, label: j.detour.label.trim().slice(0, 80), ...(j.detour.roles?.length ? { roles: j.detour.roles } : {}), ...(j.detour.doneWhen?.trim() ? { doneWhen: j.detour.doneWhen.trim().slice(0, 300) } : {}), from }
+    next.detours = [...(next.detours ?? []), d].slice(-DETOUR_CAP)
+    next.at = d.id
+    next.steps[d.id] = { state: 'doing', startedAt: now }
+    return next
+  }
+  if (j.to && c.nodes.some((n) => n.id === j.to)) next = moveRun(next, c, { state: 'skipped', to: j.to, now })
+  else if (way) next = moveRun(next, c, { state: 'done', way: way.edge.id, now })
+  return next
+}
+
 export function noteRun(run: FollowRun, nodeId: string, text: string, by: string, now: number): FollowRun {
   const next: FollowRun = clone(run)
   const st = next.steps[nodeId] ?? { state: 'doing' as const }
@@ -314,11 +424,43 @@ export function offMapRun(run: FollowRun, text: string, now: number): FollowRun 
   return next
 }
 
+/** An offer to change the workflow itself (the same text twice is kept once). */
+export function offerRun(run: FollowRun, o: { text: string; kind: MapOffer['kind']; nodeId?: string }, id: string): FollowRun {
+  const text = o.text.trim().slice(0, 400)
+  if (!text || run.offers?.some((x) => x.text.toLowerCase() === text.toLowerCase())) return run
+  const next: FollowRun = clone(run)
+  next.offers = [...(next.offers ?? []), { id, text, kind: o.kind, ...(o.nodeId ? { nodeId: o.nodeId } : {}), state: 'open' as const }].slice(-OFFER_CAP)
+  return next
+}
+
+export function offerStateRun(run: FollowRun, offerId: string, state: 'taken' | 'dropped'): FollowRun {
+  const next: FollowRun = clone(run)
+  next.offers = (next.offers ?? []).map((o) => (o.id === offerId ? { ...o, state } : o))
+  return next
+}
+
 /** A way's words as a choice: its situation, or the step it goes to. */
 export const wayLabel = (w: { edge: WorkflowEdge; to: WorkflowNode }): string => w.edge.label || w.to.label
 
-/** How to guide a chat that follows a workflow: fixed, so it is sent with the cached instructions (followNote says where it is). */
-export const FOLLOW_GUIDE = 'Guide the user through this step in a short reply that ends with the choice in front of them (the chips under the chat offer the ways on, Skip and Something else). When the step is yours or another AI role\'s, offer to do it and do it once they say yes. The user’s chips record themselves (a message like "Done: …", "Skipped …" or "Off the map: …" is already recorded, and Now is where they are). Otherwise record progress with follow_step when a step gets done or skipped in the chat (which way), follow_note for something worth keeping about this step, and follow_off when the user does something the map does not have: that is fine, never steer them back; offer to add it as a step when it looks like it belongs.'
+/** How a role works a step of a followed workflow: fixed, so it is sent with the cached instructions (followNote says where it is). */
+export const FOLLOW_GUIDE = 'Guide the user through this step in a short reply that ends with the choice in front of them. When the step is yours or another AI role\'s, offer to do it and do it once they say yes. You never decide a step is done: that is the Overseer\'s call, made against what done looks like and what really happened. When you have finished the work of a step, show what you made and call step_finished (with any doubt you have); the Overseer then checks it. Keep something worth remembering about this step with follow_note, and record with follow_off what the user does that the map does not have: that is fine, never steer them back.'
+
+/** How the Overseer judges: fixed, so it is cached (checkBrief says what it is judging). */
+export const OVERSEER_GUIDE = `You are checking a step of a workflow the user is following. Judge it against what done looks like and the evidence in this chat (what was made and shown, numbers, files, what the user said), never on a claim that it is done; when the evidence is not in the chat, say what you need to see. Then record your verdict with judge_step:
+- done: it meets what done looks like (or the user is satisfied and nothing important is missing). At a decision, give the way to go on by when the chat settled it. Name in before_next anything to sort out before the next step (a risk, something to prepare).
+- not_yet: say exactly what is missing or wrong in missing, and how to get there; the step stays.
+- change: the project does not fit the plan here, as happens in practice: reroute this run with way (another way) or to (skip ahead to a step), or put a fix step in front with detour (label, who works it, done_when). The workflow itself is not changed by this.
+When what really happened should change the workflow for next time (a tip that worked, a missing step, a way that does not fit), offer it with offer_map_change: the user decides.
+Reply in a few short sentences: the verdict first, then why, then the one next move. Do not do the work yourself.`
+
+/** One step's line for a brief: its kind, who works it, tool and what done looks like. */
+function stepBrief(n: WorkflowNode | { label: string; roles?: string[]; doneWhen?: string; kind?: WorkflowNodeKind; tool?: string; who?: string }, roleName: (id: string) => string): string {
+  const doers = (n.roles ?? []).map((r) => (r === YOU ? 'the user, by hand' : roleName(r)))
+  const kind = n.kind === 'decision' ? ' (a decision)' : n.kind === 'manual' ? ' (done by hand)' : n.kind === 'wait' ? ' (waiting)' : ''
+  return `"${n.label}"${kind}. Done by: ${doers.length ? doers.join(', ') : 'Plotter'}${n.who ? `, with ${n.who}` : ''}${n.tool ? `. Tool: ${n.tool}` : ''}.${n.doneWhen ? ` Done when: ${n.doneWhen}.` : ''}`
+}
+
+const checkLine = (k: StepCheck): string => `${k.verdict === 'done' ? 'done' : k.verdict === 'not_yet' ? 'not yet' : 'change'}: ${k.why}${k.missing?.length ? ` Missing: ${k.missing.join('; ')}.` : ''}`
 
 /**
  * What a chat following a workflow is told each reply: where it is and what comes next, never the whole map (it is
@@ -327,27 +469,69 @@ export const FOLLOW_GUIDE = 'Guide the user through this step in a short reply t
 export function followNote(wf: Workflow, run: FollowRun, roleName: (id: string) => string): string {
   const c = copyOf(wf, run.copyId)
   if (!c) return ''
-  const name = (id: string): string => c.nodes.find((n) => n.id === id)?.label ?? id
+  const name = (id: string): string => c.nodes.find((n) => n.id === id)?.label ?? run.detours?.find((d) => d.id === id)?.label ?? id
   const done = Object.entries(run.steps).filter(([, s]) => s.state === 'done' || s.state === 'skipped').map(([id, s]) => `${name(id)}${s.state === 'skipped' ? ' (skipped)' : ''}`)
   const lines = [`You are following the workflow "${wf.title}"${wf.goal ? ` (goal: ${wf.goal})` : ''} with the user${c.name && wf.copies.length > 1 ? `, its version "${c.name}"` : ''}.`]
   if (done.length) lines.push(`Done so far: ${done.slice(-12).join(', ')}${done.length > 12 ? ` and ${done.length - 12} before` : ''}.`)
-  const node = run.at ? c.nodes.find((n) => n.id === run.at) : undefined
-  if (!node) {
+  const { node, detour, from } = runPlace(run, c)
+  if (!node && !detour) {
     lines.push('It is finished. Help with what the user asks; if they want to go again, they can start it again.')
     return lines.join('\n')
   }
-  const doers = (node.roles ?? []).map((r) => (r === YOU ? 'the user, by hand' : roleName(r)))
-  lines.push(`Now: "${node.label}"${node.kind === 'decision' ? ' (a decision)' : node.kind === 'manual' ? ' (done by hand)' : node.kind === 'wait' ? ' (waiting)' : ''}. Done by: ${doers.length ? doers.join(', ') : 'Plotter (you)'}${node.who ? `, with ${node.who}` : ''}${node.tool ? `. Tool: ${node.tool}` : ''}.`)
-  if (node.note) lines.push(`About it: ${node.note}`)
-  for (const t of (node.tips ?? []).slice(0, 5)) lines.push(`Tip: ${t.text}${t.when ? ` (when ${t.when})` : ''}${t.source ? ` [from ${t.source.title}]` : ''}`)
-  const notes = run.steps[node.id]?.notes ?? []
-  for (const n of notes.slice(-3)) lines.push(`Note on it so far: ${n.text}`)
-  const ways = waysOut(c, node.id)
-  if (ways.length > 1) lines.push(`Ways on: ${ways.map((w) => `${wayLabel(w)} → "${w.to.label}"${w.edge.tradeoff ? ` (gives up: ${w.edge.tradeoff})` : ''}`).join('; ')}.`)
-  else if (ways.length === 1) {
-    const after = waysOut(c, ways[0]!.to.id)[0]?.to
-    lines.push(`Next: "${ways[0]!.to.label}"${after ? `, then "${after.label}"` : ''}.`)
-  } else lines.push('This is the last step.')
+  if (detour) lines.push(`Now, a fix step for this run only (the Overseer added it; back to "${from?.label ?? detour.from}" after): ${stepBrief(detour, roleName)}`)
+  else lines.push(`Now: ${stepBrief(node!, roleName)}`)
+  const step = node ?? from
+  if (node?.note) lines.push(`About it: ${node.note}`)
+  for (const t of (node?.tips ?? []).slice(0, 5)) lines.push(`Tip: ${t.text}${t.when ? ` (when ${t.when})` : ''}${t.source ? ` [from ${t.source.title}]` : ''}`)
+  // what the Overseer said to sort out first, on the step this one came after
+  const before = Object.values(run.steps).filter((s) => s.state === 'done').sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0))[0]?.checks?.at(-1)?.beforeNext
+  if (before?.length && !detour) lines.push(`Before this step, the Overseer asked to sort out: ${before.join('; ')}.`)
+  const k = lastCheck(run)
+  if (k) lines.push(`The Overseer's last check of it: ${checkLine(k)}`)
+  for (const n of (run.at ? (run.steps[run.at]?.notes ?? []) : []).slice(-3)) lines.push(`Note on it so far: ${n.text}`)
+  if (step && !detour) {
+    const ways = waysOut(c, step.id)
+    if (ways.length > 1) lines.push(`Ways on: ${ways.map((w) => `${wayLabel(w)} → "${w.to.label}"${w.edge.tradeoff ? ` (gives up: ${w.edge.tradeoff})` : ''}`).join('; ')}.`)
+    else if (ways.length === 1) {
+      const after = waysOut(c, ways[0]!.to.id)[0]?.to
+      lines.push(`Next: "${ways[0]!.to.label}"${after ? `, then "${after.label}"` : ''}.`)
+    } else lines.push('This is the last step.')
+  }
+  return lines.join('\n')
+}
+
+/**
+ * What the Overseer is told when it checks: the step in full with what done looks like, how it went (notes, earlier
+ * checks, detours), what the user did off the map, and the next step with what done looks like there, so it can say
+ * what to prepare. Sent after the history (it changes); the history itself is capped to this step's span.
+ */
+export function checkBrief(wf: Workflow, run: FollowRun, roleName: (id: string) => string): string {
+  const c = copyOf(wf, run.copyId)
+  if (!c) return ''
+  const { node, detour, from } = runPlace(run, c)
+  const name = (id: string): string => c.nodes.find((n) => n.id === id)?.label ?? run.detours?.find((d) => d.id === id)?.label ?? id
+  const lines = [`Workflow "${wf.title}"${wf.goal ? ` (goal: ${wf.goal})` : ''}.`]
+  const done = Object.entries(run.steps).filter(([, s]) => s.state !== 'doing').map(([id, s]) => `${name(id)}${s.state === 'skipped' ? ' (skipped)' : ''}`)
+  if (done.length) lines.push(`Done so far: ${done.slice(-12).join(', ')}.`)
+  if (!node && !detour) return [...lines, 'The run is finished: say how it went against the goal, and offer what should change in the workflow for next time.'].join('\n')
+  lines.push(detour ? `Checking a fix step for this run (from "${from?.label ?? detour.from}"): ${stepBrief(detour, roleName)}` : `Checking: ${stepBrief(node!, roleName)}`)
+  if (node && !node.doneWhen) lines.push('It has no "done when": judge by what the step is for and the goal, and offer one with offer_map_change.')
+  if (node?.note) lines.push(`About it: ${node.note}`)
+  const st = run.at ? run.steps[run.at] : undefined
+  for (const n of (st?.notes ?? []).slice(-6)) lines.push(`Note (${n.by === 'you' ? 'the user' : roleName(n.by)}): ${n.text}`)
+  for (const k of (st?.checks ?? []).slice(-3)) lines.push(`Your earlier check: ${checkLine(k)}`)
+  const since = st?.startedAt ?? 0
+  for (const o of run.offMap.filter((x) => x.at >= since).slice(-4)) lines.push(`Off the map meanwhile: ${o.text}`)
+  const step = node ?? from
+  if (step) {
+    const ways = waysOut(c, step.id)
+    if (ways.length > 1) lines.push(`Ways on (ids for judge_step way): ${ways.map((w) => `${w.edge.id} ${wayLabel(w)} → "${w.to.label}"${w.edge.tradeoff ? ` (gives up: ${w.edge.tradeoff})` : ''}`).join('; ')}.`)
+    else if (ways[0]) lines.push(`Next step: ${stepBrief(ways[0].to, roleName)}`)
+  }
+  const later = c.nodes.filter((n) => n.kind !== 'start' && n.kind !== 'end' && !run.steps[n.id]).slice(0, 6)
+  if (later.length) lines.push(`Steps not reached yet (ids for to): ${later.map((n) => `${n.id} "${n.label}"`).join(', ')}.`)
+  const open = (run.offers ?? []).filter((o) => o.state === 'open')
+  if (open.length) lines.push(`Already offered to change in the workflow: ${open.map((o) => o.text).join('; ')}.`)
   return lines.join('\n')
 }
 
@@ -611,7 +795,7 @@ function measureText(m?: WorkflowMeasures): string {
 
 /** One step in a line, as the mapper reads it: id, name, kind, who, tool, measures, how many ideas. */
 export function stepLine(n: WorkflowNode): string {
-  return [`${n.id} ${n.label}`, n.kind !== 'step' ? n.kind : '', n.who ? `who: ${n.who}` : '', n.tool ? `tool: ${n.tool}` : '', n.roles?.length ? `roles: ${n.roles.join(', ')}` : '', measureText(n.measures), n.tips?.length ? `${n.tips.length} tip${n.tips.length > 1 ? 's' : ''}` : '', n.ideas?.length ? `${n.ideas.length} idea${n.ideas.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' | ')
+  return [`${n.id} ${n.label}`, n.kind !== 'step' ? n.kind : '', n.who ? `who: ${n.who}` : '', n.tool ? `tool: ${n.tool}` : '', n.roles?.length ? `roles: ${n.roles.join(', ')}` : '', n.doneWhen ? `done when: ${n.doneWhen}` : '', measureText(n.measures), n.tips?.length ? `${n.tips.length} tip${n.tips.length > 1 ? 's' : ''}` : '', n.ideas?.length ? `${n.ideas.length} idea${n.ideas.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' | ')
 }
 
 /** One copy in a few lines: a line per step (id, name, kind, who, tool, measures), then the links. */

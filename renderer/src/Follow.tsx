@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { RoleEntity } from '../../shared/api'
-import { copyOf, firstStep, waysOut, wayLabel, YOU, type FollowRun, type Workflow, type WorkflowCopy, type WorkflowNode } from '../../shared/workflow'
+import { OVERSEER_IDENTITY, type RoleEntity } from '../../shared/api'
+import { copyOf, firstStep, lastCheck, runPlace, waysOut, wayLabel, YOU, type FollowRun, type MapOffer, type StepCheck, type Workflow, type WorkflowCopy, type WorkflowNode } from '../../shared/workflow'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { SproutBot } from './SproutBot'
 
@@ -117,21 +117,37 @@ export function StepFaces({ n, roles, size = 18, plotter = true }: { n: Workflow
 /** The AI roles that work a step (not the user): who answers while it is the step being followed. */
 export const stepAiRoles = (n: WorkflowNode | undefined): string[] => (n?.roles ?? []).filter((r) => r !== YOU)
 
-export type FollowAction = { kind: 'way'; edgeId: string } | { kind: 'done' } | { kind: 'skip' } | { kind: 'do' } | { kind: 'off' } | { kind: 'note'; text: string } | { kind: 'stop' } | { kind: 'again' }
+export type FollowAction =
+  | { kind: 'way'; edgeId: string }
+  | { kind: 'claim' }
+  | { kind: 'check' }
+  | { kind: 'skip' }
+  | { kind: 'do' }
+  | { kind: 'off' }
+  | { kind: 'note'; text: string }
+  | { kind: 'stop' }
+  | { kind: 'again' }
+  | { kind: 'offer'; offerId: string; take: boolean }
 
-/** The step being followed, under the chat: who does it, its tips, and the choices at this point as chips. */
+/**
+ * The step being followed, under the chat: who does it, the Overseer's latest verdict on it (what is missing, or why the
+ * run changed), what to sort out first, its tips, and the choices at this point as chips. Done is never a click: "I
+ * think it's done" asks the Overseer, who judges it.
+ */
 export function NextStep({ wf, run, roles, busy, onAct }: { wf: Workflow; run: FollowRun; roles: RoleEntity[]; busy: boolean; onAct: (a: FollowAction) => void }): React.JSX.Element | null {
   const [noting, setNoting] = useState(false)
   const [note, setNote] = useState('')
   const c: WorkflowCopy | undefined = copyOf(wf, run.copyId)
   if (!c) return null
-  const node = run.at ? c.nodes.find((n) => n.id === run.at) : undefined
+  const { node, detour } = runPlace(run, c)
   const counted = c.nodes.filter((n) => n.kind !== 'start' && n.kind !== 'end')
-  const doneCount = counted.filter((n) => run.steps[n.id]?.state === 'done' || run.steps[n.id]?.state === 'skipped').length
-  const ai = stepAiRoles(node)
+  const doneCount = counted.filter((n) => n.id !== run.at && (run.steps[n.id]?.state === 'done' || run.steps[n.id]?.state === 'skipped')).length
+  // a fix step works like a step of its own (its label, who works it), for this run only
+  const step = detour ? { id: detour.id, label: detour.label, roles: detour.roles, kind: 'step' as const } : node
+  const ai = stepAiRoles(step as WorkflowNode | undefined)
   const lead = ai.length ? roles.find((r) => r.id === ai[0]) : undefined
-  const byHand = !!node && (node.roles?.includes(YOU) || node.kind === 'manual') && !ai.length
-  if (!node)
+  const byHand = !!step && (step.roles?.includes(YOU) || step.kind === 'manual') && !ai.length
+  if (!step)
     return (
       <div className="follow-card done">
         <span className="follow-check" aria-hidden="true">
@@ -149,22 +165,35 @@ export function NextStep({ wf, run, roles, busy, onAct }: { wf: Workflow; run: F
         </button>
       </div>
     )
-  const ways = waysOut(c, node.id)
-  const tips = node.tips ?? []
+  const ways = node ? waysOut(c, node.id) : []
+  // judged done at a decision, with the way left to the user
+  const pickWay = !!node && run.steps[node.id]?.state === 'done' && ways.length > 1
+  const tips = node?.tips ?? []
+  // on a fix step not checked yet, why the Overseer put it there (its verdict on the step it came from)
+  const judged = lastCheck(run) ?? (detour ? run.steps[detour.from]?.checks?.at(-1) : undefined)
+  // a change already dealt with (its fix step done since) is not news any more
+  const check = judged?.verdict === 'change' && node && run.detours?.some((d) => d.from === node.id && (run.steps[d.id]?.doneAt ?? 0) >= judged.at) ? undefined : judged
+  const before = !detour && !check ? Object.values(run.steps).filter((s) => s.state === 'done').sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0))[0]?.checks?.at(-1)?.beforeNext : undefined
   return (
     <div className="follow-card" style={lead ? { ['--role' as string]: lead.identity.color } : undefined}>
       <div className="follow-head">
-        <StepFaces n={node} roles={roles} size={24} />
+        <StepFaces n={step as WorkflowNode} roles={roles} size={24} />
         <span className="follow-step">
-          <span className="follow-count" title={wf.title}>
-            Step {Math.min(doneCount + 1, counted.length)} of {counted.length}
-          </span>
-          <b>{node.label}</b>
+          {detour ? (
+            <span className="follow-count follow-fix">Fix step · this run only</span>
+          ) : (
+            <span className="follow-count" title={wf.title}>
+              Step {Math.min(doneCount + 1, counted.length)} of {counted.length}
+            </span>
+          )}
+          <b>{step.label}</b>
         </span>
         <button className="canvas-btn close" title="Stop following" aria-label="Stop following" onClick={() => onAct({ kind: 'stop' })}>
           ×
         </button>
       </div>
+      {check && check.verdict !== 'done' && <Verdict check={check} />}
+      {before?.length ? <Verdict check={{ verdict: 'done', why: '', beforeNext: before, at: 0 }} /> : null}
       {tips.length > 0 && (
         <details className="follow-tips">
           <summary>{tips.length === 1 ? '1 tip' : `${tips.length} tips`}</summary>
@@ -184,21 +213,26 @@ export function NextStep({ wf, run, roles, busy, onAct }: { wf: Workflow; run: F
         </details>
       )}
       <div className="follow-chips">
-        {!byHand && (
-          <button className="btn small primary" disabled={busy} title={`${lead?.name ?? 'Plotter'} does this step`} onClick={() => onAct({ kind: 'do' })}>
-            Do it
-          </button>
-        )}
-        {ways.length > 1 ? (
+        {pickWay ? (
           ways.map((w) => (
-            <button key={w.edge.id} className="follow-chip" disabled={busy} title={w.edge.tradeoff ? `Gives up: ${w.edge.tradeoff}` : `On to "${w.to.label}"`} onClick={() => onAct({ kind: 'way', edgeId: w.edge.id })}>
+            <button key={w.edge.id} className="follow-chip main" disabled={busy} title={w.edge.tradeoff ? `Gives up: ${w.edge.tradeoff}` : `On to "${w.to.label}"`} onClick={() => onAct({ kind: 'way', edgeId: w.edge.id })}>
               {wayLabel(w)}
             </button>
           ))
         ) : (
-          <button className={`follow-chip ${byHand ? 'main' : ''}`} disabled={busy} onClick={() => onAct({ kind: 'done' })}>
-            Done
-          </button>
+          <>
+            {!byHand && (
+              <button className="btn small primary" disabled={busy} title={`${lead?.name ?? 'Plotter'} does this step`} onClick={() => onAct({ kind: 'do' })}>
+                Do it
+              </button>
+            )}
+            <button className={`follow-chip ${byHand ? 'main' : ''}`} disabled={busy} title="The Overseer checks it" onClick={() => onAct({ kind: 'claim' })}>
+              I think it’s done
+            </button>
+            <button className="follow-chip quiet" disabled={busy} title="Ask the Overseer how it is going" onClick={() => onAct({ kind: 'check' })}>
+              Check
+            </button>
+          </>
         )}
         <button className="follow-chip quiet" disabled={busy} onClick={() => onAct({ kind: 'skip' })}>
           Skip
@@ -214,7 +248,7 @@ export function NextStep({ wf, run, roles, busy, onAct }: { wf: Workflow; run: F
         <input
           className="follow-note-in"
           autoFocus
-          placeholder={`A note on "${node.label}"`}
+          placeholder={`A note on "${step.label}"`}
           value={note}
           onChange={(e) => setNote(e.target.value)}
           onKeyDown={(e) => {
@@ -229,6 +263,51 @@ export function NextStep({ wf, run, roles, busy, onAct }: { wf: Workflow; run: F
     </div>
   )
 }
+
+/** The Overseer's word on a step: Not yet with what is missing, Changed with why, or what to sort out before this step. */
+function Verdict({ check }: { check: StepCheck }): React.JSX.Element {
+  const items = check.verdict === 'not_yet' ? (check.missing ?? []) : check.verdict === 'done' ? (check.beforeNext ?? []) : []
+  return (
+    <div className={`follow-verdict ${check.verdict}`}>
+      <span className="follow-verdict-who">
+        <RoleBot identity={OVERSEER_IDENTITY} size={18} />
+        <b>{check.verdict === 'not_yet' ? 'Not yet' : check.verdict === 'change' ? 'Changed' : 'Before this'}</b>
+      </span>
+      {check.verdict !== 'done' && check.why && <span className="follow-verdict-why">{check.why}</span>}
+      {items.length > 0 && (
+        <ul>
+          {items.map((t, i) => (
+            <li key={i}>{t}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/** Changes to the workflow itself the Overseer offered from what really happened: made only when the user says so. */
+export function FollowOffers({ run, busy, onAct }: { run: FollowRun; busy: boolean; onAct: (a: FollowAction) => void }): React.JSX.Element | null {
+  const open = (run.offers ?? []).filter((o) => o.state === 'open')
+  if (!open.length) return null
+  return (
+    <div className="follow-offers">
+      <b className="follow-offers-title">Change the workflow?</b>
+      {open.slice(-3).map((o) => (
+        <div key={o.id} className="follow-offer">
+          <span className={`follow-offer-kind ${o.kind}`}>{OFFER_KIND[o.kind]}</span>
+          <span className="follow-offer-text">{o.text}</span>
+          <button className="btn small" disabled={busy} onClick={() => onAct({ kind: 'offer', offerId: o.id, take: true })}>
+            {o.kind === 'tip' ? 'Add' : 'Change'}
+          </button>
+          <button className="link muted" onClick={() => onAct({ kind: 'offer', offerId: o.id, take: false })}>
+            Not now
+          </button>
+        </div>
+      ))}
+    </div>
+  )
+}
+const OFFER_KIND: Record<MapOffer['kind'], string> = { tip: 'Tip', step: 'Step', way: 'Way', skip: 'Drop' }
 
 /** Where a new run starts, for a copy (nothing to follow when it has no steps). */
 export const canFollow = (c: WorkflowCopy | undefined): boolean => !!c && !!firstStep(c) && c.nodes.some((n) => n.kind !== 'start' && n.kind !== 'end')
