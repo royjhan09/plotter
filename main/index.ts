@@ -14,7 +14,7 @@ import { activeCompanyId, combineSuggestions, createCompany, setCompanyAbout, di
 import { addPieceFromReply } from '@private/main/kitOps'
 import { BROWSER, captureUrl, capturePage, saveMarkup, setupBrowser } from '@private/main/browser'
 import { runIdeaSave, startProject } from '@private/main/ideaTools'
-import { debugBrowserTool, setBrowserEmitter, setBrowserState, type BrowserTabState } from '@private/main/browserControl'
+import { browserDoing, debugBrowserShot, debugBrowserTool, setBrowserEmitter, setBrowserState, type BrowserTabState } from '@private/main/browserControl'
 import { compareKitChange, dropOwnKitChange, mergeKitChangeWithAI, offerKitChange, projectKit, skipKitChange, takeKitChange } from '@private/main/kits'
 import { getPerfKit, removePerfItem, savePerfBudget, savePerfPattern, savePerfRule } from '@private/main/perfKit'
 import { addUseWhen, forgetProjectInKits, createBrand, createKit, getBrand, getKit, kitFolder, listBrands, removeBrand, removeBrandRule, saveBrandRule, setDefaultBrand, updateBrand, kitFor, listKits, listUsage, removeComponent, removeKit, removeRule, restoreVersion, saveComponent, saveRule, setDefaultKit, updateKit, versionCode } from '@private/main/kits'
@@ -250,6 +250,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'debug:libraryTool': (name: string, args: Record<string, unknown>, folder?: string) => (BROWSER_ONLY ? runLibraryTool(String(name ?? ''), args ?? {}, folder ? String(folder) : undefined) : null),
   // the browser tools on a hidden page (this mode has no pane): url opens it first
   'debug:browserTool': (name: string, args: Record<string, unknown>, url?: string) => (BROWSER_ONLY ? debugBrowserTool(String(name ?? ''), args ?? {}, url ? String(url) : undefined) : null),
+  'debug:browserShot': async () => (BROWSER_ONLY ? { image: await debugBrowserShot(), doing: browserDoing() } : null),
   // keeps suggestions in the Lab as a chat's idea_save would (to check the Lab and Build without a model call)
   'debug:ideaSave': (args: Record<string, unknown>) => (BROWSER_ONLY ? runIdeaSave(args ?? {}, undefined, 'debug').output : null),
   'debug:routeTest': (times?: number) => (BROWSER_ONLY ? runRouteTests(Math.min(5, Math.max(1, Number(times) || 2))) : null),

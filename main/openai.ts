@@ -190,6 +190,8 @@ interface RoundRequest {
   instructions: string
   input: unknown[]
   tools: unknown[]
+  /** 'none': the model must answer now, without calling a tool (the reply's last round). */
+  toolChoice?: 'none'
   verbosity: 'low' | 'medium' | 'high'
   /** What the call is for, in the usage log (dev measurements). */
   tag?: string
@@ -235,12 +237,13 @@ export async function streamRound(req: RoundRequest, handlers: StreamHandlers, s
       instructions: req.instructions,
       input: req.input,
       tools: req.tools,
+      ...(req.toolChoice ? { tool_choice: req.toolChoice } : {}),
       reasoning: { effort: req.effort, ...(req.summary ? { summary: 'auto' } : {}) },
       text: { verbosity: req.verbosity },
       // Reasoning is handed back between tool rounds (store:false keeps nothing on OpenAI's side).
       include: ['reasoning.encrypted_content'],
       // several tool calls in one round when they don't depend on each other (fewer rounds, each re-sends the whole input)
-      ...(req.tools.length ? { parallel_tool_calls: true } : {}),
+      ...(req.tools.length && !req.toolChoice ? { parallel_tool_calls: true } : {}),
       ...(req.cacheKey ? { prompt_cache_key: req.cacheKey } : {}),
       store: false,
       stream: true
@@ -391,7 +394,7 @@ const MAX_TOOL_ROUNDS = 12
 
 /**
  * One reply, including any Plotter tools the model asks for: stream → if it called tools, run them, add their
- * results to the input and stream again → … until it answers without calling a tool (or MAX_TOOL_ROUNDS).
+ * results to the input and stream again → … until it answers without calling a tool (after MAX_TOOL_ROUNDS, one more round answers with tools off).
  */
 export async function runConversation(
   opts: { model: string; effort: string; instructions: string; history: HistoryItem[]; webSearch: boolean; tools: LocalTool[]; verbosity?: 'low' | 'medium' | 'high'; tag?: string; cacheKey?: string; context?: string },
@@ -409,19 +412,18 @@ export async function runConversation(
     ...opts.tools.map((t) => ({ type: 'function', name: t.name, description: t.description, parameters: t.parameters, strict: false }))
   ]
   let runSeq = 0
+  const request = (last?: boolean): RoundRequest => ({ model: opts.model, effort: opts.effort, instructions: opts.instructions, input, tools, ...(last ? { toolChoice: 'none' as const } : {}), verbosity: opts.verbosity ?? 'medium', ...(opts.tag ? { tag: opts.tag } : {}), ...(opts.cacheKey ? { cacheKey: opts.cacheKey } : {}), ...(handlers.onThought ? { summary: true } : {}) })
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-    const ask = (): Promise<{ output: unknown[] }> =>
-      streamRound(
-        { model: opts.model, effort: opts.effort, instructions: opts.instructions, input, tools, verbosity: opts.verbosity ?? 'medium', ...(opts.tag ? { tag: opts.tag } : {}), ...(opts.cacheKey ? { cacheKey: opts.cacheKey } : {}), ...(handlers.onThought ? { summary: true } : {}) },
-        handlers,
-        signal
-      )
+    const ask = (): Promise<{ output: unknown[] }> => streamRound(request(), handlers, signal)
     let output: unknown[]
     try {
       ;({ output } = await ask())
     } catch (e) {
-      // after tools ran, a round the service fails without a reason is asked once more (the tools' work is not lost)
-      if (round === 0 || signal.aborted || !(e instanceof ReplyError) || !['failed', 'server_error', 'error'].includes(e.code)) throw e
+      // after tools ran, a round the service fails without a reason, or the network drops, is asked once more (the
+      // tools' work, minutes of watching a video, is not lost)
+      const dropped = e instanceof TypeError && /fetch failed|network/i.test(e.message)
+      if (round === 0 || signal.aborted || !(dropped || (e instanceof ReplyError && ['failed', 'server_error', 'error'].includes(e.code)))) throw e
+      if (dropped) await new Promise((ok) => setTimeout(ok, 2000))
       ;({ output } = await ask())
     }
     const calls = output.filter((o): o is { type: 'function_call'; name: string; arguments: string; call_id: string } => (o as { type?: string }).type === 'function_call')
@@ -468,7 +470,9 @@ export async function runConversation(
     handlers.onActivity(null)
     if (lastRound) return
   }
-  handlers.onDelta('\n\n_(Stopped after too many tool steps.)_')
+  // the tool steps are used up: rather than stop with nothing, the model answers with what it has so far
+  input.push({ type: 'message', role: 'developer', content: [{ type: 'input_text', text: 'This reply has used all its tool steps. Answer now with what you have so far, and say in one line what you did not get to (the user can ask you to go on).' }] })
+  await streamRound(request(true), handlers, signal)
 }
 
 /**
