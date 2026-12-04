@@ -2,6 +2,7 @@ import { useContext, useEffect, useMemo, useState } from 'react'
 import type { Project, Todo, TodoFilter } from '../../shared/api'
 import { RolesContext } from './roles'
 import { RoleBot } from '@private/renderer/RoleBot'
+import { HueIcon, LOOK, hueStyle, type Look } from './hue'
 
 const api = window.plotter
 
@@ -33,13 +34,13 @@ function dayLabel(s: string, today: Date): string {
 }
 
 type Group = 'overdue' | 'today' | 'week' | 'later' | 'none' | 'done'
-const GROUPS: { key: Group; label: string }[] = [
-  { key: 'overdue', label: 'Overdue' },
-  { key: 'today', label: 'Today' },
-  { key: 'week', label: 'This week' },
-  { key: 'later', label: 'Later' },
-  { key: 'none', label: 'No date' },
-  { key: 'done', label: 'Done' }
+const GROUPS: { key: Group; label: string; look: Look }[] = [
+  { key: 'overdue', label: 'Overdue', look: LOOK.overdue },
+  { key: 'today', label: 'Today', look: LOOK.today },
+  { key: 'week', label: 'This week', look: LOOK.week },
+  { key: 'later', label: 'Later', look: LOOK.later },
+  { key: 'none', label: 'No date', look: LOOK.nodate },
+  { key: 'done', label: 'Done', look: LOOK.done }
 ]
 function groupOf(t: Todo, today: string, weekEnd: string): Group {
   if (t.doneAt) return 'done'
@@ -180,21 +181,23 @@ export function TodoList({
       {todos && list.length === 0 && <div className="todos-empty">Nothing to do yet</div>}
       {view === 'list' ? (
         <div className="todos-groups">
-          {GROUPS.map(({ key: g, label }) => {
+          {GROUPS.map(({ key: g, label, look }) => {
             const l = groups.get(g) ?? []
             if (!l.length) return null
             if (g === 'done')
               return (
-                <section key={g} className="todos-group done">
+                <section key={g} className="todos-group done" style={hueStyle(look.hue)}>
                   <button className="todos-group-head link" onClick={() => setShowDone(!showDone)} aria-expanded={showDone}>
+                    <HueIcon look={look} size={14} />
                     {label} <span>{l.length}</span> {showDone ? '−' : '+'}
                   </button>
                   {showDone && l.slice(0, 30).map(row)}
                 </section>
               )
             return (
-              <section key={g} className={`todos-group ${g}`}>
+              <section key={g} className={`todos-group ${g}`} style={hueStyle(look.hue)}>
                 <h4 className="todos-group-head">
+                  <HueIcon look={look} size={14} />
                   {label} <span>{l.length}</span>
                 </h4>
                 {l.map(row)}

@@ -4757,16 +4757,6 @@ body.resizing-side webview {
   gap: 10px;
   margin: 12px 0 18px;
 }
-.project-page-icon {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  display: grid;
-  place-items: center;
-  background: var(--cream);
-  border: 1px solid var(--sand);
-  color: var(--leaf-dark, var(--leaf));
-}
 .project-name {
   flex: 1;
   min-width: 0;
@@ -7645,19 +7635,6 @@ body.resizing-side webview {
 .roles-head {
   margin-bottom: 8px;
 }
-.roles-tab-dot {
-  display: inline-grid;
-  place-items: center;
-  min-width: 18px;
-  height: 18px;
-  margin-left: 6px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--orange);
-  color: #fff;
-  font-size: var(--type-2xs);
-  font-weight: 700;
-}
 .roles-start {
   margin: 4px 0 14px;
   font-size: var(--type-body);
@@ -7966,6 +7943,138 @@ body.resizing-side webview {
 }
 
 /* ======================================================================
+   Colour language (hue.tsx): every kind of thing has a hue (--kind) and a white line icon on a gradient tile, the same
+   on every page; tints are mixed from the hue against the surface, so dark mode follows
+   ====================================================================== */
+.hue-tile {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--kind) 70%, #fff), var(--kind));
+  color: #fff;
+}
+.hue-tile svg {
+  width: 19px;
+  height: 19px;
+}
+.hue-tile.is-lg {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+}
+.hue-tile.is-lg svg {
+  width: 23px;
+  height: 23px;
+}
+.hue-tile.is-sm {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+}
+.hue-tile.is-sm svg {
+  width: 15px;
+  height: 15px;
+}
+.hue-tile.is-xs {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+}
+.hue-tile.is-xs svg {
+  width: 12px;
+  height: 12px;
+}
+/* done: a green tick on the tile's corner */
+.hue-done {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--leaf);
+  color: #fff;
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 800;
+}
+.hue-spin {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: hue-spin 0.9s linear infinite;
+}
+@keyframes hue-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.hue-icon {
+  flex: none;
+}
+/* a card of a kind: its hue in the border and a soft tint at the top */
+.hue-card {
+  border: 1px solid color-mix(in srgb, var(--kind, var(--sand-strong)) 22%, var(--sand));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--kind, var(--sand-strong)) 6%, var(--surface)), var(--surface) 70%);
+}
+/* what something is, in words, in its hue */
+.hue-pill {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--kind) 14%, var(--surface));
+  color: color-mix(in srgb, var(--kind) 85%, var(--ink));
+  font-size: var(--type-2xs);
+  font-weight: 700;
+  vertical-align: 2px;
+  white-space: nowrap;
+}
+/* tabs with counts: whole tabs wrap, a label never breaks from its count, each count a pill in its tab's hue */
+.hue-tabs {
+  flex-wrap: wrap;
+}
+.hue-tabs > button:not(.btn) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.hue-tabs > button.on {
+  border-bottom-color: var(--kind);
+}
+.hue-n {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--kind) 14%, var(--surface));
+  color: color-mix(in srgb, var(--kind) 80%, var(--ink));
+  font-size: var(--type-2xs);
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+.hue-tabs > button.on .hue-n {
+  background: var(--kind);
+  color: #fff;
+}
+/* a section's heading: its kind's small tile before the title */
+.hue-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ======================================================================
    Lab: untested ideas, and the tests you run
    ====================================================================== */
 .lab-head {
@@ -7984,34 +8093,6 @@ body.resizing-side webview {
   margin: 0;
   color: var(--muted);
   font-size: var(--role-body);
-}
-/* the Lab's tabs: whole labels that wrap as a piece, each count a pill in its tab's hue */
-.lab-tabs {
-  flex-wrap: wrap;
-}
-.lab-tabs > button:not(.btn) {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-}
-.lab-tabs > button.on {
-  border-bottom-color: var(--kind);
-}
-.lab-tab-n {
-  min-width: 20px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--kind) 14%, var(--surface));
-  color: color-mix(in srgb, var(--kind) 80%, #000);
-  font-size: var(--type-2xs);
-  font-weight: 700;
-  line-height: 18px;
-  text-align: center;
-}
-.lab-tabs > button.on .lab-tab-n {
-  background: var(--kind);
-  color: #fff;
 }
 .lab-capture {
   white-space: nowrap;
@@ -8043,11 +8124,8 @@ body.resizing-side webview {
   gap: 12px;
 }
 .lab-card {
-  --kind: #1098ad;
   padding: 16px 18px;
-  border: 1px solid color-mix(in srgb, var(--kind) 22%, var(--sand));
   border-radius: 14px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--kind) 6%, var(--surface)), var(--surface) 70%);
 }
 .lab-card.is-dismissed {
   opacity: 0.75;
@@ -8095,59 +8173,6 @@ body.resizing-side webview {
 }
 /* every card leads with a tile in its hue (--kind): what a suggestion becomes, a test's verdict, or an idea to test;
    the pill by its name says the same in words */
-.lab-kind {
-  display: inline-block;
-  margin-left: 8px;
-  padding: 1px 9px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--kind) 14%, var(--surface));
-  color: color-mix(in srgb, var(--kind) 85%, #000);
-  font-size: var(--type-2xs);
-  font-weight: 700;
-  vertical-align: 2px;
-  white-space: nowrap;
-}
-.lab-kind-tile {
-  position: relative;
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--kind) 70%, #fff), var(--kind));
-  color: #fff;
-}
-.lab-kind-tile svg {
-  width: 19px;
-  height: 19px;
-}
-.lab-kind-tile.is-sm {
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-}
-.lab-kind-tile.is-sm svg {
-  width: 15px;
-  height: 15px;
-}
-/* built: a green tick on the tile's corner */
-.lab-kind-done {
-  position: absolute;
-  right: -5px;
-  bottom: -5px;
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border: 2px solid var(--surface);
-  border-radius: 50%;
-  background: var(--leaf);
-  color: #fff;
-  font-size: 9px;
-  font-style: normal;
-  font-weight: 800;
-}
 .lab-done {
   display: flex;
   flex-wrap: wrap;
@@ -8229,9 +8254,6 @@ body.resizing-side webview {
 .lab-plan .lab-kinds button.on b {
   color: color-mix(in srgb, var(--kind) 85%, #000);
 }
-.lab-kinds button .lab-kind-tile {
-  color: #fff;
-}
 .lab-kind-text {
   display: flex;
   flex-direction: column;
@@ -8270,23 +8292,6 @@ body.resizing-side webview {
   font-size: var(--type-sm);
   font-weight: 600;
   color: color-mix(in srgb, var(--kind) 80%, #000);
-}
-.lab-kind-tile .lab-spin {
-  border-color: rgba(255, 255, 255, 0.4);
-  border-top-color: #fff;
-}
-.lab-spin {
-  width: 14px;
-  height: 14px;
-  border: 2px solid var(--orange-soft);
-  border-top-color: var(--orange);
-  border-radius: 50%;
-  animation: lab-spin 0.9s linear infinite;
-}
-@keyframes lab-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 .lab-consider {
   display: flex;
@@ -8483,7 +8488,7 @@ body.resizing-side webview {
 .lab-kinds button b {
   font-size: var(--type-body);
 }
-.lab-kinds button span {
+.lab-kind-text > span {
   font-size: var(--type-xs);
   color: var(--muted);
 }
@@ -11412,8 +11417,8 @@ a.pop-item {
 .co-count {
   padding: 1px 9px;
   border-radius: 999px;
-  background: var(--sand);
-  color: var(--muted);
+  background: color-mix(in srgb, var(--kind, var(--muted)) 14%, var(--surface));
+  color: color-mix(in srgb, var(--kind, var(--muted)) 85%, var(--ink));
   font-size: var(--type-sm);
   font-weight: 600;
 }
@@ -11422,12 +11427,12 @@ a.pop-item {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 8px;
   min-height: 118px;
   padding: 16px;
-  border: 1px solid var(--sand);
+  border: 1px dashed color-mix(in srgb, var(--kind, var(--muted)) 35%, var(--line));
   border-radius: 14px;
-  background: var(--surface);
+  background: color-mix(in srgb, var(--kind, var(--muted)) 5%, var(--surface));
   color: var(--muted);
   text-align: center;
   font-size: var(--role-desc);
@@ -14845,19 +14850,16 @@ a.pop-item {
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
+.todos-group-head {
+  color: color-mix(in srgb, var(--kind, var(--muted)) 85%, var(--ink));
+}
 .todos-group-head span {
   padding: 0 6px;
   border-radius: 999px;
-  background: var(--sand);
-  color: var(--muted);
+  background: color-mix(in srgb, var(--kind, var(--muted)) 14%, var(--surface));
+  color: inherit;
   font-size: var(--type-2xs);
   line-height: 16px;
-}
-.todos-group.overdue > .todos-group-head {
-  color: var(--bad);
-}
-.todos-group.today > .todos-group-head {
-  color: var(--leaf-text);
 }
 button.todos-group-head {
   padding: 0;
@@ -14951,6 +14953,11 @@ button.todos-group-head {
   background: color-mix(in srgb, var(--bad) 12%, transparent);
   color: var(--bad);
   font-weight: 600;
+}
+/* in a to-do group, the date wears the group's hue */
+.todos-group .todo-due {
+  background: color-mix(in srgb, var(--kind) 12%, var(--surface));
+  color: color-mix(in srgb, var(--kind) 85%, var(--ink));
 }
 .todo-project {
   background: color-mix(in srgb, var(--leaf) 10%, transparent);
@@ -15146,24 +15153,6 @@ button.todos-group-head {
 /* a company's page in tabs (To-do, Projects, Workflows, Team chats, Team): one thing at a time */
 .co-tabs {
   margin-top: 18px;
-}
-.co-tabs > button:not(.btn) {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.co-tab-n {
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--sand);
-  color: var(--muted);
-  font-size: var(--type-2xs);
-  font-weight: 600;
-  line-height: 17px;
-}
-.co-tabs > button.on .co-tab-n {
-  background: var(--ink);
-  color: var(--surface);
 }
 /* in a tab, a section does not repeat the tab's name: only its actions stay, on the right */
 .co-tabs ~ .company-section > .company-section-head > h3 {

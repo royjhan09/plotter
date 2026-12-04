@@ -13,6 +13,7 @@ import { WorkflowList } from './Workflow'
 import type { WorkflowSummary } from '../../shared/workflow'
 import type { BuildItem } from '../../shared/api'
 import { FlowIcon, PrototypeIcon } from './Build'
+import { HueTab, LOOK, Tile, type Look } from './hue'
 
 const api = window.plotter
 
@@ -116,15 +117,15 @@ export function ProjectPage({
   type Tab = 'chats' | 'build' | 'todo' | 'workflows' | 'team' | 'memory' | 'stack' | 'design'
   const [tab, setTabState] = useState<Tab>(() => (localStorage.getItem('plotter.project.tab') as Tab | null) ?? 'chats')
   const setTab = (t: Tab): void => (localStorage.setItem('plotter.project.tab', t), setTabState(t))
-  const TABS: [Tab, string, number | null][] = [
-    ['chats', 'Chats', inProject.length],
-    ...(onOpenBuild ? ([['build', 'Build', null]] as [Tab, string, null][]) : []),
-    ['todo', 'To-do', null],
-    ...(onOpenWorkflow ? ([['workflows', 'Workflows', null]] as [Tab, string, null][]) : []),
-    ...(ROLES ? ([['team', 'Team', project.roles?.length ?? 0]] as [Tab, string, number][]) : []),
-    ['memory', 'Memory', project.notes.length],
-    ['stack', 'Tech stack', null],
-    ...(kits.length || brands.length ? ([['design', 'Design', null]] as [Tab, string, null][]) : [])
+  const TABS: [Tab, string, number | null, Look][] = [
+    ['chats', 'Chats', inProject.length, LOOK.chat],
+    ...(onOpenBuild ? ([['build', 'Build', null, LOOK.build]] as [Tab, string, null, Look][]) : []),
+    ['todo', 'To-do', null, LOOK.todo],
+    ...(onOpenWorkflow ? ([['workflows', 'Workflows', null, LOOK.workflow]] as [Tab, string, null, Look][]) : []),
+    ...(ROLES ? ([['team', 'Team', project.roles?.length ?? 0, LOOK.team]] as [Tab, string, number, Look][]) : []),
+    ['memory', 'Memory', project.notes.length, LOOK.memory],
+    ['stack', 'Tech stack', null, LOOK.stack],
+    ...(kits.length || brands.length ? ([['design', 'Design', null, LOOK.design]] as [Tab, string, null, Look][]) : [])
   ]
   const shown: Tab = TABS.some(([t]) => t === tab) ? tab : 'chats'
 
@@ -143,9 +144,7 @@ export function ProjectPage({
       <div className="market-inner project-inner">
       <header className="market-head">
         <div className="project-title-row">
-          <span className="project-page-icon">
-            <ProjectIcon size={24} />
-          </span>
+          <Tile look={LOOK.project} size="lg" />
           <input
             className="project-name"
             value={name}
@@ -184,12 +183,11 @@ export function ProjectPage({
         </div>
       </header>
 
-      <nav className="kit-tabs co-tabs project-tabs" role="tablist" aria-label="This project">
-        {TABS.map(([key, label, n]) => (
-          <button key={key} role="tab" aria-selected={shown === key} className={shown === key ? 'on' : ''} onClick={() => setTab(key)}>
+      <nav className="kit-tabs co-tabs project-tabs hue-tabs" role="tablist" aria-label="This project">
+        {TABS.map(([key, label, n, look]) => (
+          <HueTab key={key} hue={look.hue} on={shown === key} {...(n ? { n } : {})} onClick={() => setTab(key)}>
             {label}
-            {n !== null && n > 0 && <span className="co-tab-n">{n}</span>}
-          </button>
+          </HueTab>
         ))}
       </nav>
 
