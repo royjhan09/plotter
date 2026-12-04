@@ -105,6 +105,31 @@ export async function transcribe(samples: Float32Array): Promise<string> {
   return cleanup(text)
 }
 
+/**
+ * A video's sound (16 kHz mono) as timed lines, shaped like caption events ({ t: ms, s }) so they are formatted
+ * the same way as a video's own captions.
+ */
+export async function transcribeTimed(samples: Float32Array): Promise<{ t: number; s: string }[]> {
+  if (samples.length < 16000 * 0.3) return []
+  const asr = await load()
+  const language = await detectLanguage(asr, samples).catch(() => undefined)
+  const out = (await asr(samples, { task: 'transcribe', ...(language ? { language } : {}), chunk_length_s: 30, stride_length_s: 5, return_timestamps: true })) as unknown as
+    | { chunks?: { timestamp: [number | null, number | null]; text: string }[] }
+    | { chunks?: { timestamp: [number | null, number | null]; text: string }[] }[]
+  const chunks = (Array.isArray(out) ? out : [out]).flatMap((o) => o.chunks ?? [])
+  return dropRepeats(chunks.map((c) => ({ t: Math.round((c.timestamp[0] ?? 0) * 1000), s: cleanup(c.text) })).filter((e) => e.s))
+}
+
+/**
+ * Where long audio's 30 s chunks overlap, Whisper may write a stretch twice: a line that holds a neighbour's
+ * whole text (within 15 s), or repeats it, is dropped.
+ */
+export function dropRepeats(events: { t: number; s: string }[]): { t: number; s: string }[] {
+  return events.filter((e, i) =>
+    !events.some((o, j) => j !== i && Math.abs(o.t - e.t) <= 15_000 && o.s.length >= 8 && (o.s === e.s ? j < i : e.s.length > o.s.length && e.s.includes(o.s)))
+  )
+}
+
 /** Whisper sometimes "hears" stock phrases in silence; drop those and tidy spaces. */
 function cleanup(text: string): string {
   const t = text.replace(/\s+/g, ' ').trim()
