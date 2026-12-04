@@ -205,6 +205,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const openWorkflowRef = useRef(workflow.open)
   openWorkflowRef.current = workflow.open
   const chatRef = useRef<Chat | null>(null)
+  // a followed step's roles answering in turn: the chat is named once, after the round
+  const stepRound = useRef(false)
   // the workflow this chat follows, and where it is in it
   const fl = useFollowRun(chat?.follow?.workflowId, { runId: chat?.follow?.runId })
   chatRef.current = chat
@@ -612,7 +614,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         lastSave.current = api.chats.save(done).then(refreshList, () => undefined)
         const users = done.messages.filter((m) => m.role === 'user')
         // a team chat is named once, after its first round (not after every member's turn)
-        if (users.length === 1 && last.text && !done.titled && !done.team) void nameChat(done.id, users[0]!.text, last.text)
+        if (users.length === 1 && last.text && !done.titled && !done.team && !stepRound.current) void nameChat(done.id, users[0]!.text, last.text)
         const w = waiters.current.get(ev.requestId)
         waiters.current.delete(ev.requestId)
         if (w) {
@@ -953,10 +955,16 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       if (!current) onChatId(next.id)
       refreshList()
       setTeamBusy(true)
+      stepRound.current = true
       try {
         for (const id of stepRoles.slice(0, GROUP_TURNS)) await memberTurn(id, 'you')
       } finally {
+        stepRound.current = false
         setTeamBusy(false)
+        const done = chatRef.current
+        const users = done?.messages.filter((m) => m.role === 'user') ?? []
+        const lastText = [...(done?.messages ?? [])].reverse().find((m) => m.role === 'assistant' && m.text)?.text
+        if (done && !done.titled && users.length === 1 && lastText) void nameChat(done.id, users[0]!.text, lastText)
       }
       return ''
     }
@@ -1462,7 +1470,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       const wf = await api.workflow.get(workflowId)
       if (!wf || !p.model) return
       const now = Date.now()
-      const base: Chat = chatRef.current ?? { id: newId(), title: wf.title.slice(0, 60), model: p.model.slug, messages: [], createdAt: now, updatedAt: now, ...(newProject ? { projectId: newProject } : {}) }
+      const base: Chat = chatRef.current ?? { id: newId(), title: wf.title.slice(0, 60), titled: true, model: p.model.slug, messages: [], createdAt: now, updatedAt: now, ...(newProject ? { projectId: newProject } : {}) }
       const run = await api.workflow.follow(workflowId, { kind: 'start', copyId: copyId ?? wf.copies[0]!.id, chatId: base.id })
       fl.setRun(run)
       const next: Chat = { ...base, follow: { workflowId, copyId: run.copyId, runId: run.id }, workflows: [...new Set([...(base.workflows ?? []), workflowId])], updatedAt: now }
