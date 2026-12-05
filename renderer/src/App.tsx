@@ -8,7 +8,7 @@ import { PluginScreen, type PluginScreenTarget } from './PluginScreen'
 import { useFeatures } from './features'
 import { usePaneSlot } from './paneSlot'
 import { keptSideWidth } from './SplitHandle'
-import { CustomizePanel, Settings, type Tab as SettingsTab } from './Settings'
+import { CustomizePanel, type Tab as SettingsTab } from './settingsRail'
 import { PDF_EXPORT, PdfPreview } from '@private/renderer/PdfPreview'
 import { ChatList, CompanySwitcher } from './ChatList'
 import { openBuild } from './buildOpen'
@@ -19,7 +19,7 @@ import { RailIcon } from './RailIcon'
 // the Market, Company and Lab pages load the first time they open (not with the app)
 import { COMPANY, MARKET, Company, Kits, Market, Pixel } from '@private/renderer/pages'
 import { ApprovalPrompt } from '@private/renderer/Approvals'
-import { BROWSER, BrowserPane, queueBrowserOpen } from '@private/renderer/Browser'
+import { BROWSER, queueBrowserOpen } from '@private/renderer/browserLink'
 import { RolesContext } from './roles'
 import { PAGE_TITLE, RAIL_PANELS, RailPanel, type PagePanel, type PanelGo } from '@private/renderer/RailPanels'
 import icon from '../../assets/sprout.svg'
@@ -28,6 +28,8 @@ import type { LibraryPage } from './LibraryTitles'
 import { warmMarkdown } from './LazyMarkdown'
 // the asset library's page loads the first time it opens
 const AssetsPage = lazy(() => import('./AssetsPage').then((m) => ({ default: m.AssetsPage })))
+const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })))
+const BrowserPane = lazy(() => import('@private/renderer/Browser').then((m) => ({ default: m.BrowserPane })))
 const ProjectPage = lazy(() => import('./Projects').then((m) => ({ default: m.ProjectPage })))
 const CanvasPanel = lazy(() => import('./Canvas').then((m) => ({ default: m.CanvasPanel })))
 const WorkflowPanel = lazy(() => import('./Workflow').then((m) => ({ default: m.WorkflowPanel })))
@@ -1107,6 +1109,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
       )}
 
       {settingsOpen && (
+        <Suspense fallback={<div className="page-loading" />}>
         <Settings
           key={pageRev}
           initialTab={settingsTab}
@@ -1131,6 +1134,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
               : undefined
           }
         />
+        </Suspense>
       )}
 
       {/* Plotter's agent, on every page (not on chats, where it got in the way): the sprout-bot, and a speech bubble with
@@ -1176,7 +1180,11 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
       >
         <ChatPane {...paneProps} chatId={leftId} onChatId={onLeftId} side="left" split={split} focused={!split || focus === 'left'} onFocus={() => setFocus('left')} newChat={leftNew} beside={split ? sideInfo('right') : undefined} incoming={leftIn} projects={projects} onOpenProject={setProjectOpen} onKind={onLeftKind} sendBeside={split ? (from) => setRightIn((prev) => ({ from, attach: true, n: (prev?.n ?? 0) + 1 })) : undefined} />
         {split && rightPane}
-        {BROWSER && browserOpen && <BrowserPane onClose={() => setBrowserOpen(false)} />}
+        {BROWSER && browserOpen && (
+          <Suspense fallback={<aside className="browser-pane" style={keptSideWidth('browser')} />}>
+            <BrowserPane onClose={() => setBrowserOpen(false)} />
+          </Suspense>
+        )}
         {dropSide && !dropZones && dropSide !== 'side' && (
           <div className="drop-zones">
             <div className={`drop-zone ${dropSide === 'left' ? 'on' : ''}`}>{split ? 'Open on the left' : 'Open here'}</div>

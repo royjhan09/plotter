@@ -8,140 +8,11 @@ import { tint } from './tint'
 import { setFeatures, useFeatures } from './features'
 import { PROOF_DEFAULTS, RULED_PROOFS, SIGN_OFF_LABEL, STRICT_LABEL, ruleFor, type ProofKind, type ProofRule, type ProofRules } from '../../shared/workflow'
 
+import { FEATURE_INFO, NavIcon, Toggle, useNav, type Tab } from './settingsRail'
+
 const api = window.plotter
 
-export type Tab = 'account' | 'general' | 'features' | 'checking' | 'images' | 'memory' | 'connectors' | 'lab' | 'archived' | 'visibility'
-
-const FEATURE_INFO: { key: keyof Features; name: string; text: string }[] = [
-  { key: 'webSearch', name: 'Web search', text: 'Search the web and open links you give. Your question is sent to the web search.' },
-  {
-    key: 'memory',
-    name: 'Memory',
-    text: 'Remember things about you across chats (preferences, goals, facts you share). Saved only on this PC; you can see and delete them in the Memory tab.'
-  },
-  {
-    key: 'python',
-    name: 'Run Python',
-    text: 'Run code for exact maths, data analysis and charts from your Excel/CSV files. Runs in a sandbox on this PC with no internet; downloads Python libraries (numpy, pandas, matplotlib) the first time.'
-  },
-  { key: 'canvas', name: 'Canvas', text: 'Open long documents and code in an editable side panel next to the chat.' }
-]
-
-function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }): React.JSX.Element {
-  return (
-    <button className={`switch ${on ? 'on' : ''}`} role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}>
-      <span />
-    </button>
-  )
-}
-
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
-
-/** Line icons for the settings navigation. */
-export function NavIcon({ tab }: { tab: Tab | 'back' }): React.JSX.Element {
-  const p = { viewBox: '0 0 24 24', width: 18, height: 18, fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
-  switch (tab) {
-    case 'back':
-      return (
-        <svg {...p}>
-          <path d="M15 5 8 12l7 7" />
-        </svg>
-      )
-    case 'account':
-      return (
-        <svg {...p}>
-          <circle cx="12" cy="12" r="9" />
-          <circle cx="12" cy="10" r="3" />
-          <path d="M6.5 18.5a6.5 6.5 0 0 1 11 0" />
-        </svg>
-      )
-    case 'general':
-      return (
-        <svg {...p}>
-          <circle cx="12" cy="12" r="3" />
-          <path d="M12 2.5v2.5M12 19v2.5M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M2.5 12H5M19 12h2.5M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8" />
-        </svg>
-      )
-    case 'checking':
-      return (
-        <svg {...p}>
-          <path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z" />
-          <path d="m9 12 2 2 4-4" />
-        </svg>
-      )
-    case 'images':
-      return (
-        <svg {...p}>
-          <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
-          <circle cx="9" cy="10" r="1.8" />
-          <path d="m4 17 5-4.5 4 3.5 3-2.5 4 3.5" />
-        </svg>
-      )
-    case 'features':
-      return (
-        <svg {...p}>
-          <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
-          <circle cx="16" cy="7" r="2" />
-          <circle cx="10" cy="17" r="2" />
-        </svg>
-      )
-    case 'memory':
-      return (
-        <svg {...p}>
-          <path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 0V7a3 3 0 0 0-3-3ZM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 0" />
-        </svg>
-      )
-    case 'connectors':
-      return (
-        <svg {...p}>
-          <path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0ZM12 16v5" />
-        </svg>
-      )
-    case 'visibility':
-      return (
-        <svg {...p}>
-          <path d="M12 3 4.5 6v5.5c0 4.4 3.1 8.2 7.5 9.5 4.4-1.3 7.5-5.1 7.5-9.5V6Z" />
-          <path d="M12 3v18" />
-        </svg>
-      )
-    case 'lab':
-      return (
-        <svg {...p}>
-          <path d="M9.5 3.5h5M10.5 3.5v6L5 19a1.5 1.5 0 0 0 1.3 2h11.4a1.5 1.5 0 0 0 1.3-2l-5.5-9.5v-6M7.5 14.5h9" />
-        </svg>
-      )
-    case 'archived':
-      return (
-        <svg {...p}>
-          <rect x="3" y="4" width="18" height="5" rx="1.5" />
-          <path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4" />
-        </svg>
-      )
-  }
-}
-
-export const NAV: { group: string; items: { tab: Tab; label: string; words: string }[] }[] = [
-  { group: 'Account', items: [{ tab: 'account', label: 'Account', words: 'name email plan usage sign out log out chatgpt' }] },
-  {
-    group: 'App',
-    items: [
-      { tab: 'general', label: 'General', words: 'theme appearance dark light mode' },
-      { tab: 'features', label: 'Features', words: 'web search python canvas tools' },
-      { tab: 'checking', label: 'Checking work', words: 'overseer proof check sign off tries strict workflow follow tests picture animation' },
-      { tab: 'images', label: 'Images', words: 'image picture photo generate draw openai google gemini nano banana flux api key gpt-image' },
-      { tab: 'memory', label: 'Memory', words: 'remember forget memories' },
-      { tab: 'connectors', label: 'Connections', words: 'connectors connections plugins google gmail calendar drive notion permissions sign in mcp' }
-    ]
-  },
-  ...(LAB ? [{ group: 'Ideas', items: [{ tab: 'lab' as Tab, label: 'Lab', words: 'lab ideas tests experiments claims try' }] }] : []),
-  {
-    group: 'Data',
-    items: [
-      { tab: 'archived', label: 'Archived chats', words: 'archive unarchive delete chats' },
-      { tab: 'visibility', label: 'Public & private', words: 'public private github open source repo code visibility privacy' }
-    ]
-  }
-]
 
 export interface SettingsProps {
   initialTab?: Tab
@@ -163,12 +34,6 @@ export interface SettingsProps {
 }
 
 /** Settings as its own page (as in ChatGPT): navigation on the left, the chosen section in the middle. */
-/** The settings sections, without the Lab while it is switched off (a built-in plugin in the Market). */
-export function useNav(): typeof NAV {
-  const lab = useFeatures().lab
-  return lab ? NAV : NAV.map((g) => ({ ...g, items: g.items.filter((i) => i.tab !== 'lab') })).filter((g) => g.items.length)
-}
-
 export function Settings(props: SettingsProps): React.JSX.Element {
   const { initialTab = 'account', onClose } = props
   const nav = useNav()
@@ -832,47 +697,6 @@ function ConnectorsTab({ onOpenMarket }: { onOpenMarket?: () => void }): React.J
       {error && <div className="settings-error">{error}</div>}
       <div className="conn-list">{rows.length ? rows : <p className="muted">Nothing matches.</p>}</div>
     </>
-  )
-}
-
-/** The rail's Customize panel: quick switches, connectors and memory, each a click away from Settings. */
-export function CustomizePanel({ open, onSettings }: { open: boolean; onSettings: (tab: Tab) => void }): React.JSX.Element {
-  const [f, setF] = useState<Features | null>(null)
-  const [conn, setConn] = useState<ConnectorStatus[]>([])
-  const [memCount, setMemCount] = useState(0)
-  useEffect(() => {
-    if (!open) return
-    void api.features.get().then(setF)
-    void api.connectors.list().then(setConn)
-    void api.memory.list().then((l) => setMemCount(l.length))
-  }, [open])
-  return (
-    <div className="customize">
-      <div className="chat-list-label">Tools</div>
-      {f &&
-        FEATURE_INFO.map((x) => (
-          <div key={x.key} className="side-row" title={x.text}>
-            <span className="side-row-name">{x.name}</span>
-            <Toggle on={f[x.key]} label={x.name} onChange={(v) => void setFeatures({ [x.key]: v }).then(setF)} />
-          </div>
-        ))}
-      <div className="chat-list-label">Connectors</div>
-      {conn.map((c) => (
-        <button key={c.id} className="side-item" onClick={() => onSettings('connectors')}>
-          <span className={`dot ${c.connected ? (c.enabled ? 'on' : 'paused') : ''}`} />
-          {c.name}
-          <span className="side-meta">{c.connected ? (c.enabled ? 'Connected' : 'Paused') : 'Set up'}</span>
-        </button>
-      ))}
-      <div className="chat-list-label">Memory</div>
-      <button className="side-item" onClick={() => onSettings('memory')}>
-        🧠 Saved memories
-        <span className="side-meta">{memCount}</span>
-      </button>
-      <button className="side-item" onClick={() => onSettings('features')}>
-        ⚙ All settings
-      </button>
-    </div>
   )
 }
 

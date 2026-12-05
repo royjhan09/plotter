@@ -1,6 +1,6 @@
 import type { ChatSummary, Project } from '../../shared/api'
 import type { AssetKind } from '../../shared/assets'
-import type { Tab as SettingsTab } from '../../renderer/src/Settings'
+import type { Tab as SettingsTab } from '../../renderer/src/settingsRail'
 
 /** Public stand-in for the rail's hover panels (in Plotter's private folder): the icons open their pages only. */
 export const RAIL_PANELS = false

@@ -7,7 +7,7 @@ import { VoiceMode } from './VoiceMode'
 import { toAttachment } from './attachments'
 import { CanvasContext, PaneSideContext, useWorkflow } from './sidePanes'
 import { PDF_EXPORT, PdfBadge } from '@private/renderer/PdfPreview'
-import { BROWSER, BrowserIcon, type BrowserAttach } from '@private/renderer/Browser'
+import { BROWSER, BrowserIcon, type BrowserAttach } from '@private/renderer/browserLink'
 import { Arrow, HandOffCard, Message, sideName, type HandTo, type SideAction } from './Message'
 import { HUE, HueIcon, LOOK, hueStyle } from './hue'
 import { RailIcon, ThemeButton } from './RailIcon'
@@ -18,7 +18,6 @@ import { MascotScene } from './PageAgent'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { RolesContext, useRole } from './roles'
 import { CLAUDE_CODE, FolderPicker, sendClaudeTurn, startClaudeChat } from '@private/renderer/ClaudeCode'
-import { AskedTools } from '@private/renderer/GameTools'
 import icon from '../../assets/sprout.svg'
 import { KitScope } from './kitScope'
 import { MapperAvatar, PointedChip, setPointed, useWorkflowAsker, usePointed } from './mapper'
@@ -40,6 +39,8 @@ import { onClaudeProgress, withLive } from './ccLive'
 /** The Next step card and the offers under it: drawn only while a workflow is followed, so they load then. */
 const NextStep = lazy(() => import('./Follow').then((m) => ({ default: m.NextStep })))
 const FollowOffers = lazy(() => import('./Follow').then((m) => ({ default: m.FollowOffers })))
+/** What Claude Code asked for and still needs setting up: only in a Claude Code chat in a project. */
+const AskedTools = lazy(() => import('@private/renderer/GameTools').then((m) => ({ default: m.AskedTools })))
 
 const api = window.plotter
 const newId = (): string => crypto.randomUUID().replace(/-/g, '')
@@ -2326,7 +2327,11 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             ))}
           </div>
         )}
-        {isClaude && chat?.projectId && <AskedTools projectId={chat.projectId} chatId={chat.id} rev={toolsRev} />}
+        {isClaude && chat?.projectId && (
+          <Suspense fallback={null}>
+            <AskedTools projectId={chat.projectId} chatId={chat.id} rev={toolsRev} />
+          </Suspense>
+        )}
         <Composer
           draftBox={draftBox}
           attachments={attachments}
