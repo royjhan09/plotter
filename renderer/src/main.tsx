@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import './plotter.css'
 import { applyTheme } from './theme'
+import { restWhenQuiet } from './resting'
 
 /** ?print=<chat id> is the hidden window that makes PDFs: always light, only the conversation. */
 const params = new URLSearchParams(location.search)
@@ -38,6 +39,7 @@ async function start(): Promise<void> {
     root.render(<PrintView chatId={printChat} messageId={params.get('msg') ?? undefined} />)
     return
   }
+  restWhenQuiet()
   const { App } = await import('./App')
   root.render(<App />)
 }

@@ -8805,15 +8805,15 @@ body.resizing-side webview {
   display: flex;
   align-items: center;
   gap: 6px;
-  max-width: 190px;
-  min-width: 90px;
+  /* tabs share the row and shrink as more open, so New tab and Close the browser stay in view */
+  flex: 0 1 190px;
+  min-width: 64px;
   height: 30px;
   padding: 0 6px 0 10px;
   border-radius: 8px;
   font-size: var(--type-sm);
   color: var(--muted);
   cursor: pointer;
-  flex: none;
 }
 .bp-tab:hover {
   background: var(--sand);
@@ -8942,8 +8942,13 @@ body.resizing-side webview {
   pointer-events: none;
 }
 webview.bp-page:not(.on) {
-  /* a hidden webview keeps its page; it just is not shown */
-  pointer-events: none;
+  /* a tab in the background keeps its page but is truly hidden, so the page knows it is and stops drawing (its media
+     is paused too): hidden only from view, it went on drawing and playing */
+  display: none;
+}
+webview.bp-page.on:not(.ready) {
+  /* a new tab's page shows once it has a page of its own, never what was drawn there before */
+  visibility: hidden;
 }
 .bp-start {
   position: absolute;
@@ -12366,6 +12371,12 @@ a.pop-item {
   50% {
     transform: scale(1.12);
   }
+}
+/* loops that only decorate (the mascot's sky, sprouts and glance, the idle world's clouds) pause where they are once
+   nobody has used the window for a few seconds (resting.ts): parts of an SVG are redrawn on every frame, and these
+   kept Plotter drawing 60 frames a second at rest */
+.resting :is(.hello-bot .sprout-bot-eyes, .hello-bot .sprout-bot-eyes rect, .page-chat-bot .sprout-bot-sprout, .agent-shoot, .agent-cloud, .agent-sun, .iw-cloud.on svg) {
+  animation-play-state: paused;
 }
 /* ------------------------------------------------------------------ a project's copy of its design kit: updates it takes one by one */
 .pk-sync {

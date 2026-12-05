@@ -63,7 +63,7 @@ Code and ChatGPT whenever they write app code). So:
   at rest), looping effects animate transform and opacity only, the window's code ships minified.
 - **Measure before and after** a change meant to make something faster: the first screen's script (build into a
   scratch folder with `npx electron-vite build --outDir <scratch>` and add up what the entry and App chunks import),
-  frames at rest (count `requestAnimationFrame` calls over 3 s in the pane), long frames (a `long-animation-frame`
+  frames at rest (count `requestAnimationFrame` calls over 3 s in the pane, and the running CSS animations and CPU too: CSS loops ask for no frames; in the desktop window `debug:atRest` gives both and `debug:pages` every page Plotter holds), long frames (a `long-animation-frame`
   observer while you use it). Put the numbers in the commit.
 - **Keep every lesson in the kit, unasked**: when you find and fix something slow, add the guideline (a line of the
   performance skill), budget or pattern to
