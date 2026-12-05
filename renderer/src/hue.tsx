@@ -69,7 +69,8 @@ const ICON = {
   feature: 'M4.5 4.5h15v15h-15zM4.5 10h15M10 10v9.5',
   tokens: 'M12 3.5c3 4 5.5 6.8 5.5 10a5.5 5.5 0 0 1-11 0c0-3.2 2.5-6 5.5-10z',
   starter: 'M12 3.5c2.8 1.8 4.5 4.8 4.5 8.5l-1.8 3.5H9.3L7.5 12c0-3.7 1.7-6.7 4.5-8.5zM9.3 15.5l-1.8 4 3-1.5M14.7 15.5l1.8 4-3-1.5M12 9.5h.01',
-  part: 'M5.5 7.5h3.5a2 2 0 1 1 4 0h3.5V11a2 2 0 1 1 0 4v3.5h-11z'
+  part: 'M5.5 7.5h3.5a2 2 0 1 1 4 0h3.5V11a2 2 0 1 1 0 4v3.5h-11z',
+  study: 'M10.5 4.5a6 6 0 1 1 0 12 6 6 0 0 1 0-12zM15 15l4.5 4.5M8 10.5h5M10.5 8v5'
 } as const
 
 /** One look per kind, the same on every page. */
@@ -116,7 +117,8 @@ export const LOOK = {
   feature: { hue: HUE.amber, icon: ICON.feature },
   tokens: { hue: HUE.pink, icon: ICON.tokens },
   starter: { hue: HUE.coral, icon: ICON.starter },
-  part: { hue: HUE.teal, icon: ICON.part }
+  part: { hue: HUE.teal, icon: ICON.part },
+  study: { hue: HUE.grape, icon: ICON.study }
 } satisfies Record<string, Look>
 
 /** each kind of asset in its hue: the library page, its picker and the Library menu */
