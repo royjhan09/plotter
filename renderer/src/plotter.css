@@ -8920,8 +8920,10 @@ body.resizing-side webview {
 }
 /* the dev browser mode: the page a chat works on, as pictures */
 .bp-mirror {
-  object-fit: contain;
-  object-position: top center;
+  /* while the panel is resized, the last picture fills it from the top left (cropped, never squeezed) until the
+     page's picture at the new size arrives */
+  object-fit: cover;
+  object-position: left top;
   background: var(--surface);
   user-select: none;
   outline: none;
