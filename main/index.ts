@@ -108,7 +108,12 @@ function createWindow(): void {
   })
   if (process.env['ELECTRON_RENDERER_URL']) void win.loadURL(process.env['ELECTRON_RENDERER_URL'])
   else void win.loadFile(join(__dirname, '../renderer/index.html'))
-  win.on('closed', () => (win = null))
+  // closing Plotter's window quits it, even while hidden pages (the browser's, a PDF's) are open: those kept it
+  // running unseen, and the shortcut then only woke that window-less copy
+  win.on('closed', () => {
+    win = null
+    app.quit()
+  })
 }
 
 /** Plotter's own window may use the microphone (mic + voice mode); nothing else is granted. */
@@ -756,7 +761,7 @@ if (!single) {
     stopAllClaude()
     void closeAllMarket()
   })
-  app.on('window-all-closed', () => {
-    if (!BROWSER_ONLY) app.quit()
-  })
+  // Plotter quits when its own window closes (above), never because hidden pages closed (the browser-only mode has
+  // only those): without a handler Electron would quit then
+  app.on('window-all-closed', () => undefined)
 }
