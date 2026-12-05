@@ -108,7 +108,7 @@ const api: PlotterApi = {
       ipcRenderer.on('browser:mirror', handler)
       return () => ipcRenderer.removeListener('browser:mirror', handler)
     },
-    mirrorSize: (width, height) => ipcRenderer.invoke('browser:mirrorSize', width, height),
+    mirrorSize: (width, height, scale) => ipcRenderer.invoke('browser:mirrorSize', width, height, scale),
     mirrorInput: (input) => ipcRenderer.invoke('browser:mirrorInput', input)
   },
   todos: {

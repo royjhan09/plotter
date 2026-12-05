@@ -54,6 +54,21 @@ export interface ToolRun {
 }
 
 /** A picture of the pane's page in the dev browser mode (the pane cannot hold pages there; main draws it off screen). */
+/** The dev browser mode's page off screen: laid out at the pane's size (in points, within bounds) at full size, as an
+ * ordinary browser would, and drawn at its screen's pixels per point (scale), so it is sharp on a scaled screen. */
+export interface MirrorBox { width: number; height: number; scale: number }
+export const mirrorBox = (width: number, height: number, scale: number): MirrorBox => ({
+  width: Math.max(320, Math.min(1600, Math.round(width) || 560)),
+  height: Math.max(320, Math.min(1600, Math.round(height) || 800)),
+  scale: Math.max(1, Math.min(3, scale || 1))
+})
+const MIRROR_PICTURE_WIDTH = 1800
+/** The size of its pictures: its pixels, at most MIRROR_PICTURE_WIDTH wide. */
+export function mirrorPicture(b: MirrorBox): { width: number; height: number } {
+  const width = Math.round(b.width * b.scale)
+  const height = Math.round(b.height * b.scale)
+  return width <= MIRROR_PICTURE_WIDTH ? { width, height } : { width: MIRROR_PICTURE_WIDTH, height: Math.round((height * MIRROR_PICTURE_WIDTH) / width) }
+}
 export interface BrowserMirror {
   image: string
   url: string
@@ -2178,7 +2193,7 @@ export interface PlotterApi {
     /** The dev browser mode: pictures of the pane's page, drawn off screen (opened: a chat just opened it). */
     onMirror: (listener: (m: BrowserMirror) => void) => () => void
     /** The dev browser mode: the size that page is shown at. */
-    mirrorSize: (width: number, height: number) => Promise<void>
+    mirrorSize: (width: number, height: number, scale: number) => Promise<void>
     /** The dev browser mode: the user goes to an address, moves back or forward, or points, scrolls, clicks or types on
      * the page's picture (at its own pixels). Pointing, scrolling and clicking answer with the page's pointer shape there
      * (a CSS cursor). */

@@ -505,7 +505,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'browser:saveMarkup': (dataUrl: string) => saveMarkup(String(dataUrl)),
   'browser:show': (url: string) => void (/^https?:\/\//.test(String(url)) && emit('browser:open', { url: String(url) })),
   'browser:state': (s: { open: boolean; active: number | null; tabs: BrowserTabState[] }) => setBrowserState(s),
-  'browser:mirrorSize': (w: number, h: number) => setMirrorSize(Number(w), Number(h)),
+  'browser:mirrorSize': (w: number, h: number, scale: number) => setMirrorSize(Number(w), Number(h), Number(scale)),
   'browser:mirrorInput': (input: MirrorInput) => mirrorInput(input),
   'kits:addFromReply': (projectId: string | null, piece: KitPieceOffer, chatTitle?: string) => {
     const kit = kitFor(listProjects().find((p) => p.id === projectId)?.kitId, projectId ?? undefined)

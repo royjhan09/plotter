@@ -184,7 +184,7 @@ export function installDevBridge(): void {
         listeners.browserMirror.add(l)
         return () => listeners.browserMirror.delete(l)
       },
-      mirrorSize: (width, height) => call('browser:mirrorSize', width, height),
+      mirrorSize: (width, height, scale) => call('browser:mirrorSize', width, height, scale),
       mirrorInput: (input) => call('browser:mirrorInput', input)
     },
     todos: {
