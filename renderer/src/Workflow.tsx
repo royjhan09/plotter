@@ -5,6 +5,7 @@ import { useCamera, type Cam } from './diagram/camera'
 import { trackDrag, useDiagramKeys } from './diagram/pointer'
 import { focusAround, pickInBox } from './diagram/select'
 import { ZoomRail } from './diagram/controls'
+import { useRest } from './rest'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { RolesContext } from './roles'
 import { PaneSideContext } from './Canvas'
@@ -895,8 +896,14 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   const busyUntil = useRef(0)
   const dragPos = useRef(new Map<string, { x: number; y: number }>())
   const [, setFrame] = useState(0)
+  const stageRef = useRef<HTMLDivElement>(null)
+  // the zoom the last render drew (the zoom bar shows it): a pan or scroll writes the stage's style and re-renders nothing
+  const drawnK = useRef(1)
+  const paintCam = (c: Cam): void => {
+    if (stageRef.current) stageRef.current.style.transform = `translate(${c.x}px, ${c.y}px) scale(${c.k})`
+  }
   // the camera (a tall diagram: the wheel scrolls it, a drag moves it up and down only, zoom is on its bar or a pinch);
-  // drawn by a re-render, and eased toward camGoal by the frame loop when the view follows the mapper
+  // its style is written directly, and it is eased toward camGoal by the frame loop when the view follows the mapper
   const camera = useCamera(
     viewRef,
     {
@@ -907,7 +914,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
       max: ZOOM_MAX,
       ownWheel: '.wf-float',
       clamp: (cv) => clampY(cv),
-      draw: () => setFrame((x) => x + 1),
+      draw: (c) => (paintCam(c), c.k !== drawnK.current && setFrame((x) => x + 1)),
       onUser: () => stopFollow(),
       onShift: (dx, dy) => void (camGoal.current && (camGoal.current = { ...camGoal.current, x: camGoal.current.x + dx, y: camGoal.current.y + dy }))
     },
@@ -915,11 +922,18 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   )
   const cam = camera.cam
   const timers = useRef<number[]>([])
+  // the goal's glow, the current stage's ring and the next move's ping rest once nobody is about (and wake with any change)
+  const panelRef = useRef<HTMLElement>(null)
+  const wakeRest = useRest(panelRef)
+  useEffect(() => wakeRest())
 
   const layout = useMemo(() => (shown ? layoutCopy(shown) : new Map<string, Placed>()), [shown])
   const layoutRef = useRef(layout)
   layoutRef.current = layout
   const back = useMemo(() => (shown ? backEdges(shown) : new Set<string>()), [shown])
+  // what the frame loop needs to move the lines between renders
+  const linesRef = useRef<{ edges: WorkflowEdge[]; back: Set<string> }>({ edges: [], back })
+  linesRef.current = { edges: shown?.edges ?? [], back }
   const nums = useMemo(() => (shown ? stepNumbers(layout, shown) : new Map<string, number>()), [layout, shown])
   const pointedIds = useMemo(() => new Set(pointedNow && pointedNow.copyId === copy?.id ? pointedNow.steps.map((x) => x.id) : []), [pointedNow, copy?.id])
   /** Points at these steps (in the order the work is done), or at nothing. */
@@ -1136,24 +1150,57 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   }, [target.id, onCopy])
 
   // the frame loop: steps glide to where the layout puts them, the view eases to where it is going; once all have
-  // settled it sleeps (nothing runs while nothing moves) until something wakes it: a render, the camera aimed, a drag
+  // settled it sleeps (nothing runs while nothing moves) until something wakes it: a render, the camera aimed, a drag.
+  // Each frame writes the moving steps', lines' and view's styles directly; the diagram renders once, when it settles.
   useEffect(() => {
     let raf = 0
+    let moving = false
+    /** Moves these steps (and the lines touching them) where they are shown now; false when a line changes its kind. */
+    const paintSteps = (ids: Set<string>): boolean => {
+      const stage = stageRef.current
+      if (!stage || !ids.size) return true
+      const at = (id: string): Placed | undefined => {
+        const d = disp.current.get(id)
+        const l = layoutRef.current.get(id)
+        return d && l ? { ...l, x: d.x, y: d.y } : l
+      }
+      for (const el of stage.querySelectorAll<HTMLElement>('.wf-node[data-node]')) {
+        const id = el.dataset['node']!
+        if (!ids.has(id)) continue
+        const p = at(id)
+        if (p) el.style.transform = `translate(${p.x}px, ${p.y}px)`
+      }
+      const { edges, back: backs } = linesRef.current
+      for (const ed of edges) {
+        if (!ids.has(ed.from) && !ids.has(ed.to)) continue
+        const a = at(ed.from)
+        const z = at(ed.to)
+        const g = stage.querySelector<SVGGElement>(`.wf-edge[data-edge="${CSS.escape(ed.id)}"]`)
+        if (!a || !z || !g) continue
+        const isBack = backs.has(ed.id) || z.y <= a.y
+        if (isBack !== g.classList.contains('back')) return false
+        const p = edgePath(a, z, isBack)
+        for (const path of g.querySelectorAll(':scope > path')) path.setAttribute('d', p.d)
+        g.querySelector(':scope > polygon')?.setAttribute('points', p.tip)
+        g.querySelector(':scope > .wf-edge-tag')?.setAttribute('transform', `translate(${p.mid.x + (isBack ? 6 : 8)} ${p.mid.y - 10})`)
+      }
+      return true
+    }
     const tick = (): void => {
       raf = 0
-      let moved = false
+      const movedIds = new Set<string>()
+      let camMoved = false
       const lay = layoutRef.current
       for (const [id, p] of lay) {
         const goal = dragPos.current.get(id) ?? p
         const d = disp.current.get(id)
         if (!d) {
           disp.current.set(id, { x: goal.x, y: goal.y })
-          moved = true
         } else if (Math.abs(d.x - goal.x) > 0.3 || Math.abs(d.y - goal.y) > 0.3) {
           const s = dragPos.current.has(id) ? 1 : 0.2
           d.x += (goal.x - d.x) * s
           d.y += (goal.y - d.y) * s
-          moved = true
+          movedIds.add(id)
         }
       }
       for (const id of [...disp.current.keys()]) if (!lay.has(id)) disp.current.delete(id)
@@ -1168,11 +1215,19 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
           cam.current = { ...g }
           camGoal.current = null
         }
-        moved = true
+        camMoved = true
       }
+      const moved = camMoved || movedIds.size > 0
+      if (camMoved) paintCam(cam.current)
+      // a line that turns into a way back (or out of one) is drawn differently: that frame is a render
+      if (!paintSteps(movedIds)) setFrame((x) => (x + 1) % 1e9)
       if (moved || dragPos.current.size) {
+        moving = true
         raf = requestAnimationFrame(tick)
-        if (moved) setFrame((x) => (x + 1) % 1e9)
+      } else if (moving) {
+        // settled: one render, so everything drawn from positions (the zoom bar, a line's + button) catches up
+        moving = false
+        setFrame((x) => (x + 1) % 1e9)
       }
     }
     wake.current = () => {
@@ -1486,6 +1541,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     )
 
   const c = cam.current
+  drawnK.current = c.k
   const t = totals(copy)
   const now = performance.now()
   const f = fresh.current
@@ -1541,7 +1597,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
   }
 
   return (
-    <aside className="canvas-panel wf-panel" onClick={() => (setMenu(false), setPlans(false), setRouteMenu(false))} onKeyDown={(e) => e.key === 'Escape' && (plans || routeMenu) && (e.stopPropagation(), setPlans(false), setRouteMenu(false))}>
+    <aside className="canvas-panel wf-panel" ref={panelRef} onClick={() => (setMenu(false), setPlans(false), setRouteMenu(false))} onKeyDown={(e) => e.key === 'Escape' && (plans || routeMenu) && (e.stopPropagation(), setPlans(false), setRouteMenu(false))}>
       <SplitHandle kind="workflow" />
       <header className="canvas-head wf-head">
         <MapperAvatar size={22} />
@@ -1693,7 +1749,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
           {/* the zoom bar in a strip of its own: the diagram starts beside it, never under it */}
           <ZoomRail k={c.k} min={ZOOM_MIN} max={ZOOM_MAX} onZoom={camera.zoomMiddle} />
         <div className={`wf-view ${picked ? 'spot' : ''} ${pointing ? 'pointing' : ''}`} ref={viewRef} data-dg-view="" onPointerDown={onBackgroundDown} onPointerDownCapture={onViewDownCapture} onPointerMove={onViewMove} onPointerLeave={() => (restTimer.current && clearTimeout(restTimer.current), setAddSpot(null))}>
-          <div className="wf-stage" style={{ transform: `translate(${c.x}px, ${c.y}px) scale(${c.k})` }}>
+          <div className="wf-stage" ref={stageRef} style={{ transform: `translate(${c.x}px, ${c.y}px) scale(${c.k})` }}>
             <svg className="wf-lines" width="1" height="1" aria-hidden="true">
               {shown!.edges.map((ed) => {
                 const a = pos(ed.from)
@@ -1707,7 +1763,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                 const lit = lights.touches(ed)
                 const runEdge = !following ? (span ? (span.edges.has(ed.id) ? 'run-way' : 'run-fade') : '') : following.steps[ed.from]?.way === ed.id || (following.steps[ed.from]?.state && following.steps[ed.from]?.state !== 'doing' && !following.steps[ed.from]?.way && following.steps[ed.to]) ? 'run-way' : runAt === ed.from ? 'run-next' : 'run-fade'
                 return (
-                  <g key={ed.id} className={`wf-edge ${ed.crossed || (liveIds && (!liveIds.has(ed.from) || !liveIds.has(ed.to))) ? 'crossed' : ''} ${isBack ? 'back' : ''} ${d !== undefined ? 'enter' : ''} ${sel?.edge === ed.id ? 'sel' : ''} ${lit ? 'lit' : ''} ${runEdge}`} style={d !== undefined ? { ['--d' as string]: `${d}ms` } : undefined}>
+                  <g key={ed.id} data-edge={ed.id} className={`wf-edge ${ed.crossed || (liveIds && (!liveIds.has(ed.from) || !liveIds.has(ed.to))) ? 'crossed' : ''} ${isBack ? 'back' : ''} ${d !== undefined ? 'enter' : ''} ${sel?.edge === ed.id ? 'sel' : ''} ${lit ? 'lit' : ''} ${runEdge}`} style={d !== undefined ? { ['--d' as string]: `${d}ms` } : undefined}>
                     <path className="wf-edge-line" d={p.d} {...(d !== undefined ? { pathLength: 1 } : {})} />
                     {lit && <path className="wf-edge-flow" d={p.d} />}
                     <polygon className="wf-edge-tip" points={tip} />

@@ -1,5 +1,5 @@
 import { app, safeStorage } from 'electron'
-import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEFAULT_FEATURES, type Chat, type ChatMetaPatch, type ChatSummary, type Features, type Memory } from '../shared/api'
 import type { ProofRules } from '../shared/workflow'
@@ -7,6 +7,24 @@ import type { ProofRules } from '../shared/workflow'
 /** Plotter's files, all under its own user-data folder. */
 const root = (): string => app.getPath('userData')
 const chatsDir = (): string => join(root(), 'chats')
+
+/**
+ * A file read once and kept until its size or time changes (a stat per call instead of a read and a parse): for
+ * files read on every call that change rarely (a kit's change log, its components). The value is shared: never change
+ * it in place. Throws as readFileSync does when the file is missing.
+ */
+const kept = new Map<string, { mtimeMs: number; size: number; value: unknown }>()
+const KEPT_CAP = 400
+export function readKept<T>(path: string, parse: (text: string) => T): T {
+  const st = statSync(path)
+  const k = kept.get(path)
+  if (k && k.mtimeMs === st.mtimeMs && k.size === st.size) return k.value as T
+  const value = parse(readFileSync(path, 'utf8'))
+  kept.delete(path)
+  kept.set(path, { mtimeMs: st.mtimeMs, size: st.size, value })
+  if (kept.size > KEPT_CAP) kept.delete(kept.keys().next().value!)
+  return value
+}
 
 export function writeAtomic(path: string, data: string | Buffer): void {
   const tmp = `${path}.tmp`
@@ -78,17 +96,39 @@ const safeId = (id: string): string => {
   return id
 }
 
+const summaryOf = (chat: Chat): ChatSummary => ({ id: chat.id, title: chat.title, updatedAt: chat.updatedAt, pinned: !!chat.pinned, archived: !!chat.archived, kind: chat.kind ?? 'chatgpt', ...(chat.projectId ? { projectId: chat.projectId } : {}), ...(chat.roleId ? { roleId: chat.roleId } : {}), ...(chat.team ? { teamMembers: chat.team.members, ...(chat.team.companyId ? { teamCompanyId: chat.team.companyId } : {}) } : {}), ...(chat.parentId ? { parentId: chat.parentId } : {}), ...(chat.guest?.own ? { mapper: true } : {}), ...(chat.needsYou ? { needsYou: chat.needsYou } : {}) })
+
+/**
+ * Each chat file's summary, kept with the size and time of the file it was read from: listing the chats (after every
+ * reply, project change and more) reads only files that changed since. Every file used to be read and parsed in full,
+ * and a chat can hold pictures (megabytes).
+ */
+const summaries = new Map<string, { mtimeMs: number; size: number; summary: ChatSummary | null }>()
+
 export function listChats(): ChatSummary[] {
   if (!existsSync(chatsDir())) return []
   const out: ChatSummary[] = []
-  for (const name of readdirSync(chatsDir())) {
-    if (!name.endsWith('.json')) continue
+  const names = readdirSync(chatsDir()).filter((n) => n.endsWith('.json'))
+  for (const name of summaries.keys()) if (!names.includes(name)) summaries.delete(name)
+  for (const name of names) {
+    const file = join(chatsDir(), name)
+    let kept = summaries.get(name)
     try {
-      const chat = JSON.parse(readFileSync(join(chatsDir(), name), 'utf8')) as Chat
-      out.push({ id: chat.id, title: chat.title, updatedAt: chat.updatedAt, pinned: !!chat.pinned, archived: !!chat.archived, kind: chat.kind ?? 'chatgpt', ...(chat.projectId ? { projectId: chat.projectId } : {}), ...(chat.roleId ? { roleId: chat.roleId } : {}), ...(chat.team ? { teamMembers: chat.team.members, ...(chat.team.companyId ? { teamCompanyId: chat.team.companyId } : {}) } : {}), ...(chat.parentId ? { parentId: chat.parentId } : {}), ...(chat.guest?.own ? { mapper: true } : {}), ...(chat.needsYou ? { needsYou: chat.needsYou } : {}) })
+      const st = statSync(file)
+      if (!kept || kept.mtimeMs !== st.mtimeMs || kept.size !== st.size) {
+        let summary: ChatSummary | null = null
+        try {
+          summary = summaryOf(JSON.parse(readFileSync(file, 'utf8')) as Chat)
+        } catch {
+          // a broken file is skipped, not fatal
+        }
+        kept = { mtimeMs: st.mtimeMs, size: st.size, summary }
+        summaries.set(name, kept)
+      }
     } catch {
-      // a broken file is skipped, not fatal
+      continue
     }
+    if (kept.summary) out.push({ ...kept.summary })
   }
   return out.sort((a, b) => b.updatedAt - a.updatedAt)
 }
@@ -143,7 +183,15 @@ export function updateChatMeta(id: string, patch: ChatMetaPatch): void {
  * a chat can hold pictures and long outputs, and indenting it took over twice as long as the text itself. */
 export function writeChatFile(chat: Chat): void {
   mkdirSync(chatsDir(), { recursive: true })
-  writeAtomic(join(chatsDir(), `${safeId(chat.id)}.json`), JSON.stringify(chat))
+  const name = `${safeId(chat.id)}.json`
+  const file = join(chatsDir(), name)
+  writeAtomic(file, JSON.stringify(chat))
+  try {
+    const st = statSync(file)
+    summaries.set(name, { mtimeMs: st.mtimeMs, size: st.size, summary: summaryOf(chat) })
+  } catch {
+    summaries.delete(name)
+  }
 }
 
 export function removeChat(id: string): void {

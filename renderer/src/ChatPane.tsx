@@ -34,7 +34,7 @@ import { BUILD_ASK, BuildIcon, BuildPanel, type BuildStep } from './Build'
 import { takeBuild } from './buildOpen'
 import { BoardIcon, BoardPanel } from './Board'
 import { setPaneSlot } from './paneSlot'
-import { onDraft, takeDraft } from './draft'
+import { makeDraftBox, onDraft, takeDraft, useDraftValue } from './draft'
 import { onClaudeProgress, withLive } from './ccLive'
 // the prototype panel loads the first time one opens (not with the app)
 
@@ -170,7 +170,11 @@ export interface ChatPaneProps {
  */
 export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const [chat, setChat] = useState<Chat | null>(null)
-  const [draft, setDraft] = useState('')
+  // the message box's text: the box redraws on each key, this screen reads it when it needs it (draftBox.get())
+  const draftBox = useMemo(makeDraftBox, [])
+  const setDraft = draftBox.set
+  // a seed put in the box for a new chat (sent or mapped once the chat is set up)
+  const [seedTick, setSeedTick] = useState(0)
   const feats = useFeatures()
   // plugins with a screen of their own: each gets a button in the top bar that opens it beside this chat
   const [screens, setScreens] = useState<PluginInfo[]>([])
@@ -363,6 +367,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     setNewKind(p.newChat.kind)
     if (p.newChat.kind === 'claude') setCcNew(null)
     setDraft(p.newChat.seed ?? '')
+    setSeedTick((n) => n + 1)
     setHandOff(null)
     setNewProject(p.newChat.projectId)
     setNewRole(p.newChat.roleId)
@@ -377,11 +382,11 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
 
   // a seed that goes at once (Build on a Lab suggestion): sent on the render after the new chat is set up
   useEffect(() => {
-    if (!sendSeed.current || p.chatId || !draft || !p.model) return
+    if (!sendSeed.current || p.chatId || !draftBox.get() || !p.model) return
     sendSeed.current = false
     void sendMessage()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft, newBuild, p.chatId, p.model])
+  }, [seedTick, newBuild, p.chatId, p.model])
 
   // A new Claude Code chat starts in the folder used last (and checks Claude Code is installed).
   useEffect(() => {
@@ -891,7 +896,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   /** Sends the message box (or, with incoming, what the chat beside just sent) to Claude Code. */
   const sendClaude = async (incoming?: HandOff): Promise<void> => {
     const current = chatRef.current
-    const text = incoming ? '' : draft.trim()
+    const text = incoming ? '' : draftBox.get().trim()
     const files = incoming ? [] : attachments.filter((a) => a.kind === 'text' || a.kind === 'sheet' || a.kind === 'doc')
     if ((!text && !handOff && !files.length && !incoming) || ccBusy) return
     if (attachments.length > files.length && !incoming) toast('Claude Code chats take text files only; pictures and PDFs were left out.')
@@ -938,7 +943,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
    */
   const sendMessage = async (spoken?: string, incoming?: HandOff, guestStart = false): Promise<string> => {
     const typed = spoken === undefined && !incoming && !guestStart
-    const text = incoming || guestStart ? '' : (spoken ?? draft).trim()
+    const text = incoming || guestStart ? '' : (spoken ?? draftBox.get()).trim()
     const files = typed ? attachments : []
     // a hand-off left in the message box (it arrived while this chat was busy) goes with the next message
     if (typed && handOff && !incoming) incoming = handOff
@@ -1139,12 +1144,12 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
 
   // a Lab suggestion that becomes a workflow: once the new chat is set up, the mapper is called in with its seed
   useEffect(() => {
-    if (mapSeed.current === undefined || p.chatId || !draft || !p.model) return
+    if (mapSeed.current === undefined || p.chatId || !draftBox.get() || !p.model) return
     const idea = mapSeed.current
     mapSeed.current = undefined
-    void callIn(draft, idea || undefined)
+    void callIn(draftBox.get(), idea || undefined)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft, newBuild, p.chatId, p.model])
+  }, [seedTick, newBuild, p.chatId, p.model])
 
 
   /** The switch above the message box: who answers next (all read the whole chat). */
@@ -1308,7 +1313,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           setWho('main')
           const start = from === 'coder' ? 'About what Claude Code just did: ' : 'About the map: '
           // a starter the user has not added to is replaced; anything they wrote stays
-          if (!draft.trim() || draft === starter.current) {
+          const now = draftBox.get()
+          if (!now.trim() || now === starter.current) {
             setDraft(start)
             starter.current = start
           }
@@ -1823,12 +1829,11 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const mapperRole = roles.find((r) => r.builtin === 'workflow-mapper')
   const guestFace = (size: number, working = false): React.JSX.Element => <MapperAvatar size={size} working={working} />
   // the @ picker in a tag-mode group: members whose name starts with what follows the last @
+  const mentionAsk = useDraftValue(draftBox, (text) => /(?:^|\s)@([^@\n]{0,30})$/.exec(text)?.[1] ?? null)
   const mention = (() => {
     const t = chat ? chat.team : newTeam
-    if (!t || t.mode !== 'tag') return null
-    const m = /(?:^|\s)@([^@\n]{0,30})$/.exec(draft)
-    if (!m) return null
-    const q = m[1]!.toLowerCase()
+    if (!t || t.mode !== 'tag' || mentionAsk === null) return null
+    const q = mentionAsk.toLowerCase()
     const list = t.members.map((id) => roleById(id)).filter((r): r is RoleEntity => !!r && r.name.toLowerCase().startsWith(q.trimStart()) && r.name.toLowerCase() !== q.trim())
     return list.length ? list : null
   })()
@@ -1912,7 +1917,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           <button
             className={`theme-btn topbar-icon project-top ${chat?.coder?.on ? 'on' : ''}`}
             title={chat?.coder ? (chat.coder.on ? 'Claude Code answers your next message' : 'Talk to Claude Code') : 'Bring Claude Code into this chat to build what you discuss'}
-            onClick={() => void callCoder(chat?.coder ? undefined : draft.trim() || undefined)}
+            onClick={() => void callCoder(chat?.coder ? undefined : draftBox.get().trim() || undefined)}
           >
             <ClaudeBuddy size={20} working={coderBusy} />
           </button>
@@ -1924,7 +1929,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             title={chat?.workflows?.length ? (workflow.current && chat.workflows.includes(workflow.current.id) ? 'Hide the workflow diagram' : 'Show this chat’s workflow diagram') : 'Workflow mapper: map how something gets made, beside the chat, then make it faster, cheaper, better'}
             disabled={!chat?.workflows?.length && !!pending}
             onClick={() => {
-              if (!chat?.workflows?.length) return void callIn(draft.trim() || undefined).then(() => setDraft(''))
+              if (!chat?.workflows?.length) return void callIn(draftBox.get().trim() || undefined).then(() => setDraft(''))
               const id = chat.workflows[chat.workflows.length - 1]!
               if (workflow.current?.id === id) workflow.close()
               else workflow.open(id, undefined, paneSide)
@@ -2307,7 +2312,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                 aria-selected={false}
                 onMouseDown={(e) => {
                   e.preventDefault()
-                  setDraft(draft.replace(/@([^@\n]*)$/, `@${r.name} `))
+                  setDraft((d) => d.replace(/@([^@\n]*)$/, `@${r.name} `))
                   setTimeout(() => paneRef.current?.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus(), 0)
                 }}
               >
@@ -2320,8 +2325,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         )}
         {isClaude && chat?.projectId && <AskedTools projectId={chat.projectId} chatId={chat.id} rev={toolsRev} />}
         <Composer
-          draft={draft}
-          setDraft={setDraft}
+          draftBox={draftBox}
           attachments={attachments}
           setAttachments={setAttachments}
           leadSlot={isClaude ? <span className="lead-gap" /> : undefined}
@@ -2368,8 +2372,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           setModes={setModes}
           projects={p.projects}
           onStartInProject={isClaude ? undefined : (id) => void startInProject(id)}
-          onClaudeCode={isClaude || !CLAUDE_CODE || team ? undefined : () => void callCoder(draft.trim() || undefined)}
-          onWorkflow={isClaude || team || p.bubble || chat?.guest || !feats.mapper ? undefined : () => void callIn(draft.trim() || undefined).then(() => setDraft(''))}
+          onClaudeCode={isClaude || !CLAUDE_CODE || team ? undefined : () => void callCoder(draftBox.get().trim() || undefined)}
+          onWorkflow={isClaude || team || p.bubble || chat?.guest || !feats.mapper ? undefined : () => void callIn(draftBox.get().trim() || undefined).then(() => setDraft(''))}
           onBrainstorm={isClaude || team || p.bubble || chat?.board?.on ? undefined : () => void startBrainstorm()}
           variant={isClaude ? 'claude' : 'chatgpt'}
           suggestion={handOff ? undefined : suggestion}

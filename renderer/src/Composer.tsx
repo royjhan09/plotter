@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useDraft, type DraftBox } from './draft'
 import type { Attachment, EffortLevel, MessageModes, Project, SpeechStatus } from '../../shared/api'
 import { LIBRARY, LibraryPicker } from '@private/renderer/Library'
 import { MenuIcon, PlusMenu } from './PlusMenu'
@@ -89,8 +90,8 @@ function blankCanvas(): string {
 // ---------------------------------------------------------------- composer
 
 interface Props {
-  draft: string
-  setDraft: (v: string | ((prev: string) => string)) => void
+  /** the message box's text, kept here so a key redraws only the box */
+  draftBox: DraftBox
   attachments: Attachment[]
   setAttachments: (f: (prev: Attachment[]) => Attachment[]) => void
   pending: boolean
@@ -131,7 +132,8 @@ const LONG_PASTE_CHARS = 3000
 const LONG_PASTE_LINES = 60
 
 export function Composer(p: Props): React.JSX.Element {
-  const suggesting = !!p.suggestion && !p.draft && !p.research && !p.pending
+  const draft = useDraft(p.draftBox)
+  const suggesting = !!p.suggestion && !draft && !p.research && !p.pending
   const input = useRef<HTMLTextAreaElement>(null)
   const filePicker = useRef<HTMLInputElement>(null)
   const [menu, setMenu] = useState<'plus' | null>(null)
@@ -145,7 +147,7 @@ export function Composer(p: Props): React.JSX.Element {
   const editingAttachment = editing ? p.attachments.find((x) => x.id === editing) : undefined
   const rec = useRef<Recording | null>(null)
   const speech = useSpeechStatus()
-  const canSend = (p.draft.trim().length > 0 || p.attachments.length > 0 || !!p.canSendEmpty) && p.ready
+  const canSend = (draft.trim().length > 0 || p.attachments.length > 0 || !!p.canSendEmpty) && p.ready
 
   // Grow the box with its text.
   useEffect(() => {
@@ -153,7 +155,7 @@ export function Composer(p: Props): React.JSX.Element {
     if (!el) return
     el.style.height = 'auto'
     el.style.height = `${Math.min(el.scrollHeight, 240)}px`
-  }, [p.draft])
+  }, [draft])
 
   useEffect(() => {
     if (!menu) return
@@ -194,7 +196,7 @@ export function Composer(p: Props): React.JSX.Element {
     setDictation('transcribing')
     try {
       const text = await api.speech.transcribe(await r.stop())
-      if (text) p.setDraft((d) => (d.trim() ? `${d.trimEnd()} ${text}` : text))
+      if (text) p.draftBox.set((d) => (d.trim() ? `${d.trimEnd()} ${text}` : text))
     } catch (e) {
       p.onError(`Could not turn speech into text: ${e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : e}`)
     } finally {
@@ -382,10 +384,10 @@ export function Composer(p: Props): React.JSX.Element {
         ) : (
           <textarea
             ref={input}
-            value={p.draft}
+            value={draft}
             rows={1}
             placeholder={p.research ? 'What should Plotter research?' : suggesting ? p.suggestion : p.placeholder}
-            onChange={(e) => p.setDraft(e.target.value)}
+            onChange={(e) => p.draftBox.set(e.target.value)}
             onPaste={(e) => {
               const files = Array.from(e.clipboardData.files)
               if (files.length) {
@@ -404,7 +406,7 @@ export function Composer(p: Props): React.JSX.Element {
               // Tab takes the greyed-out suggestion (as in Claude Code's prompt)
               if (e.key === 'Tab' && !e.shiftKey && suggesting) {
                 e.preventDefault()
-                p.setDraft(p.suggestion!)
+                p.draftBox.set(p.suggestion!)
                 return
               }
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
