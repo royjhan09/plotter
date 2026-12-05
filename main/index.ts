@@ -18,6 +18,8 @@ import { debugBrowserTool, setBrowserEmitter, setBrowserState, mirrorInput, setM
 import { compareKitChange, dropOwnKitChange, mergeKitChangeWithAI, offerKitChange, projectKit, skipKitChange, takeKitChange } from '@private/main/kits'
 import { getPerfKit, removePerfItem, savePerfBudget, savePerfPattern, savePerfRule } from '@private/main/perfKit'
 import { listParts, partFiles, partsFolder, removePart } from '@private/main/parts'
+import { listStudies, removeStudy } from '@private/main/studies'
+import { startProjectFromStudy } from '@private/main/studyProject'
 import { addUseWhen, forgetProjectInKits, createBrand, createKit, getBrand, getKit, kitFolder, listBrands, removeBrand, removeBrandRule, saveBrandRule, setDefaultBrand, updateBrand, kitFor, listKits, listUsage, removeComponent, removeKit, removeRule, restoreVersion, saveComponent, saveRule, setDefaultKit, updateKit, versionCode } from '@private/main/kits'
 import { alsoIn, groupOf, nextSpeaker, routeIn, suggestMembers } from './team'
 import { runRouteTests } from './routeTests'
@@ -529,6 +531,9 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     if (BROWSER_ONLY) return showInExplorer(folder)
     await shell.openPath(folder)
   },
+  'studies:list': () => listStudies(),
+  'studies:remove': (id: string) => removeStudy(String(id)),
+  'studies:startProject': (id: string) => startProjectFromStudy(String(id)),
   'perf:get': () => getPerfKit(),
   'perf:saveRule': (rule: Partial<KitRule> & { text: string }) => savePerfRule({ ...rule, text: String(rule?.text ?? '') }),
   'perf:saveBudget': (b: Partial<PerfBudget> & { name: string; limit: string }) => savePerfBudget({ ...b, name: String(b?.name ?? ''), limit: String(b?.limit ?? '') }),

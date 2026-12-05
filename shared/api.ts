@@ -712,6 +712,37 @@ export interface PartUse {
   at: number
 }
 
+/** What a study looked at: a game or app on disk, a website, a video or a store page. */
+export type StudyTargetKind = 'folder' | 'site' | 'video' | 'store'
+
+/**
+ * A study: how a game, app or website is made and why it works, written up so the user can build their own. Made by
+ * a chat (study_save) with the method that fits; kept in the library's Studies.
+ */
+export interface Study {
+  id: string
+  name: string
+  target: { kind: StudyTargetKind; where: string }
+  /** What it is made with (engine, stack, version where known). */
+  madeWith: { engine?: string; stack: string[]; version?: string }
+  kinds: ProjectKind[]
+  /** The method skill it followed (study-game, study-website…). */
+  method: string
+  sections: { title: string; body: string }[]
+  /** How to build your own, step by step. */
+  buildPlan: { step: string; why: string }[]
+  /** Parts from the library it would build on (ids). */
+  parts: string[]
+  sources: { url?: string; title: string; at?: number }[]
+  /** The project started from it. */
+  projectId?: string
+  createdAt: number
+  updatedAt: number
+}
+
+/** Studies kept at most (the oldest go first). */
+export const STUDY_CAP = 200
+
 export interface KitRule {
   id: string
   /** Copy, Layout, Icons, Buttons… (a brand's: Colour, Type, Logo, Imagery, Voice) */
@@ -2018,6 +2049,12 @@ export interface PlotterApi {
     remove: (id: string) => Promise<void>
     /** opens the library's folder (an item's, given its id) in the file explorer */
     openFolder: (id?: string) => Promise<void>
+  }
+  studies: {
+    list: () => Promise<Study[]>
+    remove: (id: string) => Promise<void>
+    /** a project of the user's own from a study: its folder (with STUDY.md), the plan as a workflow, the first task */
+    startProject: (id: string) => Promise<{ projectId: string; folder: string; workflowId?: string; task: string }>
   }
   perf: {
     get: () => Promise<PerfKit>

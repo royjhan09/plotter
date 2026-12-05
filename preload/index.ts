@@ -250,6 +250,11 @@ const api: PlotterApi = {
     remove: (id) => ipcRenderer.invoke('parts:remove', id),
     openFolder: (id) => ipcRenderer.invoke('parts:openFolder', id)
   },
+  studies: {
+    list: () => ipcRenderer.invoke('studies:list'),
+    remove: (id) => ipcRenderer.invoke('studies:remove', id),
+    startProject: (id) => ipcRenderer.invoke('studies:startProject', id)
+  },
   perf: {
     get: () => ipcRenderer.invoke('perf:get'),
     saveRule: (rule) => ipcRenderer.invoke('perf:saveRule', rule),

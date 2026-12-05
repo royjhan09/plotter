@@ -325,6 +325,11 @@ export function installDevBridge(): void {
       remove: (id) => call('parts:remove', id),
       openFolder: (id) => call('parts:openFolder', id)
     },
+    studies: {
+      list: () => call('studies:list'),
+      remove: (id) => call('studies:remove', id),
+      startProject: (id) => call('studies:startProject', id)
+    },
     perf: {
       get: () => call('perf:get'),
       saveRule: (rule) => call('perf:saveRule', rule),

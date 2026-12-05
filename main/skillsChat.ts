@@ -7,6 +7,7 @@ import { makeRole } from './pageChat'
 import { listPlugins, savePlugin } from '@private/main/plugins'
 import { listRoles } from '@private/main/roles'
 import { listMarket } from '@private/main/market'
+import { runStudyTool, studyToolSpecs } from '@private/main/studies'
 
 /**
  * Skills in ChatGPT chats (public: it is how Plotter uses ChatGPT; the skills themselves are kept in the private
@@ -37,6 +38,22 @@ export const knowHowTool = (spec: { name: string; description: string; parameter
     return { output: out.output, ...(out.card ? { run: { kind: 'skill' as const, title: out.card.title, output: out.card.output } } : {}) }
   }
 })
+
+/** The tools a study method brings: study_scan (a folder's make-up) and study_save (ends the reply with the study kept). */
+function studyTools(): LocalTool[] {
+  return studyToolSpecs().map((t) => ({
+    name: t.name,
+    description: t.description,
+    parameters: t.parameters,
+    ...(t.final ? { final: true } : {}),
+    label: () => t.label,
+    run: async (args: Record<string, unknown>) => {
+      const output = runStudyTool(t.name, args)
+      const saved = t.final && !output.includes('"error"')
+      return { output, ...(saved ? { run: { kind: 'skill' as const, title: 'Kept a study in Library › Studies', output: String(args['name'] ?? '') } } : {}) }
+    }
+  }))
+}
 
 /**
  * A chat started from a Lab suggestion's Build gets only the tools what it becomes needs (a skill: skill_save; a role:
@@ -176,6 +193,8 @@ export function skillSetup(only?: string[], skip: string[] = [], kit?: { project
 What the user has now:
 ${whatTheUserHas()}`
         }
+        // a study method: the folder scan and the save that ends the reply (nothing listed beforehand)
+        if (s.name.startsWith('study-')) addTools.push(...studyTools())
         if (s.name === 'plugin-creator') {
           addTools.push(savePluginTool(), knowHowTool(MARKET_ADD, runMarketAdd, chatId, 'Adding a tool to the Market…'))
           const tools = listMarket()
