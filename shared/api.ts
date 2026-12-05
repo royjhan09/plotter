@@ -69,6 +69,9 @@ export function mirrorPicture(b: MirrorBox): { width: number; height: number } {
   const height = Math.round(b.height * b.scale)
   return width <= MIRROR_PICTURE_WIDTH ? { width, height } : { width: MIRROR_PICTURE_WIDTH, height: Math.round((height * MIRROR_PICTURE_WIDTH) / width) }
 }
+/** The dev browser mode: the window event fired when the dev bridge connects again (main restarted), so the pane says
+ *  its size again and opens its page anew. */
+export const MIRROR_BRIDGE_BACK = 'plotter-bridge-back'
 export interface BrowserMirror {
   image: string
   url: string
@@ -88,7 +91,8 @@ export type MirrorInput =
   | { kind: 'key'; key: string }
   /** Typed text, with what an input method (Korean, Japanese) composed and what is pasted. */
   | { kind: 'text'; text: string }
-  | { kind: 'go'; url: string }
+  /** ifNone: only when main has no page yet (it restarted), so a view coming back never reloads a page that is there */
+  | { kind: 'go'; url: string; ifNone?: boolean }
   | { kind: 'nav'; to: 'back' | 'forward' | 'reload' }
 
 export interface ChatMessage {

@@ -1,5 +1,5 @@
 import type { FollowRun, WorkflowOp } from '../../shared/workflow'
-import type { ApprovalAsk, BrowserMirror, ChatMessage, ClaudeCodeUpdate, PlotterApi, PythonStatus, ReplyEvent, SideDelivery, SpeechStatus } from '../../shared/api'
+import { MIRROR_BRIDGE_BACK, type ApprovalAsk, type BrowserMirror, type ChatMessage, type ClaudeCodeUpdate, type PlotterApi, type PythonStatus, type ReplyEvent, type SideDelivery, type SpeechStatus } from '../../shared/api'
 
 /**
  * Development only: when the UI is opened in an ordinary browser (no Electron preload), stand in for
@@ -62,6 +62,12 @@ const listeners = {
 export function installDevBridge(): void {
   if (window.plotter) return
   const events = new EventSource(`${BRIDGE}/events`)
+  // connected again after a drop (main restarted): the browser pane says its size and opens its page there anew
+  let connected = false
+  events.addEventListener('open', () => {
+    if (connected) window.dispatchEvent(new Event(MIRROR_BRIDGE_BACK))
+    connected = true
+  })
   events.addEventListener('reply:event', (e) => listeners.reply.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('python:status', (e) => listeners.python.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('claudeCode:update', (e) => listeners.claudeCode.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
