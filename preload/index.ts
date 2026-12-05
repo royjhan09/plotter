@@ -441,7 +441,8 @@ const api: PlotterApi = {
       const handler = (_e: IpcRendererEvent, u: ClaudeCodeUpdate): void => listener(u)
       ipcRenderer.on('claudeCode:update', handler)
       return () => ipcRenderer.removeListener('claudeCode:update', handler)
-    }
+    },
+    live: (messageId) => ipcRenderer.invoke('claudeCode:live', messageId)
   },
   python: {
     status: () => ipcRenderer.invoke('python:status'),

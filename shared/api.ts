@@ -1098,10 +1098,29 @@ export interface ClaudeCodeTurn {
 }
 
 /** A Claude Code reply changed (sent while it works, and once at the end). */
+/**
+ * A Claude Code reply's progress. Only the steps that are new or changed since the last update come with it (a
+ * step's `at` is unique within its reply), so each picture and command output crosses once; mergeSteps puts the
+ * list back together, and claudeCode.live gives the whole reply when an update was missed.
+ */
 export interface ClaudeCodeUpdate {
   chatId: string
+  /** The reply as it is now, with its steps left out (cc.steps is empty: they are in `steps`). */
   message: ChatMessage
   sessionId?: string
+  /** first: the oldest step still kept (the oldest drop off past a cap); count: how many the list holds. */
+  steps: { first: number; changed: ClaudeCodeStep[]; count: number }
+}
+
+/** A reply's steps after an update, or null when they do not add up (an update was missed: ask for the whole reply). */
+export function mergeSteps(old: ClaudeCodeStep[], d: ClaudeCodeUpdate['steps']): ClaudeCodeStep[] | null {
+  if (!d.count) return []
+  const fresh = new Set(d.changed.map((s) => s.at))
+  const steps = old
+    .filter((s) => s.at >= d.first && !fresh.has(s.at))
+    .concat(d.changed)
+    .sort((a, b) => a.at - b.at)
+  return steps.length === d.count && steps[0]!.at === d.first ? steps : null
 }
 
 /** ---------------------------------------------------------------- Market: tools you register and connect */
@@ -2168,6 +2187,8 @@ export interface PlotterApi {
     /** Creates a new, empty project folder and returns its path. */
     makeFolder: (path: string) => Promise<string>
     onUpdate: (listener: (update: ClaudeCodeUpdate) => void) => () => void
+    /** A running reply as it is now, steps and all (null once it has finished: it is in the chat file). */
+    live: (messageId: string) => Promise<ChatMessage | null>
   }
   python: {
     status: () => Promise<PythonStatus>

@@ -509,7 +509,8 @@ export function installDevBridge(): void {
       onUpdate: (l) => {
         listeners.claudeCode.add(l)
         return () => listeners.claudeCode.delete(l)
-      }
+      },
+      live: (messageId) => call('claudeCode:live', messageId)
     },
     speech: {
       transcribe: (samples) => call('speech:transcribe', samples),

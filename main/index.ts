@@ -50,7 +50,7 @@ import { checkMarketTool, closeAllMarket, listMarket, removeMarketTool, saveMark
 import { getSkill, listSkills, readSkillFile, removeSkill, saveSkill, setSkillEnabled, uploadSkills, downloadSkill, skillCheck } from '@private/main/skills'
 import { addFromCatalog, addPopular, callPlugin, catalog, listPlugins, pluginFile, popular, popularIcons, editPlugin, removePlugin, serverDetails, serverSkill, savePlugin, setPluginIcon, uploadPlugin } from '@private/main/plugins'
 import { answerApproval, builtinApprovals, setBuiltinApproval } from '@private/main/approvals'
-import { claudeCodeAvailable, makeProjectFolder, recentFolders, suggestProjectFolder, sendMember, sendShared, sendToClaude, forgetGroup, settleStale, stopAllClaude, stopClaude } from '@private/main/claudeCode'
+import { claudeCodeAvailable, liveReply, makeProjectFolder, recentFolders, suggestProjectFolder, sendMember, sendShared, sendToClaude, forgetGroup, settleStale, stopAllClaude, stopClaude } from '@private/main/claudeCode'
 import { keepRepoRules } from '@private/main/kitRules'
 import { isIdeaBecomes, USAGE_URL, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool, type MirrorInput } from '../shared/api'
 
@@ -690,6 +690,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'claudeCode:suggestFolder': (name: string) => suggestProjectFolder(String(name ?? '')),
   'claudeCode:makeFolder': (path: string) => makeProjectFolder(String(path ?? '')),
   'claudeCode:stop': (chatId: string) => stopClaude(String(chatId)),
+  'claudeCode:live': (messageId: string) => liveReply(String(messageId)),
   'claudeCode:openFolder': async (folder: string) => {
     if (typeof folder !== 'string' || !folder) return
     if (BROWSER_ONLY) return showInExplorer(folder)

@@ -35,6 +35,7 @@ import { takeBuild } from './buildOpen'
 import { BoardIcon, BoardPanel } from './Board'
 import { setPaneSlot } from './paneSlot'
 import { onDraft, takeDraft } from './draft'
+import { onClaudeProgress } from './ccLive'
 // the prototype panel loads the first time one opens (not with the app)
 
 const api = window.plotter
@@ -430,7 +431,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   // Claude Code's progress in this pane's chat.
   useEffect(
     () =>
-      api.claudeCode.onUpdate((u) => {
+      onClaudeProgress((u) => {
         const current = chatRef.current
         if (!current || u.chatId !== current.id) return
         const has = current.messages.some((m) => m.id === u.message.id)
