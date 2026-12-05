@@ -319,6 +319,12 @@ export function installDevBridge(): void {
         return () => listeners.roles.delete(l)
       }
     },
+    parts: {
+      list: () => call('parts:list'),
+      files: (id) => call('parts:files', id),
+      remove: (id) => call('parts:remove', id),
+      openFolder: (id) => call('parts:openFolder', id)
+    },
     perf: {
       get: () => call('perf:get'),
       saveRule: (rule) => call('perf:saveRule', rule),

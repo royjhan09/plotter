@@ -20026,3 +20026,91 @@ input.proto-insp-label::placeholder {
 .wf-ins-proof > label:first-child {
   grid-column: 1 / -1;
 }
+
+/* Library › Parts: starters as cards, parts as catalogue rows; an item's page shows its files' code on a click */
+.parts-search {
+  margin-left: auto;
+}
+.parts-page {
+  min-height: 320px;
+}
+.parts-starters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
+}
+.parts-starter {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 16px;
+  border-radius: 18px;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.15s;
+}
+.parts-starter:hover {
+  border-color: color-mix(in srgb, var(--kind) 45%, var(--sand));
+  transform: translateY(-1px);
+}
+.parts-starter .hue-tile {
+  margin-bottom: 8px;
+}
+.parts-starter-name {
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+}
+.parts-starter-stack,
+.parts-starter-meta {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--role-desc);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.parts-starter-meta {
+  font-size: var(--role-label);
+}
+.parts-about {
+  max-width: 720px;
+  margin: 0 0 8px;
+  color: var(--ink);
+  font-size: var(--role-body);
+  line-height: 1.6;
+}
+.parts-file {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.parts-file .mk2-text b {
+  font-family: 'Cascadia Code', Consolas, monospace;
+  font-size: var(--type-sm);
+  font-weight: 400;
+}
+.parts-file.on .mk2-text b {
+  color: var(--orange);
+}
+.parts-code {
+  max-height: 480px;
+  margin: 8px 0 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--cream);
+  overflow: auto;
+  font: var(--type-xs) / 1.5 'Cascadia Code', Consolas, monospace;
+}
+.parts-keeps {
+  display: block;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--leaf) 10%, transparent);
+}

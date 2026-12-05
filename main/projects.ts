@@ -3,7 +3,8 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PROJECT_MEMORY_LIMIT, type Chat, type Project, type RoleDeployment, type ToolChanges } from '../shared/api'
 import { isProjectKind, type ProjectKind } from '../shared/api'
-import { getChat, listChats, writeAtomic } from './store'
+import { getChat, listChats } from './store'
+import { writeAtomic } from './files'
 
 /**
  * Projects: groups of chats (ChatGPT and Claude Code) with a small shared memory. The memory is a short

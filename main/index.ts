@@ -17,6 +17,7 @@ import { runIdeaSave, startProject } from '@private/main/ideaTools'
 import { debugBrowserTool, setBrowserEmitter, setBrowserState, mirrorInput, setMirrorSize, useDevPage, type BrowserTabState } from '@private/main/browserControl'
 import { compareKitChange, dropOwnKitChange, mergeKitChangeWithAI, offerKitChange, projectKit, skipKitChange, takeKitChange } from '@private/main/kits'
 import { getPerfKit, removePerfItem, savePerfBudget, savePerfPattern, savePerfRule } from '@private/main/perfKit'
+import { listParts, partFiles, partsFolder, removePart } from '@private/main/parts'
 import { addUseWhen, forgetProjectInKits, createBrand, createKit, getBrand, getKit, kitFolder, listBrands, removeBrand, removeBrandRule, saveBrandRule, setDefaultBrand, updateBrand, kitFor, listKits, listUsage, removeComponent, removeKit, removeRule, restoreVersion, saveComponent, saveRule, setDefaultKit, updateKit, versionCode } from '@private/main/kits'
 import { alsoIn, groupOf, nextSpeaker, routeIn, suggestMembers } from './team'
 import { runRouteTests } from './routeTests'
@@ -518,6 +519,15 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     const p = setRulePick(String(id), String(topic ?? ''), ruleId ? String(ruleId) : null)
     projectsChanged()
     return p
+  },
+  'parts:list': () => listParts(),
+  'parts:files': (id: string) => partFiles(String(id)),
+  'parts:remove': (id: string) => removePart(String(id)),
+  'parts:openFolder': async (id?: string) => {
+    const folder = id ? join(partsFolder(), String(id)) : partsFolder()
+    if (!folder) return
+    if (BROWSER_ONLY) return showInExplorer(folder)
+    await shell.openPath(folder)
   },
   'perf:get': () => getPerfKit(),
   'perf:saveRule': (rule: Partial<KitRule> & { text: string }) => savePerfRule({ ...rule, text: String(rule?.text ?? '') }),

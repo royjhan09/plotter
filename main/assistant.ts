@@ -8,6 +8,7 @@ import { flowGuide, flowTools } from './flow'
 import { brandFor, kitBrief, kitFor } from '@private/main/kits'
 import { KIT_GUIDE, KIT_TAGS_GUIDE, kitToolSpecs, runKitTool } from '@private/main/kitOps'
 import { getPerfKit, perfBrief, perfToolSpecs } from '@private/main/perfKit'
+import { listParts, partToolSpecs } from '@private/main/parts'
 import { BROWSER_GUIDE, browserToolSpecs, paneVideo } from '@private/main/browserControl'
 import { approveCall, browserRisk, builtinApprovals } from '@private/main/approvals'
 import { buildTools, skillSetup } from './skillsChat'
@@ -874,6 +875,23 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
         const out = t.run(args, 'ChatGPT')
         return { output: out.output, ...(out.card ? { run: { kind: 'kit' as const, title: out.card.title, output: out.card.output } } : {}) }
       } }))
+    })
+  // the parts library: one fixed line until a reply writes app code, then what it holds (one line each) and part_get
+  const libParts = can('kit', true) ? listParts().parts : []
+  if (libParts.length)
+    lazy.push({
+      name: 'parts_library',
+      brief: "the user's parts library (starters that already run, one per type of app, and proven modules from earlier projects): open it when you write app code a part may already do, or when the user starts a new app",
+      guide: `What it holds (id, kind, stack: use when):\n${libParts.map((p) => `- ${p.id} (${p.kind}, ${p.stack}): ${p.useWhen}`).join('\n')}\nBuild on these rather than writing the same from scratch: read one with part_get and use its code. A new app starts from its type's starter (Claude Code copies it into the folder with starter_copy).`,
+      tools: partToolSpecs()
+        .filter((t) => !t.needsFolder)
+        .map((t) => ({ name: t.name, description: t.description, parameters: t.parameters, label: () => t.label, run: async (args: Record<string, unknown>) => {
+          try {
+            return { output: t.run(args, {}) }
+          } catch (e) {
+            return { output: JSON.stringify({ error: e instanceof Error ? e.message : String(e) }) }
+          }
+        } }))
     })
   // the kit pieces a reply used, from its kit-uses block, recorded once the reply is finished
   if (kit)

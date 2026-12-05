@@ -14,6 +14,7 @@ import { getChat, listChats } from './store'
 const LIBS: [ProjectKind, RegExp][] = [
   ['game', /^(phaser|pixi\.js|@pixi\/.*|three|kaboom|kaplay|excalibur|@babylonjs\/.*|babylonjs|playcanvas|melonjs|matter-js|planck|@react-three\/.*|littlejsengine)$/],
   ['mobile', /^(react-native|expo|@capacitor\/.*|@ionic\/.*|nativescript.*)$/],
+  ['desktop', /^(electron|electron-vite|electron-builder|@tauri-apps\/api|@tauri-apps\/cli)$/],
   ['ai', /^(openai|@anthropic-ai\/.*|ai|@ai-sdk\/.*|langchain|@langchain\/.*|@google\/generative-ai|@google\/genai|ollama|@modelcontextprotocol\/sdk)$/],
   ['canvas', /^(reactflow|@xyflow\/.*|d3|konva|react-konva|fabric|@excalidraw\/.*|tldraw|@tldraw\/.*|cytoscape|dagre|@dagrejs\/.*|jointjs|@antv\/.*)$/],
   ['site', /^(astro|gatsby|@11ty\/eleventy|hexo|vitepress|vuepress|@docusaurus\/.*|nextra)$/],
@@ -35,6 +36,7 @@ const DIMS: { kind: ProjectKind; files: RegExp; libs: RegExp; words: RegExp }[] 
 const WORDS: [ProjectKind, RegExp][] = [
   ['game', /\b(game|games|gaming|rpg|platformer|roguelike|puzzle|arcade|level design|sprite|pixel art)\b/i],
   ['mobile', /\b(mobile app|ios|android|iphone|phone app)\b/i],
+  ['desktop', /\b(desktop app|electron app|windows app|mac app)\b/i],
   ['site', /\b(website|landing page|blog|portfolio site|docs site)\b/i],
   ['ai', /\b(chatbot|chat app|assistant|ai agent|llm|gpt|claude)\b/i],
   ['canvas', /\b(diagram|whiteboard|flowchart|canvas|mind ?map)\b/i]

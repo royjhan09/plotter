@@ -15,7 +15,7 @@ export interface PanelGo {
   pixel: (path?: string) => void
   assets: (kind?: AssetKind) => void
   role: (id?: string) => void
-  kits: (open: { kitId?: string; brandId?: string; perf?: boolean }) => void
+  kits: (open: { kitId?: string; brandId?: string; perf?: boolean; partId?: string; view?: 'parts' }) => void
   settings: (tab: SettingsTab) => void
 }
 export function RailPanel(_p: { kind: PagePanel; open: boolean; projects: Project[]; chats: ChatSummary[]; go: PanelGo }): React.JSX.Element | null {

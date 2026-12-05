@@ -12,8 +12,20 @@
     "start": "node scripts/start.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "deadcode": "node scripts/dead-code.mjs",
+    "budget": "node scripts/start-budget.mjs",
     "test": "vitest run",
     "postinstall": "install-electron"
+  },
+  "checks": {
+    "sources": ["main", "preload", "renderer", "shared", "private", "private-stub", "assets"],
+    "code": ["renderer/src", "main", "shared", "preload", "private/main", "private/renderer", "private-stub"],
+    "tsconfigs": ["tsconfig.node.json", "tsconfig.web.json"],
+    "css": "renderer/src/plotter.css",
+    "html": "renderer/index.html",
+    "notExports": ["private-stub/", "plotterPerf.ts", "plotterKit.ts"],
+    "madeClasses": ["^katex"],
+    "startBudgetKb": 550,
+    "startChunks": ["App"]
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",

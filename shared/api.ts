@@ -673,6 +673,45 @@ export interface PerfKit {
   updatedAt: number
 }
 
+/**
+ * The parts library: what earlier projects proved, so a new one starts from working code. A starter is a small app
+ * that already runs (one per type of project: its files, commands and checks); a part is a proven module with its
+ * test. Each works only within its stack.
+ */
+export interface Part {
+  id: string
+  kind: 'starter' | 'part'
+  name: string
+  /** what it is built with: "Electron + React + Vite" */
+  stack: string
+  appliesTo: ProjectKind[]
+  /** when to reach for it, a few words */
+  useWhen: string
+  /** what it does and how to wire it in */
+  about: string
+  /** its files, as paths inside the project they are copied into */
+  files: string[]
+  /** the file that tests it, or the command (a starter: "npm test") */
+  test?: string
+  /** names of the performance kit's patterns it implements */
+  implements?: string[]
+  /** goes up whenever its files change */
+  version: number
+  /** Plotter's own (kept up to date from Plotter's code) or harvested from a project */
+  source: 'plotter' | 'harvested'
+  from?: { projectId?: string; folder: string }
+  updatedAt: number
+}
+
+/** A part copied into a project: which version, so a newer one can be offered later. */
+export interface PartUse {
+  partId: string
+  version: number
+  projectId?: string
+  folder: string
+  at: number
+}
+
 export interface KitRule {
   id: string
   /** Copy, Layout, Icons, Buttons… (a brand's: Colour, Type, Logo, Imagery, Voice) */
@@ -713,9 +752,10 @@ export const ruleArea = (r: Pick<KitRule, 'area' | 'text' | 'category'>): string
 export const topicKey = (r: Pick<KitRule, 'area' | 'topic'>): string => `${(r.area ?? '').trim().toLowerCase()}·${(r.topic ?? '').trim().toLowerCase()}`
 
 /** What a project is, so the rules it builds with are only the ones that fit (a game gets no chat-list rules). */
-export type ProjectKind = 'app' | 'ai' | 'canvas' | 'game' | 'game2d' | 'game3d' | 'mobile' | 'site'
+export type ProjectKind = 'app' | 'desktop' | 'ai' | 'canvas' | 'game' | 'game2d' | 'game3d' | 'mobile' | 'site'
 export const PROJECT_KINDS: { id: ProjectKind; label: string; hint: string }[] = [
   { id: 'app', label: 'App', hint: 'Pages, lists, menus and settings (desktop or web)' },
+  { id: 'desktop', label: 'Desktop app', hint: 'Installed on a computer, with its own window' },
   { id: 'ai', label: 'Chat & AI', hint: 'Chats, assistants and model calls' },
   { id: 'canvas', label: 'Diagrams', hint: 'Diagrams, boards and canvases you drag on' },
   { id: 'game', label: 'Game', hint: 'Play, levels, characters (any game)' },
@@ -1970,6 +2010,15 @@ export interface PlotterApi {
     onChanged: (listener: () => void) => () => void
   }
   /** The performance kit (one, for every app): budgets, rules and patterns, kept apart from the design kits. */
+  /** The parts library: starters and proven code from earlier projects. */
+  parts: {
+    list: () => Promise<{ parts: Part[]; uses: PartUse[] }>
+    /** an item's files with their code */
+    files: (id: string) => Promise<{ path: string; text: string }[]>
+    remove: (id: string) => Promise<void>
+    /** opens the library's folder (an item's, given its id) in the file explorer */
+    openFolder: (id?: string) => Promise<void>
+  }
   perf: {
     get: () => Promise<PerfKit>
     saveRule: (rule: Partial<KitRule> & { text: string }) => Promise<PerfKit>

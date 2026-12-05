@@ -1,9 +1,10 @@
-// `npm run app` (and the desktop shortcut): Plotter as a built app, not the dev server. Builds first only when
-// the code changed since the last build (about 3 s), then starts Electron on the build and exits.
+// `npm start` (and the desktop shortcut): the app as a built app, not the dev server. Builds first only when
+// the code changed since the last build (about 3 s), then starts Electron on the build and exits. The folders the
+// build reads come from package.json "checks.sources" (a part of the desktop starter as it is).
 // The dev server (`npm run dev`) runs React's development build, unbundled, and restarts whenever a main-process
 // file changes; the built app is minified and stays put while its code is being edited.
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, readdirSync, statSync, writeFileSync, appendFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, appendFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
@@ -11,7 +12,7 @@ import { createRequire } from 'node:module'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const stamp = join(root, 'out', '.built')
 const log = join(root, 'out', 'start.log')
-const SOURCES = ['main', 'preload', 'renderer', 'shared', 'private', 'private-stub', 'assets']
+const SOURCES = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).checks?.sources ?? ['main', 'preload', 'renderer', 'shared']
 const FILES = ['package.json', 'package-lock.json', 'electron.vite.config.ts']
 const SKIP = new Set(['node_modules', '.git', 'out'])
 

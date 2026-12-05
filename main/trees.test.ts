@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from 'vitest'
 
 const home = mkdtempSync(join(tmpdir(), 'plotter-trees-'))
 vi.mock('electron', () => ({ app: { getPath: () => home }, BrowserWindow: { getAllWindows: () => [] }, Notification: class {}, nativeImage: {} }))
-vi.mock('./store', () => ({ getChat: () => undefined, listChats: () => [], readSettings: () => ({}), writeAtomic: (f: string, t: string) => writeFileSync(f, t), writeChatFile: () => undefined }))
+vi.mock('./store', () => ({ getChat: () => undefined, listChats: () => [], readSettings: () => ({}), writeChatFile: () => undefined }))
+vi.mock('./files', () => ({ writeAtomic: (f: string, t: string) => writeFileSync(f, t) }))
 vi.mock('./projects', () => ({ listProjects: () => [] }))
 vi.mock('./appEvents', () => ({ needsYou: () => undefined, workflowOps: () => undefined, workflowRun: () => undefined }))
 vi.mock('@private/main/company', () => ({ companyIdOf: () => 'co' }))

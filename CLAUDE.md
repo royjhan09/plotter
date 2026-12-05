@@ -78,6 +78,21 @@ Code and ChatGPT whenever they write app code). So:
   `plotterPerf.ts` in a new `perf-N` list with its own step (each step adds only its own items, never what the user
   removed or edited).
 
+## Parts: harvest as you build
+
+Plotter is a desktop app, so it is also the source of the user's desktop parts: the parts library
+(`private/main/parts.ts`) delivers Plotter's own files, listed in `private/main/plotterParts.ts`, and the desktop
+starter (`private/starters/desktop/`) as the first set. A new project starts from its type's starter, and Claude Code
+copies parts in with `starter_copy` and `part_copy`. So:
+
+- **A generic piece built for Plotter becomes a part in the same piece of work, unasked**: a module another app would
+  use as it is (a store, a hook, a script, a check), with its test. Add it to `PLOTTER_PARTS` (its files as Plotter's
+  paths). It reaches the library on the next start and follows Plotter's changes while the user has not edited it.
+- **Keep shared files shareable**: what a part lists stays free of Plotter-only imports. Where the starter needs one
+  of them, list it in the starter's `files` too (`SHARED`), never as a copy.
+- **The starter stays runnable**: after changing it or a shared file, copy it into a scratch folder, then run
+  `npm install`, `npm test`, `npm run typecheck`, `npm run budget` and `npm run deadcode`.
+
 ## Retire, don't keep
 
 When something replaces an old piece (an icon, a layout, a flow, a prompt, a format, a setting), the old one is deleted in
@@ -91,6 +106,8 @@ alive by keeping old screens.
 - **Delete what can no longer happen**: when a limit changes (the idle world stops at stage 3), the parts past it go
   too (its sizes, clouds and styles), not just the number.
 - **Before each commit, sweep**: `npm run deadcode` lists unused locals and imports, exports nothing uses, and
-  classes in `plotter.css` no code uses (`-- --fix` removes those rules and the animations only they used). Delete
-  what it finds, or say why it stays.
+  classes in `plotter.css` no code uses (`-- --fix` removes those rules and the animations only they used), and fails
+  while it finds anything. Delete what it finds, or say why it stays. `npm run budget` builds into a scratch folder
+  and fails when the first screen's script passes `checks.startBudgetKb` in package.json (`-- --why` shows what
+  fills each piece); put its number in the commit when it changed.
 

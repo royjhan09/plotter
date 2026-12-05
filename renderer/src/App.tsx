@@ -200,7 +200,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   const [marketStart, setMarketStart] = useState<{ workflowId?: string; popularId?: string; query?: string; page?: 'plugins' | 'skills' | 'abilities' | 'workflows'; pluginId?: string; toolId?: string; gameTool?: string; skill?: { id: string; kitId: string } } | null>(null)
   // a role or kit to open at, when a rail panel's item was clicked
   const [roleStart, setRoleStart] = useState<string | null>(null)
-  const [kitsStart, setKitsStart] = useState<{ kitId?: string; brandId?: string; perf?: boolean; view?: 'kits' | 'brands' | 'perf' } | null>(null)
+  const [kitsStart, setKitsStart] = useState<{ kitId?: string; brandId?: string; perf?: boolean; partId?: string; view?: 'kits' | 'brands' | 'perf' | 'parts' } | null>(null)
   const [companyOpen, setCompanyOpen] = useState(false)
   // which tab the Company page opens at: the open company, or all companies
   // the Company icon opens the list of companies; a company opens from there (or from the rail's panel)
@@ -354,7 +354,7 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   const feats = useFeatures()
   const lastLibrary = (): LibraryPage => {
     const kept = localStorage.getItem('plotter.library.page')
-    return (kept === 'sprites' && feats.pixel) || kept === 'kits' || kept === 'brands' || kept === 'perf' ? kept : 'assets'
+    return (kept === 'sprites' && feats.pixel) || kept === 'kits' || kept === 'brands' || kept === 'perf' || kept === 'parts' ? kept : 'assets'
   }
   const openLibrary = (page: LibraryPage): void => {
     closePages()

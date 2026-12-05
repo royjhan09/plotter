@@ -2,7 +2,7 @@ import { app } from 'electron'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Todo, TodoFilter } from '../shared/api'
-import { writeAtomic } from './store'
+import { writeAtomic } from './files'
 import { todosChanged } from './appEvents'
 
 /**

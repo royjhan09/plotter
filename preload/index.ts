@@ -244,6 +244,12 @@ const api: PlotterApi = {
       return () => ipcRenderer.removeListener('roles:changed', handler)
     }
   },
+  parts: {
+    list: () => ipcRenderer.invoke('parts:list'),
+    files: (id) => ipcRenderer.invoke('parts:files', id),
+    remove: (id) => ipcRenderer.invoke('parts:remove', id),
+    openFolder: (id) => ipcRenderer.invoke('parts:openFolder', id)
+  },
   perf: {
     get: () => ipcRenderer.invoke('perf:get'),
     saveRule: (rule) => ipcRenderer.invoke('perf:saveRule', rule),

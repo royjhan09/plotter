@@ -1,36 +1,13 @@
 import { app, safeStorage } from 'electron'
-import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { writeAtomic } from './files'
 import { DEFAULT_FEATURES, type Chat, type ChatMetaPatch, type ChatSummary, type Features, type Memory } from '../shared/api'
 import type { ProofRules } from '../shared/workflow'
 
 /** Plotter's files, all under its own user-data folder. */
 const root = (): string => app.getPath('userData')
 const chatsDir = (): string => join(root(), 'chats')
-
-/**
- * A file read once and kept until its size or time changes (a stat per call instead of a read and a parse): for
- * files read on every call that change rarely (a kit's change log, its components). The value is shared: never change
- * it in place. Throws as readFileSync does when the file is missing.
- */
-const kept = new Map<string, { mtimeMs: number; size: number; value: unknown }>()
-const KEPT_CAP = 400
-export function readKept<T>(path: string, parse: (text: string) => T): T {
-  const st = statSync(path)
-  const k = kept.get(path)
-  if (k && k.mtimeMs === st.mtimeMs && k.size === st.size) return k.value as T
-  const value = parse(readFileSync(path, 'utf8'))
-  kept.delete(path)
-  kept.set(path, { mtimeMs: st.mtimeMs, size: st.size, value })
-  if (kept.size > KEPT_CAP) kept.delete(kept.keys().next().value!)
-  return value
-}
-
-export function writeAtomic(path: string, data: string | Buffer): void {
-  const tmp = `${path}.tmp`
-  writeFileSync(tmp, data)
-  renameSync(tmp, path)
-}
 
 // ---- secrets (tokens): encrypted with the OS keychain (DPAPI on Windows) ----
 
