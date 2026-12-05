@@ -772,9 +772,11 @@ function registerIpc(): void {
   onPythonStatus((s) => emit('python:status', s))
 }
 
-const single = app.requestSingleInstanceLock()
+// The browser dev mode runs beside the desktop app (started by the shortcut as a built app): the same Plotter
+// data, but a browser profile of its own (two processes cannot share one; the pane's sign-ins stay the desktop's).
+if (BROWSER_ONLY) app.setPath('sessionData', join(app.getPath('userData'), 'dev-browser-session'))
+const single = BROWSER_ONLY || app.requestSingleInstanceLock()
 if (!single) {
-  if (BROWSER_ONLY) console.error('[plotter] Plotter is already open. Close the desktop Plotter window, then start the browser dev mode again.')
   app.quit()
 } else {
   app.on('second-instance', () => {
@@ -802,8 +804,8 @@ if (!single) {
     if (process.env['ELECTRON_RENDERER_URL']) startDevBridge(handlers, (e) => emitters.add(e), (n) => {
       if (!n) void mirrorInput({ kind: 'watch', id: '', on: false })
     })
-    // in development, this repo's .claude/rules get the kits' rules too (for the Claude Code that builds Plotter)
-    if (process.env['ELECTRON_RENDERER_URL']) keepRepoRules(app.getAppPath())
+    // run from this folder (built or dev), its .claude/rules get the kits’ rules too (for the Claude Code that builds Plotter)
+    if (!app.isPackaged) keepRepoRules(app.getAppPath())
     if (!BROWSER_ONLY) createWindow()
   })
   app.on('before-quit', () => {

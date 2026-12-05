@@ -1,5 +1,13 @@
 # Plotter: development rules
 
+## Running Plotter
+
+- **The desktop app the user uses is the build**: their shortcut runs `npm start` (`scripts/start.mjs`), which
+  builds only when the code changed (about 3 s) and starts Electron on `out/`. Code changes reach it when it is next
+  started, never by restarting it under them.
+- **Test in `npm run dev:browser`**: it runs beside the desktop app (its own browser profile, the same Plotter data),
+  serves the test view at localhost:5173 and the dev bridge with the `debug:*` readouts.
+
 ## Context budget (every model call)
 
 Everything sent with a model call is paid for on every call, and again on every tool round of one reply (Plotter

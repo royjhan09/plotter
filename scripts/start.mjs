@@ -1,0 +1,57 @@
+// `npm run app` (and the desktop shortcut): Plotter as a built app, not the dev server. Builds first only when
+// the code changed since the last build (about 3 s), then starts Electron on the build and exits.
+// The dev server (`npm run dev`) runs React's development build, unbundled, and restarts whenever a main-process
+// file changes; the built app is minified and stays put while its code is being edited.
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, readdirSync, statSync, writeFileSync, appendFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { createRequire } from 'node:module'
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const stamp = join(root, 'out', '.built')
+const log = join(root, 'out', 'start.log')
+const SOURCES = ['main', 'preload', 'renderer', 'shared', 'private', 'private-stub', 'assets']
+const FILES = ['package.json', 'package-lock.json', 'electron.vite.config.ts']
+const SKIP = new Set(['node_modules', '.git', 'out'])
+
+/** The newest change among the files the build reads. */
+function newest() {
+  let t = 0
+  const walk = (dir) => {
+    let names
+    try {
+      names = readdirSync(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const e of names) {
+      if (SKIP.has(e.name)) continue
+      const p = join(dir, e.name)
+      if (e.isDirectory()) walk(p)
+      else t = Math.max(t, statSync(p).mtimeMs)
+    }
+  }
+  for (const d of SOURCES) walk(join(root, d))
+  for (const f of FILES) if (existsSync(join(root, f))) t = Math.max(t, statSync(join(root, f)).mtimeMs)
+  return t
+}
+
+const built = existsSync(stamp) && existsSync(join(root, 'out', 'main', 'index.js')) ? statSync(stamp).mtimeMs : 0
+if (newest() > built) {
+  const started = Date.now()
+  const r = spawnSync('npx electron-vite build', { cwd: root, shell: true, windowsHide: true, encoding: 'utf8' })
+  if (r.status === 0) writeFileSync(stamp, new Date().toISOString())
+  else {
+    // a broken build: the last good one starts (if there is one), and why is kept here
+    appendFileSync(log, `${new Date().toISOString()} build failed\n${(r.stdout ?? '').slice(-4000)}\n${(r.stderr ?? '').slice(-4000)}\n`)
+    if (!built) process.exit(1)
+  }
+  if (r.status === 0) appendFileSync(log, `${new Date().toISOString()} built in ${Date.now() - started} ms\n`)
+}
+
+const electron = createRequire(import.meta.url)('electron')
+const env = { ...process.env }
+delete env['ELECTRON_RENDERER_URL']
+delete env['ELECTRON_RUN_AS_NODE']
+spawn(electron, ['.'], { cwd: root, env, detached: true, stdio: 'ignore', windowsHide: false }).unref()
