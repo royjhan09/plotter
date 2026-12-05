@@ -53,16 +53,25 @@ export interface ToolRun {
   switch?: { from: string; to: string }
 }
 
-/** A picture of the page a chat works on in the dev browser mode (the pane cannot hold it there). */
+/** A picture of the pane's page in the dev browser mode (the pane cannot hold pages there; main draws it off screen). */
 export interface BrowserMirror {
   image: string
   url: string
   title: string
+  /** A chat just opened it. */
   opened: boolean
+  loading: boolean
+  back: boolean
+  forward: boolean
 }
 
-/** What the user does on the dev page's picture, passed on to the page. */
-export type MirrorInput = { kind: 'wheel'; x: number; y: number; dx: number; dy: number } | { kind: 'click'; x: number; y: number } | { kind: 'key'; key: string; text?: string }
+/** What the user does in the dev browser mode's pane, done on the page drawn off screen. */
+export type MirrorInput =
+  | { kind: 'wheel'; x: number; y: number; dx: number; dy: number }
+  | { kind: 'click'; x: number; y: number }
+  | { kind: 'key'; key: string; text?: string }
+  | { kind: 'go'; url: string }
+  | { kind: 'nav'; to: 'back' | 'forward' | 'reload' }
 
 export interface ChatMessage {
   id: string
@@ -2163,11 +2172,11 @@ export interface PlotterApi {
     onMarkShortcut: (listener: () => void) => () => void
     /** A chat is using the browser (who, and what it is doing). */
     onAgent: (listener: (a: { who: string; what: string }) => void) => () => void
-    /** The dev browser mode: pictures of the page a chat works on (opened: a chat just opened it), shown as a tab. */
+    /** The dev browser mode: pictures of the pane's page, drawn off screen (opened: a chat just opened it). */
     onMirror: (listener: (m: BrowserMirror) => void) => () => void
     /** The dev browser mode: the size that page is shown at. */
     mirrorSize: (width: number, height: number) => Promise<void>
-    /** The dev browser mode: the user scrolls, clicks or types on that page's picture (at the page's own pixels). */
+    /** The dev browser mode: the user goes to an address, moves back or forward, or scrolls, clicks or types on the page's picture (at its own pixels). */
     mirrorInput: (input: MirrorInput) => Promise<void>
   }
   ui: {
