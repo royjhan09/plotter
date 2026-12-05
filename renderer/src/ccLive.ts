@@ -40,6 +40,12 @@ function apply(u: ClaudeCodeUpdate): void {
   void fetchWhole(u).then((m) => show(u, m))
 }
 
+/** A chat as read from its file, with any reply still being written as it is now (the file is saved only now and then). */
+export function withLive<T extends { messages: ChatMessage[] }>(chat: T): T {
+  if (!running.size || !chat.messages.some((m) => running.has(m.id))) return chat
+  return { ...chat, messages: chat.messages.map((m) => running.get(m.id) ?? m) }
+}
+
 export function onClaudeProgress(listener: (p: ClaudeProgress) => void): () => void {
   off ??= api.claudeCode.onUpdate(apply)
   listeners.add(listener)

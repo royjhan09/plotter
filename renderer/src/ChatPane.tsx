@@ -35,7 +35,7 @@ import { takeBuild } from './buildOpen'
 import { BoardIcon, BoardPanel } from './Board'
 import { setPaneSlot } from './paneSlot'
 import { onDraft, takeDraft } from './draft'
-import { onClaudeProgress } from './ccLive'
+import { onClaudeProgress, withLive } from './ccLive'
 // the prototype panel loads the first time one opens (not with the app)
 
 const api = window.plotter
@@ -335,9 +335,10 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       return
     }
     let live = true
-    void api.chats.get(p.chatId).then((c) => {
+    void api.chats.get(p.chatId).then((read) => {
       if (!live) return
-      if (!c) return onChatId(null)
+      if (!read) return onChatId(null)
+      const c = withLive(read)
       chatRef.current = c
       setChat(c)
       setLimitHit(false)

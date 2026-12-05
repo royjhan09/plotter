@@ -118,7 +118,7 @@ export function saveChat(chat: Chat): void {
     const done = new Map(before.messages.filter((m) => m.speaker === 'claude' && !m.partial).map((m) => [m.id, m]))
     if (done.size) chat = { ...chat, messages: chat.messages.map((m) => (m.partial && done.has(m.id) ? done.get(m.id)! : m)) }
   }
-  writeAtomic(join(chatsDir(), `${safeId(chat.id)}.json`), JSON.stringify(chat, null, 2))
+  writeChatFile(chat)
 }
 
 /** Rename (also marks it named, so the auto-title leaves it alone), pin or archive a chat. */
@@ -136,14 +136,14 @@ export function updateChatMeta(id: string, patch: ChatMetaPatch): void {
     chat.archived = patch.archived
     if (patch.archived) chat.pinned = false
   }
-  mkdirSync(chatsDir(), { recursive: true })
-  writeAtomic(join(chatsDir(), `${safeId(chat.id)}.json`), JSON.stringify(chat, null, 2))
+  writeChatFile(chat)
 }
 
-/** Writes a chat as given (the main process's own updates, e.g. a Claude Code reply as it streams). */
+/** Writes a chat as given (the main process's own updates, e.g. a Claude Code reply as it streams). Compact JSON:
+ * a chat can hold pictures and long outputs, and indenting it took over twice as long as the text itself. */
 export function writeChatFile(chat: Chat): void {
   mkdirSync(chatsDir(), { recursive: true })
-  writeAtomic(join(chatsDir(), `${safeId(chat.id)}.json`), JSON.stringify(chat, null, 2))
+  writeAtomic(join(chatsDir(), `${safeId(chat.id)}.json`), JSON.stringify(chat))
 }
 
 export function removeChat(id: string): void {
