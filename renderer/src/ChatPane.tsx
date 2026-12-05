@@ -8,7 +8,7 @@ import { toAttachment } from './attachments'
 import { CanvasContext, PaneSideContext } from './Canvas'
 import { PDF_EXPORT, PdfBadge } from '@private/renderer/PdfPreview'
 import { BROWSER, BrowserIcon, type BrowserAttach } from '@private/renderer/Browser'
-import { Arrow, HandOffCard, Message, sideName, type HandTo } from './Message'
+import { Arrow, HandOffCard, Message, sideName, type HandTo, type SideAction } from './Message'
 import { HUE, HueIcon, LOOK, hueStyle } from './hue'
 import { RailIcon, ThemeButton } from './RailIcon'
 import { useClaudeTheme, type Theme } from './theme'
@@ -39,6 +39,10 @@ import { onDraft, takeDraft } from './draft'
 
 const api = window.plotter
 const newId = (): string => crypto.randomUUID().replace(/-/g, '')
+/** How often a streaming reply's new words are shown (ms): smooth to read, a fifth of the redraws at 100 words a second. */
+const STREAM_GAP = 50
+/** No hand-off buttons: one list for every message without them, so their props stay the same. */
+const NO_HANDS: HandTo[] = []
 
 /** A message as ChatGPT reads it: what the user wrote, then anything another chat handed over with it. */
 function withHandOff(m: ChatMessage): string {
@@ -528,11 +532,52 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     }, 2000)
   }
 
+  /**
+   * A reply's words, gathered and shown every STREAM_GAP ms: a model sends a few characters at a time, up to a hundred
+   * times a second, and each one used to redraw the chat and turn the reply's latest part into HTML again. Kept apart
+   * from chatRef (which takes the chat's state on every render) until they are shown; every other reply event shows
+   * them first, so nothing comes out of order.
+   */
+  const streamed = useRef<{ text: string; at: number; timer: ReturnType<typeof setTimeout> | null }>({ text: '', at: 0, timer: null })
+  const flushStream = (): void => {
+    const s = streamed.current
+    if (s.timer) clearTimeout(s.timer)
+    const { text, at } = s
+    streamed.current = { text: '', at: 0, timer: null }
+    const pend = pendingRef.current
+    const current = chatRef.current
+    if (!text || !pend || !current || current.id !== pend.chatId) return
+    const msgs = [...current.messages]
+    const last = msgs[msgs.length - 1]
+    if (!last || last.role !== 'assistant') return
+    const first = !last.text && last.thoughtMs === undefined
+    msgs[msgs.length - 1] = { ...last, text: last.text + text, ...(first ? { thoughtMs: at - last.at } : {}) }
+    chatRef.current = { ...current, messages: msgs }
+    setChat(chatRef.current)
+    saveSoon()
+  }
+  useEffect(
+    () => () => {
+      const t = streamed.current.timer
+      if (t) clearTimeout(t)
+    },
+    []
+  )
+
   // ChatGPT reply events. Refs, not state updaters, so each event is applied exactly once.
   useEffect(
     () =>
       api.reply.onEvent((ev: ReplyEvent) => {
         const pend = pendingRef.current
+        if (ev.type === 'delta') {
+          if (pend?.requestId !== ev.requestId) return
+          const s = streamed.current
+          s.text += ev.text
+          s.at ||= Date.now()
+          s.timer ??= setTimeout(flushStream, STREAM_GAP)
+          return
+        }
+        flushStream()
         const current = chatRef.current
         if (!pend || pend.requestId !== ev.requestId || !current || current.id !== pend.chatId) return
         const msgs = [...current.messages]
@@ -572,14 +617,6 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           msgs[msgs.length - 1] = { ...last, sources: [...(last.sources ?? []), { url: ev.url, title: ev.title }] }
           chatRef.current = { ...current, messages: msgs }
           setChat(chatRef.current)
-          return
-        }
-        if (ev.type === 'delta') {
-          const first = !last.text && last.thoughtMs === undefined
-          msgs[msgs.length - 1] = { ...last, text: last.text + ev.text, ...(first ? { thoughtMs: Date.now() - last.at } : {}) }
-          chatRef.current = { ...current, messages: msgs }
-          setChat(chatRef.current)
-          saveSoon()
           return
         }
         setActivity(null)
@@ -1233,10 +1270,10 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const starter = useRef<string | null>(null)
   const handOffsFor = (m: ChatMessage, i: number): HandTo[] => {
     const cur = chat
-    if (!cur || isClaude || cur.team || (!cur.guest && !cur.coder) || pending || coderBusy) return []
-    if (m.role !== 'assistant' || !m.text || m.partial) return []
+    if (!cur || isClaude || cur.team || (!cur.guest && !cur.coder) || pending || coderBusy) return NO_HANDS
+    if (m.role !== 'assistant' || !m.text || m.partial) return NO_HANDS
     // only the latest reply (nothing said after it)
-    if (cur.messages.slice(i + 1).some((x) => !x.event)) return []
+    if (cur.messages.slice(i + 1).some((x) => !x.event)) return NO_HANDS
     const from = m.speaker === 'claude' ? 'coder' : m.speaker === 'workflow' ? 'mapper' : 'main'
     const out: HandTo[] = []
     if (cur.guest && from !== 'mapper')
@@ -1280,7 +1317,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           }, 0)
         }
       })
-    return out
+    return out.length ? out : NO_HANDS
   }
 
   /** "Not now" on ChatGPT's offer to call in the mapper. */
@@ -1766,6 +1803,20 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const role = useRole(chat ? chat.roleId : newRole)
   const team = isClaude ? undefined : chat ? chat.team : newTeam
   const roleById = (id: string | undefined): RoleEntity | undefined => (id ? roles.find((r) => r.id === id) : undefined)
+  // what the messages are handed stays the same object between renders (they are memoised: a key typed or a word
+  // streamed in redraws only the message it changes)
+  const stopCoder = useCallback(() => {
+    const id = chatRef.current?.coder?.chatId
+    if (id) void api.claudeCode.stop(id)
+  }, [])
+  const sendSideRef = useRef<(msg: ChatMessage) => void>(() => undefined)
+  sendSideRef.current = (msg) => p.sendBeside?.({ chat: chatRef.current?.title || 'Chat', text: msg.text, kind: 'side', sender: isClaude ? 'claude' : 'chatgpt' })
+  const sideKind = p.beside?.kind
+  const canSendBeside = !!p.sendBeside
+  const sideAction = useMemo<SideAction | undefined>(
+    () => (sideKind && canSendBeside ? { kind: sideKind, dir: p.side === 'left' ? 'right' : 'left', send: (msg) => sendSideRef.current(msg) } : undefined),
+    [sideKind, canSendBeside, p.side]
+  )
   // the Workflow mapper: Plotter's own role (its face from the Roles page; a plain badge in a build without roles)
   const mapperRole = roles.find((r) => r.builtin === 'workflow-mapper')
   const guestFace = (size: number, working = false): React.JSX.Element => <MapperAvatar size={size} working={working} />
@@ -2073,22 +2124,13 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                 m={m}
                 chatId={chat?.id}
                 handTo={handOffsFor(m, i)}
-                {...(m.speaker === 'claude' && chat?.coder ? { onStop: () => void api.claudeCode.stop(chat.coder!.chatId) } : {})}
+                {...(m.speaker === 'claude' && chat?.coder ? { onStop: stopCoder } : {})}
                 onLog={onChatId}
                 typing={!!pending && i === messages.length - 1 && m.role === 'assistant'}
-                activity={activity}
-                thought={thought}
+                {...(pending && i === messages.length - 1 ? { activity, thought } : {})}
                 role={m.speaker === 'workflow' ? mapperRole : m.speaker ? roleById(m.speaker) : role}
                 teamFirst={!m.speaker || messages[i - 1]?.speaker !== m.speaker}
-                side={
-                  p.beside && p.sendBeside && m.role === 'assistant'
-                    ? {
-                        kind: p.beside.kind,
-                        dir: p.side === 'left' ? 'right' : 'left',
-                        send: (msg) => p.sendBeside!({ chat: chat?.title || 'Chat', text: msg.text, kind: 'side', sender: isClaude ? 'claude' : 'chatgpt' })
-                      }
-                    : undefined
-                }
+                side={m.role === 'assistant' ? sideAction : undefined}
               />
               )
             )}

@@ -94,6 +94,9 @@ export type MirrorInput =
   /** ifNone: only when main has no page yet (it restarted), so a view coming back never reloads a page that is there */
   | { kind: 'go'; url: string; ifNone?: boolean }
   | { kind: 'nav'; to: 'back' | 'forward' | 'reload' }
+  /** A view is showing the page's pictures (its pane open and on screen), or stopped; id '' with on false: every view
+   * went away (the dev bridge lost its last client). Nobody watching, the page rests (muted, paused, not drawn). */
+  | { kind: 'watch'; id: string; on: boolean }
 
 export interface ChatMessage {
   id: string

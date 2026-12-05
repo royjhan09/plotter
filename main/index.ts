@@ -295,6 +295,18 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
       }, 3100)
     })`)
   },
+  // dev only: the window's long frames over that many seconds while it is used (each with what ran in it), to find
+  // what makes a click or a page slow
+  'debug:frames': (seconds?: number) => {
+    if (!process.env['ELECTRON_RENDERER_URL'] || !win) return null
+    const ms = Math.min(60, Math.max(1, Number(seconds) || 10)) * 1000
+    return win.webContents.executeJavaScript(`new Promise((done) => {
+      const frames = []
+      let obs = null
+      try { obs = new PerformanceObserver((l) => { for (const f of l.getEntries()) frames.push({ at: Math.round(f.startTime), ms: Math.round(f.duration), block: Math.round(f.blockingDuration), render: Math.round(f.renderStart ? f.startTime + f.duration - f.renderStart : 0), style: Math.round(f.styleAndLayoutStart ? f.startTime + f.duration - f.styleAndLayoutStart : 0), scripts: f.scripts.filter((s) => s.duration > 4).sort((a, b) => b.duration - a.duration).slice(0, 4).map((s) => ({ ms: Math.round(s.duration), layout: Math.round(s.forcedStyleAndLayoutDuration), by: s.invoker.slice(0, 60), fn: s.sourceFunctionName, src: (s.sourceURL.split('/').pop() || '').split('?')[0] + ':' + s.sourceCharPosition })) }) }); obs.observe({ type: 'long-animation-frame', buffered: false }) } catch {}
+      setTimeout(() => { obs?.disconnect(); done({ count: frames.length, total: frames.reduce((n, f) => n + f.ms, 0), frames: frames.sort((a, b) => b.ms - a.ms).slice(0, 25) }) }, ${ms})
+    })`)
+  },
   'debug:usageClear': () => {
     if (BROWSER_ONLY) usageLog.length = 0
   },
@@ -786,7 +798,9 @@ if (!single) {
       return new Response(new Uint8Array(file.body), { headers: { 'Content-Type': file.type, 'Content-Security-Policy': pluginScreenCsp(`plotter-plugin://${u.hostname}/`) } })
     })
     registerIpc()
-    if (process.env['ELECTRON_RENDERER_URL']) startDevBridge(handlers, (e) => emitters.add(e))
+    if (process.env['ELECTRON_RENDERER_URL']) startDevBridge(handlers, (e) => emitters.add(e), (n) => {
+      if (!n) void mirrorInput({ kind: 'watch', id: '', on: false })
+    })
     // in development, this repo's .claude/rules get the kits' rules too (for the Claude Code that builds Plotter)
     if (process.env['ELECTRON_RENDERER_URL']) keepRepoRules(app.getAppPath())
     if (!BROWSER_ONLY) createWindow()

@@ -16,13 +16,16 @@ export const DEV_BRIDGE_PORT = 5199
 type Handlers = Record<string, (...args: never[]) => unknown>
 type Emit = (channel: string, payload: unknown) => void
 
-export function startDevBridge(handlers: Handlers, subscribe: (emit: Emit) => void): void {
+/** onClients: how many pages listen to the events, whenever that changes. */
+export function startDevBridge(handlers: Handlers, subscribe: (emit: Emit) => void, onClients?: (n: number) => void): void {
   const devUrl = process.env['ELECTRON_RENDERER_URL']
   if (!devUrl) return
   const allowed = new Set([new URL(devUrl).origin, new URL(devUrl).origin.replace('localhost', '127.0.0.1'), new URL(devUrl).origin.replace('127.0.0.1', 'localhost')])
   const clients = new Set<ServerResponse>()
 
   subscribe((channel, payload) => {
+    // nobody listening: nothing to turn into text (a Claude Code run's steps carry its pictures)
+    if (!clients.size) return
     const line = `event: ${channel}\ndata: ${JSON.stringify(payload)}\n\n`
     for (const c of clients) c.write(line)
   })
@@ -67,7 +70,11 @@ export function startDevBridge(handlers: Handlers, subscribe: (emit: Emit) => vo
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' })
       res.write(': connected\n\n')
       clients.add(res)
-      req.on('close', () => clients.delete(res))
+      onClients?.(clients.size)
+      req.on('close', () => {
+        clients.delete(res)
+        onClients?.(clients.size)
+      })
       return
     }
 

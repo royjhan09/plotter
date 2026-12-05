@@ -1,5 +1,5 @@
 import { MapperAvatar, PointedChip } from './Workflow'
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import type { ChatKind, ChatMessage, HandOff, RoleEntity } from '../../shared/api'
 import { Markdown } from './LazyMarkdown'
 import { badgeFor, sizeLabel } from './attachments'
@@ -94,7 +94,13 @@ function Thinking({ since, thought }: { since: number; thought?: string | null }
   )
 }
 
-export function Message({
+/**
+ * One message. Memoised: typing in the message box or a reply streaming in redraws only the messages whose props
+ * changed (the chat passes stable callbacks, and what is going on now only to the message being written).
+ */
+export const Message = memo(MessageView)
+
+function MessageView({
   m,
   typing,
   activity,
