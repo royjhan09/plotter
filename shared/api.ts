@@ -874,6 +874,8 @@ export interface RoleEntity {
   retired?: boolean
   /** One of Plotter's own roles, made for you: the Recruiter (yours to edit), the Workflow mapper (locked). */
   builtin?: 'recruiter' | 'workflow-mapper' | 'overseer'
+  /** A role Plotter added once for you (the Optimizer): yours like any other, and not added again once you delete it. */
+  seed?: 'optimizer'
   createdAt: number
   updatedAt: number
 }
