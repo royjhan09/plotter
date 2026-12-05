@@ -13098,18 +13098,22 @@ a.pop-item {
   stroke-linecap: round;
   transition: stroke 0.15s;
 }
-.wf-edge.lit .wf-edge-line {
+.wf-edge.lit .wf-edge-line,
+.wf-edge[data-hov] .wf-edge-line {
   stroke: var(--leaf);
   stroke-width: 2.4;
 }
-.wf-edge.lit .wf-edge-tip {
+.wf-edge.lit .wf-edge-tip,
+.wf-edge[data-hov] .wf-edge-tip {
   fill: var(--leaf);
 }
-.wf-edge.back.lit .wf-edge-line {
+.wf-edge.back.lit .wf-edge-line,
+.wf-edge.back[data-hov] .wf-edge-line {
   stroke: #e67700;
 }
-/* beads running along a lit line, the way it goes */
+/* beads running along a lit line, the way it goes (drawn on every line, shown only on a lit one) */
 .wf-edge-flow {
+  display: none;
   fill: none;
   stroke: var(--surface);
   stroke-width: 1.4;
@@ -13117,6 +13121,10 @@ a.pop-item {
   stroke-dasharray: 1 9;
   pointer-events: none;
   animation: wf-flow 0.9s linear infinite;
+}
+.wf-edge.lit .wf-edge-flow,
+.wf-edge[data-hov] .wf-edge-flow {
+  display: inline;
 }
 @keyframes wf-flow {
   to {

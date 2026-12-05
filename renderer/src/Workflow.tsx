@@ -956,8 +956,11 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     window.addEventListener('keydown', key, true)
     return () => window.removeEventListener('keydown', key, true)
   }, [pointing])
-  // the step under the pointer: its lines light up
-  const [hover, setHover] = useState<string | null>(null)
+  // the step under the pointer: its lines light up, marked on them directly (data-hov), so pointing redraws nothing
+  const hoverLines = (id: string, on: boolean): void => {
+    const sel = `.wf-edge[data-from="${CSS.escape(id)}"], .wf-edge[data-to="${CSS.escape(id)}"]`
+    for (const g of stageRef.current?.querySelectorAll(sel) ?? []) g.toggleAttribute('data-hov', on)
+  }
   // stages finished since the panel opened pop their tick once
   const stages = useMemo(() => (wf && copy ? workflowStages(wf, copy) : []), [wf, copy])
   // the next move: a card naming it, and the steps it is about pulsing with a ring (game-like: you always see what to do)
@@ -1572,8 +1575,8 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     })
   }
   const selEdge = sel?.edge ? copy.edges.find((x) => x.id === sel.edge) : undefined
-  // the step pointed at (or open in its card) is in focus: its lines light
-  const focusId = hover ?? sel?.node
+  // the step open in its card is in focus: its lines light (the one pointed at lights its own: hoverLines)
+  const focusId = sel?.node
   const lights = focusAround(focusId ? [focusId] : [], [])
   const questOf = new Map(
     showMove && !following && !pointing && view === 'diagram'
@@ -1763,9 +1766,9 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                 const lit = lights.touches(ed)
                 const runEdge = !following ? (span ? (span.edges.has(ed.id) ? 'run-way' : 'run-fade') : '') : following.steps[ed.from]?.way === ed.id || (following.steps[ed.from]?.state && following.steps[ed.from]?.state !== 'doing' && !following.steps[ed.from]?.way && following.steps[ed.to]) ? 'run-way' : runAt === ed.from ? 'run-next' : 'run-fade'
                 return (
-                  <g key={ed.id} data-edge={ed.id} className={`wf-edge ${ed.crossed || (liveIds && (!liveIds.has(ed.from) || !liveIds.has(ed.to))) ? 'crossed' : ''} ${isBack ? 'back' : ''} ${d !== undefined ? 'enter' : ''} ${sel?.edge === ed.id ? 'sel' : ''} ${lit ? 'lit' : ''} ${runEdge}`} style={d !== undefined ? { ['--d' as string]: `${d}ms` } : undefined}>
+                  <g key={ed.id} data-edge={ed.id} data-from={ed.from} data-to={ed.to} className={`wf-edge ${ed.crossed || (liveIds && (!liveIds.has(ed.from) || !liveIds.has(ed.to))) ? 'crossed' : ''} ${isBack ? 'back' : ''} ${d !== undefined ? 'enter' : ''} ${sel?.edge === ed.id ? 'sel' : ''} ${lit ? 'lit' : ''} ${runEdge}`} style={d !== undefined ? { ['--d' as string]: `${d}ms` } : undefined}>
                     <path className="wf-edge-line" d={p.d} {...(d !== undefined ? { pathLength: 1 } : {})} />
-                    {lit && <path className="wf-edge-flow" d={p.d} />}
+                    <path className="wf-edge-flow" d={p.d} />
                     <polygon className="wf-edge-tip" points={tip} />
                     <path
                       className="wf-edge-hit"
@@ -1869,8 +1872,8 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                   className={`wf-node kind-${n.kind} ${liveIds && !liveIds.has(n.id) ? 'crossed' : ''} ${d !== undefined ? 'enter' : ''} ${pulse !== undefined && d === undefined ? 'pulse' : ''} ${sel?.node === n.id ? 'sel' : ''} ${picked === n.id ? 'picked' : ''} ${affected.has(n.id) ? `affected ${affected.get(n.id)!.gone ? 'gone' : ''}` : ''} ${n.pos ? 'pinned' : ''} ${pointedIds.has(n.id) ? 'pointed' : ''} ${questOf.has(n.id) ? `quest ${questOf.get(n.id)!.now ? 'quest-now' : ''}` : ''} ${cleared.has(n.id) ? 'quest-done' : ''} ${span && !span.nodes.has(n.id) ? 'run-fade' : ''} ${following ? (runAt === n.id ? `run-now ${following.steps[n.id]?.wait === 'stuck' ? 'run-stuck' : following.steps[n.id]?.checks?.at(-1)?.verdict === 'not_yet' ? 'run-notyet' : ''}` : following.steps[n.id]?.state === 'done' ? 'run-done' : following.steps[n.id]?.state === 'skipped' ? 'run-skip' : 'run-fade') : ''}`}
                   style={{ transform: `translate(${p.x}px, ${p.y}px)`, ...(d !== undefined ? { ['--d' as string]: `${d}ms` } : pulse !== undefined ? { ['--d' as string]: `${pulse}ms` } : {}) }}
                   onPointerDown={(e) => onNodeDown(e, n)}
-                  onPointerEnter={() => setHover(n.id)}
-                  onPointerLeave={() => setHover((h) => (h === n.id ? null : h))}
+                  onPointerEnter={() => hoverLines(n.id, true)}
+                  onPointerLeave={() => hoverLines(n.id, false)}
                   onDoubleClick={() => !pointing && setRenaming(n.id)}
                 >
                   {affected.has(n.id) && <span className="wf-affect-tag">{affected.get(n.id)!.tag}</span>}

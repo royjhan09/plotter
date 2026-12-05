@@ -141,6 +141,16 @@ export function getChat(id: string): Chat | null {
   }
 }
 
+/** The chat file's time and size, to tell whether anyone wrote it since (null when there is none). */
+export function chatStamp(id: string): string | null {
+  try {
+    const st = statSync(join(chatsDir(), `${safeId(id)}.json`))
+    return `${st.mtimeMs}:${st.size}`
+  } catch {
+    return null
+  }
+}
+
 export function saveChat(chat: Chat): void {
   mkdirSync(chatsDir(), { recursive: true })
   // Pin and archive are changed only through updateChatMeta; a save from the window keeps them.
