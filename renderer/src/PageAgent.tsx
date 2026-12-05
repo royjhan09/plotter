@@ -73,7 +73,7 @@ function Sprout({ s }: { s: Shoot }): React.JSX.Element {
   )
 }
 
-/** The sky behind it: a soft round patch of blue with a sun and drifting clouds, fading out at its edges (no tile). */
+/** The sky behind it: a soft round patch of blue with a sun and two clouds, fading out at its edges (no tile). */
 const SKY_W = 104
 const SKY_H = 100
 /** The sky is a round patch inside its box: centre and radius, a few px clear of every edge. */
@@ -111,13 +111,9 @@ function Sky({ patch, inline }: { patch: Patch; inline?: boolean }): React.JSX.E
           fill that reached the edges showed through there as a thin line on a dark page */}
       <g mask={`url(#${id}-mask)`}>
         <circle cx={SKY_CX} cy={SKY_CY} r={SKY_R} fill={`url(#${id}-blue)`} />
-        <circle className="agent-sun" cx={SKY_W - 26} cy="26" r="8" fill="#ffe066" />
-        <g className="agent-cloud" style={{ ['--drift' as string]: '14s' }}>
-          <path d="M16 40 a5 5 0 0 1 9 -3 a6 6 0 0 1 11 1 a4 4 0 0 1 1 8 h-20 a3.2 3.2 0 0 1 -1 -6 z" fill="#fff" />
-        </g>
-        <g className="agent-cloud far" style={{ ['--drift' as string]: '19s' }}>
-          <path d="M62 56 a4 4 0 0 1 7 -2 a5 5 0 0 1 9 1 a3.2 3.2 0 0 1 1 6.4 h-16 a2.6 2.6 0 0 1 -1 -5.4 z" fill="#fff" opacity="0.85" />
-        </g>
+        <circle cx={SKY_W - 26} cy="26" r="8" fill="#ffe066" />
+        <path d="M16 40 a5 5 0 0 1 9 -3 a6 6 0 0 1 11 1 a4 4 0 0 1 1 8 h-20 a3.2 3.2 0 0 1 -1 -6 z" fill="#fff" />
+        <path d="M62 56 a4 4 0 0 1 7 -2 a5 5 0 0 1 9 1 a3.2 3.2 0 0 1 1 6.4 h-16 a2.6 2.6 0 0 1 -1 -5.4 z" fill="#fff" opacity="0.85" />
       </g>
     </svg>
   )
@@ -159,7 +155,7 @@ const patchAt = (s: Spot): { x: number; y: number } => ({
 
 /**
  * The mascot in its own little scene, standing in the page instead of floating over it (the chat's welcome): the same
- * sky behind it and mound of earth with sprouts under it as the agent's, forming when it appears. Drawn at the agent's
+ * sky behind it and mound of earth with sprouts under it as the agent's, as a still picture. Drawn at the agent's
  * size and scaled to `size` (the bot's width); the child is the bot, drawn at the agent's size (58).
  */
 let sceneSeq = 1000

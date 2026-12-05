@@ -5399,24 +5399,6 @@ body.resizing-side webview {
   display: block;
   margin: 0 auto;
 }
-.hello-bot .sprout-bot-eyes {
-  animation: bot-glance 9s ease-in-out infinite;
-}
-.hello-bot .sprout-bot-eyes rect {
-  animation: bot-blink 9s ease-in-out infinite;
-}
-@keyframes bot-glance {
-  0%,
-  52%,
-  80%,
-  100% {
-    transform: translateY(0);
-  }
-  58%,
-  74% {
-    transform: translateY(19px);
-  }
-}
 @keyframes bot-blink {
   0%,
   28%,
@@ -5439,15 +5421,6 @@ body.resizing-side webview {
 }
 .sprout-bot.working .sprout-bot-sprout {
   animation: bot-sway 1.6s ease-in-out infinite;
-}
-@keyframes bot-sway {
-  0%,
-  100% {
-    transform: rotate(-4deg);
-  }
-  50% {
-    transform: rotate(4deg);
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .sprout-bot .sprout-bot-eyes,
@@ -12184,10 +12157,7 @@ a.pop-item {
 .page-bubble .effort-below {
   display: none;
 }
-/* Plotter's sprout-bot, glancing and blinking as on the start screen, its sprout swaying a little */
-.page-chat-bot .sprout-bot-sprout {
-  animation: bot-sway 4.5s ease-in-out infinite;
-}
+/* a sprout-bot's sprout swaying (while it works or is held) */
 @keyframes bot-sway {
   0%,
   100% {
@@ -12246,9 +12216,7 @@ a.pop-item {
 .agent-shoot {
   transform-box: fill-box;
   transform-origin: 50% 100%;
-  animation:
-    shoot-up 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) var(--at) both,
-    shoot-sway 4s ease-in-out calc(var(--at) + 0.7s) infinite;
+  animation: shoot-up 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) var(--at) both;
 }
 .agent-bloom {
   transform-box: fill-box;
@@ -12280,15 +12248,6 @@ a.pop-item {
     transform: none;
   }
 }
-@keyframes shoot-sway {
-  0%,
-  100% {
-    transform: rotate(0deg);
-  }
-  50% {
-    transform: rotate(-6deg);
-  }
-}
 @keyframes bloom-open {
   from {
     transform: scale(0) rotate(-90deg);
@@ -12317,7 +12276,7 @@ a.pop-item {
     opacity: 0;
   }
 }
-/* the sky behind the agent: forms with its ground, a sun and two clouds drifting slowly, gone when it leaves */
+/* the sky behind the agent, with its sun and two clouds (still): forms with its ground, gone when it leaves */
 .agent-sky {
   position: fixed;
   z-index: 29;
@@ -12327,17 +12286,6 @@ a.pop-item {
 }
 .agent-sky.leaving {
   animation: sky-close 1.6s ease-in forwards;
-}
-.agent-cloud {
-  animation: cloud-drift var(--drift) ease-in-out infinite alternate;
-}
-.agent-cloud.far {
-  animation-direction: alternate-reverse;
-}
-.agent-sun {
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-  animation: sun-glow 5s ease-in-out infinite;
 }
 @keyframes sky-open {
   from {
@@ -12354,29 +12302,6 @@ a.pop-item {
     transform: scale(0.6);
     opacity: 0;
   }
-}
-@keyframes cloud-drift {
-  from {
-    transform: translateX(-6px);
-  }
-  to {
-    transform: translateX(8px);
-  }
-}
-@keyframes sun-glow {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.12);
-  }
-}
-/* loops that only decorate (the mascot's sky, sprouts and glance, the idle world's clouds) pause where they are once
-   nobody has used the window for a few seconds (resting.ts): parts of an SVG are redrawn on every frame, and these
-   kept Plotter drawing 60 frames a second at rest */
-.resting :is(.hello-bot .sprout-bot-eyes, .hello-bot .sprout-bot-eyes rect, .page-chat-bot .sprout-bot-sprout, .agent-shoot, .agent-cloud, .agent-sun, .iw-cloud.on svg) {
-  animation-play-state: paused;
 }
 /* ------------------------------------------------------------------ a project's copy of its design kit: updates it takes one by one */
 .pk-sync {
@@ -12752,7 +12677,8 @@ a.pop-item {
   flex: 0 0 22px;
   width: 22px;
 }
-/* the mascot in its own scene on the page (the chat's welcome): the agent's sky and ground, in the flow of the page */
+/* the mascot in its own scene on the page (the chat's welcome): the agent's sky and ground, in the flow of the page,
+   a still picture (nothing in it moves or forms: parts of an SVG that move are redrawn on every frame) */
 .mascot-scene {
   position: relative;
   margin: 0 auto;
@@ -12770,113 +12696,15 @@ a.pop-item {
 .agent-sky.inline {
   position: absolute;
   z-index: 0;
+  animation: none;
 }
 .agent-ground.inline {
   position: absolute;
   z-index: 2;
 }
-/* ------------------------------------------------------------------ the mascot's world, growing while you are away */
-/* the chat's welcome, left alone: the mascot's sky widens behind the top of the pane, which goes see-through while it shows */
-.idle-world-on .topbar,
-.idle-world-on .scroller {
-  position: relative;
-  z-index: 1;
-}
-.idle-world-on.idle-grown .topbar,
-.idle-world-on.idle-grown .scroller {
-  background: transparent;
-  border-color: transparent;
-}
-/* once the world grows, the welcome's own small sky (its sun and two clouds) gives way to it, so there is one sky */
-.hello .agent-sky.inline {
-  transition: opacity 1.2s;
-}
-.idle-grown .hello .agent-sky.inline {
+.agent-ground.inline :is(.agent-mound, .agent-shoot, .agent-bloom) {
   animation: none;
-  opacity: 0;
 }
-/* only above the welcome line: it ends at the mascot's ground line */
-.idle-world {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-.idle-world > * {
-  position: absolute;
-}
-/* the small sky, wider: the same blue top to bottom, fading out at its round edge */
-.iw-sky {
-  border-radius: 50%;
-  background: linear-gradient(#a5d8ff, #e7f5ff);
-  -webkit-mask-image: radial-gradient(circle closest-side, #000 62%, transparent 100%);
-  mask-image: radial-gradient(circle closest-side, #000 62%, transparent 100%);
-  opacity: 0;
-  transition: all 2.4s cubic-bezier(0.2, 0.8, 0.3, 1);
-}
-.iw-sun {
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: #ffe066;
-  box-shadow: 0 0 14px 5px rgba(255, 224, 102, 0.45);
-  opacity: 0;
-  transition: all 2.4s cubic-bezier(0.2, 0.8, 0.3, 1);
-}
-.idle-world:not(.stage-0) .iw-sky,
-.idle-world:not(.stage-0) .iw-sun {
-  opacity: 1;
-}
-/* more of its clouds come into the new sky, drifting a little */
-.iw-cloud {
-  opacity: 0;
-  transform: translate(-50%, -50%) scale(0.6);
-  transition:
-    opacity 1.6s,
-    transform 1.6s,
-    left 2.4s cubic-bezier(0.2, 0.8, 0.3, 1),
-    top 2.4s cubic-bezier(0.2, 0.8, 0.3, 1);
-}
-.iw-cloud.on {
-  opacity: 1;
-  transform: translate(-50%, -50%);
-}
-.iw-cloud.on svg {
-  animation: cloud-drift var(--d) ease-in-out infinite alternate;
-}
-/* its mound runs out to the sides, its grass line on top */
-.iw-mound {
-  border-radius: 999px 999px 6px 6px / 14px 14px 6px 6px;
-  background: linear-gradient(#5fb93a 0 2px, #9c6640 2px 70%, #7a4a2c 70%);
-  opacity: 0;
-  transition: all 2.4s cubic-bezier(0.2, 0.8, 0.3, 1);
-}
-.stage-2 .iw-mound,
-.stage-3 .iw-mound {
-  opacity: 1;
-}
-/* sprouts and flowers like its own come up along it, nearest first */
-.iw-shoot {
-  transform-origin: 50% 100%;
-  transform: translate(-50%, -100%) scale(0);
-  transition: transform 1.2s cubic-bezier(0.3, 1.5, 0.5, 1) calc(var(--delay) + 0.8s);
-}
-.iw-shoot.on {
-  transform: translate(-50%, -100%) scale(1);
-}
-.idle-world.stage-0 .iw-shoot {
-  transition: transform 0.6s ease-in;
-}
-@media (prefers-reduced-motion: reduce) {
-  .idle-world *,
-  .idle-world {
-    animation: none !important;
-    transition: none !important;
-  }
-}
-
 /* ---------- workflow: the Workflow mapper's diagram beside the chat (Workflow.tsx) ---------- */
 .canvas-btn.on {
   background: var(--leaf-tint);

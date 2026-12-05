@@ -15,7 +15,6 @@ import { useClaudeTheme, type Theme } from './theme'
 import { ClaudeBuddy, folderName } from './ClaudeBuddy'
 import { SproutBot } from './SproutBot'
 import { MascotScene } from './PageAgent'
-import { IdleWorld, useIdleStage } from './IdleWorld'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { RolesContext, useRole } from './roles'
 import { CLAUDE_CODE, FolderPicker, sendClaudeTurn, startClaudeChat } from '@private/renderer/ClaudeCode'
@@ -1781,17 +1780,14 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     return list.length ? list : null
   })()
   const kitScope = useMemo(() => ({ projectId: chat?.projectId ?? newProject ?? null, chatTitle: chat?.title, chatId: p.chatId }), [chat?.projectId, chat?.title, newProject, p.chatId])
-  // left alone on the welcome, the mascot's world grows around it, stage by stage; anything you do folds it back
-  const welcomeWorld = !p.bubble && messages.length === 0 && !team && !role && !isClaude
   // the asked-for tools card looks again after each message and when a Claude Code turn ends (it may have asked for one)
   const toolsRev = `${messages.length}:${messages[messages.length - 1]?.cc?.state ?? ''}`
-  const idleStage = useIdleStage(welcomeWorld)
   return (
     <PaneSideContext.Provider value={paneSide}>
     <KitScope.Provider value={kitScope}>
     <main
       ref={paneRef}
-      className={`main pane ${isClaude ? `claude theme-${ccTheme}` : ''} ${p.split ? 'split' : ''} ${p.focused ? 'focused' : ''} ${p.bubble ? 'bubble' : ''} ${welcomeWorld ? `idle-world-on${idleStage ? ' idle-grown' : ''}` : ''}`}
+      className={`main pane ${isClaude ? `claude theme-${ccTheme}` : ''} ${p.split ? 'split' : ''} ${p.focused ? 'focused' : ''} ${p.bubble ? 'bubble' : ''}`}
       onMouseDown={p.onFocus}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) e.preventDefault()
@@ -1802,7 +1798,6 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         void onDropFiles(e.dataTransfer.files)
       }}
     >
-      {welcomeWorld && <IdleWorld stage={idleStage} />}
       {!p.bubble && (
       <header className="topbar">
         <div className="pop-anchor">
