@@ -8926,6 +8926,19 @@ body.resizing-side webview {
   user-select: none;
   outline: none;
 }
+/* the hidden box typing goes through (input methods compose in it) */
+.bp-mirror-keys {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  resize: none;
+  pointer-events: none;
+}
 webview.bp-page:not(.on) {
   /* a hidden webview keeps its page; it just is not shown */
   pointer-events: none;

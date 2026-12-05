@@ -69,7 +69,9 @@ export interface BrowserMirror {
 export type MirrorInput =
   | { kind: 'wheel'; x: number; y: number; dx: number; dy: number }
   | { kind: 'click'; x: number; y: number }
-  | { kind: 'key'; key: string; text?: string }
+  | { kind: 'key'; key: string }
+  /** Typed text, with what an input method (Korean, Japanese) composed and what is pasted. */
+  | { kind: 'text'; text: string }
   | { kind: 'go'; url: string }
   | { kind: 'nav'; to: 'back' | 'forward' | 'reload' }
 
