@@ -67,6 +67,7 @@ export interface BrowserMirror {
 
 /** What the user does in the dev browser mode's pane, done on the page drawn off screen. */
 export type MirrorInput =
+  | { kind: 'move'; x: number; y: number }
   | { kind: 'wheel'; x: number; y: number; dx: number; dy: number }
   | { kind: 'click'; x: number; y: number }
   | { kind: 'key'; key: string }
@@ -2178,8 +2179,10 @@ export interface PlotterApi {
     onMirror: (listener: (m: BrowserMirror) => void) => () => void
     /** The dev browser mode: the size that page is shown at. */
     mirrorSize: (width: number, height: number) => Promise<void>
-    /** The dev browser mode: the user goes to an address, moves back or forward, or scrolls, clicks or types on the page's picture (at its own pixels). */
-    mirrorInput: (input: MirrorInput) => Promise<void>
+    /** The dev browser mode: the user goes to an address, moves back or forward, or points, scrolls, clicks or types on
+     * the page's picture (at its own pixels). Pointing, scrolling and clicking answer with the page's pointer shape there
+     * (a CSS cursor). */
+    mirrorInput: (input: MirrorInput) => Promise<string | void>
   }
   ui: {
     /** live: a page that shows a preview while it is being written (post { plotterUiLive: html } to it). */
