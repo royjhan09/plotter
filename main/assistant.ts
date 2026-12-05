@@ -8,7 +8,7 @@ import { flowGuide, flowTools } from './flow'
 import { brandFor, kitBrief, kitFor } from '@private/main/kits'
 import { KIT_GUIDE, KIT_TAGS_GUIDE, kitToolSpecs, runKitTool } from '@private/main/kitOps'
 import { getPerfKit, perfBrief, perfToolSpecs } from '@private/main/perfKit'
-import { BROWSER_GUIDE, browserToolSpecs } from '@private/main/browserControl'
+import { BROWSER_GUIDE, browserToolSpecs, paneVideo } from '@private/main/browserControl'
 import { approveCall, browserRisk, builtinApprovals } from '@private/main/approvals'
 import { buildTools, skillSetup } from './skillsChat'
 import { buildBrief } from '@private/main/ideaTools'
@@ -608,8 +608,9 @@ interface Capability {
   tools: LocalTool[]
   /** Items to hand over with the guide when opening (the design kit: the components to reuse), saving a round. */
   prefetch?: (names: string[]) => string
-  /** What it holds now, read when it is opened (not with every message) and handed over with the guide, saving a round. */
-  now?: () => string
+  /** What it holds now, read when it is opened (not with every message) and handed over with the guide, saving a round
+   * (the browser: the video the pane shows, read, with its pictures). */
+  now?: () => string | Promise<string | { text: string; images?: string[] }>
 }
 
 const CAPABILITIES_PROMPT = (caps: Capability[]): string =>
@@ -635,8 +636,10 @@ function openCapability(caps: Capability[]): LocalTool {
       if (!c) return { output: JSON.stringify({ error: `Open one of: ${caps.map((x) => x.name).join(', ')}` }) }
       const names = Array.isArray(args['components']) ? (args['components'] as unknown[]).map(String).filter(Boolean) : []
       const items = c.prefetch && names.length ? `\n\nThe components you asked for:\n${c.prefetch(names)}` : ''
-      const now = c.now ? `\n\n${c.now()}` : ''
-      return { output: `${c.guide}${items}${now}\n\nIts tools are now available: ${c.tools.map((t) => t.name).join(', ')}.`, addTools: c.tools }
+      const held = c.now ? await c.now() : ''
+      const now = typeof held === 'string' ? held : held.text
+      const images = typeof held === 'string' ? [] : (held.images ?? [])
+      return { output: `${c.guide}${items}${now ? `\n\n${now}` : ''}\n\nIts tools are now available: ${c.tools.map((t) => t.name).join(', ')}.`, addTools: c.tools, ...(images.length ? { images } : {}) }
     }
   }
 }
@@ -746,6 +749,11 @@ ${method}` : WORKFLOW_GUIDE)
       name: 'browser',
       brief: "the browser pane beside the chat (the user's own browser): open it to look at, check or do something on a web page there, or about the page the user has open in it; for plain look-ups, web search is enough",
       guide: BROWSER_GUIDE,
+      // the video the pane shows comes read (a question about it is why it is opened): no round of its own to read it
+      now: async () => {
+        const seen = await paneVideo(role?.name ?? 'ChatGPT')
+        return seen ? { text: `The video open in the pane, read now (browser_video gave this; read another one only if the user means it):\n${seen.text}`, ...(seen.images?.length ? { images: seen.images } : {}) } : ''
+      },
       tools: browser.map((t) => ({
         name: t.name,
         description: t.description,
