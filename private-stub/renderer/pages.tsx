@@ -5,7 +5,9 @@ export { MARKET } from './Market'
 export { COMPANY } from './Company'
 export { LAB } from './Lab'
 export { PIXEL } from './Pixel'
+export { KITS } from './Kits'
 export const Market = lazy(() => import('./Market').then((m) => ({ default: m.Market })))
 export const Company = lazy(() => import('./Company').then((m) => ({ default: m.Company })))
 export const Lab = lazy(() => import('./Lab').then((m) => ({ default: m.Lab })))
 export const Pixel = lazy(() => import('./Pixel').then((m) => ({ default: m.Pixel })))
+export const Kits = lazy(() => import('./Kits').then((m) => ({ default: m.Kits })))

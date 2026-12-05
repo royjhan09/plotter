@@ -1,5 +1,5 @@
 import { PIXEL } from '@private/renderer/pages'
-import { KITS } from '@private/renderer/Kits'
+import { KITS } from '@private/renderer/pages'
 import { useFeatures } from './features'
 import type { Features } from '../../shared/api'
 

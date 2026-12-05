@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ToolRun } from '../../shared/api'
 import { Figure } from './Figure'
-import { WorkflowRunCard } from './Workflow'
+import { WorkflowRunCard } from './mapper'
 
 /** A Plotter tool run inside a reply: "Ran Python" (code, output, figures), "Saved to memory", "Searched Gmail"… */
 export function ToolRunCard({ run }: { run: ToolRun }): React.JSX.Element {

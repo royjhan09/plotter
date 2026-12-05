@@ -1,4 +1,4 @@
-import { MapperAvatar, PointedChip } from './Workflow'
+import { MapperAvatar, PointedChip } from './mapper'
 import { memo, useEffect, useRef, useState } from 'react'
 import type { ChatKind, ChatMessage, HandOff, RoleEntity } from '../../shared/api'
 import { Markdown } from './LazyMarkdown'

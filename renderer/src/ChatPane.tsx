@@ -1,11 +1,11 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ROLE_TOOL_INFO, type Attachment, type Chat, type ChatKind, type ChatMessage, type BesideChat, type ClaudeChatConfig, type HandOff, type MessageModes, type Model, type Project, type ReplyEvent, type RoleEntity, type TeamAlso, type TeamSetup, type HistoryItem, type PageKind, type PluginInfo } from '../../shared/api'
 import { useFeatures } from './features'
 import { memberKey, mentionsIn } from '../../shared/mentions'
 import { Composer, EffortMenu } from './Composer'
 import { VoiceMode } from './VoiceMode'
 import { toAttachment } from './attachments'
-import { CanvasContext, PaneSideContext } from './Canvas'
+import { CanvasContext, PaneSideContext, useWorkflow } from './sidePanes'
 import { PDF_EXPORT, PdfBadge } from '@private/renderer/PdfPreview'
 import { BROWSER, BrowserIcon, type BrowserAttach } from '@private/renderer/Browser'
 import { Arrow, HandOffCard, Message, sideName, type HandTo, type SideAction } from './Message'
@@ -21,10 +21,10 @@ import { CLAUDE_CODE, FolderPicker, sendClaudeTurn, startClaudeChat } from '@pri
 import { AskedTools } from '@private/renderer/GameTools'
 import icon from '../../assets/sprout.svg'
 import { KitScope } from './kitScope'
-import { MapperAvatar, PointedChip, setPointed, useWorkflow, useWorkflowAsker, usePointed } from './Workflow'
+import { MapperAvatar, PointedChip, setPointed, useWorkflowAsker, usePointed } from './mapper'
 import { guestOfferIn } from '../../shared/workflow'
 import { TAKEAWAYS_ASK, TakeawaysIcon } from './Takeaways'
-import { FOLLOW_EVENT, FollowOffers, NextStep, stepAiRoles, takePendingFollow, useFollowRun, useProofRules, type FollowAction, type FollowAsk } from './Follow'
+import { FOLLOW_EVENT, stepAiRoles, takePendingFollow, useFollowRun, useProofRules, type FollowAction, type FollowAsk } from './followRun'
 import { asSeen } from './Figure'
 import { aiWorked, copyOf as wfCopyOf, crossedOut, liveCopy, moveRun, noteRun, offerStateRun, placeChecked, proofOf, retryRun, ruleFor, runPlace, waysOut, wayLabel, yourWordRun, YOU, type FollowRun } from '../../shared/workflow'
 import { applyDecided, decidedIn, type Decision } from '../../shared/decisions'
@@ -36,7 +36,10 @@ import { BoardIcon, BoardPanel } from './Board'
 import { setPaneSlot } from './paneSlot'
 import { makeDraftBox, onDraft, takeDraft, useDraftValue } from './draft'
 import { onClaudeProgress, withLive } from './ccLive'
-// the prototype panel loads the first time one opens (not with the app)
+
+/** The Next step card and the offers under it: drawn only while a workflow is followed, so they load then. */
+const NextStep = lazy(() => import('./Follow').then((m) => ({ default: m.NextStep })))
+const FollowOffers = lazy(() => import('./Follow').then((m) => ({ default: m.FollowOffers })))
 
 const api = window.plotter
 const newId = (): string => crypto.randomUUID().replace(/-/g, '')
@@ -2023,10 +2026,10 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             ) : isClaude && !role ? <ClaudeBuddy size={84} /> : role ? <RoleBot identity={role.identity} replies={role.replies} size={72} className="hello-bot" /> : <MascotScene size={72}><SproutBot size={58} className="hello-bot" /></MascotScene>}
             <h2>{chat?.follow && fl.wf ? fl.wf.title : team ? 'Team chat' : role ? role.name : isClaude ? 'What shall we build?' : 'What shall we grow today?'}</h2>
             {chat?.follow && fl.wf && fl.run && (
-              <>
+              <Suspense fallback={null}>
                 <FollowOffers run={fl.run} busy={!!pending || teamBusy} onAct={followAct} />
                 <NextStep wf={fl.wf} run={fl.run} roles={roles} rules={proofRules} busy={!!pending || teamBusy} onAct={followAct} />
-              </>
+              </Suspense>
             )}
             {team && (
               <div className="role-hello">
@@ -2170,10 +2173,10 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
               ) : null
             })()}
             {chat?.follow && fl.wf && fl.run && (
-              <>
+              <Suspense fallback={null}>
                 <FollowOffers run={fl.run} busy={!!pending || teamBusy} onAct={followAct} />
                 <NextStep wf={fl.wf} run={fl.run} roles={roles} rules={proofRules} busy={!!pending || teamBusy} onAct={followAct} />
-              </>
+              </Suspense>
             )}
             {team && teamBusy && !pending && !ccMember.current && <div className="team-status working">{team.mode === 'tag' ? (activity ?? 'Working out who this is for…') : 'Deciding who speaks next…'}</div>}
             {team && !teamBusy && teamDone && <div className="team-status">{teamDone}</div>}

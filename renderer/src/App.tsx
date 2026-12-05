@@ -3,8 +3,7 @@ import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { PageAgent } from './PageAgent'
 import { IDEA_BECOMES, type PageKind, type AuthState, type CanvasDoc, type ChatKind, type ChatMetaPatch, type ChatSummary, type HandOff, type LabIdea, type Model, type Project, type BesideChat, type RoleEntity, type TeamSetup } from '../../shared/api'
 import { useThemeSetting } from './theme'
-import { CanvasContext, CanvasPanel } from './Canvas'
-import { WorkflowContext, WorkflowPanel, type WorkflowTarget } from './Workflow'
+import { CanvasContext, WorkflowContext, type WorkflowTarget } from './sidePanes'
 import { PluginScreen, type PluginScreenTarget } from './PluginScreen'
 import { useFeatures } from './features'
 import { usePaneSlot } from './paneSlot'
@@ -12,17 +11,15 @@ import { keptSideWidth } from './SplitHandle'
 import { CustomizePanel, Settings, type Tab as SettingsTab } from './Settings'
 import { PDF_EXPORT, PdfPreview } from '@private/renderer/PdfPreview'
 import { ChatList, CompanySwitcher } from './ChatList'
-import { ProjectPage } from './Projects'
 import { openBuild } from './buildOpen'
 import { ClaudeBuddy } from './ClaudeBuddy'
 import { CLAUDE_CODE } from '@private/renderer/ClaudeCode'
 import { ChatPane, announceRename, cleanError } from './ChatPane'
 import { RailIcon } from './RailIcon'
 // the Market, Company and Lab pages load the first time they open (not with the app)
-import { COMPANY, MARKET, Company, Market, Pixel } from '@private/renderer/pages'
+import { COMPANY, MARKET, Company, Kits, Market, Pixel } from '@private/renderer/pages'
 import { ApprovalPrompt } from '@private/renderer/Approvals'
 import { BROWSER, BrowserPane, queueBrowserOpen } from '@private/renderer/Browser'
-import { Kits } from '@private/renderer/Kits'
 import { RolesContext } from './roles'
 import { PAGE_TITLE, RAIL_PANELS, RailPanel, type PagePanel, type PanelGo } from '@private/renderer/RailPanels'
 import icon from '../../assets/sprout.svg'
@@ -31,6 +28,9 @@ import type { LibraryPage } from './LibraryTitles'
 import { warmMarkdown } from './LazyMarkdown'
 // the asset library's page loads the first time it opens
 const AssetsPage = lazy(() => import('./AssetsPage').then((m) => ({ default: m.AssetsPage })))
+const ProjectPage = lazy(() => import('./Projects').then((m) => ({ default: m.ProjectPage })))
+const CanvasPanel = lazy(() => import('./Canvas').then((m) => ({ default: m.CanvasPanel })))
+const WorkflowPanel = lazy(() => import('./Workflow').then((m) => ({ default: m.WorkflowPanel })))
 
 const api = window.plotter
 const EFFORT_KEY = 'plotter.effort'
@@ -1020,7 +1020,11 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
         </Suspense>
       )}
       <ApprovalPrompt />
-      {kitsOpen && !settingsOpen && !marketOpen && <Kits key={JSON.stringify(kitsStart ?? {})} {...(kitsStart ? { start: kitsStart } : {})} onClose={() => (setKitsOpen(false), setKitsStart(null))} onLibrary={openLibrary} onSkill={(skill) => (closePages(), setMarketStart({ page: 'skills', skill }), setMarketOpen(true))} />}
+      {kitsOpen && !settingsOpen && !marketOpen && (
+        <Suspense fallback={<div className="page-loading" />}>
+          <Kits key={JSON.stringify(kitsStart ?? {})} {...(kitsStart ? { start: kitsStart } : {})} onClose={() => (setKitsOpen(false), setKitsStart(null))} onLibrary={openLibrary} onSkill={(skill) => (closePages(), setMarketStart({ page: 'skills', skill }), setMarketOpen(true))} />
+        </Suspense>
+      )}
       {companyOpen && !settingsOpen && !marketOpen && !kitsOpen && !openProject && (
         <Suspense fallback={<div className="page-loading" />}>
         <Company
@@ -1075,6 +1079,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
       )}
 
       {openProject && !settingsOpen && !marketOpen && !kitsOpen && (
+        <Suspense fallback={<div className="page-loading" />}>
         <ProjectPage
           project={openProject}
           chats={chats}
@@ -1098,6 +1103,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
           }}
           toast={showToast}
         />
+        </Suspense>
       )}
 
       {settingsOpen && (
@@ -1179,10 +1185,22 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
         )}
       </div>
 
-      {canvas && !workflow && !pageOpen && <CanvasPanel doc={canvas} onChange={setCanvas} onClose={() => setCanvas(null)} />}
+      {canvas && !workflow && !pageOpen && (
+        <Suspense fallback={<aside className="canvas-panel" />}>
+          <CanvasPanel doc={canvas} onChange={setCanvas} onClose={() => setCanvas(null)} />
+        </Suspense>
+      )}
       {/* the diagram belongs to its chat: drawn in that chat's pane, under its top bar (whose mapper button opens and closes it) */}
       {screenOn && diagramSlot && createPortal(<PluginScreen target={pluginScreen!} />, diagramSlot)}
-      {workflow && !pageOpen && diagramSlot && createPortal(<WorkflowPanel target={workflow} full={sideFull} onFull={setSideFull} onCopy={setWorkflowCopy} onClose={() => setWorkflow(null)} />, diagramSlot)}
+      {workflow &&
+        !pageOpen &&
+        diagramSlot &&
+        createPortal(
+          <Suspense fallback={<aside className="canvas-panel wf-panel" />}>
+            <WorkflowPanel target={workflow} full={sideFull} onFull={setSideFull} onCopy={setWorkflowCopy} onClose={() => setWorkflow(null)} />
+          </Suspense>,
+          diagramSlot
+        )}
       {dropZones && (
         <div
           className="drop-layer"

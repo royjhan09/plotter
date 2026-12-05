@@ -6,7 +6,7 @@ import { tint } from './tint'
 import { HueIcon, LOOK } from './hue'
 import { ClaudeBuddy } from './ClaudeBuddy'
 import icon from '../../assets/sprout.svg'
-import { MapperAvatar } from './Workflow'
+import { MapperAvatar } from './mapper'
 
 /** Small line icons for the chat rows and their ⋯ menu. */
 function Icon({ name }: { name: 'pin' | 'unpin' | 'more' | 'rename' | 'pdf' | 'archive' | 'unarchive' | 'trash' | 'chevron' | 'split' }): React.JSX.Element {

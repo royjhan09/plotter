@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
+import { CanvasContext, PaneSideContext } from './sidePanes'
 import { SplitHandle } from './SplitHandle'
 import type { CanvasDoc } from '../../shared/api'
 import { Markdown } from './LazyMarkdown'
@@ -9,9 +10,6 @@ import { Markdown } from './LazyMarkdown'
  * "make the second paragraph shorter" edits the canvas, and the model answers with the updated document.
  */
 
-/** Which chat a piece of the screen belongs to (left or right), so what it opens beside keeps that chat on screen. */
-export const PaneSideContext = createContext<'left' | 'right' | undefined>(undefined)
-export const CanvasContext = createContext<{ open: (doc: CanvasDoc, side?: 'left' | 'right') => void; current: CanvasDoc | null }>({ open: () => undefined, current: null })
 export function useCanvas(): { open: (doc: CanvasDoc) => void; current: CanvasDoc | null } {
   const c = useContext(CanvasContext)
   const side = useContext(PaneSideContext)
