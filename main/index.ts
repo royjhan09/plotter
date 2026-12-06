@@ -2,6 +2,7 @@ import { registerPageActions } from './pageChat'
 import { runLibraryTool } from './libraryTools'
 import { app, BrowserWindow, dialog, ipcMain, shell, nativeImage, nativeTheme, protocol, session, webContents } from 'electron'
 import { join } from 'node:path'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { authState, cancelSignIn, loadSession, signIn, signOut } from './auth'
 import { projectsChanged, setAppEmitter } from './appEvents'
 import { getLibraryItem, listLibrary } from '@private/main/library'
@@ -797,9 +798,35 @@ function registerIpc(): void {
   onPythonStatus((s) => emit('python:status', s))
 }
 
+/**
+ * The browser dev mode's own profile keeps its own Local State, where Chromium keeps the key that safeStorage
+ * encrypts with: given a key of its own, it could not read the sign-in the desktop app saved (and signing in there
+ * would save one the desktop could not read). So it takes the desktop's key, leaving the rest of its Local State.
+ */
+function shareSecretKey(from: string, to: string): void {
+  try {
+    const desk = JSON.parse(readFileSync(from, 'utf8')) as { os_crypt?: unknown }
+    if (!desk.os_crypt) return
+    let mine: Record<string, unknown> = {}
+    try {
+      mine = JSON.parse(readFileSync(to, 'utf8')) as Record<string, unknown>
+    } catch {
+      // none yet: the profile starts with the desktop's key
+    }
+    if (JSON.stringify(mine['os_crypt']) === JSON.stringify(desk.os_crypt)) return
+    mkdirSync(join(to, '..'), { recursive: true })
+    writeFileSync(to, JSON.stringify({ ...mine, os_crypt: desk.os_crypt }))
+  } catch {
+    // no desktop key yet (never signed in): nothing to share
+  }
+}
 // The browser dev mode runs beside the desktop app (started by the shortcut as a built app): the same Plotter
 // data, but a browser profile of its own (two processes cannot share one; the pane's sign-ins stay the desktop's).
-if (BROWSER_ONLY) app.setPath('sessionData', join(app.getPath('userData'), 'dev-browser-session'))
+if (BROWSER_ONLY) {
+  const own = join(app.getPath('userData'), 'dev-browser-session')
+  app.setPath('sessionData', own)
+  shareSecretKey(join(app.getPath('userData'), 'Local State'), join(own, 'Local State'))
+}
 const single = BROWSER_ONLY || app.requestSingleInstanceLock()
 if (!single) {
   app.quit()
