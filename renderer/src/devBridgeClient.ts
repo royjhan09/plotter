@@ -47,6 +47,8 @@ const listeners = {
   lab: new Set<() => void>(),
   pixel: new Set<(e: { path: string; modified: number }) => void>(),
   todos: new Set<() => void>(),
+  terminalData: new Set<(d: { id: string; data: string }) => void>(),
+  terminalExit: new Set<(d: { id: string }) => void>(),
   browserOpen: new Set<(url: string) => void>(),
   browserAgent: new Set<(a: { who: string; what: string }) => void>(),
   browserMirror: new Set<(m: BrowserMirror) => void>(),
@@ -82,6 +84,8 @@ export function installDevBridge(): void {
   events.addEventListener('lab:changed', () => listeners.lab.forEach((l) => l()))
   events.addEventListener('pixel:changed', (e) => listeners.pixel.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('todos:changed', () => listeners.todos.forEach((l) => l()))
+  events.addEventListener('terminal:data', (e) => listeners.terminalData.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
+  events.addEventListener('terminal:exit', (e) => listeners.terminalExit.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('browser:open', (e) => listeners.browserOpen.forEach((l) => l(JSON.parse((e as MessageEvent).data).url)))
   events.addEventListener('browser:agent', (e) => listeners.browserAgent.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('browser:mirror', (e) => listeners.browserMirror.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
@@ -168,6 +172,21 @@ export function installDevBridge(): void {
       onChanged: (l) => {
         listeners.company.add(l)
         return () => listeners.company.delete(l)
+      }
+    },
+    terminal: {
+      open: (cwd, cols, rows) => call('terminal:open', cwd, cols, rows),
+      list: () => call('terminal:list'),
+      write: (id, data) => call('terminal:write', id, data),
+      resize: (id, cols, rows) => call('terminal:resize', id, cols, rows),
+      close: (id) => call('terminal:close', id),
+      onData: (l) => {
+        listeners.terminalData.add(l)
+        return () => listeners.terminalData.delete(l)
+      },
+      onExit: (l) => {
+        listeners.terminalExit.add(l)
+        return () => listeners.terminalExit.delete(l)
       }
     },
     browser: {

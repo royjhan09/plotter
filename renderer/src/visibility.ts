@@ -128,6 +128,13 @@ export const VISIBILITY: VisibilityGroup[] = [
         tradeoff: `${MOVED} The public stand-in has no browser pane and no globe button.`
       },
       {
+        name: 'The terminal panel',
+        now: 'private',
+        advice: 'keep-private',
+        why: 'PowerShell beside the chat (tabs, starting in the chat’s folder), Run buttons on one-line shell blocks in replies that type the command there on your press, and ChatGPT and Claude Code reading what is on screen when you refer to it.',
+        tradeoff: `${MOVED} The public stand-in has no terminal, no terminal button and no Run buttons.`
+      },
+      {
         name: 'Skills, plugins and approvals in the Market',
         now: 'private',
         advice: 'keep-private',

@@ -23,13 +23,17 @@
     "css": "renderer/src/plotter.css",
     "html": "renderer/index.html",
     "notExports": ["private-stub/", "plotterPerf.ts", "plotterKit.ts"],
-    "madeClasses": ["^katex"],
+    "madeClasses": ["^katex", "^xterm"],
     "startBudgetKb": 550,
     "startChunks": ["App"]
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/addon-serialize": "^0.14.0",
+    "@xterm/headless": "^6.0.0",
+    "@xterm/xterm": "^6.0.0",
     "chart.js": "^4.6.2",
     "dompurify": "^3.5.0",
     "highlight.js": "^11.12.0",
@@ -40,6 +44,7 @@
     "marked-highlight": "^2.2.4",
     "marked-katex-extension": "^5.1.13",
     "mermaid": "^12.3.0",
+    "node-pty": "^1.1.0",
     "pyodide": "^314.0.8",
     "read-excel-file": "^9.3.20"
   },

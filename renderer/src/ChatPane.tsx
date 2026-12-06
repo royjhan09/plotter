@@ -8,6 +8,7 @@ import { toAttachment } from './attachments'
 import { CanvasContext, PaneSideContext, useWorkflow } from './sidePanes'
 import { PDF_EXPORT, PdfBadge } from '@private/renderer/PdfPreview'
 import { BROWSER, BrowserIcon, type BrowserAttach } from '@private/renderer/browserLink'
+import { TERMINAL, TerminalIcon, type TerminalAsk } from '@private/renderer/terminalLink'
 import { Arrow, HandOffCard, Message, sideName, type HandTo, type SideAction } from './Message'
 import { HUE, HueIcon, LOOK, hueStyle } from './hue'
 import { RailIcon, ThemeButton } from './RailIcon'
@@ -144,6 +145,9 @@ export interface ChatPaneProps {
   /** The browser pane beside the chats: open or not, and its switch. */
   browserOpen?: boolean
   onToggleBrowser?: () => void
+  /** The terminal beside the chats: open or not, and its switch (it opens in this chat's folder). */
+  terminalOpen?: boolean
+  onToggleTerminal?: (folder: TerminalAsk['folder']) => void
   /** "Send to Claude Code" from a reply or the + menu: starts a Claude Code chat (opened beside this one). */
   /** What this side's new chat is, text to start it with and a reply handed to it; a new n means "start a new chat now". */
   newChat: { kind: ChatKind; seed?: string; projectId?: string; roleId?: string; team?: TeamSetup; build?: string; send?: boolean; /** call the Workflow mapper in with the seed (a Lab suggestion that becomes a workflow) */ map?: boolean; /** a Claude Code chat: the folder it builds in (a capability's new folder) */ folder?: string; n: number }
@@ -1841,7 +1845,14 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     const list = t.members.map((id) => roleById(id)).filter((r): r is RoleEntity => !!r && r.name.toLowerCase().startsWith(q.trimStart()) && r.name.toLowerCase() !== q.trim())
     return list.length ? list : null
   })()
-  const kitScope = useMemo(() => ({ projectId: chat?.projectId ?? newProject ?? null, chatTitle: chat?.title, chatId: p.chatId }), [chat?.projectId, chat?.title, newProject, p.chatId])
+  // where this chat's terminal starts (and its replies' Run buttons type): its Claude Code folder, else its project's
+  const ownFolder = chat ? (chat.cc?.folder ?? chat.coder?.folder) : isClaude ? ccNew?.folder : undefined
+  const folderProject = chat?.projectId ?? newProject ?? null
+  const terminalFolder = useCallback(async (): Promise<string | null> => {
+    if (ownFolder) return ownFolder
+    return folderProject ? ((await api.stack.state(folderProject).catch(() => null))?.folder ?? null) : null
+  }, [ownFolder, folderProject])
+  const kitScope = useMemo(() => ({ projectId: chat?.projectId ?? newProject ?? null, chatTitle: chat?.title, chatId: p.chatId, terminalFolder }), [chat?.projectId, chat?.title, newProject, p.chatId, terminalFolder])
   // the asked-for tools card looks again after each message and when a Claude Code turn ends (it may have asked for one)
   const toolsRev = `${messages.length}:${messages[messages.length - 1]?.cc?.state ?? ''}`
   return (
@@ -1987,6 +1998,11 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         {BROWSER && p.onToggleBrowser && (
           <button className={`theme-btn topbar-icon ${p.browserOpen ? 'on' : ''}`} style={hueStyle(HUE.blue)} title={p.browserOpen ? 'Close the browser' : 'Open the browser beside the chat'} onClick={p.onToggleBrowser}>
             <BrowserIcon />
+          </button>
+        )}
+        {TERMINAL && p.onToggleTerminal && (
+          <button className={`theme-btn topbar-icon ${p.terminalOpen ? 'on' : ''}`} style={hueStyle(HUE.grey)} title={p.terminalOpen ? 'Close the terminal' : 'Open a terminal beside the chat'} onClick={() => p.onToggleTerminal!(terminalFolder())}>
+            <TerminalIcon />
           </button>
         )}
         <ThemeButton theme={isClaude ? ccTheme : p.theme} onChange={isClaude ? setCcTheme : p.setTheme} />

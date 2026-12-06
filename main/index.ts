@@ -13,6 +13,7 @@ import { addIdeas, adoptIdeas, dismissIdea, linkRole, roleKit } from '@private/m
 import { activeCompanyId, combineSuggestions, createCompany, setCompanyAbout, dismissCombo, getCompany, listCompanies, removeCompany, switchCompany, labelLine, linkRoles, mergeTradeoff, noteHandoff, placeRole, renameCompany, replaceInChart, setPrefer, unlinkRoles } from '@private/main/company'
 import { addPieceFromReply } from '@private/main/kitOps'
 import { BROWSER, captureUrl, capturePage, saveMarkup, setupBrowser } from '@private/main/browser'
+import { closeAllTerminals, closeTerminal, listTerminals, openTerminal, resizeTerminal, setTerminalEmitter, writeTerminal } from '@private/main/terminal'
 import { runIdeaSave, startProject } from '@private/main/ideaTools'
 import { debugBrowserTool, setBrowserEmitter, setBrowserState, mirrorInput, setMirrorSize, useDevPage, type BrowserTabState } from '@private/main/browserControl'
 import { compareKitChange, dropOwnKitChange, mergeKitChangeWithAI, offerKitChange, projectKit, skipKitChange, takeKitChange } from '@private/main/kits'
@@ -137,6 +138,7 @@ const emitters = new Set<Emit>()
 const emit: Emit = (channel, payload) => emitters.forEach((e) => e(channel, payload))
 setAppEmitter(emit)
 setBrowserEmitter(emit)
+setTerminalEmitter(emit)
 if (BROWSER_ONLY) useDevPage()
 
 const running = new Map<string, AbortController>()
@@ -568,6 +570,11 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'kits:mergeWithAI': (projectId: string, changeId: string) => mergeKitChangeWithAI(String(projectId), String(changeId)),
   'kits:offer': (projectId: string, key: string, asVariant?: boolean) => offerKitChange(String(projectId), String(key), !!asVariant),
   'kits:dropOwn': (projectId: string, key: string) => dropOwnKitChange(String(projectId), String(key)),
+  'terminal:open': (cwd: string | null, cols: number, rows: number) => openTerminal(typeof cwd === 'string' ? cwd : null, Number(cols), Number(rows)),
+  'terminal:list': () => listTerminals(),
+  'terminal:write': (id: string, data: string) => writeTerminal(String(id), String(data ?? '')),
+  'terminal:resize': (id: string, cols: number, rows: number) => resizeTerminal(String(id), Number(cols), Number(rows)),
+  'terminal:close': (id: string) => closeTerminal(String(id)),
   'browser:capture': (webContentsId: number) => capturePage(Number(webContentsId)),
   'browser:captureUrl': (url: string, width: number, height: number) => captureUrl(String(url), Number(width), Number(height)),
   'browser:saveMarkup': (dataUrl: string) => saveMarkup(String(dataUrl)),
@@ -828,6 +835,7 @@ if (!single) {
   })
   app.on('before-quit', () => {
     stopAllClaude()
+    closeAllTerminals()
     void closeAllMarket()
   })
   // Plotter quits when its own window closes (above), never because hidden pages closed (the browser-only mode has

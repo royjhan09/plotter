@@ -20,6 +20,7 @@ import { RailIcon } from './RailIcon'
 import { COMPANY, MARKET, Company, Kits, Market, Pixel } from '@private/renderer/pages'
 import { ApprovalPrompt } from '@private/renderer/Approvals'
 import { BROWSER, queueBrowserOpen } from '@private/renderer/browserLink'
+import { TERMINAL, TERMINAL_ASK, askTerminal, type TerminalAsk } from '@private/renderer/terminalLink'
 import { RolesContext } from './roles'
 import { PAGE_TITLE, RAIL_PANELS, RailPanel, type PagePanel, type PanelGo } from '@private/renderer/RailPanels'
 import icon from '../../assets/sprout.svg'
@@ -30,6 +31,8 @@ import { warmMarkdown } from './LazyMarkdown'
 const AssetsPage = lazy(() => import('./AssetsPage').then((m) => ({ default: m.AssetsPage })))
 const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })))
 const BrowserPane = lazy(() => import('@private/renderer/Browser').then((m) => ({ default: m.BrowserPane })))
+// the terminal panel and xterm.js: loaded the first time it opens
+const TerminalPane = lazy(() => import('@private/renderer/Terminal').then((m) => ({ default: m.TerminalPane })))
 const ProjectPage = lazy(() => import('./Projects').then((m) => ({ default: m.ProjectPage })))
 const CanvasPanel = lazy(() => import('./Canvas').then((m) => ({ default: m.CanvasPanel })))
 const WorkflowPanel = lazy(() => import('./Workflow').then((m) => ({ default: m.WorkflowPanel })))
@@ -236,6 +239,14 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
       offOpen()
       offMirror()
     }
+  }, [])
+  // the terminal beside the chat: opened by its top bar button or a reply's Run button (it takes their asks itself)
+  const [terminalOpen, setTerminalOpen] = useState(false)
+  useEffect(() => {
+    if (!TERMINAL) return
+    const open = (): void => setTerminalOpen(true)
+    window.addEventListener(TERMINAL_ASK, open)
+    return () => window.removeEventListener(TERMINAL_ASK, open)
   }, [])
   const [roles, setRoles] = useState<RoleEntity[]>([])
   useEffect(() => {
@@ -780,7 +791,9 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
     theme,
     setTheme,
     browserOpen,
-    onToggleBrowser: BROWSER ? () => setBrowserOpen((o) => !o) : undefined
+    onToggleBrowser: BROWSER ? () => setBrowserOpen((o) => !o) : undefined,
+    terminalOpen,
+    onToggleTerminal: TERMINAL ? (folder: TerminalAsk['folder']) => (terminalOpen ? setTerminalOpen(false) : askTerminal({ folder })) : undefined
   }
 
   const rightPane = (
@@ -1196,10 +1209,21 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
       >
         <ChatPane {...paneProps} chatId={leftId} onChatId={onLeftId} side="left" split={split} focused={!split || focus === 'left'} onFocus={() => setFocus('left')} newChat={leftNew} beside={split ? sideInfo('right') : undefined} incoming={leftIn} projects={projects} onOpenProject={setProjectOpen} onKind={onLeftKind} sendBeside={split ? (from) => setRightIn((prev) => ({ from, attach: true, n: (prev?.n ?? 0) + 1 })) : undefined} />
         {split && rightPane}
-        {BROWSER && browserOpen && (
-          <Suspense fallback={<aside className="browser-pane" style={keptSideWidth('browser')} />}>
-            <BrowserPane onClose={() => setBrowserOpen(false)} />
-          </Suspense>
+        {/* the browser and the terminal share one column beside the chats, one above the other when both are open
+            (the column stays while either is, so opening the other never reloads the one showing) */}
+        {((BROWSER && browserOpen) || (TERMINAL && terminalOpen)) && (
+          <div className={`side-stack ${BROWSER && browserOpen ? '' : 'terminal-only'}`} style={keptSideWidth(BROWSER && browserOpen ? 'browser' : 'terminal')}>
+            {BROWSER && browserOpen && (
+              <Suspense fallback={<aside className="browser-pane" />}>
+                <BrowserPane onClose={() => setBrowserOpen(false)} />
+              </Suspense>
+            )}
+            {TERMINAL && terminalOpen && (
+              <Suspense fallback={<aside className="terminal-pane" />}>
+                <TerminalPane stacked={BROWSER && browserOpen} onClose={() => setTerminalOpen(false)} />
+              </Suspense>
+            )}
+          </div>
         )}
         {dropSide && !dropZones && dropSide !== 'side' && (
           <div className="drop-zones">

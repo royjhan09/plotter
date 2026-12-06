@@ -614,22 +614,42 @@ button:disabled {
   padding: 0;
 }
 
-.md .copy {
+/* a code block's actions at its top right: Copy on hover; Run (a one-line shell command) always, since it is why the
+   block is there */
+.md .code-acts {
   position: absolute;
   top: 8px;
   right: 8px;
+  display: flex;
+  gap: 6px;
+}
+.md .code-acts button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   border: 0;
   border-radius: 8px;
   padding: 3px 10px;
   font-size: var(--type-xs);
   background: rgba(255, 255, 255, 0.1);
   color: #fbeee0;
-  opacity: 0;
-  transition: opacity 0.15s;
+  cursor: pointer;
+  transition:
+    opacity 0.15s,
+    background 0.15s;
 }
-
+.md .code-acts button:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+.md .copy {
+  opacity: 0;
+}
 .md pre:hover .copy {
   opacity: 1;
+}
+/* a one-line command leaves room for its buttons, so they never sit on the command */
+.md pre:has(> .code-acts .run) {
+  padding-right: 130px;
 }
 
 .table-wrap {
@@ -8823,9 +8843,8 @@ a.recipe-by:hover {
   color: color-mix(in srgb, var(--kind, var(--ink)) 90%, var(--ink));
 }
 
-/* the browser pane, beside the chats */
-.browser-pane {
-  position: relative;
+/* the column beside the chats that holds the browser and the terminal, one above the other when both are open */
+.side-stack {
   /* a share of the chats' room (kept by its edge), never squeezing the chat below what can be read */
   flex: 0 0 clamp(320px, calc(var(--browser-frac, 0.45) * 100%), calc(100% - 360px));
   display: flex;
@@ -8833,7 +8852,53 @@ a.recipe-by:hover {
   min-width: 0;
   min-height: 0;
   border-left: 1px solid var(--sand);
+}
+.side-stack.terminal-only {
+  flex-basis: clamp(320px, calc(var(--terminal-frac, 0.42) * 100%), calc(100% - 360px));
+}
+/* the browser pane, beside the chats */
+.browser-pane {
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
   background: var(--surface);
+}
+/* the terminal panel: tabs as the browser's, PowerShell on the code blocks' dark ground */
+.terminal-pane {
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--surface);
+}
+.browser-pane + .terminal-pane {
+  flex-grow: 0.8;
+  border-top: 1px solid var(--sand);
+}
+.tp-body {
+  flex: 1;
+  min-height: 0;
+  margin: 6px 8px 8px;
+  padding: 6px 0 0 8px;
+  border-radius: 10px;
+  background: var(--code-bg);
+  overflow: hidden;
+}
+.tp-term {
+  width: 100%;
+  height: 100%;
+}
+.tp-term[hidden] {
+  display: none;
+}
+.tp-term .xterm-viewport {
+  /* the terminal's own scrollbar, quiet on the dark ground */
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
 }
 .bp-tabs {
   display: flex;
@@ -19453,7 +19518,7 @@ input.proto-insp-label::placeholder {
 
 /* the rows wrap (for the narrow layout below), and a wrapping row's line is as tall as its content: each piece
    takes the row's full height so the chat and its panels scroll inside it */
-.panes > :is(.pane, .browser-pane),
+.panes > :is(.pane, .side-stack),
 .pane-row > :is(.pane-col, .pane-slot, .board, .build, .decided) {
   height: 100%;
 }
@@ -19515,17 +19580,17 @@ input.proto-insp-label::placeholder {
   }
 }
 @container panes (max-width: 719px) {
-  .panes:has(> .browser-pane) > .pane {
+  .panes:has(> .side-stack) > .pane {
     flex: 1 0 100%;
     height: 50%;
   }
-  .panes > .browser-pane {
+  .panes > .side-stack {
     flex: 1 0 100%;
     height: 50%;
     border-left: 0;
     border-top: 1px solid var(--sand);
   }
-  .panes > .browser-pane > .split-handle {
+  .side-stack .split-handle {
     display: none;
   }
 }

@@ -10,6 +10,7 @@ import { KIT_GUIDE, KIT_TAGS_GUIDE, kitToolSpecs, runKitTool } from '@private/ma
 import { getPerfKit, perfBrief, perfToolSpecs } from '@private/main/perfKit'
 import { listParts, partToolSpecs } from '@private/main/parts'
 import { BROWSER_GUIDE, browserToolSpecs, paneVideo } from '@private/main/browserControl'
+import { TERMINAL, hasTerminals, readTerminal } from '@private/main/terminal'
 import { approveCall, browserRisk, builtinApprovals } from '@private/main/approvals'
 import { buildTools, skillSetup } from './skillsChat'
 import { pluginPieces } from '@private/main/plugins'
@@ -787,6 +788,24 @@ ${method}` : WORKFLOW_GUIDE)
           return { output: out.text, ...(out.images?.length ? { images: out.images } : {}) }
         }
       }))
+    })
+  // the terminal panel beside the chat: one line while it has tabs; what is on screen comes only when a reply opens it
+  if (TERMINAL && hasTerminals())
+    lazy.push({
+      name: 'terminal',
+      label: 'Reading the terminal…',
+      brief: 'the terminal panel beside the chat (PowerShell): open it when the user refers to something they ran or see there ("this error", "did it pass?")',
+      guide: "What is on screen in the user's terminal, read now. You can read it, never type into it: for the user to run something, give the command as a one-line ```powershell block, which gets a Run button that types it there.",
+      now: () => readTerminal(),
+      tools: [
+        {
+          name: 'terminal_read',
+          description: 'Read the terminal again: another tab (its name or id) or more lines.',
+          parameters: { type: 'object', properties: { tab: { type: 'string' }, lines: { type: 'number', description: 'How many of the last lines (default 80, at most 400).' } } },
+          label: () => 'Reading the terminal…',
+          run: async (args: Record<string, unknown>) => ({ output: readTerminal({ ...(typeof args['tab'] === 'string' ? { tab: args['tab'] } : {}), ...(typeof args['lines'] === 'number' ? { lines: args['lines'] } : {}) }) })
+        }
+      ]
     })
   // skills: their names and descriptions always (as in ChatGPT); a skill's instructions only when opened
   // a role with its own skills sees only those (and pays only for their lines); others keep the switch

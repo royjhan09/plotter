@@ -72,6 +72,15 @@ export function mirrorPicture(b: MirrorBox): { width: number; height: number } {
 /** The dev browser mode: the window event fired when the dev bridge connects again (main restarted), so the pane says
  *  its size again and opens its page anew. */
 export const MIRROR_BRIDGE_BACK = 'plotter-bridge-back'
+/** A shell in the terminal panel (one per tab). */
+export interface TerminalSession {
+  id: string
+  /** The tab's name: its folder's. */
+  title: string
+  /** The folder it started in. */
+  cwd: string
+}
+
 export interface BrowserMirror {
   image: string
   url: string
@@ -2359,6 +2368,21 @@ export interface PlotterApi {
      * the page's picture (at its own pixels). Pointing, scrolling and clicking answer with the page's pointer shape there
      * (a CSS cursor). */
     mirrorInput: (input: MirrorInput) => Promise<string | void>
+  }
+  /** The terminal panel beside the chat: PowerShell sessions in the main process, one per tab. */
+  terminal: {
+    /** A new shell in a folder (the chat's; the home folder when none), at the panel's size in characters. */
+    open: (cwd: string | null, cols: number, rows: number) => Promise<TerminalSession>
+    /** The open shells, each with its screen as it is now (the panel opening again). */
+    list: () => Promise<(TerminalSession & { screen: string })[]>
+    /** What the user typed, or a command a Run button typed for them. */
+    write: (id: string, data: string) => Promise<void>
+    resize: (id: string, cols: number, rows: number) => Promise<void>
+    /** Closes a tab: its shell ends. */
+    close: (id: string) => Promise<void>
+    onData: (listener: (e: { id: string; data: string }) => void) => () => void
+    /** A shell ended by itself (exit typed): its tab goes. */
+    onExit: (listener: (e: { id: string }) => void) => () => void
   }
   ui: {
     /** live: a page that shows a preview while it is being written (post { plotterUiLive: html } to it). */

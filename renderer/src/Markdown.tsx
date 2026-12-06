@@ -14,6 +14,8 @@ import { Takeaways } from './Takeaways'
 import type { ToolRun } from '../../shared/api'
 import { KitScope } from './kitScope'
 import { expandKitTags, KitOffers } from '@private/renderer/kitTags'
+import { askTerminal, TERMINAL } from '@private/renderer/terminalLink'
+import { runnable } from '../../shared/shellBlock'
 
 /**
  * Replies as rich Markdown: tables, highlighted code, math (KaTeX), coloured callouts (> [!TIP] …), and
@@ -219,10 +221,14 @@ function UiPiece({ src, done }: { src: string; done: boolean }): React.JSX.Eleme
   return <div ref={ref} className="viz" />
 }
 
-/** A text piece. Copy buttons on code; any visual nested inside (e.g. in a list) is drawn once settled. */
+const PLAY = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>'
+
+/** A text piece. Copy buttons on code (and Run on a one-line shell command); any visual nested inside (e.g. in a list)
+ * is drawn once settled. */
 const TextPiece = memo(function TextPiece({ text, live }: { text: string; live: boolean }): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null)
   const theme = useTheme()
+  const { terminalFolder } = useContext(KitScope)
   const html = useMemo(() => toHtml(text), [text])
   useEffect(() => {
     const root = ref.current
@@ -243,16 +249,30 @@ const TextPiece = memo(function TextPiece({ text, live }: { text: string; live: 
     // one that failed before this ran
     root.querySelectorAll('img').forEach((img) => img.complete && img.naturalWidth === 0 && img.src && broken({ target: img } as unknown as Event))
     root.querySelectorAll('pre').forEach((pre) => {
-      if (pre.querySelector('.copy')) return
+      pre.querySelector(':scope > .code-acts')?.remove()
+      const code = pre.querySelector('code')
+      const acts = document.createElement('div')
+      acts.className = 'code-acts'
+      // a finished one-line shell command: Run types it into the terminal beside the chat (only on this press)
+      const command = TERMINAL && !live ? runnable(/language-([\w-]+)/.exec(code?.className ?? '')?.[1], code?.textContent ?? '') : null
+      if (command) {
+        const r = document.createElement('button')
+        r.className = 'run'
+        r.title = 'Run in the terminal'
+        r.innerHTML = `${PLAY}<span>Run</span>`
+        r.onclick = () => askTerminal({ folder: terminalFolder?.() ?? null, command })
+        acts.appendChild(r)
+      }
       const b = document.createElement('button')
       b.className = 'copy'
       b.textContent = 'Copy'
       b.onclick = () => {
-        void navigator.clipboard.writeText(pre.querySelector('code')?.innerText ?? pre.innerText)
+        void navigator.clipboard.writeText(code?.innerText ?? pre.innerText)
         b.textContent = 'Copied'
         setTimeout(() => (b.textContent = 'Copy'), 1500)
       }
-      pre.appendChild(b)
+      acts.appendChild(b)
+      pre.appendChild(acts)
     })
     const cleanups: (() => void)[] = [() => root.removeEventListener('error', broken, true)]
     if (live) return () => cleanups.forEach((c) => c())
@@ -263,7 +283,7 @@ const TextPiece = memo(function TextPiece({ text, live }: { text: string; live: 
       else void renderMermaid(el, src)
     })
     return () => cleanups.forEach((c) => c())
-  }, [html, live, theme])
+  }, [html, live, theme, terminalFolder])
   return <div ref={ref} dangerouslySetInnerHTML={{ __html: html }} />
 })
 

@@ -82,6 +82,23 @@ const api: PlotterApi = {
       return () => ipcRenderer.removeListener('company:changed', handler)
     }
   },
+  terminal: {
+    open: (cwd, cols, rows) => ipcRenderer.invoke('terminal:open', cwd, cols, rows),
+    list: () => ipcRenderer.invoke('terminal:list'),
+    write: (id, data) => ipcRenderer.invoke('terminal:write', id, data),
+    resize: (id, cols, rows) => ipcRenderer.invoke('terminal:resize', id, cols, rows),
+    close: (id) => ipcRenderer.invoke('terminal:close', id),
+    onData: (listener) => {
+      const handler = (_e: unknown, d: { id: string; data: string }): void => listener(d)
+      ipcRenderer.on('terminal:data', handler)
+      return () => ipcRenderer.removeListener('terminal:data', handler)
+    },
+    onExit: (listener) => {
+      const handler = (_e: unknown, d: { id: string }): void => listener(d)
+      ipcRenderer.on('terminal:exit', handler)
+      return () => ipcRenderer.removeListener('terminal:exit', handler)
+    }
+  },
   browser: {
     capture: (id) => ipcRenderer.invoke('browser:capture', id),
     captureUrl: (url, width, height) => ipcRenderer.invoke('browser:captureUrl', url, width, height),
