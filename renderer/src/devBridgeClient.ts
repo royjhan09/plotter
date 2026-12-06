@@ -1,5 +1,5 @@
 import type { FollowRun, WorkflowOp } from '../../shared/workflow'
-import { MIRROR_BRIDGE_BACK, type ApprovalAsk, type BrowserMirror, type ChatMessage, type ClaudeCodeUpdate, type PlotterApi, type PythonStatus, type ReplyEvent, type SideDelivery, type SpeechStatus } from '../../shared/api'
+import { MIRROR_BRIDGE_BACK, type ApprovalAsk, type BrowserMirror, type ChatMessage, type ClaudeCodeUpdate, type PlotterApi, type PythonStatus, type ReplyEvent, type SideDelivery, type SpeechStatus, type TerminalSession } from '../../shared/api'
 
 /**
  * Development only: when the UI is opened in an ordinary browser (no Electron preload), stand in for
@@ -61,16 +61,45 @@ const listeners = {
   assets: new Set<() => void>()
 }
 
+/** The replies and shells this window follows: a restarted back end has lost them, so they end here when it is back
+ * (else a reply waits on "Thinking" and a tab shows a shell that is gone). */
+const liveReplies = new Set<string>()
+const shells = new Set<string>()
+const RESTARTED = 'Cut off: Plotter’s back end restarted.'
+
+function endLost(): void {
+  for (const requestId of liveReplies) listeners.reply.forEach((l) => l({ requestId, type: 'error', code: 'restarted', message: RESTARTED, usageLimit: false }))
+  liveReplies.clear()
+  void call<{ id: string }[]>('terminal:list')
+    .then((list) => {
+      const alive = new Set(list.map((s) => s.id))
+      for (const id of [...shells])
+        if (!alive.has(id)) {
+          shells.delete(id)
+          listeners.terminalExit.forEach((l) => l({ id }))
+        }
+    })
+    .catch(() => undefined)
+}
+
 export function installDevBridge(): void {
   if (window.plotter) return
   const events = new EventSource(`${BRIDGE}/events`)
-  // connected again after a drop (main restarted): the browser pane says its size and opens its page there anew
+  // connected again after a drop (main restarted): replies and shells it lost end, and the browser pane says its size
+  // and opens its page there anew
   let connected = false
   events.addEventListener('open', () => {
-    if (connected) window.dispatchEvent(new Event(MIRROR_BRIDGE_BACK))
+    if (connected) {
+      endLost()
+      window.dispatchEvent(new Event(MIRROR_BRIDGE_BACK))
+    }
     connected = true
   })
-  events.addEventListener('reply:event', (e) => listeners.reply.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
+  events.addEventListener('reply:event', (e) => {
+    const ev = JSON.parse((e as MessageEvent).data) as ReplyEvent
+    if (ev.type === 'done' || ev.type === 'error') liveReplies.delete(ev.requestId)
+    listeners.reply.forEach((l) => l(ev))
+  })
   events.addEventListener('python:status', (e) => listeners.python.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('claudeCode:update', (e) => listeners.claudeCode.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('prototype:changed', (e) => listeners.prototype.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
@@ -85,7 +114,11 @@ export function installDevBridge(): void {
   events.addEventListener('pixel:changed', (e) => listeners.pixel.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('todos:changed', () => listeners.todos.forEach((l) => l()))
   events.addEventListener('terminal:data', (e) => listeners.terminalData.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
-  events.addEventListener('terminal:exit', (e) => listeners.terminalExit.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
+  events.addEventListener('terminal:exit', (e) => {
+    const ev = JSON.parse((e as MessageEvent).data) as { id: string }
+    shells.delete(ev.id)
+    listeners.terminalExit.forEach((l) => l(ev))
+  })
   events.addEventListener('browser:open', (e) => listeners.browserOpen.forEach((l) => l(JSON.parse((e as MessageEvent).data).url)))
   events.addEventListener('browser:agent', (e) => listeners.browserAgent.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('browser:mirror', (e) => listeners.browserMirror.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
@@ -175,11 +208,11 @@ export function installDevBridge(): void {
       }
     },
     terminal: {
-      open: (cwd, cols, rows) => call('terminal:open', cwd, cols, rows),
-      list: () => call('terminal:list'),
+      open: (cwd, cols, rows) => call<TerminalSession>('terminal:open', cwd, cols, rows).then((s) => (shells.add(s.id), s)),
+      list: () => call<(TerminalSession & { screen: string })[]>('terminal:list').then((list) => (list.forEach((s) => shells.add(s.id)), list)),
       write: (id, data) => call('terminal:write', id, data),
       resize: (id, cols, rows) => call('terminal:resize', id, cols, rows),
-      close: (id) => call('terminal:close', id),
+      close: (id) => (shells.delete(id), call('terminal:close', id)),
       onData: (l) => {
         listeners.terminalData.add(l)
         return () => listeners.terminalData.delete(l)
@@ -432,7 +465,7 @@ export function installDevBridge(): void {
       }
     },
     reply: {
-      send: (request) => call('reply:send', request),
+      send: (request) => (liveReplies.add(request.requestId), call('reply:send', request)),
       stop: (requestId) => call('reply:stop', requestId),
       onEvent: (l) => {
         listeners.reply.add(l)
