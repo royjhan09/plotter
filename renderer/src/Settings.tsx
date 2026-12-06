@@ -18,6 +18,8 @@ export interface SettingsProps {
   initialTab?: Tab
   /** Build on a Lab suggestion (a chat that builds it, beside). */
   onBuild: (idea: LabIdea) => void
+  /** A suggestion to open the Lab at, with its Build sheet (a chat's Recipe card asked). */
+  labFocus?: { id: string; n: number } | null
   onClose: () => void
   account: { name?: string; email?: string }
   planUsage: boolean
@@ -83,7 +85,7 @@ export function Settings(props: SettingsProps): React.JSX.Element {
           {tab === 'visibility' && <VisibilityTab />}
           {tab === 'lab' && LAB && labOn && (
             <Suspense fallback={<div className="page-loading" />}>
-              <Lab embedded onClose={onClose} onOpenChat={props.onOpenChat} onBuild={props.onBuild} />
+              <Lab embedded onClose={onClose} onOpenChat={props.onOpenChat} onBuild={props.onBuild} focus={props.labFocus ?? undefined} />
             </Suspense>
           )}
         </div>

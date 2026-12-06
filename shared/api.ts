@@ -39,7 +39,7 @@ export interface BuildItem {
 
 export interface ToolRun {
   id: string
-  kind: 'python' | 'memory' | 'connector' | 'market' | 'side' | 'image' | 'kit' | 'skill' | 'page' | 'workflow' | 'todo' | 'prototype' | 'flow'
+  kind: 'python' | 'memory' | 'connector' | 'market' | 'side' | 'image' | 'kit' | 'skill' | 'page' | 'workflow' | 'todo' | 'prototype' | 'flow' | 'recipe'
   /** One line, e.g. "Ran Python", "Saved to memory", "Searched Gmail". */
   title: string
   /** Python: the code; connector: the request. */
@@ -1320,6 +1320,8 @@ export interface PluginInfo {
   guide?: string
   /** The whole plugin switched off: gone from every model call. On unless false. */
   enabled?: boolean
+  /** The folder Claude Code built it in: it runs from there, and registering that folder again updates it. */
+  folder?: string
   /** Its own screen, opened beside a chat: a page from its folder, run sandboxed with no network (main/pluginFrames). */
   screen?: PluginScreen
   /** What its screen may reach beyond its own tools and storage, as the user agreed when adding it. */
@@ -1678,7 +1680,7 @@ export interface LabResult {
 }
 
 /** What a suggestion becomes when it is built. */
-export type IdeaBecomes = 'line' | 'skill' | 'role' | 'tool' | 'plugin' | 'screen' | 'change' | 'workflow' | 'project' | 'decide'
+export type IdeaBecomes = 'line' | 'skill' | 'role' | 'tool' | 'plugin' | 'screen' | 'change' | 'workflow' | 'project' | 'decide' | 'capability'
 
 /** What a suggestion can become, smallest first (the learning chat picks the smallest that does the job). */
 export const IDEA_BECOMES: Record<IdeaBecomes, { label: string; about: string }> = {
@@ -1691,8 +1693,37 @@ export const IDEA_BECOMES: Record<IdeaBecomes, { label: string; about: string }>
   change: { label: 'Project change', about: "a change to a project's code" },
   workflow: { label: 'Workflow', about: 'a process mapped step by step' },
   project: { label: 'Project', about: 'something new to make' },
-  decide: { label: 'Buy or build', about: 'compare, then choose' }
+  decide: { label: 'Buy or build', about: 'compare, then choose' },
+  capability: { label: 'Capability', about: 'pieces put together as one plugin' }
 }
+
+/** What a capability's recipe is made of: each piece and who makes it (a found tool, ChatGPT, Claude Code). */
+export type RecipeKind = 'tool' | 'skill' | 'role' | 'workflow' | 'code' | 'screen'
+export const RECIPE_KINDS: Record<RecipeKind, { label: string; by: string }> = {
+  tool: { label: 'Tool', by: 'found on the web' },
+  skill: { label: 'Skill', by: 'made by ChatGPT' },
+  role: { label: 'Role', by: 'made by ChatGPT' },
+  workflow: { label: 'Workflow', by: 'mapped by the Workflow mapper' },
+  code: { label: 'Code', by: 'built by Claude Code' },
+  screen: { label: 'Screen', by: 'built by Claude Code' }
+}
+export interface RecipePiece {
+  kind: RecipeKind
+  name: string
+  /** What it does in the capability, a few words. */
+  does: string
+  /** How it is made or set up, in a line or two. */
+  how: string
+  /** A found tool: the page that confirmed it. */
+  from?: string
+  /** A found tool: its MCP server as the search found and checked it (never as a chat sends it). */
+  mcp?: { url: string } | { command: string; args: string[] }
+  /** Once built: what was made (its name in the Market, Skills, the team or Workflows). */
+  made?: string
+}
+
+/** Whether a recipe has a piece only Claude Code builds (code or a screen): the capability is then built in a folder of its own. */
+export const recipeNeedsCode = (recipe: RecipePiece[] | undefined): boolean => (recipe ?? []).some((p) => p.kind === 'code' || p.kind === 'screen')
 
 /** The skills a line can go into (their lines live in the design kit, the brand and the performance kit). */
 export const GUIDELINE_SKILLS = ['design-ui', 'design-ux', 'design-copy', 'brand', 'performance'] as const
@@ -1701,7 +1732,7 @@ export const GUIDELINE_SKILLS = ['design-ui', 'design-ux', 'design-copy', 'brand
 export const IDEA_GROUPS: { label: string; kinds: IdeaBecomes[] }[] = [
   { label: 'Add to what you have', kinds: ['line', 'change'] },
   { label: 'A new piece', kinds: ['skill', 'role', 'tool', 'plugin', 'screen'] },
-  { label: 'Bigger', kinds: ['workflow', 'project', 'decide'] }
+  { label: 'Bigger', kinds: ['capability', 'workflow', 'project', 'decide'] }
 ]
 
 export const isIdeaBecomes = (v: unknown): v is IdeaBecomes => typeof v === 'string' && v in IDEA_BECOMES
@@ -1736,6 +1767,8 @@ export interface LabIdea {
   how?: string
   /** A line: the guideline skill it would go into. */
   into?: string
+  /** A capability: the pieces it is made of, in the order they are built. */
+  recipe?: RecipePiece[]
   /** How the user chose to build it (set on Build). */
   plan?: IdeaPlan
   /** What was made from it. */
@@ -1977,6 +2010,8 @@ export interface PlotterApi {
     remove: (id: string) => Promise<LabState>
     /** A suggestion that becomes a project: made at once with the suggestion as its notes; gives the project's id. */
     startProject: (id: string) => Promise<string>
+    /** A capability that needs code: a new folder for Claude Code to build it in, and the task to give it. */
+    buildFolder: (id: string) => Promise<{ folder: string; task: string }>
     /** A suggestion was made outside a build chat (a workflow, once its mapper started there). */
     built: (id: string, chatId?: string) => Promise<LabState>
     /** Whether chats note untested ideas for the Lab (a short line in their set-up). */

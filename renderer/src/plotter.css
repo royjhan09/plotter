@@ -1968,6 +1968,71 @@ body.resizing-side webview {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* a capability a chat proposed: its name and what it gives, its pieces as rows, and Build */
+.toolrun.recipe {
+  padding: 12px 14px 10px;
+}
+.recipe-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.recipe-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.recipe-title b {
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+}
+.recipe-title span {
+  font-size: var(--role-desc);
+  color: var(--muted);
+}
+.recipe-rows {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.recipe-row {
+  display: grid;
+  grid-template-columns: auto minmax(90px, max-content) 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 6px;
+  border-radius: 8px;
+  font-size: var(--type-sm);
+}
+.recipe-row:hover {
+  background: color-mix(in srgb, var(--kind) 7%, transparent);
+}
+.recipe-name {
+  font-weight: 600;
+}
+.recipe-does {
+  color: var(--muted);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.recipe-by {
+  font-size: var(--type-xs);
+  color: color-mix(in srgb, var(--kind) 80%, var(--ink));
+  white-space: nowrap;
+}
+a.recipe-by:hover {
+  text-decoration: underline;
+}
+.lab-card .recipe-rows {
+  margin: 4px 0 8px;
+}
 .toolrun-toggle {
   margin-left: auto;
   font-size: var(--type-xs);

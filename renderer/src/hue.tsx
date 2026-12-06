@@ -1,5 +1,5 @@
 import type { AssetKind } from '../../shared/assets'
-import type { IdeaBecomes } from '../../shared/api'
+import type { IdeaBecomes, RecipeKind } from '../../shared/api'
 /**
  * Plotter's colour language: every kind of thing has a hue and a white line icon on a gradient tile, the same on every
  * page (a project is always red with its folder, a skill blue with its book), so what something is shows before it is
@@ -139,7 +139,18 @@ export const BECOMES_LOOK: Record<IdeaBecomes, Look> = {
   screen: { hue: HUE.cyan, icon: 'M5.5 5h13a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3.5 9h17M8 13.5h5' },
   workflow: LOOK.workflow,
   project: LOOK.project,
-  decide: { hue: HUE.gold, icon: 'M12 4v16M8 20h8M5 8h14M5 8l-2.5 6a2.7 2.7 0 0 0 5 0zM19 8l-2.5 6a2.7 2.7 0 0 0 5 0z' }
+  decide: { hue: HUE.gold, icon: 'M12 4v16M8 20h8M5 8h14M5 8l-2.5 6a2.7 2.7 0 0 0 5 0zM19 8l-2.5 6a2.7 2.7 0 0 0 5 0z' },
+  capability: { hue: HUE.coral, icon: 'M10 4.5a2 2 0 0 1 4 0V6h4v4h-1.5a2 2 0 0 0 0 4H18v4h-4v-1.5a2 2 0 0 0-4 0V18H6v-4h1.5a2 2 0 0 0 0-4H6V6h4z' }
+}
+
+/** Each piece of a capability's recipe in the hue of what it is (a found tool, a skill, a role, a workflow, code, a screen). */
+export const RECIPE_LOOK: Record<RecipeKind, Look> = {
+  tool: BECOMES_LOOK.tool,
+  skill: LOOK.skill,
+  role: LOOK.role,
+  workflow: LOOK.workflow,
+  code: { hue: HUE.indigo, icon: 'M4.5 5h15A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5v-11A1.5 1.5 0 0 1 4.5 5zM7 10l2.5 2L7 14M12 14.5h4' },
+  screen: BECOMES_LOOK.screen
 }
 export type LookKey = keyof typeof LOOK
 

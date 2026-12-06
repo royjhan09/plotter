@@ -287,6 +287,7 @@ export function installDevBridge(): void {
       update: (id, change) => call('lab:update', id, change),
       remove: (id) => call('lab:remove', id),
       startProject: (id) => call('lab:startProject', id),
+      buildFolder: (id) => call('lab:buildFolder', id),
       built: (id, chatId) => call('lab:built', id, chatId),
       setCapture: (on) => call('lab:setCapture', on),
       estimate: (test) => call('lab:estimate', test),

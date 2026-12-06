@@ -210,6 +210,7 @@ const api: PlotterApi = {
     update: (id, change) => ipcRenderer.invoke('lab:update', id, change),
     remove: (id) => ipcRenderer.invoke('lab:remove', id),
     startProject: (id) => ipcRenderer.invoke('lab:startProject', id),
+    buildFolder: (id) => ipcRenderer.invoke('lab:buildFolder', id),
     built: (id, chatId) => ipcRenderer.invoke('lab:built', id, chatId),
     setCapture: (on) => ipcRenderer.invoke('lab:setCapture', on),
     estimate: (test) => ipcRenderer.invoke('lab:estimate', test),

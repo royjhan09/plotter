@@ -20,6 +20,7 @@ import { getPerfKit, removePerfItem, savePerfBudget, savePerfPattern, savePerfRu
 import { listParts, partFiles, partsFolder, removePart } from '@private/main/parts'
 import { listStudies, removeStudy } from '@private/main/studies'
 import { startProjectFromStudy } from '@private/main/studyProject'
+import { capabilityBuild } from '@private/main/capability'
 import { addUseWhen, forgetProjectInKits, createBrand, createKit, getBrand, getKit, kitFolder, listBrands, removeBrand, removeBrandRule, saveBrandRule, setDefaultBrand, updateBrand, kitFor, listKits, listUsage, removeComponent, removeKit, removeRule, restoreVersion, saveComponent, saveRule, setDefaultKit, updateKit, versionCode } from '@private/main/kits'
 import { alsoIn, groupOf, nextSpeaker, routeIn, suggestMembers } from './team'
 import { runRouteTests } from './routeTests'
@@ -420,6 +421,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   },
   // a suggestion that becomes a project is made at once (no chat); one that becomes a workflow, once its mapper starts
   'lab:startProject': (id: string) => startProject(String(id)),
+  'lab:buildFolder': (id: string) => capabilityBuild(String(id)),
   'lab:built': (id: string, chatId?: string) => {
     const idea = getIdea(String(id))
     if (!idea) return readLab()

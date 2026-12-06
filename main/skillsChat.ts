@@ -8,6 +8,7 @@ import { listPlugins, savePlugin } from '@private/main/plugins'
 import { listRoles } from '@private/main/roles'
 import { listMarket } from '@private/main/market'
 import { runStudyTool, studyBrief, studyToolSpecs } from '@private/main/studies'
+import { capabilitySpecs, piecesByName, runWorkflowSave, WORKFLOW_SAVE } from '@private/main/capability'
 
 /**
  * Skills in ChatGPT chats (public: it is how Plotter uses ChatGPT; the skills themselves are kept in the private
@@ -38,6 +39,21 @@ export const knowHowTool = (spec: { name: string; description: string; parameter
     return { output: out.output, ...(out.card ? { run: { kind: 'skill' as const, title: out.card.title, output: out.card.output } } : {}) }
   }
 })
+
+/** The tools the get-capability method brings: tool_search (outside tools for a need) and capability_propose (the recipe, as a card). */
+function capabilityTools(chatId: string | undefined): LocalTool[] {
+  return capabilitySpecs().map((t) => ({
+    name: t.spec.name,
+    description: t.spec.description,
+    parameters: t.spec.parameters,
+    ...(t.final ? { final: true } : {}),
+    label: () => t.label,
+    run: async (args: Record<string, unknown>) => {
+      const out = await t.run(args, chatId)
+      return { output: out.output, ...(out.ideaId ? { run: { kind: 'recipe' as const, title: out.card!.title, output: out.ideaId } } : {}) }
+    }
+  }))
+}
 
 /** The tools a study method brings: study_scan (a folder's make-up) and study_save (ends the reply with the study kept). */
 function studyTools(): LocalTool[] {
@@ -77,7 +93,8 @@ export function buildTools(becomes: IdeaBecomes, chatId: string): LocalTool[] {
   }
   const skill = knowHowTool(SKILL_SAVE, runSkillSave, chatId, 'Saving the skill…')
   const tool = knowHowTool(MARKET_ADD, runMarketAdd, chatId, 'Adding a tool to the Market…')
-  const pieces: Record<IdeaBecomes, LocalTool[]> = { line: [skill], skill: [skill], role: [roleSave], tool: [tool], plugin: [skill, roleSave, tool, savePluginTool()], screen: [], change: [], workflow: [], project: [], decide: [tool] }
+  const workflow = knowHowTool(WORKFLOW_SAVE, runWorkflowSave, chatId, 'Saving the workflow…')
+  const pieces: Record<IdeaBecomes, LocalTool[]> = { line: [skill], skill: [skill], role: [roleSave], tool: [tool], plugin: [skill, roleSave, tool, savePluginTool()], screen: [], change: [], workflow: [], project: [], decide: [tool], capability: [skill, roleSave, tool, workflow, savePluginTool()] }
   // a workflow is marked built when its mapper session starts, a project when it is made: their chats save nothing
   if (becomes === 'workflow' || becomes === 'project') return []
   return [...pieces[becomes], { ...knowHowTool(IDEA_BUILT, runIdeaBuilt, chatId, becomes === 'decide' ? 'Keeping the decision…' : 'Marking it built…'), final: true }]
@@ -102,6 +119,8 @@ function savePluginTool(): LocalTool {
         tools: { type: 'array', items: { type: 'string' }, description: 'Names of Market tools to include.' },
         skills: { type: 'array', items: { type: 'string' }, description: 'Names of skills to include.' },
         roles: { type: 'array', items: { type: 'string' }, description: 'Names of roles to include (made first with role_save when new).' },
+        workflows: { type: 'array', items: { type: 'string' }, description: 'Titles of workflows to include.' },
+        guide: { type: 'string', description: 'How and when an AI uses it: which piece does what, in what order, what the user gives it. What an AI reads when it opens the plugin.' },
         about: { type: 'string', description: 'Optional page detail: a short paragraph on what it does and for whom.' },
         features: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, text: { type: 'string' } }, required: ['title', 'text'] }, description: 'Optional: two to four main uses, a short title and one line each.' },
         category: { type: 'string', description: 'Optional: e.g. Productivity, Writing, Developer tools, Design, Finance, Research.' },
@@ -116,6 +135,7 @@ function savePluginTool(): LocalTool {
         const tools = listMarket().filter((t) => names('tools').includes(t.name.toLowerCase()))
         const skills = enabledSkills().filter((s) => names('skills').includes(s.name.toLowerCase()))
         const roles = listRoles().filter((r) => !r.retired && names('roles').includes(r.name.toLowerCase()))
+        const { workflowIds } = piecesByName(args)
         const page = Object.fromEntries((['about', 'features', 'category', 'website'] as const).filter((k) => args[k] !== undefined).map((k) => [k, args[k]]))
         const have = listPlugins().find((p) => p.name.toLowerCase() === String(args['name'] ?? '').trim().toLowerCase())
         savePlugin(
@@ -127,6 +147,8 @@ function savePluginTool(): LocalTool {
             toolIds: names('tools').length || !have ? tools.map((t) => t.id) : have.toolIds,
             skillIds: names('skills').length || !have ? skills.map((s) => s.id) : have.skillIds,
             ...(roles.length ? { roleIds: roles.map((r) => r.id) } : {}),
+            ...(workflowIds.length ? { workflowIds } : {}),
+            ...(typeof args['guide'] === 'string' && args['guide'].trim() ? { guide: args['guide'] } : {}),
             ...page
           },
           'chat'
@@ -200,6 +222,16 @@ ${whatTheUserHas()}`
         if (s.name.startsWith('study-')) {
           addTools.push(...studyTools())
           extra = studyBrief()
+        }
+        // asking for a capability: what the user has, with each plugin's line, handed over now (no listing round)
+        if (s.name === 'get-capability') {
+          addTools.push(...capabilityTools(chatId))
+          const plugins = listPlugins().filter((p) => p.enabled !== false)
+          extra = `
+
+What the user has now:
+${whatTheUserHas()}${plugins.length ? `
+- What their plugins do: ${plugins.map((p) => `${p.name} (${p.description.slice(0, 100) || 'no description'})`).join('; ')}` : ''}`
         }
         if (s.name === 'plugin-creator') {
           addTools.push(savePluginTool(), knowHowTool(MARKET_ADD, runMarketAdd, chatId, 'Adding a tool to the Market…'))

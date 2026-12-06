@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom'
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { PageAgent } from './PageAgent'
-import { IDEA_BECOMES, type PageKind, type AuthState, type CanvasDoc, type ChatKind, type ChatMetaPatch, type ChatSummary, type HandOff, type LabIdea, type Model, type Project, type BesideChat, type RoleEntity, type TeamSetup } from '../../shared/api'
+import { IDEA_BECOMES, recipeNeedsCode, type PageKind, type AuthState, type CanvasDoc, type ChatKind, type ChatMetaPatch, type ChatSummary, type HandOff, type LabIdea, type Model, type Project, type BesideChat, type RoleEntity, type TeamSetup } from '../../shared/api'
 import { useThemeSetting } from './theme'
 import { CanvasContext, WorkflowContext, type WorkflowTarget } from './sidePanes'
 import { PluginScreen, type PluginScreenTarget } from './PluginScreen'
@@ -125,8 +125,8 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
   type NewChat = { kind: ChatKind; seed?: string; projectId?: string; roleId?: string; team?: TeamSetup; build?: string; send?: boolean; map?: boolean; n: number }
   const [leftNew, setLeftNew] = useState<NewChat>({ kind: 'chatgpt', n: 0 })
   const [rightNew, setRightNew] = useState<NewChat>({ kind: 'chatgpt', n: 0 })
-  const setSideNew = (s: 'left' | 'right', kind: ChatKind, seed?: string, projectId?: string, roleId?: string, team?: TeamSetup, build?: { ideaId?: string; send?: boolean; map?: boolean }): void =>
-    (s === 'left' ? setLeftNew : setRightNew)((prev) => ({ kind, seed, projectId, roleId, team, ...(build?.ideaId ? { build: build.ideaId } : {}), ...(build?.send ? { send: true } : {}), ...(build?.map ? { map: true } : {}), n: prev.n + 1 }))
+  const setSideNew = (s: 'left' | 'right', kind: ChatKind, seed?: string, projectId?: string, roleId?: string, team?: TeamSetup, build?: { ideaId?: string; send?: boolean; map?: boolean; folder?: string }): void =>
+    (s === 'left' ? setLeftNew : setRightNew)((prev) => ({ kind, seed, projectId, roleId, team, ...(build?.ideaId ? { build: build.ideaId } : {}), ...(build?.send ? { send: true } : {}), ...(build?.map ? { map: true } : {}), ...(build?.folder ? { folder: build.folder } : {}), n: prev.n + 1 }))
   // Which kind of chat each side shows (a side's new chat may have been switched from its own menu).
   const [paneKind, setPaneKind] = useState<Record<'left' | 'right', ChatKind>>({ left: 'chatgpt', right: 'chatgpt' })
   const onLeftKind = useCallback((k: ChatKind) => setPaneKind((p) => (p.left === k ? p : { ...p, left: k })), [])
@@ -394,6 +394,18 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
     window.addEventListener('plotter-open-market', on)
     return () => window.removeEventListener('plotter-open-market', on)
   })
+  // a chat's Recipe card asks to build: the Lab opens at that suggestion with its Build sheet
+  const [labFocus, setLabFocus] = useState<{ id: string; n: number } | null>(null)
+  useEffect(() => {
+    const on = (e: Event): void => {
+      const id = String((e as CustomEvent<string>).detail ?? '')
+      if (!id) return
+      setLabFocus((f) => ({ id, n: (f?.n ?? 0) + 1 }))
+      openSettings('lab')
+    }
+    window.addEventListener('plotter-open-lab', on)
+    return () => window.removeEventListener('plotter-open-lab', on)
+  })
 
   const loadModel = useCallback(() => {
     setModelError(null)
@@ -601,6 +613,9 @@ function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true 
       setSideNew(side, 'chatgpt', `${plan.name}: ${plan.how}`, plan.projectId, undefined, undefined, { ideaId: idea.id, map: true })
       return setSideId(side, null)
     }
+    // a capability whose pieces include code or a screen: Claude Code builds it as a plugin in a new folder of its own
+    if (plan.becomes === 'capability' && CLAUDE_CODE && recipeNeedsCode(idea.recipe))
+      return void api.lab.buildFolder(idea.id).then(({ folder, task }) => (setSideNew(side, 'claude', task, plan.projectId, undefined, undefined, { folder }), setSideId(side, null)))
     const what = `“${plan.name}” (${IDEA_BECOMES[plan.becomes].label.toLowerCase()})`
     if ((plan.becomes === 'screen' || plan.becomes === 'change') && CLAUDE_CODE) {
       setSideNew(side, 'claude', `Build ${what} from my Lab suggestion “${idea.title}” (id ${idea.id}): ${plan.how}
@@ -1125,6 +1140,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
           onUpdateChat={updateChat}
           onDeleteChat={(c) => setDeleting({ id: c.id, title: c.title })}
           onBuild={buildIdea}
+          labFocus={labFocus}
           onOpenMarket={
             MARKET
               ? () => {

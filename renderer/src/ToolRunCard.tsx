@@ -2,11 +2,13 @@ import { useState } from 'react'
 import type { ToolRun } from '../../shared/api'
 import { Figure } from './Figure'
 import { WorkflowRunCard } from './mapper'
+import { RecipeRunCard } from './Recipe'
 
 /** A Plotter tool run inside a reply: "Ran Python" (code, output, figures), "Saved to memory", "Searched Gmail"… */
 export function ToolRunCard({ run }: { run: ToolRun }): React.JSX.Element {
   const [open, setOpen] = useState(false)
   if (run.kind === 'workflow') return <WorkflowRunCard run={run} />
+  if (run.kind === 'recipe') return <RecipeRunCard run={run} />
   // a flow or a prototype Plotter drew or changed: open its step in the Build panel beside the chat
   if (run.kind === 'prototype' || run.kind === 'flow')
     return (

@@ -146,7 +146,7 @@ export interface ChatPaneProps {
   onToggleBrowser?: () => void
   /** "Send to Claude Code" from a reply or the + menu: starts a Claude Code chat (opened beside this one). */
   /** What this side's new chat is, text to start it with and a reply handed to it; a new n means "start a new chat now". */
-  newChat: { kind: ChatKind; seed?: string; projectId?: string; roleId?: string; team?: TeamSetup; build?: string; send?: boolean; /** call the Workflow mapper in with the seed (a Lab suggestion that becomes a workflow) */ map?: boolean; n: number }
+  newChat: { kind: ChatKind; seed?: string; projectId?: string; roleId?: string; team?: TeamSetup; build?: string; send?: boolean; /** call the Workflow mapper in with the seed (a Lab suggestion that becomes a workflow) */ map?: boolean; /** a Claude Code chat: the folder it builds in (a capability's new folder) */ folder?: string; n: number }
   /** The chat open on the other side (side by side), so this chat can send something to it. */
   beside?: BesideChat
   /** Something the chat beside sent here; a new n means "it just arrived": this chat answers it right away. */
@@ -369,7 +369,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   useEffect(() => {
     if (p.newChat.n === 0) return
     setNewKind(p.newChat.kind)
-    if (p.newChat.kind === 'claude') setCcNew(null)
+    if (p.newChat.kind === 'claude') setCcNew(p.newChat.folder ? { folder: p.newChat.folder, mode: 'edit', effort: localStorage.getItem(CC_EFFORT_KEY) ?? 'xhigh' } : null)
     setDraft(p.newChat.seed ?? '')
     setSeedTick((n) => n + 1)
     setHandOff(null)

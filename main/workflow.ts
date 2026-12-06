@@ -272,6 +272,26 @@ function withIds(wf: Workflow, e: WorkflowEdit): WorkflowEdit {
   return e
 }
 
+
+/** A step's name on the diagram: cut at a word with an ellipsis (the whole step goes in its note). */
+const clipStep = (t: string): string => (t.length <= 80 ? t : `${t.slice(0, 79).replace(/\s+\S*$/, '')}…`)
+
+/**
+ * A workflow drawn in a line with no model call, from steps already written (a study's build plan, a capability's
+ * steps): a start, each step (its whole text and why in its note when the name is cut), and the end.
+ */
+export function createLineWorkflow(input: { projectId?: string; chatId?: string; title: string; goal: string; start: string; end: string; steps: { step: string; why?: string }[] }): Workflow {
+  const wf = createWorkflow({ ...(input.projectId ? { projectId: input.projectId } : {}), ...(input.chatId ? { chatId: input.chatId } : {}), title: input.title, goal: input.goal })
+  const ids = ['s1', ...input.steps.map((_, i) => `s${i + 2}`), `s${input.steps.length + 2}`]
+  const nodes: WorkflowEdit[] = [
+    { op: 'add', copyId: 'c1', node: { id: ids[0]!, label: clipStep(input.start), kind: 'start' } },
+    ...input.steps.map((b, i): WorkflowEdit => ({ op: 'add', copyId: 'c1', node: { id: ids[i + 1]!, label: clipStep(b.step), kind: 'step', ...(b.why || b.step.length > 80 ? { note: [b.step.length > 80 ? b.step : '', b.why ?? ''].filter(Boolean).join(' · ') } : {}) } })),
+    { op: 'add', copyId: 'c1', node: { id: ids.at(-1)!, label: clipStep(input.end), kind: 'end' } }
+  ]
+  const links: WorkflowEdit[] = ids.slice(1).map((to, i) => ({ op: 'connect', copyId: 'c1', edge: { id: `e${i + 1}`, from: ids[i]!, to } }))
+  return editWorkflow(wf.id, [...nodes, ...links], 'role').workflow
+}
+
 /**
  * Makes changes to a workflow, numbered in its log, and tells every open window (which plays them, animated).
  * Changes that do not apply (a link to a step that is gone…) are left out.
