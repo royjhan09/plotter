@@ -478,6 +478,7 @@ export function installDevBridge(): void {
       call: (id, c) => call('plugins:call', id, c),
       save: (pl) => call('plugins:save', pl),
       remove: (id) => call('plugins:remove', id),
+      setEnabled: (id, on) => call('plugins:setEnabled', id, on),
       setIcon: (id, icon) => call('plugins:setIcon', id, icon),
       edit: (id, patch) => call('plugins:edit', id, patch),
       upload: (input) => call('plugins:upload', input),

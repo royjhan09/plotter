@@ -11,6 +11,9 @@ export function savePlugin(_p: Omit<PluginInfo, 'id' | 'addedAt' | 'source'> & {
 export const removePlugin = (_id: string): PluginInfo[] => []
 export const setPluginIcon = (_id: string, _icon: string | null): PluginInfo[] => []
 export const editPlugin = (_id: string, _patch: PluginDetailsPatch): PluginInfo[] => []
+export const setPluginEnabled = (_id: string, _on: boolean): PluginInfo[] => []
+export const pluginGuide = (_p: PluginInfo, _forClaude?: boolean): string => ''
+export const pluginPieces = (): { tools: Set<string>; skills: Set<string>; offTools: Set<string>; offSkills: Set<string> } => ({ tools: new Set(), skills: new Set(), offTools: new Set(), offSkills: new Set() })
 export function uploadPlugin(_input: { zip?: string; files?: { path: string; base64: string }[] }): PluginInfo[] {
   throw new Error(OFF)
 }

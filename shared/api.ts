@@ -1314,6 +1314,12 @@ export interface PluginInfo {
   skillIds: string[]
   /** Roles it brought (removed with it). */
   roleIds?: string[]
+  /** Workflows that go with it (followed from their own pages; kept when the plugin goes). */
+  workflowIds?: string[]
+  /** How and when an AI uses it, written when it is made: what an AI reads when it opens the plugin. */
+  guide?: string
+  /** The whole plugin switched off: gone from every model call. On unless false. */
+  enabled?: boolean
   /** Its own screen, opened beside a chat: a page from its folder, run sandboxed with no network (main/pluginFrames). */
   screen?: PluginScreen
   /** What its screen may reach beyond its own tools and storage, as the user agreed when adding it. */
@@ -1370,7 +1376,7 @@ export const BUILTIN_PLUGINS: { key: 'mapper' | 'prototypes' | 'lab' | 'pixel'; 
   { key: 'pixel', name: 'Pixel art', short: 'Draw and animate sprites' }
 ]
 
-export type PluginDetailsPatch = Partial<Pick<PluginInfo, 'name' | 'description' | 'examples' | 'about' | 'features' | 'category' | 'developer' | 'website' | 'privacy' | 'terms' | 'version' | 'guideHidden'>>
+export type PluginDetailsPatch = Partial<Pick<PluginInfo, 'name' | 'description' | 'examples' | 'about' | 'features' | 'category' | 'developer' | 'website' | 'privacy' | 'terms' | 'version' | 'guideHidden' | 'guide'>>
 
 /** A popular service with an official MCP server, ready to add (sign in, or paste a key). */
 export interface PopularService {
@@ -2222,6 +2228,8 @@ export interface PlotterApi {
     remove: (id: string) => Promise<PluginInfo[]>
     /** Changes a plugin's page details (any of them; an empty value clears it). */
     edit: (id: string, patch: PluginDetailsPatch) => Promise<PluginInfo[]>
+    /** Switches a whole plugin on or off (off: gone from every model call, its screen put away). */
+    setEnabled: (id: string, on: boolean) => Promise<PluginInfo[]>
     /** Sets a plugin's logo (an image data URL), or null for one Plotter makes. */
     setIcon: (id: string, icon: string | null) => Promise<PluginInfo[]>
     /** Adds a plugin from files you picked (a folder, or a .zip as base64): its skills, and its MCP servers (off until you check them). */

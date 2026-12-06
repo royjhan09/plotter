@@ -12,6 +12,7 @@ import { listParts, partToolSpecs } from '@private/main/parts'
 import { BROWSER_GUIDE, browserToolSpecs, paneVideo } from '@private/main/browserControl'
 import { approveCall, browserRisk, builtinApprovals } from '@private/main/approvals'
 import { buildTools, skillSetup } from './skillsChat'
+import { pluginPieces } from '@private/main/plugins'
 import { buildBrief } from '@private/main/ideaTools'
 import { getSkill } from '@private/main/skills'
 import { addWishes, bumpRole, getRole, listRoles, workflowMapper } from '@private/main/roles'
@@ -23,7 +24,7 @@ import { memberLine } from './team'
 import { OWN_ROLE_TOOLS, ROLE_TOOL_INFO, STUDY_ASK, lockedRole, type Kit, type RoleEntity, type RoleTool } from '../shared/api'
 import { pythonTool } from './python'
 import { connectorTools } from './connectors'
-import { marketTools } from './marketChat'
+import { marketCapability, marketTools, PLUGIN_OPENED, pluginCapabilities } from './marketChat'
 import { pageSetup } from './pageChat'
 import { GUEST_OFFER, WORKFLOW_GUIDE, WORKFLOW_ROLE, followSetup, getWorkflow, treesNote, workflowTools } from './workflow'
 import { compactWorkflow } from '../shared/workflow'
@@ -41,10 +42,10 @@ import type { Attachment, BesideChat, Chat, SendRequest } from '../shared/api'
 const SKILL_KEEP_REPLIES = 4
 
 /** The skills the latest replies opened (their Followed a skill cards), newest first, each once. */
-export function openedRecently(messages: { role: string; toolRuns?: { kind: string; title: string; output?: string }[] }[]): string[] {
+export function openedRecently(messages: { role: string; toolRuns?: { kind: string; title: string; output?: string }[] }[], kind = 'skill', title = 'Followed a skill'): string[] {
   const out: string[] = []
   for (const m of messages.filter((x) => x.role === 'assistant').slice(-SKILL_KEEP_REPLIES).reverse())
-    for (const r of m.toolRuns ?? []) if (r.kind === 'skill' && r.title === 'Followed a skill' && r.output && !out.includes(r.output)) out.push(r.output)
+    for (const r of m.toolRuns ?? []) if (r.kind === kind && r.title === title && r.output && !out.includes(r.output)) out.push(r.output)
   return out.slice(0, 3)
 }
 
@@ -602,11 +603,17 @@ export interface LabReply {
 }
 
 /** A capability loaded on demand: one line always, its guide and tools only once a reply opens it. */
-interface Capability {
+export interface Capability {
   name: string
   brief: string
-  guide: string
-  tools: LocalTool[]
+  guide?: string
+  tools?: LocalTool[]
+  /** Its guide and tools made when it is opened (a plugin's or the market's servers are connected only then). */
+  load?: () => Promise<{ guide: string; tools: LocalTool[] }>
+  /** What the reply shows while it opens. */
+  label?: string
+  /** Opening it is kept as a card (a plugin used), so it stays open for the next few replies. */
+  card?: string
   /** Items to hand over with the guide when opening (the design kit: the components to reuse), saving a round. */
   prefetch?: (names: string[]) => string
   /** What it holds now, read when it is opened (not with every message) and handed over with the guide, saving a round
@@ -631,16 +638,23 @@ function openCapability(caps: Capability[]): LocalTool {
       },
       required: ['name']
     },
-    label: (args) => (args['name'] === 'design_kit' ? 'Opening your design kit…' : args['name'] === 'connected_apps' ? 'Opening your connected apps…' : args['name'] === 'browser' ? 'Opening the browser…' : 'Opening your tools…'),
+    label: (args) => caps.find((c) => c.name === args['name'])?.label ?? 'Opening your tools…',
     run: async (args) => {
-      const c = caps.find((x) => x.name === args['name'])
-      if (!c) return { output: JSON.stringify({ error: `Open one of: ${caps.map((x) => x.name).join(', ')}` }) }
+      const found = caps.find((x) => x.name === args['name'])
+      if (!found) return { output: JSON.stringify({ error: `Open one of: ${caps.map((x) => x.name).join(', ')}` }) }
+      const c = found.load ? { ...found, ...(await found.load()) } : found
+      const tools = c.tools ?? []
       const names = Array.isArray(args['components']) ? (args['components'] as unknown[]).map(String).filter(Boolean) : []
       const items = c.prefetch && names.length ? `\n\nThe components you asked for:\n${c.prefetch(names)}` : ''
       const held = c.now ? await c.now() : ''
       const now = typeof held === 'string' ? held : held.text
       const images = typeof held === 'string' ? [] : (held.images ?? [])
-      return { output: `${c.guide}${items}${now ? `\n\n${now}` : ''}\n\nIts tools are now available: ${c.tools.map((t) => t.name).join(', ')}.`, addTools: c.tools, ...(images.length ? { images } : {}) }
+      return {
+        output: `${c.guide ?? ''}${items}${now ? `\n\n${now}` : ''}${tools.length ? `\n\nIts tools are now available: ${tools.map((t) => t.name).join(', ')}.` : ''}`,
+        ...(tools.length ? { addTools: tools } : {}),
+        ...(images.length ? { images } : {}),
+        ...(c.card ? { run: { kind: 'market' as const, title: PLUGIN_OPENED, output: c.card } } : {})
+      }
     }
   }
 }
@@ -725,29 +739,34 @@ ${method}` : WORKFLOW_GUIDE)
   if (connected.tools.length)
     lazy.push({
       name: 'connected_apps',
+      label: 'Opening your connected apps…',
       brief: `the user's connected apps (${connected.tools.map((t) => t.name).join(', ')}): open it when they ask about their own email, schedule, files or notes`,
       guide: connected.instructions,
       tools: connected.tools
     })
   // a role with its own tools gets only those; others (and roles from before) keep the all-or-nothing switch
   const roleTools = role?.marketIds?.length ? role.marketIds : undefined
-  const market = roleTools || can('market', true) || req.modes?.tools?.length ? await marketTools(roleTools && !req.modes?.tools?.length ? roleTools : undefined) : { tools: [], instructions: '' }
-  if (market.tools.length && req.modes?.tools?.length) {
+  // a plugin reaches a reply as one unit: one line each, its guide, skills and tools only once opened (its servers
+  // are connected then, not on every reply); its tools leave the market's list and its skills the skills list
+  const plugins = !roleTools && can('market', true) ? pluginCapabilities() : []
+  const pieces = pluginPieces()
+  if (req.modes?.tools?.length) {
     // tools the user picked for this message: there from the start
+    const market = await marketTools()
     add('market', market.instructions)
     use('market', market.tools)
-  } else if (market.tools.length)
-    lazy.push({
-      name: 'market_tools',
-      brief: `tools the user added from Plotter's market (${market.tools.map((t) => t.name).join(', ')}): open it when a request matches what one does`,
-      guide: market.instructions,
-      tools: market.tools
-    })
+  } else if (roleTools || can('market', true)) {
+    // the market's other tools: one line, connected only when a reply opens them
+    const market = marketCapability(roleTools, roleTools ? undefined : pieces.tools)
+    if (market) lazy.push(market)
+  }
+  lazy.push(...plugins)
   // the browser pane beside the chat: opened when a reply needs it (its tools act on the user's own browser)
   const browser = can('browser', true) ? browserToolSpecs() : []
   if (browser.length)
     lazy.push({
       name: 'browser',
+      label: 'Opening the browser…',
       brief: "the browser pane beside the chat (the user's own browser): open it to look at, check or do something on a web page there, or about the page the user has open in it; for plain look-ups, web search is enough",
       guide: BROWSER_GUIDE,
       // the video the pane shows comes read (a question about it is why it is opened): no round of its own to read it
@@ -782,7 +801,9 @@ ${method}` : WORKFLOW_GUIDE)
   // refused rather than left out, so the list stays the same and cached
   const study = req.history.find((h) => h.role === 'user')?.text.startsWith(STUDY_ASK)
   const refuse: Record<string, string> = study ? { 'learn-from-source': 'This chat is a study: follow the study method that fits.' } : {}
-  const skills = skillSetup(role?.skillIds?.length ? (roleSkills ?? []) : can('skills', true) ? undefined : [], skip, kitSkills, req.chatId, refuse)
+  // a plugin's skills come with the plugin (opened as one): not listed on their own; a switched-off plugin's are refused
+  for (const id of pieces.offSkills) refuse[id] = 'Its plugin is switched off.'
+  const skills = skillSetup(role?.skillIds?.length ? (roleSkills ?? []) : can('skills', true) ? undefined : [], role?.skillIds?.length ? skip : [...skip, ...pieces.skills], kitSkills, req.chatId, refuse)
   if (skills) {
     add('skills-always', skills.always)
     add('skills', skills.instructions)
@@ -801,6 +822,19 @@ ${method}` : WORKFLOW_GUIDE)
       }
       if (opened.length) add('skills-open', `Already open from your last replies (follow them; do not open them again):\n\n${opened.join('\n\n')}`)
     }
+  }
+  // a plugin a recent reply opened stays open: sent already open (after the history) with its tools, saving a round
+  const keptPlugins = openedRecently(chat?.messages ?? [], 'market', PLUGIN_OPENED)
+    .map((n) => plugins.find((c) => c.card === n))
+    .filter((c) => !!c)
+  if (keptPlugins.length) {
+    const open: string[] = []
+    for (const c of keptPlugins) {
+      const got = await c.load!()
+      open.push(got.guide)
+      use('plugins-open', got.tools)
+    }
+    add('plugins-open', `Plugins already open from your last replies (use them; do not open them again):\n\n${open.join('\n\n')}`)
   }
   const title = chat?.title || 'ChatGPT chat'
   const project = chat ? projectContext(chat) : null
@@ -863,6 +897,7 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
   if (kit)
     lazy.push({
       name: 'design_kit',
+      label: 'Opening your design kit…',
       brief: `the user's design kit "${kit.name}"${brand ? ` with the brand "${brand.name}"` : ''} (tokens and components: ${kit.components.map((c) => c.name).slice(0, 60).join(', ')}): open it before you build anything visual in code (ui blocks, HTML or CSS, app screens), not for pictures or mockup images, naming in components the ones you will reuse so their code comes with it; then reuse its components without being reminded`,
       guide: KIT_INSTRUCTIONS(kitBrief(kit, brand)),
       tools: kitTools(kit, brand?.id, req.chatId, title, afterReply),
@@ -980,9 +1015,8 @@ async function guestSetup(req: SendRequest, chat: Chat | undefined, web: boolean
   }
   parts.push({ name: 'workflow-role', text: WORKFLOW_ROLE })
   parts.push({ name: 'decide', text: DECIDE_NOTE })
-  const market = await marketTools()
-  if (market.tools.length) {
-    const lazy: Capability[] = [{ name: 'market_tools', brief: `tools the user added from Plotter's market (${market.tools.map((t) => t.name).join(', ')}): open it when one would help`, guide: market.instructions, tools: market.tools }]
+  const lazy: Capability[] = [marketCapability(undefined, pluginPieces().tools), ...pluginCapabilities()].filter((c) => !!c)
+  if (lazy.length) {
     parts.push({ name: 'capabilities', text: CAPABILITIES_PROMPT(lazy) })
     tools.push({ ...openCapability(lazy), pack: 'capabilities' })
   }
@@ -1022,7 +1056,7 @@ function treesFor(req: SendRequest, chat: Chat | undefined): string {
  * Set-up parts that change between messages: sent after the history (as a note for this reply), not in the
  * instructions, so the fixed instructions and the history stay one cached prefix. Each is still measured by name.
  */
-const CHANGING_PARTS = new Set(['trees', 'follow-now', 'follow-check', 'skills-open', 'memory', 'project', 'side', 'team', 'build', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page', 'research', 'coder'])
+const CHANGING_PARTS = new Set(['trees', 'follow-now', 'follow-check', 'skills-open', 'plugins-open', 'memory', 'project', 'side', 'team', 'build', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page', 'research', 'coder'])
 
 export async function reply(req: SendRequest, handlers: ConversationHandlers, signal: AbortSignal, lab?: LabReply): Promise<void> {
   const { parts, tools, webSearch, afterReply, role, team, chat, pictures } = await buildSetup(req, lab)

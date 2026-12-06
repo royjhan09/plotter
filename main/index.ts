@@ -51,7 +51,7 @@ import { exportSpriteFile, listSprites, newSpritePath, openSprite, revealFile, s
 import { estimateLab, settleLab, startLab, stopLab } from './labRun'
 import { checkMarketTool, closeAllMarket, listMarket, removeMarketTool, saveMarketTool, setMarketApproval, setMarketConnected, signInTool, signOutTool } from '@private/main/market'
 import { getSkill, listSkills, readSkillFile, removeSkill, saveSkill, setSkillEnabled, uploadSkills, downloadSkill, skillCheck } from '@private/main/skills'
-import { addFromCatalog, addPopular, callPlugin, catalog, listPlugins, pluginFile, popular, popularIcons, editPlugin, removePlugin, serverDetails, serverSkill, savePlugin, setPluginIcon, uploadPlugin } from '@private/main/plugins'
+import { addFromCatalog, addPopular, callPlugin, catalog, listPlugins, pluginFile, popular, popularIcons, editPlugin, removePlugin, serverDetails, serverSkill, savePlugin, setPluginEnabled, setPluginIcon, uploadPlugin } from '@private/main/plugins'
 import { answerApproval, builtinApprovals, setBuiltinApproval } from '@private/main/approvals'
 import { claudeCodeAvailable, liveReply, makeProjectFolder, recentFolders, suggestProjectFolder, sendMember, sendShared, sendToClaude, forgetGroup, settleStale, stopAllClaude, stopClaude } from '@private/main/claudeCode'
 import { keepRepoRules } from '@private/main/kitRules'
@@ -683,6 +683,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'plugins:save': (pl: Omit<PluginInfo, 'id' | 'addedAt' | 'source'> & { id?: string }) => savePlugin(pl),
   'plugins:remove': (id: string) => removePlugin(String(id)),
   'plugins:edit': (id: string, patch: PluginDetailsPatch) => editPlugin(String(id), patch ?? {}),
+  'plugins:setEnabled': (id: string, on: boolean) => setPluginEnabled(String(id), !!on),
   'plugins:setIcon': (id: string, icon: string | null) => setPluginIcon(String(id), icon ? String(icon) : null),
   'plugins:upload': (input: { zip?: string; files?: { path: string; base64: string }[] }) => uploadPlugin(input ?? {}),
   'plugins:catalog': () => catalog(),

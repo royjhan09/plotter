@@ -179,7 +179,8 @@ export function skillSetup(only?: string[], skip: string[] = [], kit?: { project
         const s = getSkill(String(args['name'] ?? ''), kit?.projectId)
         if (s.source === 'kit' && !kit) return { output: JSON.stringify({ error: `${s.name} is not for this chat.` }) }
         if (!s.enabled) return { output: JSON.stringify({ error: `${s.name} is switched off in the Market.` }) }
-        if (refuse[s.name]) return { output: JSON.stringify({ error: refuse[s.name] }) }
+        const no = refuse[s.name] ?? refuse[s.id]
+        if (no) return { output: JSON.stringify({ error: no }) }
         recordSkillUse(s.id)
         const files = s.files.filter((f) => f.toLowerCase() !== 'skill.md')
         let extra = ''

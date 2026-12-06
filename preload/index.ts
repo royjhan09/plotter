@@ -406,6 +406,7 @@ const api: PlotterApi = {
     call: (id, call) => ipcRenderer.invoke('plugins:call', id, call),
     save: (pl) => ipcRenderer.invoke('plugins:save', pl),
     remove: (id) => ipcRenderer.invoke('plugins:remove', id),
+    setEnabled: (id, on) => ipcRenderer.invoke('plugins:setEnabled', id, on),
     setIcon: (id, icon) => ipcRenderer.invoke('plugins:setIcon', id, icon),
     edit: (id, patch) => ipcRenderer.invoke('plugins:edit', id, patch),
     upload: (input) => ipcRenderer.invoke('plugins:upload', input),

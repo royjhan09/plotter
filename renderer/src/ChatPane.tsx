@@ -183,7 +183,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   // plugins with a screen of their own: each gets a button in the top bar that opens it beside this chat
   const [screens, setScreens] = useState<PluginInfo[]>([])
   useEffect(() => {
-    const load = (): void => void api.plugins.list().then((l) => setScreens(l.filter((x) => x.screen)), () => setScreens([]))
+    const load = (): void => void api.plugins.list().then((l) => setScreens(l.filter((x) => x.screen && x.enabled !== false)), () => setScreens([]))
     load()
     return api.plugins.onChanged(load)
   }, [])

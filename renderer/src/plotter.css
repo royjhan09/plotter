@@ -9612,6 +9612,16 @@ webview.bp-page.on:not(.ready) {
   border-color: var(--accent);
   background: var(--surface);
 }
+.mk2-guide-text {
+  display: block;
+  max-width: none;
+  margin: 0 -6px;
+  padding: 6px;
+  resize: vertical;
+  font-size: var(--role-body);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
 .mk2-crumb-step {
   display: inline-flex;
   align-items: center;
