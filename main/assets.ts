@@ -259,8 +259,9 @@ async function drawWithPixelLab(description: string, style: { data: string } | n
   if (!key) throw new Error('Drawing with PixelLab needs its key: add it on PixelLab’s page in the Market (Generative AI).')
   const body: Record<string, unknown> = { description: description.slice(0, 1900), image_size: { width: PIXEL_SIZE, height: PIXEL_SIZE }, no_background: true }
   if (style) {
+    // the picture lends its look, not its shape: at 60 a chest drawn like a key took the key's bow and stem
     body['style_image'] = pixelImage(style.data)
-    body['style_strength'] = 60
+    body['style_strength'] = 35
   }
   const r = await fetch(`${PIXELLAB}/${style ? 'create-image-bitforge' : 'create-image-pixflux'}`, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   if (r.status === 401) throw new Error('PixelLab did not accept your key: check it on PixelLab’s page in the Market.')
