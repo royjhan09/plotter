@@ -39,7 +39,18 @@ function newest() {
 }
 
 const built = existsSync(stamp) && existsSync(join(root, 'out', 'main', 'index.js')) ? statSync(stamp).mtimeMs : 0
-if (newest() > built) {
+/** A dev server (npm run dev, a browser dev mode) builds into the same out/main and out/preload: a file there written
+ *  after the last build is its development build (unminified), never started as the app. */
+const overwritten = ['main', 'preload'].some((d) => {
+  let names = []
+  try {
+    names = readdirSync(join(root, 'out', d))
+  } catch {
+    return false
+  }
+  return names.some((n) => statSync(join(root, 'out', d, n)).mtimeMs > built + 2000)
+})
+if (overwritten || newest() > built) {
   const started = Date.now()
   const r = spawnSync('npx electron-vite build', { cwd: root, shell: true, windowsHide: true, encoding: 'utf8' })
   if (r.status === 0) writeFileSync(stamp, new Date().toISOString())
