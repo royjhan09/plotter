@@ -210,6 +210,7 @@ export function renderUi(el: HTMLElement, src: string): () => void {
         next.addEventListener('load', () => {
           if (gone) return
           el.querySelectorAll('iframe.ui-frame').forEach((f) => f !== next && f.remove())
+          el.querySelector('.ui-live-tag')?.remove()
           next.style.position = ''
           next.style.visibility = ''
         })
@@ -269,8 +270,13 @@ export function liveUi(el: HTMLElement): { update: (src: string) => void; stop: 
         ready = true
         send()
       })
+      // its scripts run only once it is finished, so what is drawn so far can look empty or broken: it says it is
+      // still being drawn until the finished preview takes its place
+      const tag = document.createElement('div')
+      tag.className = 'ui-live-tag'
+      tag.textContent = 'Drawing preview…'
       el.innerHTML = ''
-      el.appendChild(frame)
+      el.append(tag, frame)
     })
     .catch(() => undefined)
   return {

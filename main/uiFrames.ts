@@ -58,10 +58,13 @@ function wrap(body: string, dark: boolean, live = false): string {
   (function () {
     var last = 0;
     function report() {
-      var h = Math.ceil(document.documentElement.scrollHeight);
+      // the content's own height, so a preview can shrink again (the page's scrollHeight is never less than the frame,
+      // and a full-window overlay such as a win dialog's dim adds nothing)
+      var b = document.body;
+      var h = Math.ceil(Math.max(b.scrollHeight, b.getBoundingClientRect().height));
       if (h !== last) { last = h; parent.postMessage({ plotterUiHeight: h }, '*'); }
     }
-    new ResizeObserver(report).observe(document.documentElement);${
+    new ResizeObserver(report).observe(document.body);${
       live
         ? `
     window.addEventListener('message', function (e) {
