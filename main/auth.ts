@@ -256,12 +256,29 @@ export function cancelSignIn(): void {
 
 let refreshing: Promise<string> | null = null
 
+/**
+ * Another Plotter on this PC (the test view beside the desktop app) shares the stored sign-in, and refresh tokens
+ * rotate: when one refreshes, the other's copy is spent. So before refreshing, and once more when a refresh is refused,
+ * take the stored sign-in when it is newer than this one's. Returns whether it changed.
+ */
+function adoptStored(): boolean {
+  const s = readSecrets<Session>()
+  if (!s?.refreshToken || s.refreshToken === session?.refreshToken) return false
+  session = s
+  return true
+}
+
 /** A usable access token, refreshing (one at a time: refresh tokens rotate) when it is near expiry. */
-export async function accessToken(force = false): Promise<string> {
+export async function accessToken(force = false, retried = false): Promise<string> {
+  if (!session) adoptStored() // signed in since in the other Plotter
   if (!session) throw new Error('Not signed in.')
   if (!force && session.expiresAt - Date.now() > 60_000) return session.accessToken
+  // the other Plotter may have refreshed already: its token is the live one
+  if (adoptStored() && !force && session.expiresAt - Date.now() > 60_000) return session.accessToken
   if (refreshing) return refreshing
-  refreshing = (async () => {
+  // this refresh's own promise: a retry inside it starts another, which its finally must not clear
+  let mine: Promise<string> | null = null
+  mine = refreshing = (async () => {
     const s = session!
     try {
       const t = await postToken({
@@ -283,17 +300,23 @@ export async function accessToken(force = false): Promise<string> {
     } catch (err) {
       const code = (err as { oauthError?: string }).oauthError ?? ''
       if (code.startsWith('invalid_grant')) {
-        // The refresh token is spent or revoked: keep the client id for the next sign-in, drop the rest.
+        // spent by the other Plotter's refresh: its newer sign-in is in the store, so use that
+        if (!retried && adoptStored()) {
+          refreshing = null
+          return accessToken(force, true)
+        }
+        // The refresh token is spent or revoked: keep the client id for the next sign-in, drop the rest (never a newer
+        // sign-in the other Plotter stored meanwhile).
         session = null
-        writeSecrets({ ...s, accessToken: '', refreshToken: '', expiresAt: 0 })
+        if (readSecrets<Session>()?.refreshToken === s.refreshToken) writeSecrets({ ...s, accessToken: '', refreshToken: '', expiresAt: 0 })
         throw new Error('Your ChatGPT sign-in expired. Sign in again.')
       }
       throw err
     } finally {
-      refreshing = null
+      if (refreshing === mine) refreshing = null
     }
   })()
-  return refreshing
+  return mine
 }
 
 // ---------------- sign out ----------------
