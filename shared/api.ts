@@ -742,6 +742,8 @@ export interface Study {
 
 /** Studies kept at most (the oldest go first). */
 export const STUDY_CAP = 200
+/** How the Study box starts a study (its chat follows a study method, never the learning skill as well). */
+export const STUDY_ASK = 'Study this so I can make my own: '
 
 export interface KitRule {
   id: string

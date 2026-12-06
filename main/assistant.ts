@@ -20,7 +20,7 @@ import { listTodos, saveTodo, TODO_MODEL_CAP, todoLine } from './todos'
 import { companyIdOf, getCompany, roleTeam } from '@private/main/company'
 import { getIdea, labCapture, noteIdea } from '@private/main/lab'
 import { memberLine } from './team'
-import { OWN_ROLE_TOOLS, ROLE_TOOL_INFO, lockedRole, type Kit, type RoleEntity, type RoleTool } from '../shared/api'
+import { OWN_ROLE_TOOLS, ROLE_TOOL_INFO, STUDY_ASK, lockedRole, type Kit, type RoleEntity, type RoleTool } from '../shared/api'
 import { pythonTool } from './python'
 import { connectorTools } from './connectors'
 import { marketTools } from './marketChat'
@@ -778,7 +778,11 @@ ${method}` : WORKFLOW_GUIDE)
   // a chat started from a Lab suggestion's Build: its brief says the format and the saving tool, so the how-to skills
   // are left out (listed, it opened skill-creator first: two rounds, about 21k input tokens)
   const skip = role?.skillIds?.length ? [] : [WORKFLOW_SKILL, ...(building ? ['skill-creator', 'plugin-creator'] : [])]
-  const skills = skillSetup(role?.skillIds?.length ? (roleSkills ?? []) : can('skills', true) ? undefined : [], skip, kitSkills, req.chatId)
+  // a chat the Study box started follows a study method: the learning skill (opened beside it, about 6 KB a round) is
+  // refused rather than left out, so the list stays the same and cached
+  const study = req.history.find((h) => h.role === 'user')?.text.startsWith(STUDY_ASK)
+  const refuse: Record<string, string> = study ? { 'learn-from-source': 'This chat is a study: follow the study method that fits.' } : {}
+  const skills = skillSetup(role?.skillIds?.length ? (roleSkills ?? []) : can('skills', true) ? undefined : [], skip, kitSkills, req.chatId, refuse)
   if (skills) {
     add('skills-always', skills.always)
     add('skills', skills.instructions)

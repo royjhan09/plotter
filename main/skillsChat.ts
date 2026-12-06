@@ -144,9 +144,10 @@ function savePluginTool(): LocalTool {
  * always come whole, as their own part (it changes only when they do, so it stays cached). A chat touches no files,
  * so skills that load with files (the kits' guidelines among them) are in the list, opened when the talk is about them.
  * The skills a chat sees: every switched-on skill, or only a role's own (its links, on or off in the Market); with
- * kit, the guidelines of the project's kits too, fitted to the project (its kinds and picks) when opened.
+ * kit, the guidelines of the project's kits too, fitted to the project (its kinds and picks) when opened. refuse: skills
+ * this chat may not open, with why (they stay listed, so the list stays cached).
  */
-export function skillSetup(only?: string[], skip: string[] = [], kit?: { projectId?: string }, chatId?: string): { instructions: string; always: string; tools: LocalTool[] } | null {
+export function skillSetup(only?: string[], skip: string[] = [], kit?: { projectId?: string }, chatId?: string, refuse: Record<string, string> = {}): { instructions: string; always: string; tools: LocalTool[] } | null {
   let skills: SkillInfo[]
   try {
     const all = listSkills(kit?.projectId)
@@ -178,6 +179,7 @@ export function skillSetup(only?: string[], skip: string[] = [], kit?: { project
         const s = getSkill(String(args['name'] ?? ''), kit?.projectId)
         if (s.source === 'kit' && !kit) return { output: JSON.stringify({ error: `${s.name} is not for this chat.` }) }
         if (!s.enabled) return { output: JSON.stringify({ error: `${s.name} is switched off in the Market.` }) }
+        if (refuse[s.name]) return { output: JSON.stringify({ error: refuse[s.name] }) }
         recordSkillUse(s.id)
         const files = s.files.filter((f) => f.toLowerCase() !== 'skill.md')
         let extra = ''
