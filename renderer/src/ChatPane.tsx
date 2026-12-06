@@ -1898,6 +1898,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   }
 
   const messages = chat?.messages ?? []
+  // a reply already built something that works in the chat (a ```ui preview)
+  const hasPreview = useMemo(() => messages.some((m) => m.role === 'assistant' && m.text.includes('```ui')), [messages])
   // the latest reply failed, stopped or was cut off, and it answered the user's own message: it can be asked again
   const lastMsg = messages[messages.length - 1]
   const retryable = !pending && !isClaude && !chat?.team && lastMsg?.role === 'assistant' && !lastMsg.speaker && !lastMsg.cc && (!!lastMsg.error || !!lastMsg.partial) && messages[messages.length - 2]?.role === 'user' && !messages[messages.length - 2]?.from
@@ -2561,6 +2563,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           full={buildFull}
           onFull={setBuildFull}
           toast={toast}
+          built={hasPreview}
+          {...(!isClaude && !team && CLAUDE_CODE ? { onBuildReal: () => void callCoder(BUILD_ASK.real) } : {})}
         />
       )}
       {decidedShown && (

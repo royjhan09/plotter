@@ -48,7 +48,8 @@ export function ProjectPage({
   chats: ChatSummary[]
   onClose: () => void
   onOpenChat: (id: string) => void
-  onNewChat: (kind: ChatKind) => void
+  /** seed: a first message, waiting in the new chat's box */
+  onNewChat: (kind: ChatKind, seed?: string) => void
   onRemoveChat: (id: string) => void
   onDeleted: () => void
   /** A chat with a role, in this project (with this project's tool picks and notes for it). */
@@ -227,7 +228,7 @@ export function ProjectPage({
 
         {onOpenBuild && shown === 'build' && (
           <section className="project-section">
-            <BuildList projectId={project.id} chats={chats} onOpen={onOpenBuild} />
+            <BuildList projectId={project.id} chats={chats} onOpen={onOpenBuild} {...(CLAUDE_CODE ? { onBuild: () => onNewChat('claude', `Build “${project.name}” for real, as a project I can run and publish, from what this project’s chats settled.`) } : {})} />
           </section>
         )}
 
@@ -649,7 +650,7 @@ function Recruiter({ project }: { project: Project }): React.JSX.Element | null 
  * What the project's chats have made to try: each flow and prototype as a row (its kind's tile, its name, how many
  * screens and which chat), newest first; a click opens it in its chat, with the Build panel at it.
  */
-function BuildList({ projectId, chats, onOpen }: { projectId: string; chats: ChatSummary[]; onOpen: (item: BuildItem) => void }): React.JSX.Element {
+function BuildList({ projectId, chats, onOpen, onBuild }: { projectId: string; chats: ChatSummary[]; onOpen: (item: BuildItem) => void; onBuild?: () => void }): React.JSX.Element {
   const [items, setItems] = useState<BuildItem[] | null>(null)
   useEffect(() => {
     const load = (): void => void api.build.list({ projectId }).then(setItems, () => setItems([]))
@@ -664,6 +665,13 @@ function BuildList({ projectId, chats, onOpen }: { projectId: string; chats: Cha
         <h3>
           Flows and prototypes {!!items?.length && <span className="co-count">{items.length}</span>}
         </h3>
+        {onBuild && (
+          <div className="project-new">
+            <button className="btn small primary" title="A new Claude Code chat in this project, its first message ready to send" onClick={onBuild}>
+              <ClaudeBuddy size={16} /> Build it for real
+            </button>
+          </div>
+        )}
       </div>
       {items && !items.length ? (
         <p className="project-empty">Nothing made yet</p>

@@ -178,8 +178,13 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
     // a page's panel only where the panels are built in (the public build's icons just open their pages)
     if (!RAIL_PANELS && kind !== 'chats' && kind !== 'customize') return
     clearTimeout(hoverTimer.current)
-    hoverTimer.current = setTimeout(() => setPanel(kind), panel ? 0 : 120)
+    hoverTimer.current = setTimeout(() => {
+      setPanel(kind)
+      hoverOpened.current = kind
+    }, panel ? 0 : 120)
   }
+  // the panel the pointer opened by resting on its icon: a click there then keeps it open rather than closing it
+  const hoverOpened = useRef<PanelKind | null>(null)
   const hoverKeep = (): void => clearTimeout(hoverTimer.current)
   // While a chat is dragged out of the panel, the panel must stay (hiding the dragged row cancels the drag).
   const [dragging, setDragging] = useState(false)
@@ -189,7 +194,10 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
   const hoverOut = (): void => {
     if (draggingRef.current) return
     clearTimeout(hoverTimer.current)
-    hoverTimer.current = setTimeout(() => setPanel(null), 300)
+    hoverTimer.current = setTimeout(() => {
+      setPanel(null)
+      hoverOpened.current = null
+    }, 300)
   }
   const clickPanel = (kind: 'chats' | 'customize'): void => {
     clearTimeout(hoverTimer.current)
@@ -197,7 +205,11 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
       setDockedPanel(kind)
       localStorage.setItem('plotter.dockedPanel', kind)
       setPanel(null)
-    } else setPanel((p) => (p === kind ? null : kind))
+    } else {
+      const byHover = hoverOpened.current === kind
+      hoverOpened.current = null
+      setPanel((p) => (p === kind && !byHover ? null : kind))
+    }
   }
   const togglePin = (): void => {
     const kind = shownPanel === 'customize' ? 'customize' : 'chats'
@@ -608,7 +620,7 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
     setSideId(side, null)
   }
   /** A new chat of a kind inside a project, on the focused side. */
-  const newChatInProject = (kind: ChatKind, projectId: string): void => {
+  const newChatInProject = (kind: ChatKind, projectId: string, seed?: string): void => {
     setProjectOpen(null)
     setSettingsOpen(false)
     setMarketOpen(false)
@@ -616,7 +628,7 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
     setCompanyOpen(false)
     setPixelOpen(false)
     setAssetsOpen(false)
-    setSideNew(side, kind, undefined, projectId)
+    setSideNew(side, kind, seed, projectId)
     setSideId(side, null)
   }
   /**
@@ -1133,7 +1145,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
           chats={chats}
           onClose={() => setProjectOpen(null)}
           onOpenChat={(id) => openChat(id)}
-          onNewChat={(kind) => newChatInProject(kind, openProject.id)}
+          onNewChat={(kind, seed) => newChatInProject(kind, openProject.id, seed)}
           onRemoveChat={(id) => updateChat(id, { projectId: null })}
           onRoleChat={(roleId) => newRoleChat(roleId, openProject.id)}
           onStartTodo={(roleId, text) => newRoleChat(roleId, openProject.id, text)}

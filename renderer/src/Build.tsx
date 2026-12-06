@@ -14,7 +14,9 @@ export type BuildStep = 'flow' | 'prototype'
 export const BUILD_ASK = {
   flow: (fromBoard: boolean): string => (fromBoard ? 'Map the flow of this project from the brainstorm.' : 'Map the flow of this project from what we discussed.'),
   prototype: (fromFlow: boolean): string => (fromFlow ? 'Make the prototype from the flow.' : 'Map the flow of this project, then make the prototype from it.'),
-  update: 'Update the prototype to match the flow.'
+  update: 'Update the prototype to match the flow.',
+  /** for Claude Code, once the chat already has a working preview: the real thing, not a step back to a prototype */
+  real: 'Build what we made in this chat for real, as a project I can run and publish, starting from the working preview above and what we settled.'
 }
 
 /**
@@ -39,6 +41,10 @@ export function BuildPanel(props: {
   full: boolean
   onFull: (on: boolean) => void
   toast: (m: string) => void
+  /** the chat already has a working preview (a ```ui build in a reply): a prototype would be a step back */
+  built: boolean
+  /** hands the build to Claude Code (when it can join this chat) */
+  onBuildReal?: () => void
 }): React.JSX.Element {
   const { step, flowId, protoId, busy } = props
   // the flow and the prototype as they stand, for the steps' state and the update offer
@@ -80,9 +86,14 @@ export function BuildPanel(props: {
   ]
 
   // the next move, offered at the foot of a step that has enough in it
+  // (with a working preview in the chat already, the next move is the real build, never back to a prototype)
   const offer: { label: string; ask: () => void } | null =
     step === 'flow' && screens >= 2 && !protoId
-        ? { label: 'Make the prototype', ask: () => props.onAsk(BUILD_ASK.prototype(true)) }
+        ? props.built
+          ? props.onBuildReal
+            ? { label: 'Build it for real', ask: props.onBuildReal }
+            : null
+          : { label: 'Make the prototype', ask: () => props.onAsk(BUILD_ASK.prototype(true)) }
         : (step === 'flow' || step === 'prototype') && gap > 0
           ? { label: `Update the prototype · ${gap} change${gap === 1 ? '' : 's'}`, ask: () => props.onAsk(BUILD_ASK.update) }
           : null
