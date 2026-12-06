@@ -28,6 +28,9 @@ export async function cacheProbe(only?: string[]): Promise<Row[]> {
   const variants: Record<string, Record<string, unknown>> = {
     plain: base,
     web: { ...base, tools: [{ type: 'web_search' }, ...fn] },
+    // what web search's cached share belongs to: other instructions (is it ours?) and almost no request (its size alone)
+    'web-other-instructions': { ...base, instructions: `Probe ${key}.\n\n${instructions}`, tools: [{ type: 'web_search' }, ...fn] },
+    'web-bare': { ...base, instructions: 'Answer briefly.', input: [ask], tools: [{ type: 'web_search' }] },
     'no-key': { ...base, prompt_cache_key: undefined },
     'no-reasoning-include': { ...base, include: undefined },
     'no-tools': { ...base, tools: [], tool_choice: undefined },
