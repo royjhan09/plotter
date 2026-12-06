@@ -7,7 +7,7 @@ import { makeRole } from './pageChat'
 import { listPlugins, savePlugin } from '@private/main/plugins'
 import { listRoles } from '@private/main/roles'
 import { listMarket } from '@private/main/market'
-import { runStudyTool, studyToolSpecs } from '@private/main/studies'
+import { runStudyTool, studyBrief, studyToolSpecs } from '@private/main/studies'
 
 /**
  * Skills in ChatGPT chats (public: it is how Plotter uses ChatGPT; the skills themselves are kept in the private
@@ -193,8 +193,11 @@ export function skillSetup(only?: string[], skip: string[] = [], kit?: { project
 What the user has now:
 ${whatTheUserHas()}`
         }
-        // a study method: the folder scan and the save that ends the reply (nothing listed beforehand)
-        if (s.name.startsWith('study-')) addTools.push(...studyTools())
+        // a study method: the folder scan, the save that ends the reply, and the parts library for its plan (handed over now)
+        if (s.name.startsWith('study-')) {
+          addTools.push(...studyTools())
+          extra = studyBrief()
+        }
         if (s.name === 'plugin-creator') {
           addTools.push(savePluginTool(), knowHowTool(MARKET_ADD, runMarketAdd, chatId, 'Adding a tool to the Market…'))
           const tools = listMarket()

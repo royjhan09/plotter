@@ -864,7 +864,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
             className={`rail-btn ${assetsOpen || pixelOpen || kitsOpen ? 'on' : ''}`}
             onMouseEnter={() => hoverIn('library')}
             onMouseLeave={hoverOut}
-            title="Library: assets, sprites, design kits and brands, what you build with"
+            title="Library: assets, sprites, design kits, brands, parts and studies, what you build with"
             onClick={() => (assetsOpen || pixelOpen || kitsOpen ? closePages() : openLibrary(lastLibrary()))}
           >
             <RailIcon name="library" />

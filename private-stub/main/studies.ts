@@ -13,3 +13,4 @@ export interface StudyToolSpec {
 }
 export const studyToolSpecs = (): StudyToolSpec[] => []
 export const runStudyTool = (_name: string, _args: Record<string, unknown>): string => '{}'
+export const studyBrief = (): string => ''
