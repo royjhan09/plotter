@@ -1527,6 +1527,9 @@ export type AuthState =
   | { signedIn: false }
   | { signedIn: true; account: Account; planUsage: boolean; welcomeSeen: boolean }
 
+/** The one error a model call gives once the ChatGPT sign-in has ended: a failed reply carrying it offers Sign in. */
+export const SIGNED_OUT = 'Your ChatGPT sign-in ended.'
+
 export interface EffortLevel {
   effort: string
   description: string
@@ -1844,6 +1847,8 @@ export interface PlotterApi {
     cancelSignIn: () => Promise<void>
     signOut: () => Promise<AuthState>
     markWelcomeSeen: () => Promise<void>
+    /** The sign-in ended, started again or changed (the other Plotter's). */
+    onChanged: (listener: (state: AuthState) => void) => () => void
   }
   model: () => Promise<Model>
   projects: {

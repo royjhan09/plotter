@@ -1,5 +1,6 @@
 import { createPortal } from 'react-dom'
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { SignInAgainProvider, useSignInAgain } from './SignInAgain'
 import { PageAgent } from './PageAgent'
 import { IDEA_BECOMES, recipeNeedsCode, type PageKind, type AuthState, type CanvasDoc, type ChatKind, type ChatMetaPatch, type ChatSummary, type HandOff, type LabIdea, type Model, type Project, type BesideChat, type RoleEntity, type TeamSetup } from '../../shared/api'
 import { useThemeSetting } from './theme'
@@ -40,16 +41,33 @@ const WorkflowPanel = lazy(() => import('./Workflow').then((m) => ({ default: m.
 const api = window.plotter
 const EFFORT_KEY = 'plotter.effort'
 
+type SignedIn = Extract<AuthState, { signedIn: true }>
+
 export function App(): React.JSX.Element {
   const [auth, setAuth] = useState<AuthState | null>(null)
+  // the sign-in this window was opened on: when it ends by itself (not by Sign out) the chats stay on screen
+  const [last, setLast] = useState<SignedIn | null>(null)
   useEffect(() => {
     void api.auth.state().then(setAuth)
     // the reply renderer loads once the first screen is up, while nothing else is happening
     warmMarkdown()
+    return api.auth.onChanged(setAuth)
+  }, [])
+  useEffect(() => {
+    if (auth?.signedIn) setLast(auth)
+  }, [auth])
+  const signedOut = useCallback((s: AuthState): void => {
+    if (!s.signedIn) setLast(null)
+    setAuth(s)
   }, [])
   if (!auth) return <div className="boot" />
-  if (!auth.signedIn) return <SignIn onSignedIn={setAuth} />
-  return <ChatApp auth={auth} setAuth={setAuth} />
+  const shown = auth.signedIn ? auth : last
+  if (!shown) return <SignIn onSignedIn={setAuth} />
+  return (
+    <SignInAgainProvider ended={!auth.signedIn} onState={setAuth}>
+      <ChatApp auth={shown} setAuth={signedOut} />
+    </SignInAgainProvider>
+  )
 }
 
 // ---------------------------------------------------------------- sign in
@@ -94,7 +112,7 @@ function SignIn({ onSignedIn }: { onSignedIn: (s: AuthState) => void }): React.J
 
 // ---------------------------------------------------------------- chat
 
-function ChatApp({ auth, setAuth }: { auth: Extract<AuthState, { signedIn: true }>; setAuth: (s: AuthState) => void }): React.JSX.Element {
+function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) => void }): React.JSX.Element {
   const [chats, setChats] = useState<ChatSummary[]>([])
   const [model, setModel] = useState<Model | null>(null)
   const [modelError, setModelError] = useState<string | null>(null)
@@ -1333,6 +1351,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
 
 /** Opens from the account button; Sign out lives here so it can't be clicked by accident. */
 function AccountMenu(p: { name?: string; email?: string; onClose: () => void; onUsage: () => void; onSettings: () => void; onSignOut: () => void }): React.JSX.Element {
+  const again = useSignInAgain()
   useEffect(() => {
     const close = (): void => p.onClose()
     const esc = (e: KeyboardEvent): void => {
@@ -1377,6 +1396,21 @@ function AccountMenu(p: { name?: string; email?: string; onClose: () => void; on
         Settings
       </button>
       <div className="account-menu-sep" />
+      {again.ended && (
+        <button
+          className="pop-item accent"
+          disabled={again.busy}
+          onClick={() => {
+            p.onClose()
+            again.signIn()
+          }}
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3M14 17l5-5-5-5M19 12H8" />
+          </svg>
+          Sign in again
+        </button>
+      )}
       <button
         className="pop-item danger"
         onClick={() => {

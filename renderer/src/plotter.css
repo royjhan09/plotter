@@ -131,6 +131,17 @@ button:disabled {
   font-size: var(--type-sm);
   margin-top: 6px;
 }
+/* a reply that failed because the ChatGPT sign-in ended: its button right after the words, dropping under them
+   when the chat is narrow */
+.error.signin-again {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.error.signin-again .btn {
+  white-space: nowrap;
+}
 
 /* ---------- buttons ---------- */
 
@@ -1382,6 +1393,9 @@ body,
 }
 .pop-item.danger {
   color: var(--bad);
+}
+.pop-item.accent {
+  color: var(--orange);
 }
 
 /* web search: live activity and cited sources */
@@ -9787,7 +9801,7 @@ webview.bp-page.on:not(.ready) {
 }
 .mk2-inline:focus {
   outline: none;
-  border-color: var(--accent);
+  border-color: var(--orange);
   background: var(--surface);
 }
 .mk2-guide-text {
@@ -19397,8 +19411,8 @@ input.proto-insp-label::placeholder {
   white-space: nowrap;
 }
 .loads-chip.always {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--orange);
+  color: var(--orange);
 }
 .loads-chip.files {
   border-color: var(--sand-strong);

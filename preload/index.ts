@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { BrowserMirror, ChatMessage, ClaudeCodeUpdate, PlotterApi, PythonStatus, ReplyEvent, SideDelivery, SpeechStatus } from '../shared/api'
+import type { AuthState, BrowserMirror, ChatMessage, ClaudeCodeUpdate, PlotterApi, PythonStatus, ReplyEvent, SideDelivery, SpeechStatus } from '../shared/api'
 
 const fromBase64 = (b64: string): Uint8Array => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
 
@@ -10,7 +10,12 @@ const api: PlotterApi = {
     signIn: () => ipcRenderer.invoke('auth:signIn'),
     cancelSignIn: () => ipcRenderer.invoke('auth:cancelSignIn'),
     signOut: () => ipcRenderer.invoke('auth:signOut'),
-    markWelcomeSeen: () => ipcRenderer.invoke('auth:welcomeSeen')
+    markWelcomeSeen: () => ipcRenderer.invoke('auth:welcomeSeen'),
+    onChanged: (listener) => {
+      const handler = (_e: unknown, state: AuthState): void => listener(state)
+      ipcRenderer.on('auth:changed', handler)
+      return () => ipcRenderer.removeListener('auth:changed', handler)
+    }
   },
   model: () => ipcRenderer.invoke('model'),
   projects: {

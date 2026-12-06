@@ -5,6 +5,7 @@ import { Markdown } from './LazyMarkdown'
 import { badgeFor, sizeLabel } from './attachments'
 import { PictureViewer } from '@private/renderer/ImageViewer'
 import { ClaudeBuddy } from './ClaudeBuddy'
+import { ReplyErrorLine } from './SignInAgain'
 import { SproutBot } from './SproutBot'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { MenuIcon } from './PlusMenu'
@@ -194,7 +195,7 @@ function MessageView({
           ) : (
             <>
               {m.text ? <Markdown text={m.text} streaming={false} /> : null}
-              {m.error && m.error !== 'Stopped.' && <div className="error">{m.error}</div>}
+              {m.error && m.error !== 'Stopped.' && <ReplyErrorLine error={m.error} />}
               {m.error === 'Stopped.' && <div className="stopped">Stopped</div>}
               <div className="msg-actions">
                 {m.text && (
@@ -222,7 +223,7 @@ function MessageView({
         </span>
         <div className="body">
           <ClaudeTurn m={m} chatId={chatId ?? ''} />
-          {m.error && m.error !== 'Stopped.' && <div className="error">{m.error}</div>}
+          {m.error && m.error !== 'Stopped.' && <ReplyErrorLine error={m.error} />}
           {m.cc.state !== 'running' && m.text && (
             <div className="msg-actions">
               {side && <SendBeside side={side} m={m} />}
@@ -268,7 +269,7 @@ function MessageView({
           </div>
         )}
         {m.text ? <Markdown text={m.text} streaming={typing} runs={shownRuns(m.toolRuns)} /> : null}
-        {m.error && m.error !== 'Stopped.' && <div className="error">{m.error}</div>}
+        {m.error && m.error !== 'Stopped.' && <ReplyErrorLine error={m.error} />}
         {m.error === 'Stopped.' && <div className="stopped">Stopped</div>}
         {m.partial && !typing && !m.error && <div className="stopped cut">Cut off before it finished (the app closed or lost the reply). Send your message again to get the rest.</div>}
         {!typing && m.text && ((m.sources?.length ?? 0) > 0 || handTo.length > 0 || side) && (
@@ -317,7 +318,7 @@ function TeamMessage({ m, role, typing, activity, first, chatId }: { m: ChatMess
               <i />
             </span>
           ) : null}
-          {m.error && m.error !== 'Stopped.' && <div className="error">{m.error}</div>}
+          {m.error && m.error !== 'Stopped.' && <ReplyErrorLine error={m.error} />}
           {m.error === 'Stopped.' && <div className="stopped">Stopped</div>}
           {m.partial && !typing && !m.error && <div className="stopped cut">Cut off before it finished (the app closed or lost the reply). Send your message again to get the rest.</div>}
         </div>

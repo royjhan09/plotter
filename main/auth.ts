@@ -2,7 +2,7 @@ import { shell } from 'electron'
 import { createServer, type Server } from 'node:http'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { clearSecrets, readSecrets, readSettings, updateSettings, writeSecrets } from './store'
-import type { Account, AuthState } from '../shared/api'
+import { SIGNED_OUT, type Account, type AuthState } from '../shared/api'
 
 /**
  * Sign in with ChatGPT, open-source token sharing (developers.openai.com/siwc/token-sharing-open-source).
@@ -107,6 +107,15 @@ async function postToken(form: Record<string, string>): Promise<TokenResponse> {
 
 let session: Session | null = null
 
+/** Told whenever the session ends, starts or is taken from the other Plotter, so the window never shows a sign-in
+ *  that is gone. */
+const changeListeners = new Set<() => void>()
+export function onAuthChange(listener: () => void): () => void {
+  changeListeners.add(listener)
+  return () => changeListeners.delete(listener)
+}
+const changed = (): void => changeListeners.forEach((l) => l())
+
 /** Load the stored session; call once the app is ready (OS encryption needs it). A stored record without a
  *  refresh token is only a remembered client id, not a session. */
 export function loadSession(): void {
@@ -115,6 +124,7 @@ export function loadSession(): void {
 }
 
 export function authState(): AuthState {
+  if (!session) adoptStored() // signed in since in the other Plotter
   if (!session) return { signedIn: false }
   return {
     signedIn: true,
@@ -245,6 +255,7 @@ export async function signIn(): Promise<AuthState> {
     sub
   }
   writeSecrets(session)
+  changed()
   return authState()
 }
 
@@ -264,14 +275,16 @@ let refreshing: Promise<string> | null = null
 function adoptStored(): boolean {
   const s = readSecrets<Session>()
   if (!s?.refreshToken || s.refreshToken === session?.refreshToken) return false
+  const was = session
   session = s
+  if (!was || was.sub !== s.sub) changed() // signed in again, or as someone else
   return true
 }
 
 /** A usable access token, refreshing (one at a time: refresh tokens rotate) when it is near expiry. */
 export async function accessToken(force = false, retried = false): Promise<string> {
   if (!session) adoptStored() // signed in since in the other Plotter
-  if (!session) throw new Error('Not signed in.')
+  if (!session) throw new Error(SIGNED_OUT)
   if (!force && session.expiresAt - Date.now() > 60_000) return session.accessToken
   // the other Plotter may have refreshed already: its token is the live one
   if (adoptStored() && !force && session.expiresAt - Date.now() > 60_000) return session.accessToken
@@ -309,7 +322,8 @@ export async function accessToken(force = false, retried = false): Promise<strin
         // sign-in the other Plotter stored meanwhile).
         session = null
         if (readSecrets<Session>()?.refreshToken === s.refreshToken) writeSecrets({ ...s, accessToken: '', refreshToken: '', expiresAt: 0 })
-        throw new Error('Your ChatGPT sign-in expired. Sign in again.')
+        changed()
+        throw new Error(SIGNED_OUT)
       }
       throw err
     } finally {
@@ -340,6 +354,7 @@ export async function signOut(): Promise<AuthState> {
     // Keep only the issued client id so the next sign-in reuses this registration.
     clearSecrets()
     writeSecrets({ clientId: s.clientId, accessToken: '', refreshToken: '', idToken: '', expiresAt: 0, scope: '', account: {}, sub: '' })
+    changed()
   }
   return authState()
 }

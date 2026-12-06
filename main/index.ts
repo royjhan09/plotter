@@ -3,7 +3,7 @@ import { runLibraryTool } from './libraryTools'
 import { app, BrowserWindow, dialog, ipcMain, shell, nativeImage, nativeTheme, protocol, session, webContents } from 'electron'
 import { join } from 'node:path'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { authState, cancelSignIn, loadSession, signIn, signOut } from './auth'
+import { authState, cancelSignIn, loadSession, onAuthChange, signIn, signOut } from './auth'
 import { projectsChanged, setAppEmitter } from './appEvents'
 import { getLibraryItem, listLibrary } from '@private/main/library'
 import { addCustomImageProvider, clearImageKey, imageKeyStatus, imageProviderIcons, refreshImageModels, removeCustomImageProvider, setImageKey, setImageOn, setImageOptions } from '@private/main/images'
@@ -242,6 +242,8 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   },
   // dev measurements only (the browser-mode server): token use per ChatGPT call
   'debug:usage': () => (BROWSER_ONLY ? usageLog : []),
+  // the window shown a sign-in that ended, without ending the stored one (which the desktop app shares)
+  'debug:authEnded': () => void (BROWSER_ONLY && emit('auth:changed', { signedIn: false })),
   // dev measurements only: what a ChatGPT message in this chat is set up with, part by part (characters)
   // workflowId: as the Workflow mapper (a guest in the chat) is set up on that workflow; check: as the Overseer checking its step
   'debug:setup': async (chatId: string, part?: string, workflowId?: string, check?: boolean) => {
@@ -800,6 +802,7 @@ function registerIpc(): void {
   emitters.add((channel, payload) => win?.webContents.send(channel, payload))
   onSpeechStatus((s) => emit('speech:status', s))
   onPythonStatus((s) => emit('python:status', s))
+  onAuthChange(() => emit('auth:changed', authState()))
 }
 
 /**

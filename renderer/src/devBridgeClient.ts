@@ -1,5 +1,5 @@
 import type { FollowRun, WorkflowOp } from '../../shared/workflow'
-import { MIRROR_BRIDGE_BACK, type ApprovalAsk, type BrowserMirror, type ChatMessage, type ClaudeCodeUpdate, type PlotterApi, type PythonStatus, type ReplyEvent, type SideDelivery, type SpeechStatus, type TerminalSession } from '../../shared/api'
+import { MIRROR_BRIDGE_BACK, type ApprovalAsk, type AuthState, type BrowserMirror, type ChatMessage, type ClaudeCodeUpdate, type PlotterApi, type PythonStatus, type ReplyEvent, type SideDelivery, type SpeechStatus, type TerminalSession } from '../../shared/api'
 
 /**
  * Development only: when the UI is opened in an ordinary browser (no Electron preload), stand in for
@@ -31,6 +31,7 @@ async function call<T>(channel: string, ...args: unknown[]): Promise<T> {
 }
 
 const listeners = {
+  auth: new Set<(s: AuthState) => void>(),
   reply: new Set<(e: ReplyEvent) => void>(),
   speech: new Set<(s: SpeechStatus) => void>(),
   python: new Set<(s: PythonStatus) => void>(),
@@ -107,6 +108,7 @@ export function installDevBridge(): void {
   events.addEventListener('assets:changed', () => listeners.assets.forEach((l) => l()))
   events.addEventListener('claudeCode:shared', (e) => listeners.claudeShared.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('side:deliver', (e) => listeners.side.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
+  events.addEventListener('auth:changed', (e) => listeners.auth.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('projects:changed', () => listeners.projects.forEach((l) => l()))
   events.addEventListener('company:changed', () => listeners.company.forEach((l) => l()))
   events.addEventListener('page:acted', (e) => listeners.pageActed.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
@@ -138,7 +140,11 @@ export function installDevBridge(): void {
       signIn: () => call('auth:signIn'),
       cancelSignIn: () => call('auth:cancelSignIn'),
       signOut: () => call('auth:signOut'),
-      markWelcomeSeen: () => call('auth:welcomeSeen')
+      markWelcomeSeen: () => call('auth:welcomeSeen'),
+      onChanged: (l) => {
+        listeners.auth.add(l)
+        return () => listeners.auth.delete(l)
+      }
     },
     model: () => call('model'),
     projects: {
