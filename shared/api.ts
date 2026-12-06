@@ -1,6 +1,6 @@
 import type { Decision } from './decisions'
 import type { Board } from './board'
-import type { Device, Prototype, ProtoVersions } from './prototype'
+import type { Device, Prototype, ProtoVersions, SetUpResult } from './prototype'
 import type { Flow, FlowVersions } from './flow'
 import type { Asset, AssetDraft, AssetKind, MakeStatus, SoundOn } from './assets'
 /** What the window and the main process say to each other. */
@@ -1942,7 +1942,7 @@ export interface PlotterApi {
     /** Paints a screen's mockup with the user's image key; outline: a picture of the screen's layout to follow. */
     paint: (id: string, screen: string, outline?: string) => Promise<Prototype>
     /** Reads what the user wrote each piece does (changed notes only) and sets the pieces to match, in one AI call. */
-    setUp: (id: string) => Promise<{ prototype: Prototype; said: string }>
+    setUp: (id: string) => Promise<SetUpResult>
     /** Its saved versions, and the one the work on screen started from. */
     versions: (id: string) => Promise<ProtoVersions>
     /** Saves it as it is now as a new version. */

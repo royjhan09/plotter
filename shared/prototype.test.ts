@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyProtoOps, compactPrototype, finishingPass, mockPrompt, newPrototype, normRot, protoSum, screenFacts } from './prototype'
+import { applyProtoOps, compactPrototype, finishingPass, mockPrompt, newPrototype, normRot, protoSum, screenFacts, setUpReport, labelFont } from './prototype'
 
 /** The prototype's edits, as the AI and the panel make them. */
 
@@ -138,5 +138,33 @@ describe('the finishing pass', () => {
     const p = applyProtoOps(base(), [{ op: 'settings', sounds: { pickup: 'a1', jump: 'a2' } }])
     expect(p.sounds).toEqual({ pickup: 'a1', jump: 'a2' })
     expect(applyProtoOps(p, [{ op: 'settings', sounds: { pickup: null, nope: 'x' } as never }]).sounds).toEqual({ jump: 'a2' })
+  })
+})
+
+describe('what Set up did', () => {
+  it('says each piece it changed, in words, and counts the rest', () => {
+    const p = draft()
+    const level = p.screens.find((s) => s.name === 'Level 1')!
+    const hero = level.elements.find((e) => e.id === 'hero')!
+    const score = level.elements.find((e) => e.kind === 'counter')!
+    const title = p.screens.find((s) => s.name === 'Title')!
+    const after = applyProtoOps(p, [
+      { op: 'update', screen: level.id, id: hero.id, controls: 'topdown', link: 'Title' },
+      { op: 'update', screen: level.id, id: score.id, count: { from: 0, step: 1, every: 0, on: 'pickup' } }
+    ])
+    const r = setUpReport(p, after, [{ screen: level.id, id: hero.id }, { screen: level.id, id: score.id }, { screen: title.id, id: title.elements[0]!.id }])
+    expect(r.done).toEqual(['Slime: goes to Title, walks, seen from above', 'Score: counts pickups'])
+    expect(r.unchanged).toBe(1)
+  })
+})
+
+describe('a label fits its box', () => {
+  it('is sized by its height when it fits across', () => {
+    expect(labelFont({ kind: 'button', label: 'Play', w: 30, h: 10 })).toBe('min(3.8cqh, 7.83cqh, 8.91cqw)')
+  })
+  it('never needs more width than its box, wrapping a long label in a small square', () => {
+    const f = labelFont({ kind: 'box', label: 'a cat bed', w: 8, h: 8 })
+    expect(f).toContain('max(')
+    expect(f).toContain('cqw')
   })
 })

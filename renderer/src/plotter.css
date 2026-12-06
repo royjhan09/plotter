@@ -18986,6 +18986,7 @@ span.ts-open:hover {
   font-size: var(--type-xs);
 }
 .proto-stage-wrap {
+  position: relative;
   container-type: size;
   flex: 1;
   min-height: 0;
@@ -18994,6 +18995,54 @@ span.ts-open:hover {
   padding: 16px;
   overflow: hidden;
   background: color-mix(in srgb, var(--cream) 60%, var(--paper));
+}
+/* what the last Set up did, over the top of the screen until put away: a line per piece it changed, how many already
+   did what was written, and what it could not do */
+.proto-setup-done {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  z-index: 5;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: min(440px, calc(100% - 24px));
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
+  padding: 8px 10px 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.12);
+  font-size: var(--role-desc);
+}
+.proto-setup-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: var(--role-name-weight, 600);
+  font-size: var(--role-name);
+}
+.proto-setup-head .icon-btn {
+  margin-left: auto;
+}
+.proto-setup-same {
+  font-weight: 400;
+  font-size: var(--role-desc);
+  color: var(--muted);
+}
+.proto-setup-line {
+  padding: 2px 0 0 14px;
+  text-indent: -14px;
+  overflow-wrap: anywhere;
+}
+.proto-setup-line::before {
+  content: '✓ ';
+  color: var(--leaf);
+}
+.proto-setup-left {
+  margin-top: 4px;
+  color: #b7791f;
+  overflow-wrap: anywhere;
 }
 .proto-stage {
   container-type: size;
@@ -19172,12 +19221,12 @@ span.ts-open:hover {
   border-radius: 999px;
   transform-origin: left center;
 }
+/* a label wraps between its words when its box is too narrow for one line (labelFont sizes it to fit), never cut */
 .pt-label {
   padding: 0 0.4em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   max-width: 100%;
+  overflow-wrap: normal;
+  word-break: keep-all;
 }
 .player.facing-left .pt-shape img {
   transform: scaleX(-1);

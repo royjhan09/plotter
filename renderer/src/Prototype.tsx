@@ -5,7 +5,7 @@ import { ASSET_DRAG, AssetsPanel, crisp } from './AssetLibrary'
 import { FinishPanel } from './FinishPanel'
 import { playAsset, playMusic, playSynth } from './sfx'
 import { DEFAULT_SOUND, GAME_MOMENTS, type Asset, type AssetDraft, type AssetKind, type SoundOn } from '../../shared/assets'
-import { applyProtoOps, finishingPass, DEVICE_RATIO, JOBS, normRot, type Job, protoSum, type ProtoVersions, DEVICES, type Device, type ElementKind, type Motion, type ProtoElement, type ProtoOp, type ProtoScreen, type Prototype, type Role } from '../../shared/prototype'
+import { applyProtoOps, finishingPass, labelFont, DEVICE_RATIO, JOBS, normRot, type Job, protoSum, type ProtoVersions, DEVICES, type Device, type ElementKind, type Motion, type ProtoElement, type ProtoOp, type ProtoScreen, type Prototype, type Role, type SetUpResult } from '../../shared/prototype'
 
 /**
  * A prototype beside the chat: screens that look like they work. Edit: drag, resize and retype elements, add screens,
@@ -44,7 +44,6 @@ const pickupsOf = (s: ProtoScreen): number => s.elements.filter((e) => e.job ===
 /** A game job's name and the small mark that shows it on the element while editing. */
 const JOB_NAME: Record<Job, string> = { solid: 'Solid: stood on, bumped into', pickup: 'Pickup: collected when touched', hazard: 'Hazard: hurts when touched', goal: 'Goal: touched to win' }
 const JOB_MARK: Record<Job, string> = { solid: '▦', pickup: '●', hazard: '✕', goal: '⚑' }
-const fontFor = (e: ProtoElement): string => `${Math.max(1.4, Math.min(e.h * (e.kind === 'text' ? 0.55 : 0.38), e.kind === 'text' ? 9 : 4.6))}cqh`
 
 /** What a drag holds: the element itself (move), a side or corner (hx, hy: −1, 0 or 1 from the centre), or the knob (turn). */
 type Handle = 'move' | 'rotate' | { hx: -1 | 0 | 1; hy: -1 | 0 | 1 }
@@ -138,7 +137,7 @@ function Shape({ e, pal, value, playing, of }: { e: ProtoElement; pal: Prototype
       <span className="pt-label">{e.label}</span>
     )
   return (
-    <span className={`pt-shape k-${e.kind} ${e.image ? 'pic' : ''}`} style={{ ...look(e, pal), fontSize: fontFor(e) }}>
+    <span className={`pt-shape k-${e.kind} ${e.image ? 'pic' : ''}`} style={{ ...look(e, pal), fontSize: labelFont(e, e.kind === 'counter' ? 4 : 0) }}>
       {inner}
     </span>
   )
@@ -336,19 +335,23 @@ export function PrototypePanel({ id, full, onFull, toast, onChange, focus }: { i
   const finish = useMemo(() => (p ? finishingPass(p, GAME_MOMENTS.map((m) => m.on)) : []), [p])
   const finishLeft = finish.reduce((n, g) => n + (g.id === 'sounds' ? (g.left ?? 0) : g.items.length), 0)
   const [settingUp, setSettingUp] = useState(false)
+  // what the last Set up did, shown over the screen until put away
+  const [setUpDone, setSetUpDone] = useState<Omit<SetUpResult, 'prototype'> | null>(null)
   const [sound, setSound] = useState(() => localStorage.getItem('plotter.proto.sound') !== 'off')
-  const waiting = p ? p.screens.reduce((n, s) => n + s.elements.filter((e) => e.note?.trim() && e.note !== e.setUp).length, 0) : 0
+  const waitingPieces = p ? p.screens.flatMap((s) => s.elements.filter((e) => e.note?.trim() && e.note !== e.setUp)) : []
+  const waiting = waitingPieces.length
   const setUp = async (): Promise<void> => {
     const cur = pRef.current
     if (!cur || settingUp) return
     setSettingUp(true)
     try {
       await flush()
+      setSetUpDone(null)
       const r = await api.prototype.setUp(id)
       setUndo((u) => [...u.slice(-49), { label: 'Set up', p: cur }])
       setRedo([])
       setP(r.prototype)
-      toast(r.said || 'Set up: the pieces do what you wrote')
+      setSetUpDone({ done: r.done, unchanged: r.unchanged, said: r.said })
     } catch (e) {
       toast(clean(e))
     } finally {
@@ -621,13 +624,30 @@ export function PrototypePanel({ id, full, onFull, toast, onChange, focus }: { i
                 </button>
               )}
               {waiting > 0 && (
-                <button className="btn small primary proto-setup" disabled={settingUp} title="Read what you wrote each piece does, and set them up to match" onClick={() => void setUp()}>
+                <button className="btn small primary proto-setup" disabled={settingUp} title={`Set up ${waitingPieces.map((e) => e.label.trim() || KIND_NAME[e.kind]).join(', ')} to do what you wrote`} onClick={() => void setUp()}>
                   {settingUp ? 'Setting up…' : `Set up · ${waiting}`}
                 </button>
               )}
             </div>
           )}
           <div className="proto-stage-wrap" onPointerDown={() => mode === 'edit' && setSel(null)}>
+            {setUpDone && (
+              <div className="proto-setup-done" role="status" onPointerDown={(ev) => ev.stopPropagation()}>
+                <div className="proto-setup-head">
+                  <span>{setUpDone.done.length ? `Set up ${setUpDone.done.length} piece${setUpDone.done.length === 1 ? '' : 's'}` : 'Nothing to change'}</span>
+                  {setUpDone.unchanged > 0 && <span className="proto-setup-same">{setUpDone.unchanged} already did that</span>}
+                  <button className="icon-btn" aria-label="Close" onClick={() => setSetUpDone(null)}>
+                    ×
+                  </button>
+                </div>
+                {setUpDone.done.map((d) => (
+                  <div key={d} className="proto-setup-line">
+                    {d}
+                  </div>
+                ))}
+                {setUpDone.said && <div className="proto-setup-left">{setUpDone.said}</div>}
+              </div>
+            )}
             {mode === 'play' ? (
               <PlayStage p={p} screenId={screen.id} ratio={ratio} onGo={setScreenId} sound={sound} />
             ) : (
@@ -649,7 +669,7 @@ export function PrototypePanel({ id, full, onFull, toast, onChange, focus }: { i
                           className="proto-el-edit"
                           autoFocus
                           defaultValue={e.label}
-                          style={{ fontSize: fontFor(e) }}
+                          style={{ fontSize: labelFont(e) }}
                           onPointerDown={(ev) => ev.stopPropagation()}
                           onBlur={(ev) => (ev.target.value !== e.label && change('Retype', [{ op: 'update', screen: screen.id, id: e.id, label: ev.target.value }]), setTyping(null))}
                           onKeyDown={(ev) => (ev.key === 'Enter' || ev.key === 'Escape') && (ev.target as HTMLInputElement).blur()}

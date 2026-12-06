@@ -416,3 +416,66 @@ export function finishingPass(p: Prototype, moments: SoundOn[]): FinishGroup[] {
   return out
 }
 const KIND_LABEL: Record<ElementKind, string> = { box: 'Box', text: 'Text', button: 'Button', image: 'Picture', player: 'Player', counter: 'Counter', bar: 'Bar' }
+
+/** What Set up gives back: the prototype, what it did piece by piece, how many it left as they were, and what it
+ *  could not do (the AI's one line). */
+export interface SetUpResult {
+  prototype: Prototype
+  done: string[]
+  unchanged: number
+  said: string
+}
+
+const JOB_WORDS: Record<Job, string> = { solid: 'solid', pickup: 'collected on touch', hazard: 'hurts', goal: 'wins when reached' }
+
+/**
+ * What Set up did, piece by piece, read from the pieces before and after (never from the AI's own account of it):
+ * "Coin: collected on touch, dings on pickup". Pieces it left as they were are counted, not listed.
+ */
+export function setUpReport(before: Prototype, after: Prototype, pieces: { screen: string; id: string }[]): { done: string[]; unchanged: number } {
+  const find = (p: Prototype, ref: { screen: string; id: string }): ProtoElement | undefined => p.screens.find((s) => s.id === ref.screen)?.elements.find((e) => e.id === ref.id)
+  const screenName = (id: string): string => after.screens.find((s) => s.id === id)?.name ?? id
+  const same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+  const done: string[] = []
+  let unchanged = 0
+  for (const ref of pieces) {
+    const a = find(before, ref)
+    const b = find(after, ref)
+    if (!a || !b) continue
+    const what: string[] = []
+    if (!same(a.job, b.job)) what.push(b.job ? JOB_WORDS[b.job] : 'scenery')
+    if (!same(a.link, b.link)) what.push(b.link ? `goes to ${screenName(b.link)}` : 'goes nowhere')
+    if (!same(a.motion, b.motion)) what.push(b.motion && b.motion !== 'none' ? b.motion : 'still')
+    if (!same(a.controls, b.controls)) what.push(b.controls === 'topdown' ? 'walks, seen from above' : 'runs and jumps')
+    if (!same(a.count, b.count)) what.push(b.count?.on === 'pickup' ? 'counts pickups' : 'counts')
+    if (!same(a.drain, b.drain)) what.push(b.drain === 'hit' ? 'drops when hurt' : b.drain === 'time' ? 'runs down' : 'stays full')
+    if (!same(a.fill, b.fill)) what.push(`${b.fill ?? 100}% full`)
+    if (!same(a.sounds, b.sounds)) what.push(b.sounds?.length ? `sound on ${b.sounds.map((x) => x.on).join(', ')}` : 'no sound')
+    if (!same(a.label, b.label)) what.push(`reads “${b.label}”`)
+    if (!same(a.role, b.role)) what.push(`looks ${b.role ?? 'plain'}`)
+    if (what.length) done.push(`${a.label.trim() || a.kind}: ${what.join(', ')}`)
+    else unchanged++
+  }
+  return { done, unchanged }
+}
+
+/**
+ * A label's font size that fits its box (a CSS length in the screen's units: cqh, cqw): as big as its height allows
+ * for its kind, and never wider than the box. A label that would need a smaller size on one line wraps between its
+ * words, onto as many lines as the box is tall enough for (text up to four, other pieces two), at the size that
+ * reads best; so a square on a small board shows its whole label, never "a …".
+ */
+export function labelFont(e: Pick<ProtoElement, 'kind' | 'label' | 'w' | 'h'>, extra = 0): string {
+  const text = e.kind === 'text'
+  const cap = Math.max(1.4, Math.min(e.h * (text ? 0.55 : 0.38), text ? 9 : 4.6))
+  const words = e.label.trim().split(/\s+/).filter(Boolean)
+  const chars = e.label.trim().length + extra
+  if (!chars) return `${cap}cqh`
+  const longest = Math.max(1, ...words.map((w) => w.length))
+  // an average letter is about 0.6em wide, and the label has 0.4em of padding on each side
+  const across = (n: number): number => Math.max(longest, Math.ceil(chars / n)) * 0.6 + 0.8
+  const sizes: string[] = []
+  for (let n = 1; n <= (text ? 4 : 2) && n <= words.length; n++) sizes.push(`min(${round(cap)}cqh, ${round((e.h * 0.9) / (n * 1.15))}cqh, ${round((e.w * 0.95) / across(n))}cqw)`)
+  return sizes.length > 1 ? `max(${sizes.join(', ')})` : sizes[0]!
+}
+const round = (n: number): number => Math.round(n * 100) / 100

@@ -13,7 +13,7 @@ import { generateWithKey } from '@private/main/images'
 import { flowsOf } from './flow'
 import { boardNote } from '../shared/board'
 import { compactFlow, gapSize, gapText, protoGap } from '../shared/flow'
-import { applyProtoOps, compactPrototype, mockPrompt, mockSize, newPrototype, protoSum, screenOf, type Device, type ProtoOp, type Prototype, type ProtoVersions } from '../shared/prototype'
+import { applyProtoOps, compactPrototype, mockPrompt, mockSize, newPrototype, protoSum, screenOf, setUpReport, type Device, type SetUpResult, type ProtoOp, type Prototype, type ProtoVersions } from '../shared/prototype'
 
 /**
  * Prototypes on disk (one JSON file each, under userData/prototypes): made by the user or drafted by Plotter in a
@@ -138,11 +138,11 @@ If the words ask for something these cannot do, set what comes closest and say w
  * settings to match, in one call: the sounds it may use are the built-in ones and the library's best matches for the
  * notes (capped), not the whole library. Every note read is marked set up, so it is not read again until it changes.
  */
-export async function setUpPrototype(id: string): Promise<{ prototype: Prototype; said: string }> {
+export async function setUpPrototype(id: string): Promise<SetUpResult> {
   const p = getPrototype(id)
   if (!p) throw new Error('That prototype is gone.')
   const pending = p.screens.flatMap((s) => s.elements.filter((e) => e.note?.trim() && e.note !== e.setUp).map((e) => ({ s, e })))
-  if (!pending.length) return { prototype: p, said: '' }
+  if (!pending.length) return { prototype: p, said: '', done: [], unchanged: 0 }
   const library = listAssets().filter((a) => a.kind === 'sound' || a.kind === 'voice')
   const sounds = new Map(library.filter((a) => a.source === 'built-in').map((a) => [a.id, a]))
   for (const { e } of pending) for (const a of searchAssets(library, e.note!.split(/\s+/).filter((w) => w.length > 3).slice(0, 6).join(' ')).slice(0, 4)) sounds.set(a.id, a)
@@ -166,7 +166,8 @@ export async function setUpPrototype(id: string): Promise<{ prototype: Prototype
     return { op: 'update', screen: s.id, id: e.id, ...kept, setUp: e.note }
   })
   const prototype = savePrototype({ ...applyProtoOps(p, ops), updatedAt: Date.now() })
-  return { prototype, said: typeof out['said'] === 'string' ? out['said'].slice(0, 300) : '' }
+  const report = setUpReport(p, prototype, pending.map(({ s, e }) => ({ screen: s.id, id: e.id })))
+  return { prototype, said: typeof out['said'] === 'string' ? out['said'].slice(0, 300) : '', ...report }
 }
 
 /** Every prototype on disk. */
