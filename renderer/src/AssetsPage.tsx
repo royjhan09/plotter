@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ASSET_KINDS, type Asset, type AssetKind } from '../../shared/assets'
-import { AssetTile, clean, crisp, useAiFind, useAssetImport } from './AssetLibrary'
+import { AssetTile, clean, crisp, useAiFind, useAssetImport, useAssetMake } from './AssetLibrary'
 import { ASSET_LOOK, HueTab, hueStyle } from './hue'
 import { playAsset } from './sfx'
 import './assetLibrary.css'
@@ -8,7 +8,8 @@ import { LibraryTitles, type LibraryPage } from './LibraryTitles'
 
 /**
  * The asset library as a page: everything to build with, by kind (tabs with counts) and by area, searched as on a
- * prototype (with Find with AI when plain search finds little). A picked asset opens its card beside the grid: its look,
+ * prototype (with Find with AI when plain search finds little, and Draw or Make for what it lacks, as drafts above the
+ * grid to keep). A picked asset opens its card beside the grid: its look (pixel art scaled up crisp),
  * what it is called and how it is sorted, its licence, where it came from, and Remove. Files and folders dropped
  * anywhere on the page join the library, a pack's licence recorded with them.
  */
@@ -43,6 +44,8 @@ export function AssetsPage({ start, toast, onLibrary }: { start: AssetKind | nul
     return () => clearTimeout(t)
   }, [query, kind, tick, toast])
   const ai = useAiFind(query, kind, found, toast)
+  // what the library lacks, drawn or made from the words searched with (as beside a prototype, with no work's look to follow)
+  const make = useAssetMake({ query, kind, setKind, found, tick, toast })
   const bring = useAssetImport(toast, (added) => added[0] && (setKind(added[0].kind), setShow('all')))
 
   const all = useMemo(() => [...ai.found, ...found], [ai.found, found])
@@ -103,9 +106,20 @@ export function AssetsPage({ start, toast, onLibrary }: { start: AssetKind | nul
           ))}
           {ai.button}
         </div>
+        {make.row && (
+          <div className="ap-make">
+            {make.row}
+            {make.style}
+          </div>
+        )}
         <div className={`ap-body ${picked ? 'with-card' : ''}`} style={hueStyle(ASSET_LOOK[kind].hue)}>
           <div className="ap-groups">
-            {shown.length === 0 && <p className="assets-none">{query ? 'Nothing matches' : 'None yet: drop files here'}</p>}
+            {make.drafts > 0 && (
+              <section className="ap-group">
+                <div className="ap-grid">{make.tiles()}</div>
+              </section>
+            )}
+            {shown.length === 0 && !make.drafts && <p className="assets-none">{query ? 'Nothing matches' : 'None yet: drop files here'}</p>}
             {groups.map((g) => (
               <section key={g.area || 'found'} className="ap-group">
                 {g.area && (

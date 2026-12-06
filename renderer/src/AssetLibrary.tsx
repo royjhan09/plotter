@@ -33,7 +33,71 @@ export function AssetsPanel({ proto, onClose, onPlace, onSounds, toast, startKin
   const sorting = found.some((a) => a.source !== 'built-in' && !a.organized)
   const ai = useAiFind(query, kind, found, toast)
 
-  // making: the AI draws or makes what was typed, billed to the user's own key, as drafts kept when kept or used
+  // making: what was typed is drawn or made by the AI, billed to the user's own key, as drafts to keep or place
+  const make = useAssetMake({ query, kind, setKind, found, tick, toast, work: proto })
+
+  const bring = useAssetImport(toast, (added) => added[0] && setKind(added[0].kind))
+
+  return (
+    <aside className={`assets ${bring.dropping ? 'dropping' : ''}`} aria-label="Assets" {...bring.dropProps}>
+      <div className="assets-head">
+        <b>Assets</b>
+        <button className="icon-btn" title="Close" onClick={onClose}>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6 6 18" />
+          </svg>
+        </button>
+      </div>
+      <input className="assets-search" type="search" autoFocus value={query} placeholder="Search: coin, door, jump…" aria-label="Search the library" onChange={(e) => setQuery(e.target.value)} />
+      <div className="assets-kinds" role="tablist" aria-label="Kinds">
+        {ASSET_KINDS.map((k) => (
+          <HueTab key={k.id} hue={ASSET_LOOK[k.id].hue} on={kind === k.id} onClick={() => setKind(k.id)}>
+            {k.label}
+          </HueTab>
+        ))}
+      </div>
+      {make.style}
+      {ai.button}
+      {make.row}
+      {kind === 'sound' && !query.trim() && <GameSounds proto={proto} onSounds={onSounds} toast={toast} tick={tick} />}
+      <div className="assets-list" style={hueStyle(ASSET_LOOK[kind].hue)}>
+        {make.tiles(onPlace)}
+        {found.length === 0 && !make.drafts && !ai.found.length && <p className="assets-none">{query ? 'Nothing matches' : 'None yet: drop files here'}</p>}
+        {[...ai.found, ...found].map((a) => (
+          <AssetTile key={a.id} a={a} palette={proto.palette} onPlace={() => onPlace(a)} />
+        ))}
+      </div>
+      <div className="assets-foot">
+        {bring.busy ?? (sorting ? 'Sorting what you added…' : null)}
+        {!bring.busy && (
+          <span className="assets-add">
+            <button className="btn small" onClick={bring.pickFiles}>
+              Add files
+            </button>
+            <button className="btn small" onClick={bring.pickFolder}>
+              Add a folder
+            </button>
+          </span>
+        )}
+        {bring.inputs}
+      </div>
+    </aside>
+  )
+}
+
+/**
+ * Making what the library lacks, from the words searched with: a picture drawn by PixelLab or the user's image model
+ * (in a style: the work's own look, a preset, like a library picture, or their own words), or a sound, music or a voice
+ * line made with their sound service, each billed to their own key and only on a press. What is made shows as drafts
+ * marked New (Keep, another, let go); kept or placed, it joins the library. The prototype's panel and the Assets page
+ * use the same: work is the prototype being made, whose look a picture can follow (none on the page).
+ */
+export function useAssetMake({ query, kind, setKind, found, tick, toast, work }: { query: string; kind: AssetKind; setKind: (k: AssetKind) => void; found: Asset[]; tick: number; toast: (m: string) => void; work?: { style: string } }): {
+  style: React.JSX.Element | null
+  row: React.JSX.Element | null
+  tiles: (onPlace?: (d: AssetDraft) => void) => React.JSX.Element[]
+  drafts: number
+} {
   const [can, setCan] = useState<MakeStatus | null>(null)
   useEffect(() => void api.assets.makeStatus().then(setCan, () => undefined), [])
   const [drafts, setDrafts] = useState<AssetDraft[]>([])
@@ -41,7 +105,7 @@ export function AssetsPanel({ proto, onClose, onPlace, onSounds, toast, startKin
   // a draft placed on the screen was kept: it is in the library now, so it is no longer shown as new
   useEffect(() => setDrafts((x) => x.filter((d) => !found.some((a) => a.source === 'ai' && a.about === d.about))), [found])
   const draws = kind === 'piece' || kind === 'picture'
-  // the art style to draw in: the prototype's own look, a preset, or the user's words (the last one picked is kept)
+  // the art style to draw in: the work's own look (none on the page), a preset, or the user's words (the last one picked is kept)
   const [style, setStyle] = useState(() => localStorage.getItem('plotter.assets.style') ?? 'match')
   const [ownStyle, setOwnStyle] = useState(() => localStorage.getItem('plotter.assets.ownStyle') ?? '')
   const pickStyle = (v: string): void => (localStorage.setItem('plotter.assets.style', v), setStyle(v))
@@ -53,7 +117,8 @@ export function AssetsPanel({ proto, onClose, onPlace, onSounds, toast, startKin
     if (style === 'asset' && draws) void api.assets.find('', 'picture').then((l) => setPictures([...l].sort((a, b) => b.addedAt - a.addedAt)), () => setPictures([]))
   }, [style, draws, tick])
   const likeAsset = style === 'asset' ? pictures.find((a) => a.id === styleAsset) : undefined
-  const look = style === 'match' ? proto.style : style === 'own' ? ownStyle : style === 'asset' ? '' : (ART_STYLES.find((s) => s.id === style)?.words ?? proto.style)
+  const workLook = work?.style ?? ''
+  const look = style === 'match' ? workLook : style === 'own' ? ownStyle : style === 'asset' ? '' : (ART_STYLES.find((s) => s.id === style)?.words ?? workLook)
   // who draws a picture: PixelLab when it is connected (pixel art is its craft), else the user's image model; the pick is kept
   const [drawWith, setDrawWith] = useState(() => localStorage.getItem('plotter.assets.drawWith') ?? 'pixellab')
   const using: 'image' | 'pixellab' = can?.pixellab && (drawWith === 'pixellab' || !can?.picture) ? 'pixellab' : 'image'
@@ -88,27 +153,12 @@ export function AssetsPanel({ proto, onClose, onPlace, onSounds, toast, startKin
     }
   }
 
-  const bring = useAssetImport(toast, (added) => added[0] && setKind(added[0].kind))
-
-  return (
-    <aside className={`assets ${bring.dropping ? 'dropping' : ''}`} aria-label="Assets" {...bring.dropProps}>
-      <div className="assets-head">
-        <b>Assets</b>
-        <button className="icon-btn" title="Close" onClick={onClose}>
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-            <path d="M6 6l12 12M18 6 6 18" />
-          </svg>
-        </button>
-      </div>
-      <input className="assets-search" type="search" autoFocus value={query} placeholder="Search: coin, door, jump…" aria-label="Search the library" onChange={(e) => setQuery(e.target.value)} />
-      <div className="assets-kinds" role="tablist" aria-label="Kinds">
-        {ASSET_KINDS.map((k) => (
-          <HueTab key={k.id} hue={ASSET_LOOK[k.id].hue} on={kind === k.id} onClick={() => setKind(k.id)}>
-            {k.label}
-          </HueTab>
-        ))}
-      </div>
-      {query.trim() && draws && (
+  const shown = drafts.filter((d) => (draws ? d.kind === 'picture' : d.kind === kind))
+  const q = query.trim()
+  return {
+    drafts: shown.length,
+    style:
+      q && draws ? (
         <span className="assets-style">
           {can?.picture && can.pixellab && (
             <select className="setting-select" value={using} aria-label="Who draws it" title="Who draws it (billed to that account)" onChange={(e) => (localStorage.setItem('plotter.assets.drawWith', e.target.value), setDrawWith(e.target.value))}>
@@ -117,7 +167,7 @@ export function AssetsPanel({ proto, onClose, onPlace, onSounds, toast, startKin
             </select>
           )}
           <select className="setting-select" value={style} aria-label="Art style" title="The art style to draw in" onChange={(e) => pickStyle(e.target.value)}>
-            <option value="match">Style: like this prototype</option>
+            <option value="match">{work ? 'Style: like this prototype' : 'Style: any'}</option>
             {ART_STYLES.map((s) => (
               <option key={s.id} value={s.id}>
                 Style: {s.label}
@@ -136,53 +186,27 @@ export function AssetsPanel({ proto, onClose, onPlace, onSounds, toast, startKin
           )}
           {style === 'own' && <input value={ownStyle} placeholder="e.g. cosy storybook, soft greens" aria-label="Your art style" onChange={(e) => (localStorage.setItem('plotter.assets.ownStyle', e.target.value), setOwnStyle(e.target.value))} />}
         </span>
-      )}
-      {ai.button}
-      {query.trim() && (
-        <span className="assets-make-row">
-          <button
-            className="btn small assets-make"
-            disabled={!able || making}
-            title={draws && style === 'asset' && !likeAsset ? 'Pick a picture to draw like' : able ? (draws ? `Draw ${howMany > 1 ? `${howMany} to pick from` : 'it'} with ${using === 'pixellab' ? 'PixelLab' : 'your image model'}${likeAsset ? `, like “${likeAsset.name}”` : ''} (${howMany > 1 ? 'each ' : ''}billed to your ${using === 'pixellab' ? 'PixelLab account' : 'image key'})` : `Make ${howMany > 1 ? `${howMany} to pick from` : 'it'} with ElevenLabs (${howMany > 1 ? 'each ' : ''}billed to your ElevenLabs key)${kind === 'voice' ? ': the words are spoken' : ''}`) : draws ? 'Drawing needs your image key: add it in Market › Image generation' : 'Making sounds needs an ElevenLabs key: add it in Market › Sound'}
-            onClick={() => void make(query)}
-          >
-            {making ? (draws ? 'Drawing…' : 'Making…') : `✦ ${draws ? 'Draw' : 'Make'} “${query.trim().slice(0, 24)}”`}
-          </button>
-          <select className="setting-select assets-count" value={howMany} aria-label="How many to make" title="How many to make at once, to pick from (each one is billed)" onChange={(e) => (localStorage.setItem('plotter.assets.howMany', e.target.value), setHowMany(Number(e.target.value)))}>
-            <option value={1}>×1</option>
-            <option value={2}>×2</option>
-            <option value={4}>×4</option>
-          </select>
-        </span>
-      )}
-      {kind === 'sound' && !query.trim() && <GameSounds proto={proto} onSounds={onSounds} toast={toast} tick={tick} />}
-      <div className="assets-list" style={hueStyle(ASSET_LOOK[kind].hue)}>
-        {drafts
-          .filter((d) => (draws ? d.kind === 'picture' : d.kind === kind))
-          .map((d) => (
-            <DraftTile key={d.data.slice(-40)} d={d} onPlace={() => onPlace(d)} onKeep={() => void keep(d)} onAgain={() => void make(d.about, 1, d)} onDrop={() => setDrafts((x) => x.filter((y) => y !== d))} busy={making} />
-          ))}
-        {found.length === 0 && drafts.length === 0 && !ai.found.length && <p className="assets-none">{query ? 'Nothing matches' : 'None yet: drop files here'}</p>}
-        {[...ai.found, ...found].map((a) => (
-          <AssetTile key={a.id} a={a} palette={proto.palette} onPlace={() => onPlace(a)} />
-        ))}
-      </div>
-      <div className="assets-foot">
-        {bring.busy ?? (sorting ? 'Sorting what you added…' : null)}
-        {!bring.busy && (
-          <span className="assets-add">
-            <button className="btn small" onClick={bring.pickFiles}>
-              Add files
-            </button>
-            <button className="btn small" onClick={bring.pickFolder}>
-              Add a folder
-            </button>
-          </span>
-        )}
-        {bring.inputs}
-      </div>
-    </aside>
-  )
+      ) : null,
+    row: q ? (
+      <span className="assets-make-row">
+        <button
+          className="btn small assets-make"
+          disabled={!able || making}
+          title={draws && style === 'asset' && !likeAsset ? 'Pick a picture to draw like' : able ? (draws ? `Draw ${howMany > 1 ? `${howMany} to pick from` : 'it'} with ${using === 'pixellab' ? 'PixelLab' : 'your image model'}${likeAsset ? `, like “${likeAsset.name}”` : ''} (${howMany > 1 ? 'each ' : ''}billed to your ${using === 'pixellab' ? 'PixelLab account' : 'image key'})` : `Make ${howMany > 1 ? `${howMany} to pick from` : 'it'} with ElevenLabs (${howMany > 1 ? 'each ' : ''}billed to your ElevenLabs key)${kind === 'voice' ? ': the words are spoken' : ''}`) : draws ? 'Drawing needs your image key: add it in Market › Image generation' : 'Making sounds needs an ElevenLabs key: add it in Market › Sound'}
+          onClick={() => void make(query)}
+        >
+          {making ? (draws ? 'Drawing…' : 'Making…') : `✦ ${draws ? 'Draw' : 'Make'} “${q.slice(0, 24)}”`}
+        </button>
+        <select className="setting-select assets-count" value={howMany} aria-label="How many to make" title="How many to make at once, to pick from (each one is billed)" onChange={(e) => (localStorage.setItem('plotter.assets.howMany', e.target.value), setHowMany(Number(e.target.value)))}>
+          <option value={1}>×1</option>
+          <option value={2}>×2</option>
+          <option value={4}>×4</option>
+        </select>
+      </span>
+    ) : null,
+    tiles: (onPlace) =>
+      shown.map((d) => <DraftTile key={d.data.slice(-40)} d={d} {...(onPlace ? { onPlace: () => onPlace(d) } : {})} onKeep={() => void keep(d)} onAgain={() => void make(d.about, 1, d)} onDrop={() => setDrafts((x) => x.filter((y) => y !== d))} busy={making} />)
+  }
 }
 
 const readAs = (file: File, how: 'url' | 'text'): Promise<string> =>
@@ -423,13 +447,13 @@ function GameSounds({ proto, onSounds, toast, tick }: { proto: Prototype; onSoun
   )
 }
 
-/** Something the AI just made: placed or dragged out it is kept; Keep keeps it; Again makes another; × lets it go. */
-function DraftTile({ d, onPlace, onKeep, onAgain, onDrop, busy }: { d: AssetDraft; onPlace: () => void; onKeep: () => void; onAgain: () => void; onDrop: () => void; busy: boolean }): React.JSX.Element {
+/** Something the AI just made: placed or dragged out (beside a canvas) it is kept; Keep keeps it; Again makes another; × lets it go. */
+function DraftTile({ d, onPlace, onKeep, onAgain, onDrop, busy }: { d: AssetDraft; onPlace?: () => void; onKeep: () => void; onAgain: () => void; onDrop: () => void; busy: boolean }): React.JSX.Element {
   const sound = d.kind !== 'picture'
   return (
     <div
       className="asset-tile draft"
-      draggable
+      draggable={!!onPlace}
       title={d.about}
       onDragStart={(e) => {
         e.dataTransfer.setData(ASSET_DRAG, JSON.stringify(d))
