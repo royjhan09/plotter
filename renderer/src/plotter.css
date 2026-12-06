@@ -3028,6 +3028,19 @@ a.recipe-by:hover {
 .msg-copy:focus-visible {
   opacity: 1;
 }
+/* what the reply took (tokens), shown on hover with Copy; the tooltip says how many calls and whose limits */
+.msg-usage {
+  align-self: center;
+  margin-left: 4px;
+  font-size: var(--type-xs);
+  color: var(--muted);
+  cursor: default;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.msg:hover .msg-usage {
+  opacity: 1;
+}
 .msg-actions .msg-retry {
   color: var(--ink);
   font-weight: 600;
@@ -3582,8 +3595,10 @@ a.recipe-by:hover {
   animation: pdf-spin 0.8s linear infinite;
 }
 .cc-steps {
-  max-height: 240px;
+  /* room to follow a long run; long lines wrap rather than scroll sideways */
+  max-height: min(420px, 45vh);
   overflow-y: auto;
+  overflow-x: hidden;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -3594,6 +3609,10 @@ a.recipe-by:hover {
   display: flex;
   gap: 8px;
   align-items: baseline;
+}
+.cc-step > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .cc-step.tool {
   font-family: 'Cascadia Code', Consolas, monospace;
@@ -3820,7 +3839,6 @@ a.recipe-by:hover {
 .cc-turn .cc-steps {
   border-left: 2px solid var(--sand);
   padding: 4px 0 4px 12px;
-  max-height: 260px;
 }
 .cc-turn .cc-step.tool {
   color: var(--muted);

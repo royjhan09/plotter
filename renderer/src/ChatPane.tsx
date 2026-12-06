@@ -111,11 +111,11 @@ export function cleanError(e: unknown): string {
 
 /** Claude Code's own effort levels (claude --effort), shown in the same menu as ChatGPT's reasoning levels. */
 const CLAUDE_EFFORTS = [
-  { effort: 'low', description: 'Quick, light changes' },
+  { effort: 'low', description: 'Quick, light changes · uses the least' },
   { effort: 'medium', description: 'Everyday tasks' },
   { effort: 'high', description: 'Harder problems' },
-  { effort: 'xhigh', description: 'Claude Code’s default for coding' },
-  { effort: 'max', description: 'The deepest work; slowest' }
+  { effort: 'xhigh', description: 'Recommended for building · uses more' },
+  { effort: 'max', description: 'The deepest work · slowest, uses the most' }
 ]
 const CC_EFFORT_KEY = 'plotter.ccEffort'
 
@@ -695,6 +695,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           const { partial: _p, ...whole } = msgs[msgs.length - 1]!
           msgs[msgs.length - 1] = whole
         }
+        if (ev.type === 'done' && ev.usage) msgs[msgs.length - 1] = { ...msgs[msgs.length - 1]!, usage: ev.usage }
         if (ev.type === 'error') {
           msgs[msgs.length - 1] = { ...msgs[msgs.length - 1]!, error: ev.message }
           if (ev.usageLimit) setLimitHit(true)

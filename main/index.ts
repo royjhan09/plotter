@@ -766,7 +766,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
       },
       ctrl.signal
     )
-      .then(() => sendReply({ requestId: req.requestId, type: 'done' }))
+      .then((usage) => sendReply({ requestId: req.requestId, type: 'done', ...(usage?.calls ? { usage } : {}) }))
       .catch((err: unknown) => {
         if (ctrl.signal.aborted) {
           sendReply({ requestId: req.requestId, type: 'error', code: 'stopped', message: 'Stopped.', usageLimit: false })

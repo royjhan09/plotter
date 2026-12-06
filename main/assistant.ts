@@ -32,7 +32,7 @@ import { compactWorkflow } from '../shared/workflow'
 import { pagePicturesTool } from './webPictures'
 import { decidedNote } from '../shared/decisions'
 import { BRAINSTORM_NOTE, boardNote } from '../shared/board'
-import type { Attachment, BesideChat, Chat, SendRequest } from '../shared/api'
+import type { Attachment, BesideChat, Chat, ReplyUsage, SendRequest } from '../shared/api'
 
 /**
  * Builds one reply from the user's settings: which tools the model may use (web search, memory, Python,
@@ -1079,7 +1079,7 @@ function treesFor(req: SendRequest, chat: Chat | undefined): string {
  */
 const CHANGING_PARTS = new Set(['trees', 'follow-now', 'follow-check', 'skills-open', 'plugins-open', 'memory', 'project', 'side', 'team', 'build', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page', 'research', 'coder'])
 
-export async function reply(req: SendRequest, handlers: ConversationHandlers, signal: AbortSignal, lab?: LabReply): Promise<void> {
+export async function reply(req: SendRequest, handlers: ConversationHandlers, signal: AbortSignal, lab?: LabReply): Promise<ReplyUsage | undefined> {
   const { parts, tools, webSearch, afterReply, role, team, chat, pictures } = await buildSetup(req, lab)
   const fixed = parts.filter((x) => !CHANGING_PARTS.has(x.name))
   const changing = parts.filter((x) => CHANGING_PARTS.has(x.name))
@@ -1107,7 +1107,9 @@ export async function reply(req: SendRequest, handlers: ConversationHandlers, si
     { ...handlers, onDelta: (t) => ((text += t), handlers.onDelta(t)) },
     signal
   )
-  if (lab) return
+  const used = usageLog.filter((u) => u.seq >= firstCall)
+  const usage: ReplyUsage = { calls: used.length, input: used.reduce((n, u) => n + u.input, 0), cached: used.reduce((n, u) => n + u.cached, 0), output: used.reduce((n, u) => n + u.output, 0) }
+  if (lab) return usage
   const idea = labCapture() && readFeatures().lab ? labIdeaIn(text) : null
   if (idea) noteIdea(idea, { by: role?.name ?? 'ChatGPT', ...(chat ? { chatId: chat.id, chatTitle: chat.title } : {}) })
   for (const job of afterReply) {
@@ -1121,7 +1123,7 @@ export async function reply(req: SendRequest, handlers: ConversationHandlers, si
   if (role) {
     const wishes = roleWishesIn(text)
     if (wishes.length) addWishes(role.id, wishes, 'work')
-    const calls = usageLog.filter((u) => u.seq >= firstCall)
-    bumpRole(role.id, { input: calls.reduce((n, u) => n + u.input, 0), output: calls.reduce((n, u) => n + u.output, 0) })
+    bumpRole(role.id, { input: usage.input, output: usage.output })
   }
+  return usage
 }

@@ -122,6 +122,8 @@ export interface ChatMessage {
   thoughtMs?: number
   /** Web pages a reply cited (web search). */
   sources?: { url: string; title: string }[]
+  /** What the reply took from the model service (its calls' tokens), shown on hover. */
+  usage?: ReplyUsage
   /** Tool runs shown in the reply at [[tool:<id>]] markers. */
   toolRuns?: ToolRun[]
   /** The message was sent in deep research mode. */
@@ -1177,12 +1179,24 @@ export interface ClaudeCodeStep {
 }
 
 /** A Claude Code reply while it works and after. */
+/** What one reply took from the model service, summed over its calls (its tool rounds). */
+export interface ReplyUsage {
+  calls: number
+  input: number
+  cached: number
+  output: number
+  /** Claude Code's own estimate of what the run would cost at API prices (on a Claude plan it counts toward limits). */
+  costUsd?: number
+}
+
 export interface ClaudeCodeTurn {
   state: 'running' | 'done' | 'failed' | 'stopped'
   steps: ClaudeCodeStep[]
   startedAt: number
   endedAt?: number
   turns?: number
+  /** What the run took (Claude Code's result: tokens and its cost estimate). */
+  usage?: ReplyUsage
   /** Shell commands it was refused (nothing can approve one mid-run): offered to the user to run in the terminal. */
   denied?: string[]
 }
@@ -1552,7 +1566,7 @@ export type ReplyEvent =
   | { requestId: string; type: 'thought'; title: string }
   | { requestId: string; type: 'source'; url: string; title: string }
   | { requestId: string; type: 'tool'; run: ToolRun }
-  | { requestId: string; type: 'done' }
+  | { requestId: string; type: 'done'; usage?: ReplyUsage }
   | { requestId: string; type: 'error'; code: string; message: string; usageLimit: boolean }
 
 export interface HistoryItem {

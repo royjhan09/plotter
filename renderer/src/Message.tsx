@@ -6,6 +6,7 @@ import { badgeFor, sizeLabel } from './attachments'
 import { PictureViewer } from '@private/renderer/ImageViewer'
 import { ClaudeBuddy } from './ClaudeBuddy'
 import { ReplyErrorLine } from './SignInAgain'
+import { tokenCount, usageTitle } from './usage'
 import { SproutBot } from './SproutBot'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { MenuIcon } from './PlusMenu'
@@ -286,6 +287,11 @@ function MessageView({
               </button>
             )}
             {m.text && <CopyReply text={m.text} />}
+            {m.usage && (
+              <span className="msg-usage" title={usageTitle(m.usage, 'chatgpt')}>
+                {tokenCount(m.usage.input + m.usage.output)} tokens
+              </span>
+            )}
             {m.sources && m.sources.length > 0 && <Sources sources={m.sources} />}
             {m.text && side && <SendBeside side={side} m={m} />}
             {m.text && <HandButtons list={handTo} />}
