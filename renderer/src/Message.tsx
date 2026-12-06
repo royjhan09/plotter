@@ -112,7 +112,8 @@ function MessageView({
   onLog,
   side,
   role,
-  teamFirst
+  teamFirst,
+  onRetry
 }: {
   m: ChatMessage
   typing: boolean
@@ -133,6 +134,8 @@ function MessageView({
   role?: RoleEntity
   /** In a team chat: whether this message starts a run by its speaker (shows the avatar and name). */
   teamFirst?: boolean
+  /** The latest reply failed, stopped or was cut off: ask the same message again. */
+  onRetry?: () => void
 }): React.JSX.Element {
   if (m.role === 'user')
     return (
@@ -271,17 +274,44 @@ function MessageView({
         {m.text ? <Markdown text={m.text} streaming={typing} runs={shownRuns(m.toolRuns)} /> : null}
         {m.error && m.error !== 'Stopped.' && <ReplyErrorLine error={m.error} />}
         {m.error === 'Stopped.' && <div className="stopped">Stopped</div>}
-        {m.partial && !typing && !m.error && <div className="stopped cut">Cut off before it finished (the app closed or lost the reply). Send your message again to get the rest.</div>}
-        {!typing && m.text && ((m.sources?.length ?? 0) > 0 || handTo.length > 0 || side) && (
+        {m.partial && !typing && !m.error && <div className="stopped cut">{onRetry ? 'Cut off before it finished (the app closed or lost the reply).' : 'Cut off before it finished (the app closed or lost the reply). Send your message again to get the rest.'}</div>}
+        {!typing && (m.text || onRetry) && (
           <div className="msg-actions">
+            {onRetry && (
+              <button className="msg-retry" onClick={onRetry} title="Ask the same message again">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />
+                </svg>
+                Try again
+              </button>
+            )}
+            {m.text && <CopyReply text={m.text} />}
             {m.sources && m.sources.length > 0 && <Sources sources={m.sources} />}
-            {side && <SendBeside side={side} m={m} />}
-            <HandButtons list={handTo} />
+            {m.text && side && <SendBeside side={side} m={m} />}
+            {m.text && <HandButtons list={handTo} />}
           </div>
         )}
       </div>
     </div>
     )
+  )
+}
+
+/** Copies a reply's text (shown on hover, like the other row tools); says Copied for a moment. */
+function CopyReply({ text }: { text: string }): React.JSX.Element {
+  const [done, setDone] = useState(false)
+  useEffect(() => {
+    if (!done) return
+    const t = setTimeout(() => setDone(false), 1400)
+    return () => clearTimeout(t)
+  }, [done])
+  return (
+    <button className="msg-copy" title="Copy this reply" onClick={() => void navigator.clipboard.writeText(text).then(() => setDone(true))}>
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        {done ? <path d="m5 12 5 5 9-10" /> : <><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></>}
+      </svg>
+      {done ? 'Copied' : 'Copy'}
+    </button>
   )
 }
 

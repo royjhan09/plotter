@@ -3019,6 +3019,19 @@ a.recipe-by:hover {
   background: var(--sand);
   color: var(--ink);
 }
+/* a reply's Copy shows on hover, like other row tools; Try again always shows on the reply it is for */
+.msg-actions .msg-copy {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.msg:hover .msg-copy,
+.msg-copy:focus-visible {
+  opacity: 1;
+}
+.msg-actions .msg-retry {
+  color: var(--ink);
+  font-weight: 600;
+}
 .print-head {
   display: none;
 }

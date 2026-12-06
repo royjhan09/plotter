@@ -1019,13 +1019,18 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
    * (the Workflow mapper), the guest answers, told what changed in its diagram since it last looked; "@ChatGPT …"
    * goes to ChatGPT. guestStart: the guest's first turn right after it was called in (no new message).
    */
-  const sendMessage = async (spoken?: string, incoming?: HandOff, guestStart = false): Promise<string> => {
+  const sendMessage = async (spoken?: string, incoming?: HandOff, guestStart = false, again?: ChatMessage): Promise<string> => {
     const typed = spoken === undefined && !incoming && !guestStart
     const text = incoming || guestStart ? '' : (spoken ?? draftBox.get()).trim()
-    const files = typed ? attachments : []
+    const files = typed ? attachments : (again?.attachments ?? [])
     // a hand-off left in the message box (it arrived while this chat was busy) goes with the next message
     if (typed && handOff && !incoming) incoming = handOff
     if ((!text && files.length === 0 && !incoming && !guestStart) || pendingRef.current || !p.model) return ''
+    // asked again: the message and the reply that failed give way to the new pair
+    if (again && chatRef.current) {
+      const at = chatRef.current.messages.findIndex((m) => m.id === again.id)
+      if (at >= 0) chatRef.current = { ...chatRef.current, messages: chatRef.current.messages.slice(0, at) }
+    }
     // "@Workflow …" calls the mapper in; the rest is the first message to it
     if (typed && /^@workflow\b/i.test(text) && !chatRef.current?.guest && !isClaude && !(chatRef.current ? chatRef.current.team : newTeam)) {
       setDraft('')
@@ -1040,8 +1045,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     }
     if (typed) setHandOff(null)
     const now = Date.now()
-    const asResearch = research && typed
-    const picked: MessageModes | undefined = typed && (modes.image || modes.search || modes.tools?.length) ? modes : undefined
+    const asResearch = (research && typed) || !!again?.research
+    const picked: MessageModes | undefined = typed && (modes.image || modes.search || modes.tools?.length) ? modes : again?.modes
     const user: ChatMessage | null = guestStart ? null : { id: newId(), role: 'user', text, at: now, ...(files.length ? { attachments: files } : {}), ...(asResearch ? { research: true } : {}), ...(incoming ? { from: incoming } : {}), ...(typed && toSide && p.beside ? { toSide: true } : {}), ...(picked ? { modes: picked } : {}) }
     const current = chatRef.current
     let base: Chat = current ?? { id: newId(), title: incoming ? `From ${incoming.chat}`.slice(0, 60) : titleFrom(text, files), model: p.model.slug, messages: [], createdAt: now, updatedAt: now, ...(newProject ? { projectId: newProject } : {}), ...(newRole && !isClaude ? { roleId: newRole } : {}), ...(newTeam && !isClaude ? { team: newTeam, title: newTeam.purpose.slice(0, 60) } : {}), ...(newBuild && !isClaude ? { build: newBuild } : {}) }
@@ -1687,6 +1692,13 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
 
   const sendRef = useRef(sendMessage)
   sendRef.current = sendMessage
+  // Try again on the latest reply when it failed, stopped or was cut off: the user's message goes again as it was
+  // (its files and modes too), in place of it and the reply
+  const retryLast = useCallback((): void => {
+    const asked = chatRef.current?.messages.at(-2)
+    if (asked?.role !== 'user' || asked.from) return
+    void sendRef.current(asked.text, undefined, false, asked).catch(() => undefined)
+  }, [])
 
   /** Starts following a workflow in this chat (a new chat when there is none): its first step shows under the chat. */
   const startFollow = async (workflowId: string, copyId?: string, routeId?: string): Promise<void> => {
@@ -1885,6 +1897,9 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   }
 
   const messages = chat?.messages ?? []
+  // the latest reply failed, stopped or was cut off, and it answered the user's own message: it can be asked again
+  const lastMsg = messages[messages.length - 1]
+  const retryable = !pending && !isClaude && !chat?.team && lastMsg?.role === 'assistant' && !lastMsg.speaker && !lastMsg.cc && (!!lastMsg.error || !!lastMsg.partial) && messages[messages.length - 2]?.role === 'user' && !messages[messages.length - 2]?.from
   const projectOf = p.projects.find((x) => x.id === (chat ? chat.projectId : newProject))
   const role = useRole(chat ? chat.roleId : newRole)
   const team = isClaude ? undefined : chat ? chat.team : newTeam
@@ -2232,6 +2247,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                 role={m.speaker === 'workflow' ? mapperRole : m.speaker ? roleById(m.speaker) : role}
                 teamFirst={!m.speaker || messages[i - 1]?.speaker !== m.speaker}
                 side={m.role === 'assistant' ? sideAction : undefined}
+                {...(retryable && i === messages.length - 1 ? { onRetry: retryLast } : {})}
               />
               )
             )}
