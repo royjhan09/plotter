@@ -8866,7 +8866,7 @@ a.recipe-by:hover {
   min-height: 0;
   background: var(--surface);
 }
-/* the terminal panel: tabs as the browser's, PowerShell on the code blocks' dark ground */
+/* the terminal panel: tabs as the browser's, the shell filling the panel on its own ground, light or dark with the app */
 .terminal-pane {
   position: relative;
   flex: 1 1 0;
@@ -8883,10 +8883,8 @@ a.recipe-by:hover {
 .tp-body {
   flex: 1;
   min-height: 0;
-  margin: 6px 8px 8px;
-  padding: 6px 0 0 8px;
-  border-radius: 10px;
-  background: var(--code-bg);
+  padding: 6px 0 0 12px;
+  background: var(--surface);
   overflow: hidden;
 }
 .tp-term {
@@ -8897,8 +8895,8 @@ a.recipe-by:hover {
   display: none;
 }
 .tp-term .xterm-viewport {
-  /* the terminal's own scrollbar, quiet on the dark ground */
-  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+  /* the terminal's own scrollbar, quiet on either ground */
+  scrollbar-color: color-mix(in srgb, var(--ink) 22%, transparent) transparent;
 }
 .bp-tabs {
   display: flex;
