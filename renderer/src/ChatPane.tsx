@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ROLE_TOOL_INFO, type Attachment, type Chat, type ChatKind, type ChatMessage, type BesideChat, type ClaudeChatConfig, type HandOff, type MessageModes, type Model, type Project, type ReplyEvent, type RoleEntity, type TeamAlso, type TeamSetup, type HistoryItem, type PageKind, type PluginInfo } from '../../shared/api'
 import { useFeatures } from './features'
 import { memberKey, mentionsIn } from '../../shared/mentions'
@@ -38,6 +38,9 @@ import { makeDraftBox, onDraft, takeDraft, useDraftValue } from './draft'
 import { onClaudeProgress, withLive } from './ccLive'
 
 /** The Next step card and the offers under it: drawn only while a workflow is followed, so they load then. */
+/** a chat opens with this many of its newest messages drawn, and draws this many more as the reader nears the top */
+const SHOWN_AT_FIRST = 30
+const SHOW_MORE = 30
 const NextStep = lazy(() => import('./Follow').then((m) => ({ default: m.NextStep })))
 const FollowOffers = lazy(() => import('./Follow').then((m) => ({ default: m.FollowOffers })))
 /** What Claude Code asked for and still needs setting up: only in a Claude Code chat in a project. */
@@ -831,13 +834,55 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   /** Where a decision was made: its message glides into view and glows a moment. */
   const jumpTo = (msgId: string): void => {
     const el = scroller.current?.querySelector<HTMLElement>(`[data-msg-id="${msgId}"]`)
-    if (!el) return
+    if (!el) {
+      // not drawn yet (above the newest messages): draw back to it, then glide
+      const at = chat?.messages.findIndex((m) => m.id === msgId) ?? -1
+      if (at < 0 || at >= from) return
+      jumpAfter.current = msgId
+      setShown({ chat: chat?.id, from: Math.max(0, at - 5) })
+      return
+    }
     follow.current = false
     el.scrollIntoView({ block: 'center', behavior: 'smooth' })
     el.classList.remove('msg-glow')
     void el.offsetWidth
     el.classList.add('msg-glow')
   }
+  // A long chat opens with its newest messages drawn and draws earlier ones as the reader nears the top, so opening
+  // one costs the same however long it is (a 200-message chat drew every message, about 170 ms in the built app).
+  const [shown, setShown] = useState<{ chat: string | undefined; from: number }>({ chat: undefined, from: 0 })
+  let from = shown.from
+  if (shown.chat !== chat?.id) {
+    from = Math.max(0, (chat?.messages.length ?? 0) - SHOWN_AT_FIRST)
+    setShown({ chat: chat?.id, from })
+  }
+  const earlierRef = useRef<HTMLDivElement>(null)
+  const keepFromBottom = useRef<number | null>(null)
+  const jumpAfter = useRef<string | null>(null)
+  useEffect(() => {
+    const mark = earlierRef.current
+    const root = scroller.current
+    if (!mark || !root) return
+    // a new observer for each step reports at once, so a screen not yet full keeps drawing earlier ones
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (!e?.isIntersecting) return
+        keepFromBottom.current = root.scrollHeight - root.scrollTop
+        setShown((s) => ({ ...s, from: Math.max(0, s.from - SHOW_MORE) }))
+      },
+      { root, rootMargin: '800px 0px 0px 0px' }
+    )
+    io.observe(mark)
+    return () => io.disconnect()
+  }, [from, chat?.id])
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (el && keepFromBottom.current !== null) el.scrollTop = el.scrollHeight - keepFromBottom.current
+    keepFromBottom.current = null
+    const id = jumpAfter.current
+    jumpAfter.current = null
+    if (id) jumpTo(id)
+  }, [from])
   const follow = useRef(true)
   const [away, setAway] = useState(false)
   const toBottom = (smooth = false): void => {
@@ -2107,7 +2152,9 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                 {isClaude ? `Claude Code · ${chat?.cc?.folder ?? ''}` : 'Plotter'} · {new Date().toLocaleDateString()}
               </div>
             </div>
-            {messages.map((m, i) =>
+            {from > 0 && <div className="thread-earlier" ref={earlierRef} />}
+            {/* only the messages from `from` on are drawn; i is each one's place in the whole chat */}
+            {messages.slice(from).map((m, k, _, i = from + k) =>
               m.event?.guest === 'claude' ? (
                 <div key={m.id} className="chat-event">
                   <ClaudeBuddy size={18} />

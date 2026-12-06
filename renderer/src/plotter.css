@@ -406,6 +406,10 @@ button:disabled {
   flex-direction: column;
   gap: 22px;
 }
+/* where earlier messages start drawing as the reader nears the top (an empty mark: no gap of its own) */
+.thread-earlier {
+  margin-bottom: -22px;
+}
 
 .msg.user {
   display: flex;
