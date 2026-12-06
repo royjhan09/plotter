@@ -273,6 +273,9 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const sendSeed = useRef(false)
   // a Lab suggestion mapped as a workflow: the mapper is called in with the seed, and the suggestion is then built
   const mapSeed = useRef<string | undefined>(undefined)
+  // the render a seed may go on: the one that brings the new chat's suggestion, project and role (the box is set at
+  // once, so on a pane that had a chat open the seed was sent a render early, with none of them)
+  const seedAt = useRef(0)
   // a team at work: the roles take turns until the work is done; Stop ends the round
   const [teamBusy, setTeamBusy] = useState(false)
   const proofRules = useProofRules()
@@ -378,6 +381,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     setNewKind(p.newChat.kind)
     if (p.newChat.kind === 'claude') setCcNew(p.newChat.folder ? { folder: p.newChat.folder, mode: 'edit', effort: localStorage.getItem(CC_EFFORT_KEY) ?? 'xhigh' } : null)
     setDraft(p.newChat.seed ?? '')
+    seedAt.current = seedTick + 1
     setSeedTick((n) => n + 1)
     setHandOff(null)
     setNewProject(p.newChat.projectId)
@@ -393,7 +397,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
 
   // a seed that goes at once (Build on a Lab suggestion): sent on the render after the new chat is set up
   useEffect(() => {
-    if (!sendSeed.current || p.chatId || !draftBox.get() || !p.model) return
+    if (!sendSeed.current || seedTick !== seedAt.current || p.chatId || !draftBox.get() || !p.model) return
     sendSeed.current = false
     void sendMessage()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1197,7 +1201,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
 
   // a Lab suggestion that becomes a workflow: once the new chat is set up, the mapper is called in with its seed
   useEffect(() => {
-    if (mapSeed.current === undefined || p.chatId || !draftBox.get() || !p.model) return
+    if (mapSeed.current === undefined || seedTick !== seedAt.current || p.chatId || !draftBox.get() || !p.model) return
     const idea = mapSeed.current
     mapSeed.current = undefined
     void callIn(draftBox.get(), idea || undefined)
