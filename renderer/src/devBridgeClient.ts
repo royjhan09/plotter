@@ -571,6 +571,7 @@ export function installDevBridge(): void {
       openFolder: (folder) => call('claudeCode:openFolder', folder),
       suggestFolder: (name) => call('claudeCode:suggestFolder', name),
       makeFolder: (path) => call('claudeCode:makeFolder', path),
+      folderExists: (path) => call('claudeCode:folderExists', path),
       onUpdate: (l) => {
         listeners.claudeCode.add(l)
         return () => listeners.claudeCode.delete(l)

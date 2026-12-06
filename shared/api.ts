@@ -1183,6 +1183,8 @@ export interface ClaudeCodeTurn {
   startedAt: number
   endedAt?: number
   turns?: number
+  /** Shell commands it was refused (nothing can approve one mid-run): offered to the user to run in the terminal. */
+  denied?: string[]
 }
 
 /** A Claude Code reply changed (sent while it works, and once at the end). */
@@ -2317,8 +2319,8 @@ export interface PlotterApi {
   claudeCode: {
     available: () => Promise<{ ok: boolean; version?: string; error?: string }>
     folders: () => Promise<string[]>
-    /** Folder chooser (desktop app only; null if cancelled or unavailable). */
-    pickFolder: () => Promise<string | null>
+    /** Folder chooser: the folder, null if cancelled, false where there is no window to open it on (the test view). */
+    pickFolder: () => Promise<string | null | false>
     /** Runs the chat's last user message; the reply is the message with this id (already saved, cc.state running). */
     /** beside: the chat open on the other side, when the user typed the message (so Claude Code may send to it). */
     send: (chatId: string, messageId: string, beside?: BesideChat) => Promise<void>
@@ -2335,6 +2337,8 @@ export interface PlotterApi {
     suggestFolder: (name: string) => Promise<string>
     /** Creates a new, empty project folder and returns its path. */
     makeFolder: (path: string) => Promise<string>
+    /** Whether a folder is there yet (a new chat's folder is made on its first run). */
+    folderExists: (path: string) => Promise<boolean>
     onUpdate: (listener: (update: ClaudeCodeUpdate) => void) => () => void
     /** A running reply as it is now, steps and all (null once it has finished: it is in the chat file). */
     live: (messageId: string) => Promise<ChatMessage | null>

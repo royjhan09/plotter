@@ -467,6 +467,7 @@ const api: PlotterApi = {
     openFolder: (folder) => ipcRenderer.invoke('claudeCode:openFolder', folder),
     suggestFolder: (name) => ipcRenderer.invoke('claudeCode:suggestFolder', name),
     makeFolder: (path) => ipcRenderer.invoke('claudeCode:makeFolder', path),
+    folderExists: (path) => ipcRenderer.invoke('claudeCode:folderExists', path),
     onUpdate: (listener) => {
       const handler = (_e: IpcRendererEvent, u: ClaudeCodeUpdate): void => listener(u)
       ipcRenderer.on('claudeCode:update', handler)

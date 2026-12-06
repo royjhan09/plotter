@@ -403,12 +403,33 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seedTick, newBuild, p.chatId, p.model])
 
-  // A new Claude Code chat starts in the folder used last (and checks Claude Code is installed).
+  // whether a new Claude Code chat's folder is new (made on the first run): its line says so
+  const [ccFolderNew, setCcFolderNew] = useState(false)
+  const newFolder = !chat && newKind === 'claude' ? (ccNew?.folder ?? '') : ''
+  useEffect(() => {
+    if (!newFolder) return setCcFolderNew(false)
+    let live = true
+    void api.claudeCode.folderExists(newFolder).then((there) => live && setCcFolderNew(!there))
+    return () => {
+      live = false
+    }
+  }, [newFolder])
+
+  // A new Claude Code chat starts in its project's folder (a new one named after the project when it has none yet,
+  // made on the first run), never in another project's; outside a project, in the folder used last. It also checks
+  // Claude Code is installed.
   useEffect(() => {
     if (chat || newKind !== 'claude' || ccNew) return
-    void api.claudeCode.folders().then((list) => setCcNew((c) => c ?? { folder: list[0] ?? '', mode: 'edit', effort: localStorage.getItem(CC_EFFORT_KEY) ?? 'xhigh' }))
+    const start = async (): Promise<string> => {
+      if (!newProject) return (await api.claudeCode.folders())[0] ?? ''
+      const own = (await api.stack.state(newProject).catch(() => null))?.folder
+      if (own) return own
+      const name = (await api.projects.list()).find((x) => x.id === newProject)?.name ?? 'new project'
+      return api.claudeCode.suggestFolder(name).catch(() => '')
+    }
+    void start().then((folder) => setCcNew((c) => c ?? { folder, mode: 'edit', effort: localStorage.getItem(CC_EFFORT_KEY) ?? 'xhigh' }))
     void api.claudeCode.available().then((a) => setCcMissing(a.ok ? null : (a.error ?? 'Claude Code is not available.')))
-  }, [chat, newKind, ccNew])
+  }, [chat, newKind, ccNew, newProject])
 
   // A move into or out of a project, from the chat list.
   useEffect(() => {
@@ -2132,7 +2153,9 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                   <span className="cc-bad">{ccMissing}</span>
                 ) : cc?.folder ? (
                   <>
-                    Claude Code works in <b title={cc.folder}>{folderName(cc.folder)}</b>. Change it with the folder button below the message box.
+                    {ccFolderNew ? 'Claude Code builds in a new folder, ' : 'Claude Code works in '}
+                    <b title={cc.folder}>{folderName(cc.folder)}</b>
+                    {ccFolderNew ? `, in ${folderName(cc.folder.replace(/[\\/][^\\/]+$/, ''))}` : ''}. Change it with the folder button below the message box.
                   </>
                 ) : (
                   'Select a folder below the message box, then tell Claude Code what to do.'

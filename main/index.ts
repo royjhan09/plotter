@@ -2,7 +2,7 @@ import { registerPageActions } from './pageChat'
 import { runLibraryTool } from './libraryTools'
 import { app, BrowserWindow, dialog, ipcMain, shell, nativeImage, nativeTheme, protocol, session, webContents } from 'electron'
 import { join } from 'node:path'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { authState, cancelSignIn, loadSession, signIn, signOut } from './auth'
 import { projectsChanged, setAppEmitter } from './appEvents'
 import { getLibraryItem, listLibrary } from '@private/main/library'
@@ -709,7 +709,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'claudeCode:available': () => claudeCodeAvailable(),
   'claudeCode:folders': () => recentFolders(),
   'claudeCode:pickFolder': async () => {
-    if (!win) return null // dev browser mode: no window to attach the chooser to (it would open hidden)
+    if (!win) return false // dev browser mode: no window to attach the chooser to (it would open hidden)
     const r = await dialog.showOpenDialog(win, { title: 'Choose the project folder for Claude Code', properties: ['openDirectory'] })
     return r.canceled ? null : (r.filePaths[0] ?? null)
   },
@@ -718,6 +718,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'claudeCode:sendMember': (chatId: string, messageId: string, roleId: string, by: string) => sendMember(String(chatId), String(messageId), String(roleId), String(by || 'you'), (u) => emit('claudeCode:update', u)),
   'claudeCode:suggestFolder': (name: string) => suggestProjectFolder(String(name ?? '')),
   'claudeCode:makeFolder': (path: string) => makeProjectFolder(String(path ?? '')),
+  'claudeCode:folderExists': (path: string) => !!path && existsSync(String(path)),
   'claudeCode:stop': (chatId: string) => stopClaude(String(chatId)),
   'claudeCode:live': (messageId: string) => liveReply(String(messageId)),
   'claudeCode:openFolder': async (folder: string) => {

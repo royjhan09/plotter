@@ -3811,6 +3811,52 @@ a.recipe-by:hover {
 .cc-answer {
   margin-top: 4px;
 }
+/* commands a run was refused, each with Run (the user's press is the OK) */
+.cc-refused {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--sand);
+  border-left: 3px solid var(--orange);
+  border-radius: 10px;
+}
+.cc-refused-head {
+  font-size: var(--role-label);
+  font-weight: var(--role-label-weight, 600);
+  color: var(--muted);
+}
+.cc-refused-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.cc-refused-row code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: 'Cascadia Code', Consolas, monospace;
+  font-size: var(--type-xs);
+}
+.cc-refused-run {
+  flex: none;
+  border: none;
+  border-radius: 7px;
+  padding: 3px 12px;
+  background: var(--orange);
+  color: #fff;
+  font: inherit;
+  font-size: var(--type-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.cc-refused-run:hover {
+  filter: brightness(1.08);
+}
 .cc-meta {
   color: var(--muted);
 }
