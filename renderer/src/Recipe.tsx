@@ -20,7 +20,9 @@ export function RecipeRows({ recipe }: { recipe: RecipePiece[] }): React.JSX.Ele
               {RECIPE_KINDS[p.kind].by}
             </a>
           ) : (
-            <span className="recipe-by">{p.made ? `made: ${p.made}` : RECIPE_KINDS[p.kind].by}</span>
+            <span className="recipe-by" title={p.made}>
+              {p.made ? 'you have it' : RECIPE_KINDS[p.kind].by}
+            </span>
           )}
         </li>
       ))}

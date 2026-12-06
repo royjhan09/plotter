@@ -1718,7 +1718,7 @@ export interface RecipePiece {
   from?: string
   /** A found tool: its MCP server as the search found and checked it (never as a chat sends it). */
   mcp?: { url: string } | { command: string; args: string[] }
-  /** Once built: what was made (its name in the Market, Skills, the team or Workflows). */
+  /** What it is among the user's things (its name in the Market, Skills, the team or Workflows): one they already had, or once built. */
   made?: string
 }
 
