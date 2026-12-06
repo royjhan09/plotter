@@ -79,6 +79,12 @@ export interface TerminalSession {
   title: string
   /** The folder it started in. */
   cwd: string
+  /** Its size in characters when handed over: the window draws it at this size until it fits it to its box, since a
+   * shell's output only lines up in a screen of its own width (ConPTY leaves long lines to wrap at its edge). */
+  cols: number
+  rows: number
+  /** On Windows: the pseudo-terminal is ConPTY on this build (xterm.js handles its screen to match). */
+  windowsPty?: { backend: 'conpty'; buildNumber: number }
 }
 
 export interface BrowserMirror {
