@@ -2,9 +2,13 @@
 // a page that should load when it is opened but sits on the first screen shows up here as soon as it happens.
 //   npm run budget            build into a scratch folder, add up what the first screen loads, fail over the budget
 //   npm run budget -- --why   the same, and what fills each piece (source by source, from a source-map build)
+// A desktop app's back end is held too: the packages its built main file loads before the window can open (every
+// bare require, which a bundler hoists to the top) fail the check unless listed in checks.mainStartAllow.
 // Settings, in package.json "checks": startBudgetKb (default 600), build (a command with {out}), renderer (the
-// folder of the built index.html inside {out}), startChunks (chunks the entry imports on its own at start, e.g. App).
+// folder of the built index.html inside {out}), startChunks (chunks the entry imports on its own at start, e.g. App),
+// main (the built main file inside {out}, default main/index.js), mainStartAllow (default ["electron"]).
 import { spawnSync } from 'node:child_process'
+import { builtinModules } from 'node:module'
 import { existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -31,6 +35,13 @@ export function firstScreen(dir, startChunks = []) {
     if (f) walk(folder + f)
   }
   return [...seen].map((f) => ({ file: f, bytes: statSync(assets(f)).size })).sort((a, b) => b.bytes - a.bytes)
+}
+
+/** The packages a built back end loads at start: every bare require in it (node's own modules left out). */
+export function mainStartPackages(file) {
+  if (!existsSync(file)) return []
+  const found = [...readFileSync(file, 'utf8').matchAll(/\brequire\(["']([^"'./][^"']*)["']\)/g)].map((m) => m[1])
+  return [...new Set(found)].filter((p) => !p.startsWith('node:') && !builtinModules.includes(p.split('/')[0]))
 }
 
 /** How many bytes of a built chunk each source file made, from its source map. */
@@ -96,10 +107,23 @@ function main() {
     console.log(`  ${kb(f.bytes).padStart(7)}  ${f.file}`)
     if (why && existsSync(join(dir, `${f.file}.map`))) for (const [s, n] of bytesBySource(join(dir, f.file)).slice(0, 8)) console.log(`           ${kb(n).padStart(7)}  ${s}`)
   }
+  let failed = false
   if (total > limit) {
     console.error(`Over budget by ${kb(total - limit)}: load a page, panel or heavy library when it is first opened (run with --why to see what fills each piece).`)
-    process.exit(1)
+    failed = true
   }
+  const mainFile = join(out, cfg.main ?? 'main/index.js')
+  if (existsSync(mainFile)) {
+    const allow = cfg.mainStartAllow ?? ['electron']
+    const pkgs = mainStartPackages(mainFile)
+    console.log(`Back end at start: ${pkgs.join(', ') || 'no packages'}`)
+    const extra = pkgs.filter((p) => !allow.includes(p))
+    if (extra.length) {
+      console.error(`The back end loads ${extra.join(', ')} before its window can open: import ${extra.length > 1 ? 'them' : 'it'} where first used (await import(...)), or list ${extra.length > 1 ? 'them' : 'it'} in checks.mainStartAllow.`)
+      failed = true
+    }
+  }
+  if (failed) process.exit(1)
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main()

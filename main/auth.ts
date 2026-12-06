@@ -1,7 +1,6 @@
 import { shell } from 'electron'
 import { createServer, type Server } from 'node:http'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { createRemoteJWKSet, jwtVerify } from 'jose'
 import { clearSecrets, readSecrets, readSettings, updateSettings, writeSecrets } from './store'
 import type { Account, AuthState } from '../shared/api'
 
@@ -63,8 +62,10 @@ async function getDiscovery(): Promise<{ jwks_uri: string; revocation_endpoint?:
   return discovery
 }
 
-let jwks: ReturnType<typeof createRemoteJWKSet> | null = null
+// jose (about 40 ms to load) loads with the first sign-in, never at start
+let jwks: ReturnType<typeof import('jose').createRemoteJWKSet> | null = null
 async function verifyIdToken(idToken: string, clientId: string, nonce: string): Promise<{ sub: string; account: Account }> {
+  const { createRemoteJWKSet, jwtVerify } = await import('jose')
   if (!jwks) jwks = createRemoteJWKSet(new URL((await getDiscovery()).jwks_uri))
   const { payload } = await jwtVerify(idToken, jwks, { issuer: ISSUER, audience: clientId })
   if (payload.nonce !== nonce) throw new Error('Sign-in reply did not match this request (nonce).')
