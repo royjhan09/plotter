@@ -8975,6 +8975,21 @@ a.recipe-by:hover {
   flex-grow: 0.8;
   border-top: 1px solid var(--sand);
 }
+/* a paste held back because it looks like a secret: one amber line over the terminal, Don't paste the main action */
+.tp-held {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 12px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, #f08c00 12%, var(--surface));
+  font-size: var(--role-desc);
+}
+.tp-held span {
+  flex: 1;
+  min-width: 0;
+}
 .tp-body {
   flex: 1;
   min-height: 0;
