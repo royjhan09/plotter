@@ -8,7 +8,7 @@ import { listPlugins, savePlugin } from '@private/main/plugins'
 import { listRoles } from '@private/main/roles'
 import { listMarket } from '@private/main/market'
 import { runStudyTool, studyBrief, studyToolSpecs } from '@private/main/studies'
-import { capabilitySpecs, piecesByName, runWorkflowSave, WORKFLOW_SAVE } from '@private/main/capability'
+import { capabilitySpecs, foundNote, piecesByName, runWorkflowSave, WORKFLOW_SAVE } from '@private/main/capability'
 
 /**
  * Skills in ChatGPT chats (public: it is how Plotter uses ChatGPT; the skills themselves are kept in the private
@@ -223,7 +223,8 @@ ${whatTheUserHas()}`
           addTools.push(...studyTools())
           extra = studyBrief()
         }
-        // asking for a capability: what the user has, with each plugin's line, handed over now (no listing round)
+        // asking for a capability: what the user has, with each plugin's line, and what this chat's searches found
+        // (tool outputs leave the history after a reply), handed over now: no listing round, no search done twice
         if (s.name === 'get-capability') {
           addTools.push(...capabilityTools(chatId))
           const plugins = listPlugins().filter((p) => p.enabled !== false)
@@ -231,7 +232,7 @@ ${whatTheUserHas()}`
 
 What the user has now:
 ${whatTheUserHas()}${plugins.length ? `
-- What their plugins do: ${plugins.map((p) => `${p.name} (${p.description.slice(0, 100) || 'no description'})`).join('; ')}` : ''}`
+- What their plugins do: ${plugins.map((p) => `${p.name} (${p.description.slice(0, 100) || 'no description'})`).join('; ')}` : ''}${foundNote(chatId)}`
         }
         if (s.name === 'plugin-creator') {
           addTools.push(savePluginTool(), knowHowTool(MARKET_ADD, runMarketAdd, chatId, 'Adding a tool to the Market…'))

@@ -814,8 +814,9 @@ ${method}` : WORKFLOW_GUIDE)
   // the project's kits' guidelines are skills too (they load with files): listed wherever the kit is allowed
   const kitSkills = can('kit', true) ? { ...(chat?.projectId ? { projectId: chat.projectId } : {}) } : undefined
   // a chat started from a Lab suggestion's Build: its brief says the format and the saving tool, so the how-to skills
-  // are left out (listed, it opened skill-creator first: two rounds, about 21k input tokens)
-  const skip = role?.skillIds?.length ? [] : [WORKFLOW_SKILL, ...(building ? ['skill-creator', 'plugin-creator'] : [])]
+  // are left out (listed, it opened skill-creator first: two rounds, about 21k input tokens), and so is get-capability,
+  // whose recipe the Build is already making (listed, a capability's Build opened it first: a round of about 10.6k)
+  const skip = role?.skillIds?.length ? [] : [WORKFLOW_SKILL, ...(building ? ['skill-creator', 'plugin-creator', 'get-capability'] : [])]
   // a chat the Study box started follows a study method: the learning skill (opened beside it, about 6 KB a round) is
   // refused rather than left out, so the list stays the same and cached
   const study = req.history.find((h) => h.role === 'user')?.text.startsWith(STUDY_ASK)
@@ -830,7 +831,8 @@ ${method}` : WORKFLOW_GUIDE)
     // a skill a recent reply opened stays open: sent already open (after the history: it changes as the talk does)
     // with its tools, rather than opened again with a round of its own each reply
     const open = skills.tools.find((t) => t.name === 'open_skill')
-    const recent = openedRecently(chat?.messages ?? [])
+    // (not one this chat leaves out: a Build chat that opened get-capability before it was left out would keep it open)
+    const recent = openedRecently(chat?.messages ?? []).filter((name) => !skip.includes(name))
     if (open && recent.length) {
       const opened: string[] = []
       for (const name of recent) {

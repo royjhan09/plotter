@@ -314,6 +314,9 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
       setTimeout(() => { obs?.disconnect(); done({ count: frames.length, total: frames.reduce((n, f) => n + f.ms, 0), frames: frames.sort((a, b) => b.ms - a.ms).slice(0, 25) }) }, ${ms})
     })`)
   },
+  // dev only: what the ChatGPT-plan service caches, in variants (2 small paid model calls each, 12 in all: ask first);
+  // only: the variants to send, by name (see cacheProbe.ts)
+  'debug:cacheProbe': async (only?: string[]) => (BROWSER_ONLY ? (await import('./cacheProbe')).cacheProbe(Array.isArray(only) ? only.map(String) : undefined) : null),
   'debug:usageClear': () => {
     if (BROWSER_ONLY) usageLog.length = 0
   },
