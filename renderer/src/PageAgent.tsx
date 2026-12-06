@@ -183,8 +183,11 @@ function area(): { left: number; right: number } {
   const page = document.querySelector('.shell > .market-page, .shell > .settings-page')?.getBoundingClientRect()
   return page && page.width > 0 ? { left: page.left, right: page.right } : { left: 0, right: window.innerWidth }
 }
+/** A spot kept by the corner it is nearest: how far from that corner's sides, so a window made bigger (maximized)
+ *  keeps the bot in its corner instead of leaving it in the middle of the page. */
+type Kept = { x: number; y: number; right: boolean; bottom: boolean }
 // at first: the page's bottom right
-const corner = (): Spot => ({ x: area().right - W - 40, y: window.innerHeight - H - BELOW - 12 })
+const CORNER: Kept = { x: 40, y: BELOW + 12, right: true, bottom: true }
 const clamp = (s: Spot): Spot => {
   const a = area()
   return {
@@ -192,18 +195,35 @@ const clamp = (s: Spot): Spot => {
     y: Math.min(Math.max(MARGIN, s.y), window.innerHeight - H - BELOW - MARGIN)
   }
 }
-function savedSpot(): Spot {
+/** The corner a spot on screen is nearest, and how far from it. */
+function keep(s: Spot): Kept {
+  const a = area()
+  const right = s.x + W / 2 > (a.left + a.right) / 2
+  const bottom = s.y + H / 2 > window.innerHeight / 2
+  return { x: right ? a.right - W - s.x : s.x - a.left, y: bottom ? window.innerHeight - H - BELOW - s.y : s.y, right, bottom }
+}
+/** Where a kept spot is now, on screen. */
+function spotOf(k: Kept): Spot {
+  const a = area()
+  return clamp({ x: k.right ? a.right - W - k.x : a.left + k.x, y: k.bottom ? window.innerHeight - H - BELOW - k.y : k.y })
+}
+function savedSpot(): Kept {
   try {
-    const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Spot | null
-    return s && Number.isFinite(s.x) && Number.isFinite(s.y) ? clamp(s) : corner()
+    const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as (Spot & Partial<Kept>) | null
+    if (!s || !Number.isFinite(s.x) || !Number.isFinite(s.y)) return CORNER
+    // a spot saved before spots were kept by their corner was where it stood on screen
+    return typeof s.right === 'boolean' && typeof s.bottom === 'boolean' ? { x: s.x, y: s.y, right: s.right, bottom: s.bottom } : keep(clamp(s))
   } catch {
-    return corner()
+    return CORNER
   }
 }
 
 export function PageAgent({ open, onToggle, children }: { open: boolean; onToggle: () => void; children: React.ReactNode }): React.JSX.Element {
   // the spot the user left it at; shown kept on screen as the window or page changes size
-  const [kept, setSpot] = useState<Spot>(savedSpot)
+  const [kept, setKept] = useState<Kept>(savedSpot)
+  const keptRef = useRef(kept)
+  keptRef.current = kept
+  const setSpot = (at: Spot): void => setKept(keep(at))
   const [, setRoom] = useState(0)
   useEffect(() => {
     const again = (): void => setRoom((n) => n + 1)
@@ -213,7 +233,7 @@ export function PageAgent({ open, onToggle, children }: { open: boolean; onToggl
     window.addEventListener('resize', again)
     return () => (ro.disconnect(), window.removeEventListener('resize', again))
   }, [])
-  const spot = clamp(kept)
+  const spot = spotOf(kept)
   // how it is being handled: waiting, held up in the air, just dropped, or just clicked
   const [mood, setMood] = useState<'idle' | 'held' | 'landed' | 'hop'>('idle')
   // while held, once a frame: it follows the pointer softly (so it has a little weight, and a shaky hand does not shake
@@ -231,7 +251,7 @@ export function PageAgent({ open, onToggle, children }: { open: boolean; onToggl
   const settle = useRef<number | undefined>(undefined)
   // the grass where it rests, and patches it left behind that are withering
   const seq = useRef(1)
-  const [patches, setPatches] = useState<Patch[]>(() => [{ id: 0, ...patchAt(savedSpot()), leaving: false }])
+  const [patches, setPatches] = useState<Patch[]>(() => [{ id: 0, ...patchAt(spotOf(savedSpot())), leaving: false }])
   const wither = (): void => {
     setPatches((ps) => ps.map((p) => (p.leaving ? p : { ...p, leaving: true })))
     // gone once it has faded (the fade takes about two seconds)
@@ -242,11 +262,7 @@ export function PageAgent({ open, onToggle, children }: { open: boolean; onToggl
   // a window made smaller keeps the bot on screen
   useEffect(() => {
     const fit = (): void =>
-      setSpot((s) => {
-        const c = clamp(s)
-        setPatches((ps) => ps.map((p) => (p.leaving ? p : { ...p, ...patchAt(c) })))
-        return c
-      })
+      setPatches((ps) => ps.map((p) => (p.leaving ? p : { ...p, ...patchAt(spotOf(keptRef.current)) })))
     window.addEventListener('resize', fit)
     return () => window.removeEventListener('resize', fit)
   }, [])
@@ -329,7 +345,7 @@ export function PageAgent({ open, onToggle, children }: { open: boolean; onToggl
     react('landed')
     const at = d.at ?? spot
     setSpot(at)
-    localStorage.setItem(KEY, JSON.stringify(at))
+    localStorage.setItem(KEY, JSON.stringify(keep(at)))
     grow(at)
   }
 

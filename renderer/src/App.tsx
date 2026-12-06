@@ -580,9 +580,9 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
   }, [refreshProjects])
 
   /** A new project (with a chat moved into it, when given); its page opens. */
-  const newProject = async (chatId?: string): Promise<void> => {
+  const newProject = async (chatId?: string, name?: string): Promise<void> => {
     const from = chatId ? chats.find((c) => c.id === chatId) : undefined
-    const p = await api.projects.create(from ? from.title : 'New project')
+    const p = await api.projects.create(name ?? from?.title ?? 'New project')
     if (chatId) updateChat(chatId, { projectId: p.id })
     refreshProjects()
     setSettingsOpen(false)
@@ -1020,7 +1020,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
               onDragEnd={endDrag}
               onClick={() => Date.now() - lastDrag.current > 400 && newClaudeChat(false)}
             >
-              <ClaudeBuddy size={20} /> New chat
+              <ClaudeBuddy size={20} /> New Claude Code chat
             </button>
             )}
             <ChatList
@@ -1055,7 +1055,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
                 setProjectOpen(id)
                 if (!pinned) setPanel(null)
               }}
-              onNewProject={(id) => void newProject(id)}
+              onNewProject={(id, name) => void newProject(id, name)}
               dragged={() => (dragChat.current && !dragChat.current.startsWith('new:') ? dragChat.current : null)}
             />
           </>

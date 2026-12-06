@@ -107,7 +107,8 @@ interface Props {
   openProjectId: string | null
   onOpenProject: (id: string) => void
   /** Makes a new project (with this chat in it, when given) and opens it. */
-  onNewProject: (chatId?: string) => void
+  /** a new project: from a chat (named after it), or named by the user */
+  onNewProject: (chatId?: string, name?: string) => void
   /** The chat being dragged from this list (so a drop on a project knows which). */
   dragged: () => string | null
 }
@@ -150,6 +151,8 @@ export function ChatList({ chats, activeIds, focusId, query, visible, onOpen, on
   const inAProject = (c: ChatSummary): boolean => !!c.projectId && known.has(c.projectId)
   const [menu, setMenu] = useState<{ id: string; left: number; top: number } | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
+  // a new project waiting for its name (the + asks for it first)
+  const [naming, setNaming] = useState(false)
   const [showArchived, setShowArchived] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const lastDrag = useRef(0)
@@ -285,12 +288,24 @@ export function ChatList({ chats, activeIds, focusId, query, visible, onOpen, on
     <div className="chat-scroll" onScroll={() => setMenu(null)}>
       <div className="chat-list-label project-label">
         Projects
-        <button className="row-btn" title="New project" onClick={() => onNewProject()}>
+        <button className="row-btn" title="New project" onClick={() => setNaming(true)}>
           +
         </button>
       </div>
       <nav className="chat-list projects">
-        {projects.length === 0 && <p className="empty-list">Group chats into a project so they share what matters.</p>}
+        {naming && (
+          <div className="chat-item project-row renaming">
+            <RenameInput
+              initial=""
+              placeholder="Project name"
+              onDone={(name) => {
+                setNaming(false)
+                if (name) onNewProject(undefined, name)
+              }}
+            />
+          </div>
+        )}
+        {projects.length === 0 && !naming && <p className="empty-list">Group chats into a project so they share what matters.</p>}
         {projects.map((p) => {
           const own = chats.filter((c) => c.projectId === p.id && !c.archived)
           const open = expanded.has(p.id)
@@ -396,7 +411,7 @@ export function ChatList({ chats, activeIds, focusId, query, visible, onOpen, on
 }
 
 /** Renames in place: Enter or clicking away saves, Esc cancels. */
-function RenameInput({ initial, onDone }: { initial: string; onDone: (title: string | null) => void }): React.JSX.Element {
+function RenameInput({ initial, placeholder, onDone }: { initial: string; placeholder?: string; onDone: (title: string | null) => void }): React.JSX.Element {
   const [value, setValue] = useState(initial)
   const done = useRef(false)
   const finish = (title: string | null): void => {
@@ -409,6 +424,7 @@ function RenameInput({ initial, onDone }: { initial: string; onDone: (title: str
       className="rename-input"
       autoFocus
       value={value}
+      {...(placeholder ? { placeholder, 'aria-label': placeholder } : {})}
       maxLength={200}
       onFocus={(e) => e.currentTarget.select()}
       onClick={(e) => e.stopPropagation()}
