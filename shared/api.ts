@@ -1480,6 +1480,9 @@ export interface MarketCheck {
   ok: boolean
   tools?: { name: string; description?: string }[]
   error?: string
+  /** An MCP server's trial: one tool that only reads, called on a sample folder (ok false when it failed), or why none was. */
+  tried?: { tool: string; ok: boolean; text: string }
+  untried?: string
 }
 
 /** What the chat list's ⋯ menu can change. */
