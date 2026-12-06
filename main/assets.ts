@@ -256,14 +256,14 @@ const pixelImage = (dataUrl: string): { type: 'base64'; base64: string } => ({ t
 
 async function drawWithPixelLab(description: string, style: { data: string } | null): Promise<string> {
   const key = toolKey('pixellab')
-  if (!key) throw new Error('Drawing with PixelLab needs its key: add it in a game project’s tools (Art).')
+  if (!key) throw new Error('Drawing with PixelLab needs its key: add it on PixelLab’s page in the Market (Generative AI).')
   const body: Record<string, unknown> = { description: description.slice(0, 1900), image_size: { width: PIXEL_SIZE, height: PIXEL_SIZE }, no_background: true }
   if (style) {
     body['style_image'] = pixelImage(style.data)
     body['style_strength'] = 60
   }
   const r = await fetch(`${PIXELLAB}/${style ? 'create-image-bitforge' : 'create-image-pixflux'}`, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-  if (r.status === 401) throw new Error('PixelLab did not accept your key: check it in a game project’s tools (Art).')
+  if (r.status === 401) throw new Error('PixelLab did not accept your key: check it on PixelLab’s page in the Market.')
   if (r.status === 402) throw new Error('Your PixelLab account is out of credits.')
   if (r.status === 429 || r.status === 529) throw new Error('PixelLab is busy: try again in a moment.')
   if (!r.ok) throw new Error(`PixelLab could not draw it (${r.status}): ${(await r.text()).slice(0, 200)}`)
@@ -315,7 +315,7 @@ export async function makeAsset(kind: AssetKind, about: string, look?: string, s
     return { draft: true, kind: 'picture', name: shortName(ask), about: ask, mime: 'image/png', data, ...(said ? { look: said } : {}), ...(ref ? { styleOf: ref.asset.id } : {}) }
   }
   const key = toolKey('elevenlabs')
-  if (!key) throw new Error('Making sounds needs an ElevenLabs key: add it in a game project’s tools (Sound).')
+  if (!key) throw new Error('Making sounds needs an ElevenLabs key: add it on ElevenLabs’ page in the Market (Sound).')
   const call = async (url: string, body: Record<string, unknown>): Promise<string> => {
     const r = await fetch(url, { method: 'POST', headers: { 'xi-api-key': key, 'Content-Type': 'application/json', Accept: 'audio/mpeg' }, body: JSON.stringify(body) })
     if (!r.ok) throw new Error(`ElevenLabs could not make it (${r.status}): ${(await r.text()).slice(0, 200)}`)
