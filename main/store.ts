@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { writeAtomic } from './files'
 import { DEFAULT_FEATURES, type Chat, type ChatMetaPatch, type ChatSummary, type Features, type Memory } from '../shared/api'
 import type { ProofRules } from '../shared/workflow'
+import type { WindowState } from './windowState'
 
 /** Plotter's files, all under its own user-data folder. */
 const root = (): string => app.getPath('userData')
@@ -47,6 +48,8 @@ export interface Settings {
   ccFolders?: string[]
   /** How each type of proof is checked in followed workflows, over the defaults (PROOF_DEFAULTS). */
   proofRules?: ProofRules
+  /** The window as it was left (size, place, maximized), so it opens that way. */
+  window?: WindowState
 }
 
 const settingsPath = (): string => join(root(), 'settings.json')

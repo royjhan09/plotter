@@ -1,6 +1,6 @@
 import { registerPageActions } from './pageChat'
 import { runLibraryTool } from './libraryTools'
-import { app, BrowserWindow, dialog, ipcMain, shell, nativeImage, nativeTheme, protocol, session, webContents } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell, nativeImage, nativeTheme, protocol, screen, session, webContents } from 'electron'
 import { join } from 'node:path'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { authState, cancelSignIn, loadSession, onAuthChange, signIn, signOut } from './auth'
@@ -36,6 +36,7 @@ import { hire, runRecruit, worthRecruiting } from './recruit'
 import { onPythonStatus, pythonStatus, PY_SCHEME } from './python'
 import { connect as connectService, disconnect as disconnectService, listConnectors, setEnabled as setConnectorEnabled, setGoogleClient, setNotionToken } from './connectors'
 import { onSpeechStatus, speechStatus, transcribe, warmSpeech } from './speech'
+import { keepWindowState, openingBounds, showAsLeft } from './windowState'
 import { clearMemories, getChat, listChats, listMemories, readFeatures, readSettings, removeChat, removeMemory, saveChat, updateChatMeta, updateFeatures, updateSettings } from './store'
 import { startDevBridge } from './devBridge'
 import { getUiFrame, pluginScreenCsp, putUiFrame, UI_FRAME_CSP } from './uiFrames'
@@ -80,11 +81,12 @@ const windowBackground = (): string => (nativeTheme.shouldUseDarkColors ? '#2121
 
 function createWindow(): void {
   nativeTheme.themeSource = readSettings().theme ?? 'system' // before the first choice: Windows decides
+  const left = readSettings().window
+  const min = { width: 720, height: 500 }
   win = new BrowserWindow({
-    width: 1100,
-    height: 760,
-    minWidth: 720,
-    minHeight: 500,
+    ...openingBounds(left, screen.getAllDisplays().map((d) => d.workArea), { width: 1100, height: 760 }, min),
+    minWidth: min.width,
+    minHeight: min.height,
     title: 'Plotter',
     icon: nativeImage.createFromPath(iconPath),
     backgroundColor: windowBackground(),
@@ -100,7 +102,10 @@ function createWindow(): void {
     }
   })
   if (BROWSER) setupBrowser(win, (url) => emit('browser:open', { url }), () => emit('browser:mark', {}))
-  win.once('ready-to-show', () => win?.show())
+  // it opens as it was left: its size and place, maximized or not
+  const shown = win
+  shown.once('ready-to-show', () => showAsLeft(shown, left))
+  keepWindowState(shown, (state) => updateSettings({ window: state }))
   // Links in replies open in the real browser, never inside Plotter.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) void shell.openExternal(url)
