@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { BUILD_CAP, buildBrief, coderExtras, parseBlocked, parseBuildPlan, stepBrief, withoutBuildMarkers } from './buildPlan'
-import { proofOf } from './workflow'
 import type { Flow } from './flow'
 import type { Prototype } from './prototype'
 
@@ -45,19 +44,20 @@ const proto: Prototype = {
 }
 
 describe('build plan', () => {
-  it('reads the plan Claude Code proposed, step by step, with what done looks like and its proof', () => {
+  it('reads the plan Claude Code proposed, step by step, with what a player can try once each is done', () => {
     const plan = parseBuildPlan(`Here is how I would build it.
 <build_plan title="Pocket Catnap">
-1. Run an empty Godot project | Done when: it opens to a blank window | Proof: picture
-2. Title screen with Play | Done when: Play goes to the room | Proof: Tests
-- Sliding cat | Done when: arrows move the cat a tile at a time
+1. Run an empty Godot project | Try it: it opens to a cream title screen
+2. Title screen with Play | Try it: tap Play, the first room opens
+- Sliding cat | Done when: swipe left, the cat slides a tile | Proof: motion
 </build_plan>
 Shall I start?`)
     expect(plan?.title).toBe('Pocket Catnap')
     expect(plan?.steps).toEqual([
-      { step: 'Run an empty Godot project', doneWhen: 'it opens to a blank window', proof: 'picture' },
-      { step: 'Title screen with Play', doneWhen: 'Play goes to the room', proof: 'tests' },
-      { step: 'Sliding cat', doneWhen: 'arrows move the cat a tile at a time', proof: 'tests' }
+      { step: 'Run an empty Godot project', doneWhen: 'it opens to a cream title screen' },
+      { step: 'Title screen with Play', doneWhen: 'tap Play, the first room opens' },
+      // a line in the old shape still gives what done looks like; its proof is played like the rest
+      { step: 'Sliding cat', doneWhen: 'swipe left, the cat slides a tile' }
     ])
   })
 
@@ -78,16 +78,20 @@ Shall I start?`)
     expect(withoutBuildMarkers('Asked for them. <step_blocked for="you">No SDK</step_blocked>')).toBe('Asked for them.')
   })
 
-  it('briefs one step, with what the last check found missing', () => {
-    const first = stepBrief({ label: 'Title screen', n: 2, of: 5, doneWhen: 'Play goes to the room' })
+  it('briefs one step, with what the Overseer found playing it and the pictures it saw', () => {
+    const first = stepBrief({ label: 'Title screen', n: 2, of: 5, doneWhen: 'tap Play, the room opens' })
     expect(first).toContain('Build step 2 of 5: "Title screen".')
-    expect(first).toContain('Done when: Play goes to the room.')
+    expect(first).toContain('Try it: tap Play, the room opens.')
+    expect(first).toContain('the Overseer plays it next')
     expect(first).not.toContain('not done yet')
-    const again = stepBrief({ label: 'Title screen', n: 2, of: 5, why: 'Play does nothing', missing: ['a working Play button'] })
-    expect(again).toContain('not done yet: Play does nothing. Missing: a working Play button.')
+    expect(first).not.toContain('records')
+    const again = stepBrief({ label: 'Title screen', n: 2, of: 5, why: 'Tapping Play does nothing', missing: ['Play opens the room'], by: 'overseer', shots: ['C:\refs\checks\r1-1.jpg'] })
+    expect(again).toContain('The Overseer played it and says it is not done yet: Tapping Play does nothing. Missing: Play opens the room. What it saw: C:\refs\checks\r1-1.jpg (open them). Fix that.')
+    expect(stepBrief({ label: 'A', n: 1, of: 2, why: 'too dark', missing: [], by: 'you' })).toContain('The user says it is not done yet: too dark.')
+    expect(stepBrief({ label: 'A', n: 1, of: 2, why: 'no SDK', missing: [], by: 'blocked' })).toContain('Last time it was blocked: no SDK.')
     // a verdict that ends its own sentence gets no second full stop
-    const ended = stepBrief({ label: 'Board', n: 1, of: 3, doneWhen: 'it draws.', why: 'No screenshot.', missing: ['a screenshot of the board.'] })
-    expect(ended).toContain('Done when: it draws. The last check said it is not done yet: No screenshot. Missing: a screenshot of the board. Fix that.')
+    const ended = stepBrief({ label: 'Board', n: 1, of: 3, doneWhen: 'it draws.', why: 'The board is blank.', missing: ['the board drawn.'], by: 'overseer' })
+    expect(ended).toContain('Try it: it draws. The Overseer played it and says it is not done yet: The board is blank. Missing: the board drawn. Fix that.')
   })
 
   it('tells the coding AI the map, each screen with what its pieces do, and where the mockups are', () => {
@@ -114,23 +118,5 @@ Shall I start?`)
   it('shows the other AIs the plan and a blocked step beside the words', () => {
     expect(coderExtras({ toolRuns: [{ kind: 'plan', title: 'Build plan: Catnap', plan: { steps: ['Run it', 'Title'] } }] })).toBe('\n(Build plan: Catnap: 1. Run it; 2. Title)')
     expect(coderExtras({ blocked: 'no Godot' })).toBe('\n(Blocked: no Godot)')
-  })
-})
-
-describe('proof from Claude Code in a Plotter chat', () => {
-  it('reads what its answer kept of its run', () => {
-    const proof = proofOf([
-      {
-        role: 'assistant',
-        speaker: 'claude',
-        ranProof: [
-          { kind: 'tool', text: 'npm test', result: { ok: true, out: '12 passed' } },
-          { kind: 'tool', text: 'Edit src/title.ts' },
-          { kind: 'image', text: 'data:image/jpeg;base64,AAAA' }
-        ]
-      }
-    ])
-    expect(proof.lines).toEqual(['Claude Code ran npm test: passed, output: 12 passed', 'Claude Code changed src/title.ts.'])
-    expect(proof.pictures).toEqual(['data:image/jpeg;base64,AAAA'])
   })
 })

@@ -262,7 +262,7 @@ export const LOG_CAP = 400
  * What counts as proof that a step worked. Proof is only what Plotter recorded in the chat (a run's output, a
  * picture, a file, your words), never a role saying it did something.
  */
-export type ProofKind = 'decision' | 'text' | 'picture' | 'motion' | 'tests' | 'file' | 'user'
+export type ProofKind = 'decision' | 'text' | 'picture' | 'motion' | 'tests' | 'file' | 'play' | 'user'
 
 export const PROOF_KINDS: { kind: ProofKind; label: string; short: string; means: string }[] = [
   { kind: 'decision', label: 'Your decision', short: 'Your pick', means: 'your pick between the ways on' },
@@ -271,6 +271,7 @@ export const PROOF_KINDS: { kind: ProofKind; label: string; short: string; means
   { kind: 'motion', label: 'Motion', short: 'Animation, interaction', means: 'the animation, video or interaction itself; frames cannot show how it feels' },
   { kind: 'tests', label: 'Tests', short: 'A real test run', means: 'a real run of the tests or command, with its output and whether it passed' },
   { kind: 'file', label: 'File or link', short: 'The file or link', means: 'the file or link itself, made or attached in the chat' },
+  { kind: 'play', label: 'Played', short: 'Played as a player', means: 'the built thing played or used by you yourself, as a player would: what they see and feel, never how it was made' },
   { kind: 'user', label: 'Your check', short: 'Only you can judge', means: 'your own word: only you can judge it' }
 ]
 
@@ -297,6 +298,7 @@ export const PROOF_DEFAULTS: Record<ProofKind, ProofRule> = {
   motion: { signOff: 'after', tries: 2, strict: 'strict' },
   tests: { signOff: 'none', tries: 3, strict: 'strict' },
   file: { signOff: 'none', tries: 2, strict: 'normal' },
+  play: { signOff: 'after', tries: 3, strict: 'normal' },
   user: { signOff: 'only', tries: 0, strict: 'normal' }
 }
 
@@ -320,6 +322,9 @@ export function ruleFor(n: Checked, rules?: ProofRules): ProofRule {
 export const aiWorked = (n: Checked): boolean => !n.roles?.length || n.roles.some((r) => r !== YOU)
 
 /** The step or fix step the run is on, as something with a rule. */
+/** Whether the step being checked is a coding AI's (its lead is Claude Code): then the Overseer plays what it built. */
+export const coderChecked = (run: FollowRun, c: WorkflowCopy): boolean => (placeChecked(run, c)?.roles ?? []).find((r) => r !== YOU) === CODER
+
 export function placeChecked(run: FollowRun, c: WorkflowCopy): Checked | undefined {
   const { node, detour } = runPlace(run, c)
   return node ?? (detour ? { roles: detour.roles } : undefined)
@@ -342,6 +347,10 @@ export interface StepCheck {
   blocked?: boolean
   /** Blocked on something only the user can do: it waits for them at once. */
   onYou?: boolean
+  /** What the Overseer saw playing it: small pictures to show with the verdict (kept on a step's latest check only). */
+  seen?: string[]
+  /** The same pictures full size, as files the coding AI opens when it is sent back. */
+  shots?: string[]
   at: number
 }
 
@@ -418,6 +427,9 @@ export interface Judgement {
   blocked?: boolean
   /** Blocked on something only the user can do (an install, a key, an account): it waits for them at once, never sent back. */
   onYou?: boolean
+  /** What the Overseer saw playing it (small pictures) and the same pictures as files. */
+  seen?: string[]
+  shots?: string[]
 }
 
 /** A change to a run, from the Next step card, the diagram or the reply's follow tools. */
@@ -718,11 +730,12 @@ export function judgeRun(run: FollowRun, c: WorkflowCopy, j: Judgement, now: num
   const at = run.at
   if (!at) return run
   const list = (v?: string[]): string[] | undefined => (v?.length ? v.map((x) => x.trim().slice(0, 200)).filter(Boolean).slice(0, 8) : undefined)
-  const check: StepCheck = { verdict: j.verdict, why: j.why.trim().slice(0, 600), ...(list(j.missing) ? { missing: list(j.missing)! } : {}), ...(list(j.beforeNext) ? { beforeNext: list(j.beforeNext)! } : {}), ...(j.progress ? { progress: true } : {}), ...(j.blocked ? { blocked: true } : {}), ...(j.blocked && j.onYou ? { onYou: true } : {}), at: now }
+  const check: StepCheck = { verdict: j.verdict, why: j.why.trim().slice(0, 600), ...(list(j.missing) ? { missing: list(j.missing)! } : {}), ...(list(j.beforeNext) ? { beforeNext: list(j.beforeNext)! } : {}), ...(j.progress ? { progress: true } : {}), ...(j.blocked ? { blocked: true } : {}), ...(j.blocked && j.onYou ? { onYou: true } : {}), ...(j.seen?.length ? { seen: j.seen.slice(0, 4) } : {}), ...(j.shots?.length ? { shots: j.shots.slice(0, 4) } : {}), at: now }
   let next: FollowRun = clone(run)
   delete next.ask
   const st = next.steps[at] ?? { state: 'doing' as const }
-  st.checks = [...(st.checks ?? []), check].slice(-CHECKS_PER_STEP)
+  // pictures stay on the latest check only, so a run's file stays small
+  st.checks = [...(st.checks ?? []).map(({ seen: _seen, ...k }) => k), check].slice(-CHECKS_PER_STEP)
   delete st.wait
   next.steps[at] = st
   const ways = runPlace(next, c).node ? waysOut(liveCopy(c), at) : []
@@ -832,6 +845,12 @@ export const OVERSEER_GUIDE = `You are checking a step of a workflow the user is
 When what really happened should change the workflow for next time (a tip that worked, a missing step, a way that does not fit), offer it with offer_map_change in the same reply: the user decides.
 The reply is a few short sentences: the verdict first, then why, then the one next move. Do not do the work yourself.`
 
+/**
+ * How the Overseer checks a build step a coding AI worked (sent with that check only): it plays the game itself, as a
+ * player, and judges only what a player sees and feels, never how it was made.
+ */
+export const PLAY_GUIDE = `This step was built by Claude Code, the engineer. Trust how it was made: never ask about code, commands or tests; judge only what a player gets. Check it by playing it yourself with play: Plotter opens the game in a phone-sized window, and you act as a first-time player would (tap what is on screen by its text, swipe, press keys, wait) and look. What you see while playing is the proof. Plan a few actions a call and look at the end; use watch where something should move. First do what the step's Try it says, then a player's pass over what you saw: text cut off, overlapping or too small to read; a tap that does nothing; art missing, stretched or still a plain box; animation frozen, jumping or too fast; a hitch while it moves; a screen far from its mockup (mockup shows it, when there is one: the look to aim for, not a pixel match); errors the game printed that show on screen. Stop once you can judge (a few calls). Judge with judge_step in a player's words (Tapping Play does nothing; the level title runs off the right edge), missing as what a player would notice, one thing each. When the game cannot be played at all, that is not yet, with why.`
+
 /** A chat message as far as proof goes (shared/api ChatMessage has these). */
 export interface ProofMessage {
   role: string
@@ -839,8 +858,6 @@ export interface ProofMessage {
   attachments?: { kind: string; name: string; data: string }[]
   toolRuns?: { kind: string; title: string; code?: string; output?: string; error?: string; figures?: string[] }[]
   cc?: { steps: { kind: string; text: string; result?: { ok: boolean; out: string } }[] }
-  /** Claude Code's answer in a Plotter chat: its run's proof, kept small (its steps stay in its log). */
-  ranProof?: { kind: string; text: string; result?: { ok: boolean; out: string } }[]
 }
 
 export interface Proof {
@@ -877,7 +894,7 @@ export function proofOf(messages: ProofMessage[]): Proof {
       else if (['page', 'prototype', 'flow', 'connector', 'side'].includes(r.kind)) lines.push(`${who}: ${clip(r.title, 120)}${r.error ? ` (failed: ${clip(r.error, 160)})` : ''}`)
       for (const f of r.figures ?? []) if (f.startsWith('data:image/')) pictures.push(f)
     }
-    const steps = m.cc?.steps ?? m.ranProof ?? []
+    const steps = m.cc?.steps ?? []
     for (const st of steps) {
       if (st.kind === 'tool' && st.result) lines.push(`${cc} ran ${clip(st.text, 120)}: ${st.result.ok ? 'passed' : 'failed'}${st.result.out.trim() ? `, output: ${tail(st.result.out.trim(), 500)}` : ''}`)
       if (st.kind === 'image' && st.text.startsWith('data:image/')) pictures.push(st.text)

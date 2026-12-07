@@ -20781,6 +20781,58 @@ input.proto-insp-label::placeholder {
   margin: 0;
   padding-left: 18px;
 }
+/* what the Overseer saw playing the step: a row of small pictures, one grown out of the row on a click */
+.follow-seen {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.follow-seen-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.follow-seen-row button {
+  width: 72px;
+  padding: 0;
+  line-height: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface);
+  cursor: zoom-in;
+  transition: border-color 0.15s;
+}
+.follow-seen-row button:hover,
+.follow-seen-row button.on {
+  border-color: var(--verdict);
+}
+.follow-seen-row button.on {
+  cursor: zoom-out;
+}
+.follow-seen-row img {
+  width: 100%;
+  display: block;
+}
+.follow-seen-big {
+  width: 240px;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: zoom-out;
+  animation: follow-seen-grow 0.15s ease-out;
+}
+@keyframes follow-seen-grow {
+  from {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .follow-seen-big {
+    animation: none;
+  }
+}
 /* changes to the workflow itself the Overseer offered: made only on the user's OK */
 .follow-offers {
   margin: 0 0 8px 44px;

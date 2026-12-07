@@ -1678,7 +1678,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
    * Not yet on a step AI roles work (the Overseer's, or yours): its lead role is sent back to fix it at once, and its
    * step_finished asks for the next check, until it passes or its tries run out (then it waits for you, stuck).
    */
-  const rework = async (why: string, missing: string[], by: 'you' | 'blocked' | 'overseer'): Promise<void> => {
+  const rework = async (why: string, missing: string[], by: 'you' | 'blocked' | 'overseer', shots?: string[]): Promise<void> => {
     const run = fl.runRef.current
     const wf = fl.wfRef.current
     const c = run && wf ? wfCopyOf(wf, run.copyId) : undefined
@@ -1691,7 +1691,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         ? `"${label}" was blocked: ${why}${missing.length ? ` It needs: ${missing.join('; ')}.` : ''} Try once more another way that still meets what done looks like (no stand-in for the real thing); show the run, then call step_finished, or step_blocked if it still cannot be done.`
         : `${by === 'you' ? 'I say' : 'The Overseer says'} "${label}" is not done yet: ${why}${missing.length ? ` Missing: ${missing.join('; ')}.` : ''} Fix it now, show what you changed (run it, show it), then call step_finished.`
     const lead = (step.roles ?? []).find((r) => r !== YOU)
-    if (lead === CODER) return void coderStepRef.current(by === 'blocked' ? `It was blocked: ${why}` : why, missing)
+    if (lead === CODER) return void coderStepRef.current({ why, missing, by, ...(shots?.length ? { shots } : {}) })
     if (!lead) return void sendRef.current(text).catch(() => undefined)
     setTeamBusy(true)
     stepRound.current = true
@@ -1713,13 +1713,13 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   useEffect(() => {
     if (!latest || latest.verdict !== 'not_yet' || latest.progress || latestWait || latest.at <= reworked.current || pending || teamBusy) return
     reworked.current = latest.at
-    void reworkRef.current(latest.why, latest.missing ?? [], latest.by === 'you' ? 'you' : latest.blocked ? 'blocked' : 'overseer')
+    void reworkRef.current(latest.why, latest.missing ?? [], latest.by === 'you' ? 'you' : latest.blocked ? 'blocked' : 'overseer', latest.shots)
   }, [latest, latestWait, pending, teamBusy])
   /**
-   * A build plan's step worked by Claude Code: it is given the step (which, of how many, what done looks like, what the
-   * last check found missing), and its answer, once in, is checked by the Overseer at once.
+   * A build plan's step worked by Claude Code: it is given the step (which, of how many, what a player can do once it is
+   * done, what the last check found and the pictures the Overseer saw), and its answer, once in, is played by the Overseer.
    */
-  const coderStep = async (why?: string, missing?: string[]): Promise<void> => {
+  const coderStep = async (again?: { why: string; missing: string[]; by: 'you' | 'blocked' | 'overseer'; shots?: string[] }): Promise<void> => {
     const run = fl.runRef.current
     const wf = fl.wfRef.current
     const c = run && wf ? wfCopyOf(wf, run.copyId) : undefined
@@ -1731,7 +1731,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     if (!label) return
     const doneWhen = detour?.doneWhen ?? node?.doneWhen
     const n = Math.max(1, steps.findIndex((x) => x.id === on?.id) + 1)
-    await coderTurn(stepBrief({ label, n, of: steps.length, ...(doneWhen ? { doneWhen } : {}), ...(why ? { why, missing: missing ?? [] } : {}) }), { n, of: steps.length, label, ...(why ? { again: true } : {}) })
+    await coderTurn(stepBrief({ label, n, of: steps.length, ...(doneWhen ? { doneWhen } : {}), ...(again ?? {}) }), { n, of: steps.length, label, ...(again ? { again: true } : {}) })
   }
   const coderStepRef = useRef(coderStep)
   coderStepRef.current = coderStep

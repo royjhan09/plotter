@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyEdit, checkBrief, followNote, judgeRun, lastCheck, moveRun, newRun, noteRun, offerRun, offerStateRun, offMapRun, proofKindOf, proofOf, retryRun, ruleFor, runStepId, yourWordRun, YOU, type Workflow, type WorkflowCopy } from './workflow'
+import { applyEdit, checkBrief, CODER, coderChecked, followNote, judgeRun, lastCheck, moveRun, newRun, noteRun, offerRun, offerStateRun, offMapRun, proofKindOf, proofOf, retryRun, ruleFor, runStepId, yourWordRun, YOU, type Workflow, type WorkflowCopy } from './workflow'
 
 const copy = (): WorkflowCopy => ({
   id: 'c1',
@@ -203,6 +203,21 @@ describe('following a workflow', () => {
     // on you without being blocked is nothing: only the one doing it says what it waits on
     r = judgeRun(newRun('r2', c, 1), c, { verdict: 'not_yet', onYou: true, why: 'Missing a test.' }, 2, () => '9')
     expect(r.steps['s2']?.wait).toBeUndefined()
+  })
+  it('a step Claude Code built is played: its proof is Played, its pictures stay on its latest check only', () => {
+    const c = copy()
+    c.nodes[1] = { ...c.nodes[1]!, roles: [CODER], proof: 'play', doneWhen: 'tap Play, the room opens' }
+    let r = newRun('r1', c, 1)
+    expect(coderChecked(r, c)).toBe(true)
+    expect(coderChecked(newRun('r2', copy(), 1), copy())).toBe(false)
+    expect(ruleFor(c.nodes[1]!)).toEqual({ signOff: 'after', tries: 3, strict: 'normal' })
+    r = judgeRun(r, c, { verdict: 'not_yet', why: 'Tapping Play does nothing.', seen: ['data:a', 'data:b'], shots: ['C:/c/1.jpg', 'C:/c/2.jpg'] }, 2, () => '9')
+    expect(lastCheck(r)).toMatchObject({ seen: ['data:a', 'data:b'], shots: ['C:/c/1.jpg', 'C:/c/2.jpg'] })
+    r = judgeRun(r, c, { verdict: 'not_yet', why: 'The room opens, but the cat is missing.', seen: ['data:c'] }, 3, () => '9')
+    const checks = r.steps['s2']!.checks!
+    expect(checks[0]!.seen).toBeUndefined()
+    expect(checks[0]!.shots).toEqual(['C:/c/1.jpg', 'C:/c/2.jpg'])
+    expect(checks[1]!.seen).toEqual(['data:c'])
   })
   it('a not yet on a step you work by hand counts no tries', () => {
     const c = copy()

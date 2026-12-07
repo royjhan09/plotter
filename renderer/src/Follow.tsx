@@ -362,6 +362,7 @@ function Verdict({ check }: { check: StepCheck }): React.JSX.Element {
         <b>{check.verdict === 'not_yet' ? (check.by === 'you' ? 'You: not yet' : check.blocked ? 'Blocked' : 'Not yet') : check.verdict === 'change' ? 'Changed' : check.why ? 'Passed · your call' : 'Before this'}</b>
       </span>
       {check.why && <span className="follow-verdict-why">{check.why}</span>}
+      {check.seen?.length ? <Seen pictures={check.seen} /> : null}
       {items.length > 0 && (
         <ul>
           {items.map((t, i) => (
@@ -369,6 +370,24 @@ function Verdict({ check }: { check: StepCheck }): React.JSX.Element {
           ))}
         </ul>
       )}
+    </div>
+  )
+}
+
+/** What the Overseer saw playing the step: small pictures beside its verdict, one grown bigger out of its row on a click. */
+function Seen({ pictures }: { pictures: string[] }): React.JSX.Element {
+  const [open, setOpen] = useState<number | null>(null)
+  const big = open !== null ? pictures[open] : undefined
+  return (
+    <div className="follow-seen">
+      <div className="follow-seen-row">
+        {pictures.map((src, i) => (
+          <button key={i} className={open === i ? 'on' : ''} title={open === i ? 'Smaller' : 'What the Overseer saw'} onClick={() => setOpen(open === i ? null : i)}>
+            <img src={src} alt={`What the Overseer saw, ${i + 1}`} />
+          </button>
+        ))}
+      </div>
+      {big && <img key={open} className="follow-seen-big" src={big} alt="What the Overseer saw, bigger" style={{ transformOrigin: `${(open ?? 0) * 78 + 36}px 0` }} onClick={() => setOpen(null)} />}
     </div>
   )
 }

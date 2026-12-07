@@ -7,6 +7,7 @@ import { listProjects } from './projects'
 import { needsYou, workflowOps, workflowRun } from './appEvents'
 import { companyIdOf } from '@private/main/company'
 import { listRoles } from '@private/main/roles'
+import { endPlay, keepShots, playTools } from '@private/main/playHook'
 import type { LocalTool } from './openai'
 import {
   crossEdits,
@@ -41,6 +42,9 @@ import {
   ruleFor,
   yourWordRun,
   OVERSEER_GUIDE,
+  PLAY_GUIDE,
+  CODER,
+  coderChecked,
   offerRun,
   offerStateRun,
   runPlace,
@@ -520,7 +524,7 @@ export function workflowNote(id: string, seen: number, copyId?: string, point?: 
 }
 
 /** A role id's name for the follow note (you: the user). */
-const roleNameOf = (id: string): string => (id === YOU ? 'you' : (listRoles().find((r) => r.id === id)?.name ?? 'a role'))
+const roleNameOf = (id: string): string => (id === YOU ? 'you' : id === CODER ? 'Claude Code' : (listRoles().find((r) => r.id === id)?.name ?? 'a role'))
 
 /**
  * A chat following a workflow: what this reply is told (where it is and what comes next) and its tools. by: who
@@ -565,6 +569,15 @@ export function followSetup(workflowId: string, runId: string, by: string, check
   )
   if (check) {
     const strs = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => str(x, 200)).filter(Boolean) : [])
+    // a step Claude Code built is checked by playing it: the Overseer gets the game, never Claude Code's commands
+    const c0 = copyOf(wf, run.copyId)
+    const coder = !!c0 && coderChecked(run, c0)
+    const chat = coder ? getChat(run.chatId ?? wf.chatId ?? '') : null
+    const folder = chat?.coder?.folder
+    const saw: string[] = []
+    // a fresh game each check: what was open before runs the code from before this step's work
+    if (folder) endPlay(folder)
+    const playing = folder && chat ? playTools(folder, chat.id, saw) : []
     const judge = tool(
       'judge_step',
       'Record your verdict on the step being checked; the run follows it (done moves on, not_yet stays, change reroutes this run or puts a fix step in front). It ends your reply: reply is what the user reads.',
@@ -590,6 +603,8 @@ export function followSetup(workflowId: string, runId: string, by: string, check
         const to = wantTo ? c.nodes.find((n) => n.id.toLowerCase() === wantTo || n.label.toLowerCase() === wantTo) : undefined
         const d = args['detour'] && typeof args['detour'] === 'object' ? (args['detour'] as Record<string, unknown>) : undefined
         const roles = listRoles()
+        const kept = saw.length ? keepShots(saw, `${runId}-${Date.now().toString(36)}`) : undefined
+        if (folder) endPlay(folder)
         const roleIds = strs(d?.['roles'])
           .map((x) => (x.toLowerCase() === 'you' ? YOU : roles.find((ro) => !ro.builtin && (ro.id === x || ro.name.toLowerCase() === x.toLowerCase()))?.id))
           .filter((x): x is string => !!x)
@@ -602,6 +617,7 @@ export function followSetup(workflowId: string, runId: string, by: string, check
             why: str(args['why'], 600),
             missing: strs(args['missing']),
             beforeNext: strs(args['before_next']),
+            ...(kept?.seen.length ? { seen: kept.seen, shots: kept.shots } : {}),
             ...(way ? { way: way.edge.id } : {}),
             ...(to ? { to: to.id } : {}),
             ...(d && str(d['label']) ? { detour: { label: str(d['label'], 80), ...(roleIds.length ? { roles: roleIds } : {}), ...(str(d['done_when']) ? { doneWhen: str(d['done_when'], 300) } : {}) } } : {})
@@ -627,6 +643,9 @@ export function followSetup(workflowId: string, runId: string, by: string, check
       }
     )
     const rules = readSettings().proofRules
+    if (playing.length) return { guide: OVERSEER_GUIDE, note: `${checkBrief(wf, run, roleNameOf, undefined, rules)}
+
+${PLAY_GUIDE}`, tools: [...playing, judge, offer, note], pictures: [] }
     return { guide: OVERSEER_GUIDE, note: checkBrief(wf, run, roleNameOf, proof ? { lines: proof.lines.slice(-12), pictures: [] } : undefined, rules), tools: [judge, offer, note], pictures: (proof?.pictures ?? []).slice(-4).map(proofPicture).filter(Boolean) }
   }
   const finished = tool(

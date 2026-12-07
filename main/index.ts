@@ -14,6 +14,7 @@ import { addIdeas, adoptIdeas, dismissIdea, linkRole, roleKit } from '@private/m
 import { activeCompanyId, combineSuggestions, createCompany, setCompanyAbout, dismissCombo, getCompany, listCompanies, removeCompany, switchCompany, labelLine, linkRoles, mergeTradeoff, noteHandoff, placeRole, renameCompany, replaceInChart, setPrefer, unlinkRoles } from '@private/main/company'
 import { addPieceFromReply } from '@private/main/kitOps'
 import { BROWSER, captureUrl, capturePage, saveMarkup, setupBrowser } from '@private/main/browser'
+import { debugPlay, endAllPlays, endPlay } from '@private/main/playHook'
 import { closeAllTerminals, closeTerminal, listTerminals, openTerminal, resizeTerminal, setTerminalEmitter, writeTerminal } from '@private/main/terminal'
 import { runIdeaSave, startProject } from '@private/main/ideaTools'
 import { debugBrowserTool, setBrowserEmitter, setBrowserState, mirrorInput, setMirrorSize, useDevPage, type BrowserTabState } from '@private/main/browserControl'
@@ -337,6 +338,9 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   // dev only: what the ChatGPT-plan service caches, in variants (2 small paid model calls each, 12 in all: ask first);
   // only: the variants to send, by name (see cacheProbe.ts)
   'debug:cacheProbe': async (only?: string[]) => (BROWSER_ONLY ? (await import('./cacheProbe')).cacheProbe(Array.isArray(only) ? only.map(String) : undefined) : null),
+  // dev only: the Overseer's play on a folder's game (actions as its play tool takes them), and ending it
+  'debug:play': (folder: string, actions: unknown) => (BROWSER_ONLY ? debugPlay(String(folder ?? ''), actions) : null),
+  'debug:playEnd': (folder: string) => void (BROWSER_ONLY && endPlay(String(folder ?? ''))),
   'debug:usageClear': () => {
     if (BROWSER_ONLY) usageLog.length = 0
   },
@@ -892,6 +896,7 @@ if (!single) {
   app.on('before-quit', () => {
     stopAllClaude()
     closeAllTerminals()
+    endAllPlays()
     void closeAllMarket()
   })
   // Plotter quits when its own window closes (above), never because hidden pages closed (the browser-only mode has

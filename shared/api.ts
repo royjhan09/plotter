@@ -182,9 +182,6 @@ export interface ChatMessage {
   event?: { guest: 'workflow' | 'claude'; kind: 'joined' | 'left' | 'started' | 'session'; chatId?: string; title?: string }
   /** A Claude Code reply in a Plotter chat: the chat that keeps its steps (its log). */
   log?: { chatId: string }
-  /** A Claude Code reply in a Plotter chat: what it ran and changed, and the pictures it looked at, kept small as proof
-   *  for the Overseer (its whole steps stay in the log). */
-  ranProof?: ClaudeCodeStep[]
   /** A Claude Code reply that could not finish the step it was given: why, and what would unblock it. */
   blocked?: string
   /** It waits on something only the user can do (an install, a key): no try is spent sending it back. */
