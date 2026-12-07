@@ -1,5 +1,4 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { keptPanelWidth, PanelEdge } from './SplitHandle'
 import { gapSize, protoGap, type Flow } from '../../shared/flow'
 import type { Prototype } from '../../shared/prototype'
 import type { ProtoFocus } from './Prototype'
@@ -123,8 +122,7 @@ export function BuildPanel(props: {
           : null
 
   return (
-    <aside className={`build ${props.full ? 'full' : ''}`} aria-label="Build" style={props.full ? undefined : keptPanelWidth('build')}>
-      {!props.full && <PanelEdge kind="build" />}
+    <aside className={`build ${props.full ? 'full' : ''}`} aria-label="Build">
       <nav className="build-steps" aria-label="Steps">
         {STEPS.map((s, i) => (
           <span key={s.id} className="build-step-wrap">

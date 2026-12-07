@@ -1,5 +1,4 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { SplitHandle } from './SplitHandle'
 import { useCamera, type Cam } from './diagram/camera'
 import { trackDrag, useDiagramKeys } from './diagram/pointer'
 import { focusAround, pickInBox } from './diagram/select'
@@ -1441,7 +1440,6 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
 
   return (
     <aside className="canvas-panel wf-panel" ref={panelRef} onClick={() => (setMenu(false), setPlans(false), setRouteMenu(false))} onKeyDown={(e) => e.key === 'Escape' && (plans || routeMenu) && (e.stopPropagation(), setPlans(false), setRouteMenu(false))}>
-      <SplitHandle kind="workflow" />
       <header className="canvas-head wf-head">
         <MapperAvatar size={22} />
         <span className="canvas-title" title={wf.goal || wf.title}>

@@ -1687,15 +1687,14 @@ body,
 .shell.side-full .pane-col {
   display: none;
 }
-.shell.side-full .pane-slot {
+.shell.side-full .pane-side {
   flex: 1 1 auto;
+  width: auto;
+  border-left: 0;
 }
-/* where a chat's diagram is drawn: on the right of the chat, under its top bar (empty, it takes no room) */
+/* where a chat's diagram is drawn: in its features column (empty, it takes no room) */
 .pane-slot {
   display: flex;
-  flex: 0 0 clamp(320px, calc(var(--slot-frac, 0.5) * 100%), calc(100% - 340px));
-  min-width: 0;
-  min-height: 0;
 }
 .pane-slot:empty {
   display: none;
@@ -8859,19 +8858,10 @@ a.recipe-by:hover {
   color: color-mix(in srgb, var(--kind, var(--ink)) 90%, var(--ink));
 }
 
-/* the column under the chat's top bar, right of the chat and its panels, that holds the browser and the terminal,
-   one above the other when both are open */
+/* the browser and the terminal in the chat's features column, one above the other when both are open */
 .side-stack {
-  /* a share of the chat's body (kept by its edge), never squeezing the chat below what can be read */
-  flex: 0 0 clamp(320px, calc(var(--browser-frac, 0.45) * 100%), calc(100% - 360px));
   display: flex;
   flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  border-left: 1px solid var(--sand);
-}
-.side-stack.terminal-only {
-  flex-basis: clamp(320px, calc(var(--terminal-frac, 0.42) * 100%), calc(100% - 360px));
 }
 /* the browser pane, beside the chats */
 .browser-pane {
@@ -15518,25 +15508,12 @@ button.todos-group-head {
 }
 
 /* ---------------------------------------------------------------- Decided: what the chat settled, beside it */
-/* under a chat's top bar: the chat with its panels, then the browser and the terminal (their column, drawn into
-   .tools-slot by the app, is laid out as the body's own) */
+/* under a chat's top bar: the chat on the left, always its full height, and its features column on the right */
 .pane-body {
   container: panebody / inline-size;
+  position: relative;
   flex: 1 1 auto;
   display: flex;
-  flex-wrap: wrap;
-  min-height: 0;
-}
-.tools-slot {
-  display: contents;
-}
-.pane-row {
-  container: panerow / inline-size;
-  position: relative;
-  flex: 1 1 0;
-  display: flex;
-  flex-wrap: wrap;
-  min-width: 0;
   min-height: 0;
 }
 .pane-col {
@@ -15547,12 +15524,9 @@ button.todos-group-head {
   min-height: 0;
 }
 .decided {
-  flex: none;
+  position: relative;
   display: flex;
   flex-direction: column;
-  width: 288px;
-  min-height: 0;
-  border-left: 1px solid var(--sand);
   background: var(--paper);
   animation: decided-in 200ms ease-out;
 }
@@ -15562,7 +15536,6 @@ button.todos-group-head {
     transform: translateX(12px);
   }
 }
-/* a narrow chat (beside a diagram): the panel floats over the chat's right edge instead of squeezing it */
 .decided-head {
   display: flex;
   align-items: center;
@@ -16029,13 +16002,9 @@ button.todos-group-head {
 
 /* ---------------------------------------------------------------- Brainstorm: the user's brain dump as clustered notes, beside the chat */
 .board {
-  flex: none;
+  position: relative;
   display: flex;
   flex-direction: column;
-  width: min(52%, 640px);
-  min-width: 320px;
-  min-height: 0;
-  border-left: 1px solid var(--sand);
   background: var(--paper);
   animation: decided-in 220ms ease-out;
 }
@@ -17655,22 +17624,11 @@ span.ts-open:hover {
 /* ── Prototype beside the chat: screens that look like they work (edit and play) ── */
 /* ── Build beside the chat: flow › prototype, one step at a time ── */
 .build {
-  flex: none;
+  position: relative;
   display: flex;
   flex-direction: column;
-  width: min(58%, 760px);
-  min-width: 420px;
-  min-height: 0;
-  border-left: 1px solid var(--sand);
   background: var(--paper);
   animation: decided-in 220ms ease-out;
-}
-.pane-row.build-full .pane-col {
-  display: none;
-}
-.build.full {
-  flex: 1 1 auto;
-  border-left: 0;
 }
 /* the steps in one quiet row: each by its own mark, filled green once made, the open one ringed */
 .build-steps {
@@ -19943,18 +19901,6 @@ input.proto-insp-label::placeholder {
   font-size: var(--type-sm);
 }
 
-/* panels in a chat's area are resized by their left edge (PanelEdge) */
-.board,
-.build,
-.decided {
-  position: relative;
-  /* a kept share never squeezes the chat below what can be read */
-  max-width: calc(100% - 360px);
-}
-.build.full {
-  width: auto !important;
-  max-width: none;
-}
 
 /* When a skill loads: a small chip on its row and its page (Always, With files, When needed) */
 .loads-chip {
@@ -20246,83 +20192,86 @@ input.proto-insp-label::placeholder {
   font-style: italic;
 }
 
-/* the rows wrap (for the narrow layout below), and a wrapping row's line is as tall as its content: each piece
-   takes the row's full height so the chat and its panels scroll inside it */
-.panes > .pane,
-.pane-body > .pane-row,
-.pane-body > .tools-slot > .side-stack,
-.pane-row > :is(.pane-col, .pane-slot, .board, .build, .decided) {
-  height: 100%;
+/* A chat's features column: right of the chat under its top bar, holding what the chat has open (its diagram,
+   brainstorm board, Build, Decided, then the browser and the terminal) one above the other, each its share of the
+   height. It takes the share of the widest kind open (each kind keeps its own, set by the column's edge), never
+   squeezing the chat below what can be read. */
+.pane-side {
+  --side-share: 0.45;
+  --side-min: 320px;
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: max(min(var(--side-min), calc(100cqw - 320px)), min(calc(var(--side-share) * 100cqw), calc(100cqw - 360px)));
+  min-height: 0;
+  border-left: 1px solid var(--sand);
+  background: var(--surface);
 }
-/* Too narrow for a panel beside the chat (a diagram, a board, Build, Decided, the browser): it goes under the chat,
-   each taking half the height, so neither is squeezed. Each kind goes when the chat (360px) and its narrowest no
-   longer fit side by side. */
-@container panerow (max-width: 579px) {
-  .pane-row:has(> .decided) > .pane-col {
-    flex: 1 0 100%;
-    height: 50%;
-  }
-  .pane-row > .decided {
-    flex: 1 0 100%;
-    width: auto !important;
-    max-width: none;
-    height: 50%;
-    border-left: 0;
-    border-top: 1px solid var(--sand);
-  }
-  .pane-row > .decided > .split-handle {
-    display: none;
-  }
+.pane-side:not(:has(> :where(.board, .build, .decided, .pane-slot:not(:empty)), > .tools-slot > :where(.side-stack))) {
+  display: none;
 }
-@container panerow (max-width: 679px) {
-  .pane-row:has(> .pane-slot:not(:empty), > .board) > .pane-col {
-    flex: 1 0 100%;
-    height: 50%;
-  }
-  .pane-row > :is(.pane-slot, .board) {
-    flex: 1 0 100%;
-    width: auto !important;
-    min-width: 0;
-    max-width: none;
-    height: 50%;
-    border-left: 0;
-    border-top: 1px solid var(--sand);
-  }
-  .pane-row > .board > .split-handle,
-  .pane-slot > * > .split-handle {
-    display: none;
-  }
+/* the widest kind open decides (later rules win) */
+.pane-side:has(> :where(.decided)) {
+  --side-share: var(--share-decided, 0.26);
+  --side-min: 240px;
 }
-@container panerow (max-width: 779px) {
-  .pane-row:has(> .build:not(.full)) > .pane-col {
-    flex: 1 0 100%;
-    height: 50%;
-  }
-  .pane-row > .build:not(.full) {
-    flex: 1 0 100%;
-    width: auto !important;
-    min-width: 0;
-    max-width: none;
-    height: 50%;
-    border-left: 0;
-    border-top: 1px solid var(--sand);
-  }
-  .pane-row > .build > .split-handle {
-    display: none;
-  }
+.pane-side:has(> :where(.tools-slot) > :where(.side-stack.terminal-only)) {
+  --side-share: var(--share-terminal, 0.42);
+  --side-min: 320px;
 }
-@container panebody (max-width: 719px) {
-  .pane-body:has(> .tools-slot > .side-stack) > .pane-row {
-    flex: 1 0 100%;
-    height: 50%;
+.pane-side:has(> :where(.tools-slot) > :where(.side-stack:not(.terminal-only))) {
+  --side-share: var(--share-browser, 0.45);
+  --side-min: 320px;
+}
+.pane-side:has(> :where(.board)) {
+  --side-share: var(--share-board, 0.5);
+  --side-min: 320px;
+}
+.pane-side:has(> :where(.pane-slot:not(:empty))) {
+  --side-share: var(--share-workflow, 0.5);
+  --side-min: 320px;
+}
+.pane-side:has(> :where(.build)) {
+  --side-share: var(--share-build, 0.58);
+  --side-min: 420px;
+}
+.tools-slot {
+  display: contents;
+}
+/* each piece takes its share of the column's height and scrolls on its own; a hairline between them */
+.pane-side > :is(.pane-slot, .board, .build, .decided),
+.pane-side > .tools-slot > .side-stack {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  box-shadow: 0 -1px 0 var(--sand);
+}
+/* Build in full screen: the chat steps aside under the same top bar */
+.pane-body:has(> .pane-side > .build.full) > .pane-col {
+  display: none;
+}
+.pane-side:has(> .build.full) {
+  flex: 1 1 auto;
+  width: auto;
+  border-left: 0;
+}
+.pane-side:has(> .build.full) > .split-handle {
+  display: none;
+}
+/* Too narrow for the chat and the column side by side: the column slides over the chat's right side at its narrowest,
+   still on the right and never under the chat, a strip of the chat always showing beside it (as Claude Code's panes do) */
+@container panebody (max-width: 639px) {
+  .shell:not(.side-full) .pane-side:not(:has(> .build.full)) {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 6;
+    width: min(calc(100cqw - 48px), var(--side-min));
+    box-shadow: -10px 0 28px rgba(0, 0, 0, 0.14);
   }
-  .pane-body > .tools-slot > .side-stack {
-    flex: 1 0 100%;
-    height: 50%;
-    border-left: 0;
-    border-top: 1px solid var(--sand);
-  }
-  .side-stack .split-handle {
+  .pane-side > .split-handle {
     display: none;
   }
 }

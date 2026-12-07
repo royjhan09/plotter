@@ -1,6 +1,6 @@
 import { useContext, useEffect, useState } from 'react'
 import { CanvasContext, PaneSideContext } from './sidePanes'
-import { SplitHandle } from './SplitHandle'
+import { CanvasEdge } from './SplitHandle'
 import type { CanvasDoc } from '../../shared/api'
 import { Markdown } from './LazyMarkdown'
 
@@ -67,7 +67,7 @@ export function CanvasPanel({ doc, onChange, onClose }: { doc: CanvasDoc; onChan
   }
   return (
     <aside className="canvas-panel">
-      <SplitHandle kind="canvas" />
+      <CanvasEdge />
       <header className="canvas-head">
         <span className="canvas-title" title={doc.title}>
           {doc.title}

@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { keptPanelWidth, PanelEdge } from './SplitHandle'
 import { byTheme, nextNoteId, type Board, type BoardNote } from '../../shared/board'
 
 /** The brainstorm board's icon: a light bulb. */
@@ -97,8 +96,7 @@ export function BoardPanel({ board, fresh, onChange, onJump, next }: { board: Bo
   const lit = hover ? new Set([hover, ...(notes.find((n) => n.id === hover)?.links ?? []), ...notes.filter((n) => n.links?.includes(hover)).map((n) => n.id)]) : null
 
   return (
-    <aside className="board" aria-label="Brainstorm board" style={keptPanelWidth('board')}>
-      <PanelEdge kind="board" />
+    <aside className="board" aria-label="Brainstorm board">
       <div className="board-head">
         <span className="board-icon">
           <BoardIcon />

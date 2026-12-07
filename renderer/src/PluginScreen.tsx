@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PluginCall, PluginInfo } from '../../shared/api'
 import { askDraft } from './draft'
-import { SplitHandle } from './SplitHandle'
 import { currentTheme } from './theme'
 
 const api = window.plotter
@@ -60,7 +59,6 @@ export function PluginScreen({ target }: { target: PluginScreenTarget }): React.
   if (!plugin?.screen) return null
   return (
     <aside className="canvas-panel plugin-screen">
-      <SplitHandle kind="workflow" />
       <header className="canvas-head">
         {plugin.icon ? <img className="plugin-screen-logo" src={plugin.icon} alt="" /> : null}
         <span className="canvas-title">{plugin.screen.title}</span>

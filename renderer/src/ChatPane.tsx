@@ -1,4 +1,5 @@
 import { Suspense, lazy, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { keptFeatureShares, SideEdge } from './SplitHandle'
 import { ROLE_TOOL_INFO, type Attachment, type Chat, type ChatKind, type ChatMessage, type BesideChat, type ClaudeChatConfig, type HandOff, type MessageModes, type Model, type Project, type ReplyEvent, type RoleEntity, type TeamAlso, type TeamSetup, type HistoryItem, type PageKind, type PluginInfo, type Sample } from '../../shared/api'
 import type { Research } from '../../shared/research'
 import { useFeatures } from './features'
@@ -184,6 +185,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const [chat, setChat] = useState<Chat | null>(null)
   // the message box's text: the box redraws on each key, this screen reads it when it needs it (draftBox.get())
   const draftBox = useMemo(makeDraftBox, [])
+  // each kind's kept share of the features column, read once (a drag sets it on the column itself)
+  const featureShares = useMemo(keptFeatureShares, [])
   const setDraft = draftBox.set
   // a seed put in the box for a new chat (sent or mapped once the chat is set up)
   const [seedTick, setSeedTick] = useState(0)
@@ -2175,10 +2178,10 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       </header>
       )}
 
-      {/* under the top bar: the chat with its panels, and the browser and the terminal beside them (drawn here by the
-          app, in the right-hand chat), so the top bar spans everything a chat has open */}
+      {/* under the top bar: the chat on the left, always its full height, and its features column on the right (its
+          diagram, board, Build, Decided, and the browser and the terminal, drawn here by the app in the right-hand
+          chat), one above the other; so the top bar spans everything a chat has open */}
       <div className="pane-body">
-      <div className={`pane-row ${decidedShown ? 'with-decided' : ''} ${boardShown ? 'with-board' : ''} ${buildShown ? 'with-build' : ''} ${buildShown && buildFull ? 'build-full' : ''}`}>
       <div className="pane-col">
       <div className="scroller" ref={scroller}>
         {p.bubble ? (
@@ -2613,7 +2616,9 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         </div>
       </div>
       </div>
-      {/* the chat's workflow diagram is drawn here (by the app), under this chat's top bar */}
+      <div className="pane-side" style={featureShares}>
+      <SideEdge />
+      {/* the chat's workflow diagram is drawn here (by the app) */}
       {!p.bubble && <div className="pane-slot" ref={(el) => setPaneSlot(p.side, el)} />}
       {boardShown && chat?.board && (
         <BoardPanel
@@ -2657,8 +2662,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           onJump={jumpTo}
         />
       )}
-      </div>
       {!p.bubble && <div className="tools-slot" ref={(el) => setPaneSlot(p.side, el, 'tools')} />}
+      </div>
       </div>
 
       {voice && (

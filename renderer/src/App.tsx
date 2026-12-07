@@ -8,7 +8,7 @@ import { CanvasContext, WorkflowContext, type WorkflowTarget } from './sidePanes
 import { PluginScreen, type PluginScreenTarget } from './PluginScreen'
 import { useFeatures } from './features'
 import { usePaneSlot } from './paneSlot'
-import { keptSideWidth } from './SplitHandle'
+import { keptCanvasWidth } from './SplitHandle'
 import { CustomizePanel, type Tab as SettingsTab } from './settingsRail'
 import { PDF_EXPORT, PdfPreview } from '@private/renderer/PdfPreview'
 import { ChatList, CompanySwitcher } from './ChatList'
@@ -319,8 +319,8 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
   useEffect(() => {
     if (!workflow) setSideFull(false)
   }, [workflow])
-  // the kept width of the panel that is open (a diagram and a document each keep their own)
-  const sideWidth = useMemo(() => keptSideWidth(workflow ? 'workflow' : 'canvas'), [!!workflow])
+  // the document canvas's kept share (a chat's diagram sits in its features column, which keeps its own)
+  const sideWidth = useMemo(() => keptCanvasWidth(), [])
   const workflowApi = useMemo(
     () => ({ open: (id: string, copyId?: string, side?: 'left' | 'right') => (setCanvas(null), setWorkflow((w) => (w?.id === id && !copyId ? w : { id, ...(copyId ? { copyId } : {}) })), keepOneRef.current(side)), close: () => setWorkflow(null), current: workflow }),
     [workflow]
@@ -1272,12 +1272,12 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
       >
         <ChatPane {...paneProps} chatId={leftId} onChatId={onLeftId} side="left" split={split} focused={!split || focus === 'left'} onFocus={() => setFocus('left')} newChat={leftNew} beside={split ? sideInfo('right') : undefined} incoming={leftIn} projects={projects} onOpenProject={setProjectOpen} onKind={onLeftKind} sendBeside={split ? (from) => setRightIn((prev) => ({ from, attach: true, n: (prev?.n ?? 0) + 1 })) : undefined} />
         {split && rightPane}
-        {/* the browser and the terminal share one column under the chat's top bar, one above the other when both are
-            open (the column stays while either is, so opening the other never reloads the one showing) */}
+        {/* the browser and the terminal go in the chat's features column, one above the other when both are open (their
+            box stays while either is, so opening the other never reloads the one showing) */}
         {((BROWSER && browserOpen) || (TERMINAL && terminalOpen)) &&
           toolsSlot &&
           createPortal(
-            <div className={`side-stack ${BROWSER && browserOpen ? '' : 'terminal-only'}`} style={keptSideWidth(BROWSER && browserOpen ? 'browser' : 'terminal')}>
+            <div className={`side-stack ${BROWSER && browserOpen ? '' : 'terminal-only'}`}>
               {BROWSER && browserOpen && (
                 <Suspense fallback={<aside className="browser-pane" />}>
                   <BrowserPane onClose={() => setBrowserOpen(false)} />
@@ -1285,7 +1285,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
               )}
               {TERMINAL && terminalOpen && (
                 <Suspense fallback={<aside className="terminal-pane" />}>
-                  <TerminalPane stacked={BROWSER && browserOpen} onClose={() => setTerminalOpen(false)} />
+                  <TerminalPane onClose={() => setTerminalOpen(false)} />
                 </Suspense>
               )}
             </div>,
