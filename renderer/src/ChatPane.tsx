@@ -1636,7 +1636,15 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     const run = fl.runRef.current
     const since = run?.at ? (run.steps[run.at]?.startedAt ?? 0) : 0
     const first = c.messages.findIndex((m) => m.at >= since)
-    return c.messages.slice(Math.max(0, (first < 0 ? c.messages.length : first) - 4)).slice(-30)
+    // making it usable for the Overseer is Plotter's business with Claude Code, not the step's work: left out
+    const made = new Set<string>()
+    c.messages.forEach((m, i) => {
+      if (!m.step?.playable) return
+      made.add(m.id)
+      const answer = c.messages.slice(i + 1).find((x) => x.speaker === 'claude')
+      if (answer) made.add(answer.id)
+    })
+    return c.messages.slice(Math.max(0, (first < 0 ? c.messages.length : first) - 4)).filter((m) => !made.has(m.id)).slice(-30)
   }
   /**
    * The Overseer checks the step being followed (one turn as itself, told what done looks like): after "I think it's
