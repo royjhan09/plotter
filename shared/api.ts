@@ -54,7 +54,7 @@ export interface ToolRun {
   switch?: { from: string; to: string }
 }
 
-/** A chat's playable sample: one page of HTML shown in the Build panel's Prototype step (main/sample.ts). */
+/** A chat's playable sample: one page of HTML shown in the Build panel's Screens (main/sample.ts). */
 export interface Sample {
   chatId: string
   title: string
@@ -1953,7 +1953,7 @@ export interface PlotterApi {
     remove: (id: string) => Promise<void>
     onChanged: (listener: () => void) => () => void
   }
-  /** Research before building (shared/research.ts): the first step of a chat's Build panel. */
+  /** Research before building (shared/research.ts): the Research tab of a chat's brainstorm. */
   research: {
     forChat: (chatId: string) => Promise<Research | null>
     pick: (id: string, ideaId: string, pick: IdeaPick) => Promise<Research | null>
@@ -1964,7 +1964,7 @@ export interface PlotterApi {
     removeRef: (id: string, refId: string) => Promise<Research | null>
     onChanged: (listener: (e: { id: string; chatId: string }) => void) => () => void
   }
-  /** A chat's playable sample (one page), shown in the Build panel's Prototype step. */
+  /** A chat's playable sample (one page), shown in the Build panel's Screens. */
   sample: {
     get: (chatId: string) => Promise<Sample | null>
     onChanged: (listener: (e: { chatId: string }) => void) => () => void

@@ -8,7 +8,7 @@ import { RailIcon, ThemeButton } from './RailIcon'
 import type { Theme } from './theme'
 import { ClaudeBuddy } from './ClaudeBuddy'
 import { MapperAvatar } from './mapper'
-import { BoardIcon } from './Board'
+import { BoardIcon } from './boardIcons'
 import { BuildIcon } from './Build'
 import { CLAUDE_CODE } from '@private/renderer/ClaudeCode'
 import { BROWSER, BrowserIcon } from '@private/renderer/browserLink'
@@ -84,7 +84,7 @@ export function TopBar(p: {
   const rowsOf = async (kind: FeatureKind): Promise<FeatureRow[]> => {
     if (!projectId && !here) return []
     const where = projectId ? { projectId } : { chatId: here! }
-    if (kind === 'board') return boardRows(p.chats, projectId, here)
+    if (kind === 'board') return boardRows(p.chats, projectId, here, await api.build.list(where).catch(() => []))
     if (kind === 'workflow') return workflowRows(await api.workflow.list(where).catch(() => []), here)
     return buildRows(await api.build.list(where).catch(() => []), p.chats, here)
   }

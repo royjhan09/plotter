@@ -29,8 +29,8 @@ import { applyDecided, decidedIn, routeDecided, type DecidedScope, type Decision
 import { DecidedStrip } from './Decided'
 import { applyBoard, boardIn, type Board } from '../../shared/board'
 import { BUILD_ASK, BuildPanel, type BuildStep } from './Build'
-import { FEATURE_ASKED, PANE_ASKED, takeFeature, type PaneAsk } from './featureOpen'
-import { BoardPanel } from './Board'
+import { FEATURE_ASKED, PANE_ASKED, takeFeature, type BrainTab, type PaneAsk } from './featureOpen'
+import { ResearchIcon } from './boardIcons'
 import { useFeatureSlot } from './paneSlot'
 import { makeDraftBox, onDraft, takeDraft, useDraftValue } from './draft'
 import { onClaudeProgress, withLive } from './ccLive'
@@ -42,6 +42,8 @@ const SHOW_MORE = 30
 const NextStep = lazy(() => import('./Follow').then((m) => ({ default: m.NextStep })))
 const FollowOffers = lazy(() => import('./Follow').then((m) => ({ default: m.FollowOffers })))
 /** What Claude Code asked for and still needs setting up: only in a Claude Code chat in a project. */
+const BoardPanel = lazy(() => import('./Board').then((m) => ({ default: m.BoardPanel })))
+const ResearchPanel = lazy(() => import('./Research').then((m) => ({ default: m.ResearchPanel })))
 const AskedTools = lazy(() => import('@private/renderer/GameTools').then((m) => ({ default: m.AskedTools })))
 
 const api = window.plotter
@@ -709,8 +711,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
 
   // The chat follows a reply to the bottom only while the user is there: scrolling up to read stops it (the reply keeps
   // coming below, with a ↓ button to go back down); back at the bottom, or on sending, it follows again
-  // in the features column, one feature at a time (the app keeps which, for one chat): the brainstorm board, or the Build
-  // panel (research › flow › prototype, one step shown at a time), which opens at the step Plotter just drew or changed
+  // in the features column, one feature at a time (the app keeps which, for one chat): the brainstorm (its notes and its
+  // research, a tab each), or Build (the map or the screens), which opens where Plotter just drew or changed something
   const featureKey = chat?.id ?? `new:${p.side}`
   const featureKeyRef = useRef(featureKey)
   featureKeyRef.current = featureKey
@@ -721,9 +723,10 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const [buildFull, setBuildFull] = useState(false)
   const [flowIds, setFlowIds] = useState<string[]>([])
   const [protoIds, setProtoIds] = useState<string[]>([])
-  // the chat's playable sample (one page), shown in the Prototype step, and its research board (the first step)
+  // the chat's playable sample (one page), shown in Screens, and its research (the brainstorm's second tab)
   const [sample, setSample] = useState<Sample | null>(null)
   const [researchBoard, setResearchBoard] = useState<Research | null>(null)
+  const [brainTab, setBrainTab] = useState<BrainTab>('notes')
   const buildChat = chat?.id
   useEffect(() => {
     setBuildFull(false)
@@ -765,9 +768,9 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       if (!buildChat || e.chatId !== buildChat) return
       void api.research.forChat(buildChat).then((r) => {
         setResearchBoard((was) => {
-          // a reply kept or wrote something: the board opens; a pick by hand only refreshes it
+          // a reply kept or wrote something: the brainstorm opens on its research; a pick by hand only refreshes it
           if (r && (!was || r.refs.length !== was.refs.length || JSON.stringify(r.why) !== JSON.stringify(was.why) || r.assets.length + r.team.length !== was.assets.length + was.team.length || r.ideas.length !== was.ideas.length)) {
-            showBuild('research')
+            showBoard('research')
           }
           return r
         })
@@ -783,7 +786,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     // a card in the chat (Prototype: …, Flow: …, Sample: …) opens its step
     const openProto = (): void => showBuild('prototype')
     const openFlow = (): void => showBuild('flow')
-    const openResearch = (): void => showBuild('research')
+    const openResearch = (): void => showBoard('research')
     window.addEventListener('plotter-open-prototype', openProto)
     window.addEventListener('plotter-open-flow', openFlow)
     window.addEventListener('plotter-open-research', openResearch)
@@ -797,19 +800,27 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       window.removeEventListener('plotter-open-research', openResearch)
     }
   }, [buildChat])
+  const researchRef = useRef(researchBoard)
+  researchRef.current = researchBoard
   const mine = !p.bubble && !isClaude && p.feature?.key === featureKey
+  const researchPicked = !!researchBoard?.ideas.some((i) => i.pick === 'take')
   const buildShown = mine && p.feature?.kind === 'build' && buildStep !== null
-  const boardShown = mine && p.feature?.kind === 'board' && !!chat?.board
+  const boardShown = mine && p.feature?.kind === 'board' && (!!chat?.board || !!researchBoard)
+  /** The brainstorm opens on a tab in the features column (in place of what was there). */
+  function showBoard(tab: BrainTab): void {
+    setBrainTab(tab)
+    onFeatureRef.current?.({ kind: 'board', key: featureKeyRef.current })
+  }
   /** Build opens at a step in the features column (in place of what was there). */
   function showBuild(step: BuildStep): void {
     setBuildStep(step)
     onFeatureRef.current?.({ kind: 'build', key: featureKeyRef.current })
   }
-  /** Where Build opens when asked without a step: the prototype once there is one (or a sample), else the flow, else research. */
+  /** Where Build opens when asked without a mode: the screens once there are some (or a sample), else the map. */
   const bestStep = async (id: string | undefined): Promise<BuildStep> => {
-    if (!id) return 'research'
-    const [protos, flows, s] = await Promise.all([api.prototype.list(id).catch(() => []), api.flow.list(id).catch(() => []), api.sample.get(id).catch(() => null)])
-    return protos.length || s ? 'prototype' : flows.length ? 'flow' : 'research'
+    if (!id) return 'flow'
+    const [protos, s] = await Promise.all([api.prototype.list(id).catch(() => []), api.sample.get(id).catch(() => null)])
+    return protos.length || s ? 'prototype' : 'flow'
   }
   // a new chat that got its id (a brainstorm or a blank prototype started it) keeps its feature open
   useEffect(() => {
@@ -827,7 +838,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       if (ids.length) workflow.open(ids[ids.length - 1]!)
       else void callIn(undefined, undefined, true) // opened from the top bar: the mapper waits for the user's first message
     } else if (ask.kind === 'board') {
-      if (chatRef.current?.board) onFeatureRef.current?.({ kind: 'board', key: featureKey })
+      if (chatRef.current?.board || researchRef.current) showBoard(ask.tab ?? (chatRef.current?.board?.notes.length || !researchRef.current ? 'notes' : 'research'))
       else void startBrainstorm()
     } else if (ask.step) showBuild(ask.step)
     else void bestStep(chatRef.current?.id).then(showBuild)
@@ -881,7 +892,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   /** Brainstorm: the board opens beside the chat (a new chat when there is none) and the user's messages go on it. */
   const startBrainstorm = async (): Promise<void> => {
     if (isClaude) return
-    onFeatureRef.current?.({ kind: 'board', key: featureKeyRef.current })
+    showBoard('notes')
     const cur = chatRef.current
     if (cur) return setBoard({ notes: cur.board?.notes ?? [], on: true })
     await freshChat('Brainstorm', { board: { on: true, notes: [] } })
@@ -2550,20 +2561,44 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           )}
         </div>
       </div>
-      {boardShown && chat?.board && featureSlot && createPortal(
-        <BoardPanel
-          board={chat.board}
-          fresh={freshNotes}
-          onChange={setBoard}
-          onJump={jumpTo}
-          next={
-            flowIds[0]
-              ? { label: 'Open the flow', onAct: () => showBuild('flow') }
-              : chat.board.notes.length >= 3
-                ? { label: 'Map a flow from this', onAct: () => askBuild(BUILD_ASK.flow(true)), busy: !!pending }
-                : undefined
-          }
-        />,
+      {boardShown && chat && featureSlot && createPortal(
+        <Suspense fallback={<aside className="board" />}>
+          <BoardPanel
+            board={chat.board ?? { notes: [], on: false }}
+            fresh={freshNotes}
+            onChange={setBoard}
+            onJump={jumpTo}
+            tab={brainTab}
+            onTab={setBrainTab}
+            research={{
+              count: researchBoard?.refs.length ?? 0,
+              view: researchBoard ? (
+                <Suspense fallback={<div className="research" />}>
+                  <ResearchPanel research={researchBoard} />
+                </Suspense>
+              ) : (
+                <div className="build-empty">
+                  <span className="build-empty-icon">
+                    <ResearchIcon />
+                  </span>
+                  <b>Research</b>
+                  <button className="build-next" disabled={!!pending} onClick={() => askBuild(BUILD_ASK.research)}>
+                    {pending ? 'Working…' : 'Research it'}
+                  </button>
+                </div>
+              )
+            }}
+            next={
+              flowIds[0]
+                ? { label: 'Open the map', onAct: () => showBuild('flow') }
+                : brainTab === 'research' && researchBoard && (researchPicked || Object.values(researchBoard.why).some((x) => x?.length))
+                  ? { label: researchPicked ? 'Map a flow from the ideas picked' : 'Map a flow from this', onAct: () => askBuild(BUILD_ASK.fromResearch), busy: !!pending }
+                  : brainTab === 'notes' && (chat.board?.notes.length ?? 0) >= 3
+                    ? { label: 'Map a flow from this', onAct: () => askBuild(BUILD_ASK.flow(true)), busy: !!pending }
+                    : undefined
+            }
+          />
+        </Suspense>,
         featureSlot
       )}
       {buildShown && buildStep && featureSlot && createPortal(
@@ -2571,6 +2606,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           step={buildStep}
           onStep={setBuildStep}
           hasNotes={!!chat?.board?.notes.length}
+          hasPicks={researchPicked}
           flowId={flowIds[0] ?? null}
           protoId={protoIds[0] ?? null}
           onAsk={askBuild}
@@ -2580,7 +2616,6 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           onFull={setBuildFull}
           toast={toast}
           sample={sample}
-          research={researchBoard}
           {...(!isClaude && !team && CLAUDE_CODE ? { onBuildReal: () => void callCoder(BUILD_ASK.real) } : {})}
         />,
         featureSlot

@@ -157,7 +157,7 @@ export function compactFlow(f: Flow): string {
 // ── layout: screens in rows top to bottom (each a step further from the start), branches side by side ──
 
 export const CARD_W = 168
-export const CARD_H = 112
+export const CARD_H = 192
 const GAP_X = 56
 const GAP_Y = 84
 

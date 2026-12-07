@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ASSET_KINDS, type Asset, type AssetKind } from '../../shared/assets'
-import { AssetTile, clean, crisp, useAiFind, useAssetImport, useAssetMake } from './AssetLibrary'
+import { crisp } from './protoShape'
+import { AssetTile, clean, useAiFind, useAssetImport, useAssetMake } from './AssetLibrary'
 import { ASSET_LOOK, HueTab, hueStyle } from './hue'
 import { playAsset } from './sfx'
 import './assetLibrary.css'

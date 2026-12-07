@@ -9,7 +9,7 @@ import type { Sample } from '../shared/api'
 
 /**
  * A chat's playable sample: one page of HTML (as a ```ui block would be) that shows what is being made, kept beside
- * the chat in the Build panel's Prototype step, never in a reply. One per chat: a new one replaces it.
+ * the chat in the Build panel's Screens, never in a reply. One per chat: a new one replaces it.
  * Stored as userData/samples/<chatId>.html (the page itself, which Claude Code reads to build the real thing) and
  * <chatId>.json (its name and time).
  */

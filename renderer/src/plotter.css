@@ -16129,14 +16129,47 @@ button.todos-group-head {
   font-size: var(--role-name);
   font-weight: var(--role-name-weight);
 }
-.board-n {
-  padding: 0 7px;
+/* Notes | Research: a brainstorm's two tabs, each with its count */
+.board-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--cream);
+}
+.board-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--type-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.board-tabs button:hover {
+  color: var(--ink);
+}
+.board-tabs button.on {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+.board-tabs small {
+  padding: 0 6px;
   border-radius: 999px;
   background: color-mix(in srgb, #f59f00 16%, transparent);
   color: #a36200;
   font-size: var(--type-2xs);
   font-weight: 700;
-  line-height: 18px;
+  line-height: 16px;
 }
 .board-switch {
   display: inline-flex;
@@ -17804,35 +17837,31 @@ span.ts-open:hover {
   flex-direction: column;
   background: var(--paper);
 }
-/* the steps in one quiet row: each by its own mark, filled green once made, the open one ringed */
-.build-steps {
+/* its two modes in one quiet row, as a design tool's grid and single view: Map (every screen) and Screens (one at a
+   time), a segmented switch with each mode's icon and count */
+.build-modes {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 8px;
   padding: 8px 10px;
   border-bottom: 1px solid var(--sand);
-  overflow-x: auto;
-  scrollbar-width: none;
 }
-.build-step-wrap {
+.build-mode {
   display: inline-flex;
-  align-items: center;
   gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--cream);
 }
-.build-sep {
-  font-style: normal;
-  color: var(--placeholder);
-  padding: 0 2px;
-}
-.build-step {
+.build-mode button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 30px;
-  padding: 0 10px 0 5px;
+  height: 28px;
+  padding: 0 10px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 8px;
   background: none;
   color: var(--muted);
   font: inherit;
@@ -17840,33 +17869,17 @@ span.ts-open:hover {
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
 }
-.build-step:hover {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
+.build-mode button:hover {
   color: var(--ink);
 }
-.build-step.on {
-  background: color-mix(in srgb, var(--orange) 12%, var(--surface));
+.build-mode button.on {
+  background: var(--surface);
   color: var(--ink);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
-.build-mark {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 1.5px solid color-mix(in srgb, var(--ink) 25%, transparent);
-}
-.build-step.done .build-mark {
-  border-color: var(--leaf);
-  background: var(--leaf);
-  color: #fff;
-}
-.build-step.on .build-mark {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--orange) 30%, transparent);
-}
-.build-step small {
+.build-mode small {
   font-size: var(--type-2xs);
   font-weight: 600;
   color: var(--muted);
@@ -18804,9 +18817,11 @@ span.ts-open:hover {
     opacity: 0;
   }
 }
+/* pointed at, a card lifts and lights: an accent edge, so what a click would pick is plain */
 .flow-card:hover {
   translate: 0 -2px;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.1);
+  border-color: color-mix(in srgb, var(--orange) 55%, var(--sand));
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.1), 0 0 0 1px color-mix(in srgb, var(--orange) 30%, transparent);
 }
 .flow-card.sel {
   border-color: var(--orange);
@@ -18883,7 +18898,7 @@ span.ts-open:hover {
   cursor: pointer;
   transition: box-shadow 0.15s, scale 0.15s;
 }
-.flow-mini-open .flow-mini {
+.flow-mini-open .screen-thumb {
   flex: none;
   height: 100%;
 }
@@ -18953,297 +18968,9 @@ span.ts-open:hover {
 }
 /* a screen's details beside it: its picture (opens the prototype), its name and words as plain text that can be typed
    into, its kind, then what is on it (chips), what can happen (icon lines) and its ways (→ out, ← in) */
-.flow-editor.flow-details {
-  width: 272px;
-  gap: 8px;
-  padding: 10px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.flow-details > * {
-  flex: none;
-}
 /* the grip along the card's top: drag it to move the card */
-.flow-details-grip {
-  position: sticky;
-  top: -10px;
-  z-index: 2;
-  height: 26px;
-  margin: -10px -10px -4px;
-  background: var(--surface);
-  cursor: grab;
-  touch-action: none;
-}
-.flow-details-grip::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 11px;
-  width: 32px;
-  height: 4px;
-  translate: -50% 0;
-  border-radius: 99px;
-  background: var(--sand-strong);
-  transition: background 0.15s;
-}
-.flow-details-grip:hover::before {
-  background: var(--muted);
-}
-.flow-details-grip:active {
-  cursor: grabbing;
-}
-.flow-details-x {
-  position: absolute;
-  top: 3px;
-  right: 4px;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: 7px;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-}
-.flow-details-x:hover {
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
-  color: var(--ink);
-}
-.flow-details-shot {
-  position: relative;
-  display: flex;
-  justify-content: center;
-  height: 112px;
-  padding: 0;
-  border: 0;
-  border-radius: 10px;
-  background: var(--cream);
-  overflow: hidden;
-  cursor: pointer;
-}
-.flow-details-shot .flow-mini {
-  flex: none;
-  height: 100%;
-  border-radius: 0;
-}
-.flow-details-shot span {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px 8px 3px 10px;
-  border-radius: 99px;
-  background: var(--orange);
-  color: #fff;
-  font-size: var(--type-xs);
-  font-weight: 600;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
-  transition: scale 0.15s;
-}
-.flow-details-shot:hover span {
-  scale: 1.06;
-}
 /* the name and words read as text; a field shows only when pointed at or typed into */
-.flow-editor input.flow-details-name,
-.flow-editor textarea.flow-details-note {
-  padding: 3px 6px;
-  margin: 0 -6px;
-  width: calc(100% + 12px);
-  border-color: transparent;
-  background: none;
-}
-.flow-editor input.flow-details-name {
-  font-size: var(--role-item-title);
-  font-weight: var(--role-item-title-weight, 600);
-}
-.flow-editor textarea.flow-details-note {
-  color: var(--muted);
-  font-size: var(--type-sm);
-}
-.flow-editor input.flow-details-name:hover,
-.flow-editor textarea.flow-details-note:hover {
-  border-color: var(--sand);
-}
-.flow-editor input.flow-details-name:focus,
-.flow-editor textarea.flow-details-note:focus {
-  border-color: var(--orange);
-  background: var(--surface);
-}
 /* the one choice about a card's kind: a screen, or something that happens between screens */
-.flow-details-noscreen {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 6px;
-  margin: 0 -6px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--ink);
-  font: inherit;
-  font-size: var(--type-sm);
-  cursor: pointer;
-}
-.flow-details-noscreen:hover {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
-}
-.flow-details-noscreen svg {
-  flex: none;
-  color: var(--muted);
-}
-.flow-details-noscreen i {
-  position: relative;
-  margin-left: auto;
-  width: 30px;
-  height: 18px;
-  border-radius: 99px;
-  background: color-mix(in srgb, var(--ink) 18%, transparent);
-  transition: background 0.15s;
-}
-.flow-details-noscreen i::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
-  transition: translate 0.15s;
-}
-.flow-details-noscreen[aria-checked='true'] i {
-  background: var(--leaf);
-}
-.flow-details-noscreen[aria-checked='true'] i::after {
-  translate: 12px 0;
-}
-.flow-details section {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding-top: 8px;
-  border-top: 1px solid var(--sand);
-}
-.flow-details h5 {
-  margin: 0 0 3px;
-  color: var(--muted);
-  font-size: var(--type-2xs);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-.flow-details-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.flow-details-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 100%;
-  padding: 2px 8px 2px 6px;
-  border-radius: 99px;
-  background: var(--cream);
-  color: var(--ink);
-  font-size: var(--type-xs);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.flow-details-chip svg {
-  flex: none;
-  color: var(--muted);
-}
-.flow-details-chip b {
-  color: var(--muted);
-  font-weight: 600;
-}
-.flow-details-fact {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  color: var(--ink);
-  font-size: var(--type-xs);
-}
-.flow-details-fact svg {
-  flex: none;
-  padding: 3px;
-  border-radius: 6px;
-  box-sizing: content-box;
-  color: var(--muted);
-  background: var(--cream);
-}
-.flow-details-fact.f-collect svg {
-  color: #b7791f;
-  background: #fdf3e3;
-}
-.flow-details-fact.f-hazard svg,
-.flow-details-fact.f-health svg {
-  color: var(--bad);
-  background: color-mix(in srgb, var(--bad) 10%, var(--surface));
-}
-.flow-details-fact.f-goal svg {
-  color: var(--leaf);
-  background: color-mix(in srgb, var(--leaf) 12%, var(--surface));
-}
-.flow-details-way {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 4px 6px;
-  margin: 0 -6px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--ink);
-  font: inherit;
-  font-size: var(--type-xs);
-  text-align: left;
-  cursor: pointer;
-}
-.flow-details-way:hover {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
-}
-.flow-details-way svg {
-  flex: none;
-  color: var(--orange);
-}
-.flow-details-way.in svg {
-  color: var(--muted);
-}
-.flow-details-way b {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 600;
-}
-.flow-details-way.in b {
-  font-weight: 500;
-  color: var(--muted);
-}
-.flow-details-way i {
-  flex: none;
-  max-width: 50%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 0 7px;
-  border: 1px solid var(--sand);
-  border-radius: 99px;
-  background: var(--surface);
-  font-style: normal;
-  font-weight: 500;
-}
 /* no room below: it opens above what it belongs to */
 .flow-editor.up {
   translate: 0 -100%;
@@ -19315,19 +19042,114 @@ span.ts-open:hover {
   pointer-events: stroke;
   cursor: pointer;
 }
-/* the prototype's screen in miniature, once it is built */
-.flow-mini {
-  position: relative;
+/* a card with no screen drawn yet: what it is for as a line icon on a soft tile (help, settings, a level…), its words beside */
+.flow-purpose-wrap {
   flex: 1;
   min-height: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.flow-purpose {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--orange) 10%, var(--surface));
+  color: color-mix(in srgb, var(--orange) 80%, var(--ink));
+}
+.flow-card.k-step .flow-purpose {
+  background: var(--surface);
+  color: var(--muted);
+}
+.flow-purpose-wrap .flow-note {
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
+  -webkit-line-clamp: 4;
+}
+/* the picked card's strip, just above it at its own size: its name typed in place, Open, No screen */
+.flow-strip {
+  position: absolute;
+  left: 0;
+  top: -6px;
+  z-index: 6;
+  transform-origin: 0 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  white-space: nowrap;
+}
+.flow-strip-name {
+  width: 140px;
+  height: 26px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+  outline: none;
+  transition: border-color 0.15s;
+}
+.flow-strip-name:hover {
+  border-color: var(--sand);
+}
+.flow-strip-name:focus {
+  border-color: var(--orange);
+}
+.flow-strip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--cream);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-xs);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.flow-strip-btn:hover {
+  background: color-mix(in srgb, var(--orange) 14%, var(--surface));
+}
+.flow-strip-btn.on {
+  background: var(--ink);
+  color: var(--surface);
+}
+/* a screen as it really is, drawn small and still (a card on the map, a row in the screen picker): its pieces scale
+   with the box, labels too (they are sized from it) */
+.screen-thumb {
+  position: relative;
+  display: block;
+  container-type: size;
   max-width: 100%;
   align-self: center;
   border-radius: 7px;
   overflow: hidden;
+  background-size: cover;
+  background-position: center;
+  pointer-events: none;
 }
-.flow-mini i {
+.screen-thumb-el {
   position: absolute;
-  border-radius: 2px;
+  display: flex;
+}
+.screen-thumb-el .pt-shape {
+  flex: 1;
 }
 /* the handle to drag a way out of a screen, at its bottom edge */
 .flow-handle {
@@ -19391,24 +19213,6 @@ span.ts-open:hover {
   padding: 8px 10px;
   border-bottom: 1px solid var(--sand);
   min-width: 0;
-}
-.proto-title {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: var(--role-name);
-  font-weight: var(--role-name-weight);
-  color: var(--ink);
-  padding: 4px 6px;
-  border-radius: 8px;
-  text-overflow: ellipsis;
-}
-.proto-title:hover,
-.proto-title:focus {
-  background: var(--cream);
-  outline: none;
 }
 .proto-mode {
   display: inline-flex;
@@ -19653,39 +19457,44 @@ span.ts-open:hover {
   grid-template-columns: 1fr;
   min-height: 0;
 }
-/* under the screen: back, its name and place (3 / 7), on; the screens themselves are made on the flow */
-.proto-nav {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 44px;
-  border-top: 1px solid var(--sand);
-}
-.proto-nav-name {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
+/* the screen on show by name, in the head; its menu lists every screen with its picture */
+.proto-pick {
+  position: relative;
+  flex: 1;
   min-width: 0;
-  max-width: 60%;
 }
-.proto-nav-name b {
+.proto-pick-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.proto-pick-btn:hover,
+.proto-pick-btn.on {
+  background: var(--cream);
+}
+.proto-pick-btn b {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--role-name);
   font-weight: var(--role-name-weight);
 }
-.proto-nav-name small {
+.proto-pick-btn svg {
   flex: none;
   color: var(--muted);
-  font-size: var(--type-xs);
-  font-variant-numeric: tabular-nums;
 }
-.proto-nav-name i {
+.proto-start {
   flex: none;
-  align-self: center;
   padding: 1px 7px;
   border-radius: 99px;
   background: var(--leaf);
@@ -19694,28 +19503,107 @@ span.ts-open:hover {
   font-size: var(--type-2xs);
   font-weight: 600;
 }
+.proto-pick-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  bottom: auto;
+  left: 0;
+  z-index: 30;
+  width: 260px;
+  max-height: min(420px, 70vh);
+  overflow-y: auto;
+}
+.proto-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+.proto-pick-row .screen-thumb {
+  flex: none;
+  height: 40px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+.proto-pick-row span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.proto-pick-row.on {
+  background: color-mix(in srgb, var(--orange) 10%, var(--surface));
+}
 .proto-main {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
 }
-/* the bar over the screen (the + row, or the picked element's settings): one fixed height, so the screen under it
-   never moves; what does not fit scrolls sideways */
+/* the tools float over the foot of the screen: folded, a small Tools handle; unfolded, the + row; a piece picked, its
+   settings. One row at one height, as wide as it needs up to the panel's width (what does not fit scrolls sideways) */
+.proto-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  z-index: 6;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 20px);
+}
+.proto-dock-handle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-sm);
+  font-weight: 600;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.proto-dock-handle:hover {
+  border-color: color-mix(in srgb, var(--orange) 55%, var(--line));
+}
+.proto-dock .proto-setup {
+  flex: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+}
 .proto-add,
 .proto-insp {
-  flex: none;
   box-sizing: border-box;
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   gap: 4px;
+  min-width: 0;
   height: 44px;
-  padding: 0 10px;
+  padding: 0 6px 0 10px;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
-  border-bottom: 1px solid var(--sand);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+  animation: dock-in 0.15s ease-out;
+}
+@keyframes dock-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
 }
 .proto-add .kind-chip {
   flex: none;
@@ -19739,7 +19627,7 @@ span.ts-open:hover {
   min-height: 0;
   display: grid;
   place-items: center;
-  padding: 16px;
+  padding: 16px 16px 56px;
   overflow: hidden;
   background: color-mix(in srgb, var(--cream) 60%, var(--paper));
 }
@@ -19812,6 +19700,12 @@ span.ts-open:hover {
   position: absolute;
   box-sizing: border-box;
   cursor: grab;
+}
+/* pointed at while editing, a piece lights with a soft accent outline, so what a click would pick is plain */
+.proto-stage:not(.playing) .proto-el:not(.sel):hover {
+  outline: 2px solid color-mix(in srgb, var(--orange) 55%, transparent);
+  outline-offset: 1px;
+  border-radius: 3px;
 }
 /* the picked element stays where it is in the order; its outline is drawn over everything (.proto-sel) */
 .proto-el.typing {

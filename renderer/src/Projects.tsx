@@ -14,7 +14,8 @@ import { addTyped, DecidedAdd, DecidedGroups } from './Decided'
 import type { Decision } from '../../shared/decisions'
 import type { WorkflowSummary } from '../../shared/workflow'
 import type { BuildItem } from '../../shared/api'
-import { FlowIcon, PrototypeIcon, ResearchIcon } from './Build'
+import { FlowIcon, PrototypeIcon } from './Build'
+import { ResearchIcon } from './boardIcons'
 import { HueTab, LOOK, Tile, type Look } from './hue'
 
 const api = window.plotter
@@ -604,7 +605,7 @@ function BuildList({ projectId, chats, onOpen, onBuild }: { projectId: string; c
     <>
       <div className="project-section-head">
         <h3>
-          Research, flows and prototypes {!!items?.length && <span className="co-count">{items.length}</span>}
+          Research and builds {!!items?.length && <span className="co-count">{items.length}</span>}
         </h3>
         {onBuild && (
           <div className="project-new">
@@ -628,7 +629,7 @@ function BuildList({ projectId, chats, onOpen, onBuild }: { projectId: string; c
                 <span className="project-chat-title">
                   {i.title}
                   <small className="build-row-meta">
-                    {i.kind === 'research' ? `Research · ${i.screens} reference${i.screens === 1 ? '' : 's'}` : `${i.kind === 'flow' ? 'Flow' : 'Prototype'} · ${i.screens} screen${i.screens === 1 ? '' : 's'}`}
+                    {i.kind === 'research' ? `Research · ${i.screens} reference${i.screens === 1 ? '' : 's'}` : `${i.kind === 'flow' ? 'Map' : 'Screens'} · ${i.screens} screen${i.screens === 1 ? '' : 's'}`}
                     {chat ? ` · ${chat.title}` : ''}
                   </small>
                 </span>

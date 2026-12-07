@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { makeGame, resizeGame, settled, stepGame, type Game } from '../../shared/protoGame'
 import { SaveButton, VersionsButton } from './Versions'
-import { ASSET_DRAG, AssetsPanel, crisp } from './AssetLibrary'
+import { ASSET_DRAG, AssetsPanel } from './AssetLibrary'
+import { DEFAULT_ROLE, look, pickupsOf, ScreenThumb, Shape } from './protoShape'
 import { FinishPanel } from './FinishPanel'
 import { playAsset, playMusic, playSynth } from './sfx'
 import { DEFAULT_SOUND, GAME_MOMENTS, type Asset, type AssetDraft, type AssetKind, type SoundOn } from '../../shared/assets'
-import { applyProtoOps, finishingPass, gridOf, labelFont,DEVICE_RATIO, JOBS, normRot, type Job, protoSum, type ProtoVersions, DEVICES, type Device, type ElementKind, type Motion, type ProtoElement, type ProtoOp, type ProtoScreen, type Prototype, type Role, type SetUpResult } from '../../shared/prototype'
+import { applyProtoOps, finishingPass, labelFont, DEVICE_RATIO, JOBS, normRot, type Job, protoSum, type ProtoVersions, DEVICES, type Device, type ElementKind, type Motion, type ProtoElement, type ProtoOp, type ProtoScreen, type Prototype, type Role, type SetUpResult } from '../../shared/prototype'
 
 /**
  * A prototype beside the chat: screens that look like they work. Edit: drag, resize and retype elements, add screens,
@@ -17,7 +18,6 @@ import { applyProtoOps, finishingPass, gridOf, labelFont,DEVICE_RATIO, JOBS, nor
 const api = window.plotter
 const clean = (e: unknown): string => (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
-const DEFAULT_ROLE: Record<ElementKind, Role> = { box: 'card', text: 'text', button: 'cta', image: 'card', player: 'cta', counter: 'text', bar: 'cta' }
 /** When a piece's sound plays, in words. */
 const SOUND_WHEN: Record<SoundOn, string> = { pickup: 'when it is collected', hurt: 'when it hurts', click: 'when it is clicked', win: 'when the level is won', lose: 'when the level is lost', jump: 'when the player jumps', appear: 'when its screen appears' }
 const KIND_NAME: Record<ElementKind, string> = { box: 'Box', text: 'Text', button: 'Button', image: 'Picture', player: 'Player', counter: 'Counter', bar: 'Bar' }
@@ -26,21 +26,6 @@ const MOTION_NAME: Record<Motion, string> = { none: 'Still', pulse: 'Pulse', flo
 const MOTION_CLASS: Record<Motion, string> = { none: '', pulse: 'pm-pulse', float: 'pm-float', spin: 'pm-spin', blink: 'pm-blink', shake: 'pm-shake', 'slide-in': 'pm-slide-in', 'fade-in': 'pm-fade-in', patrol: 'pm-patrol' }
 const ROLE_NAME: Record<Role, string> = { hero: 'Hero', card: 'Card', cta: 'Main action', text: 'Text', muted: 'Muted', danger: 'Danger' }
 
-/** An element's colours from the palette (bg, surface, accent, text, muted). */
-function look(e: ProtoElement, pal: Prototype['palette']): React.CSSProperties {
-  const [, surface, accent, text, muted] = pal
-  const role = e.role ?? DEFAULT_ROLE[e.kind]
-  if (e.kind === 'bar') return { background: `color-mix(in srgb, ${muted} 35%, transparent)` }
-  if (role === 'cta') return { background: accent, color: '#fff' }
-  if (role === 'hero') return { background: `color-mix(in srgb, ${accent} 16%, ${surface})`, color: text, fontWeight: 700 }
-  if (role === 'card') return { background: surface, color: text, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${muted} 45%, transparent)` }
-  if (role === 'danger') return { background: '#d9302c', color: '#fff' }
-  if (role === 'muted') return { color: muted }
-  return { color: text }
-}
-
-/** How many pickups a screen has (a counter of pickups shows "3 / 8"). */
-const pickupsOf = (s: ProtoScreen): number => s.elements.filter((e) => e.job === 'pickup').length
 /** A game job's name and the small mark that shows it on the element while editing. */
 const JOB_NAME: Record<Job, string> = { solid: 'Solid: stood on, bumped into', pickup: 'Pickup: collected when touched', hazard: 'Hazard: hurts when touched', goal: 'Goal: touched to win' }
 const JOB_MARK: Record<Job, string> = { solid: '▦', pickup: '●', hazard: '✕', goal: '⚑' }
@@ -118,44 +103,6 @@ function dragTo(el: ProtoElement, how: Handle, from: { x: number; y: number }, t
   return { ...at, x: pct(ncx - w / 2, W), y: pct(ncy - h / 2, H), w: pct(w, W), h: pct(h, H) }
 }
 
-/** A label as drawn: a board written as rows is a grid of cells; any other keeps the lines it was written in. */
-function Label({ label }: { label: string }): React.JSX.Element {
-  const grid = gridOf(label)
-  if (!grid) return <span className="pt-label">{label}</span>
-  return (
-    <span className="pt-grid" style={{ gridTemplateColumns: `repeat(${grid[0]!.length}, 1fr)`, gridTemplateRows: `repeat(${grid.length}, 1fr)` }}>
-      {grid.flat().map((c, i) => (
-        <span key={i}>{c}</span>
-      ))}
-    </span>
-  )
-}
-
-/** One element as drawn, in edit and play alike. value: a counter's number now, or a health bar's level now. */
-function Shape({ e, pal, value, playing, of }: { e: ProtoElement; pal: Prototype['palette']; value?: number; playing: boolean; of?: number }): React.JSX.Element {
-  const inner =
-    e.kind === 'bar' ? (
-      <span className="pt-fill" style={{ width: `${value ?? e.fill ?? 100}%`, background: pal[2], ...(playing && e.drain === 'time' ? { animation: 'pt-drain 15s linear forwards' } : {}) }} />
-    ) : e.image ? (
-      <img src={e.image} alt="" draggable={false} onLoad={crisp} />
-    ) : e.kind === 'counter' ? (
-      <span className="pt-label">
-        {e.label ? `${e.label} ` : ''}
-        <b>
-          {value ?? e.count?.from ?? 0}
-          {e.count?.on === 'pickup' && of ? ` / ${(e.count.from ?? 0) + e.count.step * of}` : ''}
-        </b>
-      </span>
-    ) : (
-      <Label label={e.label} />
-    )
-  return (
-    <span className={`pt-shape k-${e.kind} ${e.image ? 'pic' : ''}`} style={{ ...look(e, pal), fontSize: labelFont(e, e.kind === 'counter' ? 4 : 0) }}>
-      {inner}
-    </span>
-  )
-}
-
 /** A picture of a screen's layout (for the image model to follow): its boxes in their colours, with their labels. */
 function outlinePng(p: Prototype, s: ProtoScreen): string {
   const r = DEVICE_RATIO[p.device]
@@ -218,6 +165,9 @@ export function PrototypePanel({ id, full, onFull, toast, onChange, focus }: { i
   const [redo, setRedo] = useState<Step[]>([])
   const [painting, setPainting] = useState<string | null>(null)
   const [lookOpen, setLookOpen] = useState(false)
+  // the tools float over the foot of the screen, folded to a small handle until used: unfolded they add pieces; a piece
+  // picked shows its settings there instead, and they fold again once it is let go
+  const [dockOpen, setDockOpen] = useState(false)
   // an element being retyped in place (double-click)
   const [typing, setTyping] = useState<string | null>(null)
   const pRef = useRef<Prototype | null>(null)
@@ -493,6 +443,9 @@ export function PrototypePanel({ id, full, onFull, toast, onChange, focus }: { i
     setLive(null)
   }
 
+  // a piece picked takes the dock for its settings; let go, the dock is folded again
+  useEffect(() => void (sel && setDockOpen(false)), [sel])
+
   const addElement = (kind: ElementKind): void => {
     if (!screen) return
     const id = `e${Date.now().toString(36)}`
@@ -531,7 +484,7 @@ export function PrototypePanel({ id, full, onFull, toast, onChange, focus }: { i
   return (
     <div className="proto">
       <div className="proto-head">
-        <input key={p.title} className="proto-title" defaultValue={p.title} onBlur={(e) => e.target.value.trim() && e.target.value !== p.title && change('Rename', [{ op: 'settings', title: e.target.value }])} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} aria-label="Prototype name" />
+        <ScreenPicker p={p} at={screen.id} onGo={(sid) => (setScreenId(sid), setSel(null))} />
         <span className="proto-mode" role="radiogroup" aria-label="Edit or play">
           <button role="radio" aria-checked={mode === 'edit'} className={mode === 'edit' ? 'on' : ''} onClick={() => setMode('edit')}>
             Edit
@@ -600,52 +553,6 @@ export function PrototypePanel({ id, full, onFull, toast, onChange, focus }: { i
         {assetsOpen && mode === 'edit' && <AssetsPanel key={assetsKind ?? 'any'} {...(assetsKind ? { startKind: assetsKind } : {})} proto={p} onClose={() => setAssetsOpen(false)} onPlace={(a) => void placeAsset(a, 50, 50, selected)} onSounds={(sounds, label) => change(label, [{ op: 'settings', sounds }])} toast={toast} />}
 
         <div className="proto-main">
-          {mode === 'play' && (
-            <div className="proto-add">
-              <button className="kind-chip" disabled={screen.id === p.start} onClick={() => setScreenId(p.start)}>
-                ↺ Start over
-              </button>
-              <button className="icon-btn" title={sound ? 'Sound on' : 'Sound off'} aria-pressed={sound} onClick={() => (localStorage.setItem('plotter.proto.sound', sound ? 'off' : 'on'), setSound(!sound))}>
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" />
-                  {sound ? <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /> : <path d="m16 9.5 5 5M21 9.5l-5 5" />}
-                </svg>
-              </button>
-              {screen.elements.some((e) => e.kind === 'player') && (
-                <span className="proto-keys">{screen.elements.find((e) => e.kind === 'player')?.controls === 'topdown' ? '← ↑ → ↓ walk' : '← → run · Space or ↑ jump'}</span>
-              )}
-            </div>
-          )}
-          {mode === 'edit' && selected && <Inspector el={selected} screen={screen} p={p} onChange={(patch, label) => change(label, [{ op: 'update', screen: screen.id, id: selected.id, ...patch }])} onDelete={() => (change('Delete', [{ op: 'remove', screen: screen.id, ids: [selected.id] }]), setSel(null))} onDone={() => setSel(null)} />}
-          {mode === 'edit' && !selected && (
-            <div className="proto-add">
-              <button className={`kind-chip ${assetsOpen ? 'on' : ''}`} title="Search the asset library and drag what you want onto the screen" onClick={() => (setAssetsKind(undefined), setFinishOpen(false), setAssetsOpen(!assetsOpen))}>
-                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" style={{ verticalAlign: '-2px', marginRight: 4 }}>
-                  <circle cx="11" cy="11" r="6.5" />
-                  <path d="m16 16 4.5 4.5" />
-                </svg>
-                Assets
-              </button>
-              <button className={`kind-chip ${finishOpen ? 'on' : ''}`} title="What still looks made by AI before it ships" onClick={() => (setAssetsOpen(false), setFinishOpen(!finishOpen))}>
-                {finishLeft ? `Finish · ${finishLeft}` : 'Finish ✓'}
-              </button>
-              {(Object.keys(KIND_NAME) as ElementKind[]).map((k) => (
-                <button key={k} className="kind-chip" onClick={() => addElement(k)}>
-                  + {KIND_NAME[k]}
-                </button>
-              ))}
-              {screen.mock && (
-                <button className={`kind-chip ${screen.showMock !== false ? 'on' : ''}`} onClick={() => change('Mockup', [{ op: 'update_screen', screen: screen.id, showMock: screen.showMock === false }])} title="Show the painted mockup behind the outline">
-                  Mockup
-                </button>
-              )}
-              {waiting > 0 && (
-                <button className="btn small primary proto-setup" disabled={settingUp} title={`Set up ${waitingPieces.map((e) => e.label.trim() || KIND_NAME[e.kind]).join(', ')} to do what you wrote`} onClick={() => void setUp()}>
-                  {settingUp ? 'Setting up…' : `Set up · ${waiting}`}
-                </button>
-              )}
-            </div>
-          )}
           <div className="proto-stage-wrap" onPointerDown={() => mode === 'edit' && setSel(null)}>
             {setUpDone && (
               <div className="proto-setup-done" role="status" onPointerDown={(ev) => ev.stopPropagation()}>
@@ -717,7 +624,64 @@ export function PrototypePanel({ id, full, onFull, toast, onChange, focus }: { i
               </div>
             )}
           </div>
-          <ScreenNav p={p} at={screen.id} onGo={(sid) => (setScreenId(sid), setSel(null))} />
+          {/* the tools, floating over the foot of the screen: folded to a handle until used */}
+          <div className={`proto-dock ${mode === 'play' || selected || dockOpen ? 'open' : ''}`} onPointerDown={(ev) => ev.stopPropagation()}>
+            {mode === 'play' && (
+              <div className="proto-add">
+                <button className="kind-chip" disabled={screen.id === p.start} onClick={() => setScreenId(p.start)}>
+                  ↺ Start over
+                </button>
+                <button className="icon-btn" title={sound ? 'Sound on' : 'Sound off'} aria-pressed={sound} onClick={() => (localStorage.setItem('plotter.proto.sound', sound ? 'off' : 'on'), setSound(!sound))}>
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" />
+                    {sound ? <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /> : <path d="m16 9.5 5 5M21 9.5l-5 5" />}
+                  </svg>
+                </button>
+                {screen.elements.some((e) => e.kind === 'player') && (
+                  <span className="proto-keys">{screen.elements.find((e) => e.kind === 'player')?.controls === 'topdown' ? '← ↑ → ↓ walk' : '← → run · Space or ↑ jump'}</span>
+                )}
+              </div>
+            )}
+            {mode === 'edit' && selected && <Inspector el={selected} screen={screen} p={p} onChange={(patch, label) => change(label, [{ op: 'update', screen: screen.id, id: selected.id, ...patch }])} onDelete={() => (change('Delete', [{ op: 'remove', screen: screen.id, ids: [selected.id] }]), setSel(null))} onDone={() => setSel(null)} />}
+            {mode === 'edit' && !selected && dockOpen && (
+              <div className="proto-add">
+                <button className={`kind-chip ${assetsOpen ? 'on' : ''}`} title="Search the asset library and drag what you want onto the screen" onClick={() => (setAssetsKind(undefined), setFinishOpen(false), setAssetsOpen(!assetsOpen))}>
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" style={{ verticalAlign: '-2px', marginRight: 4 }}>
+                    <circle cx="11" cy="11" r="6.5" />
+                    <path d="m16 16 4.5 4.5" />
+                  </svg>
+                  Assets
+                </button>
+                <button className={`kind-chip ${finishOpen ? 'on' : ''}`} title="What still looks made by AI before it ships" onClick={() => (setAssetsOpen(false), setFinishOpen(!finishOpen))}>
+                  {finishLeft ? `Finish · ${finishLeft}` : 'Finish ✓'}
+                </button>
+                {(Object.keys(KIND_NAME) as ElementKind[]).map((k) => (
+                  <button key={k} className="kind-chip" onClick={() => addElement(k)}>
+                    + {KIND_NAME[k]}
+                  </button>
+                ))}
+                {screen.mock && (
+                  <button className={`kind-chip ${screen.showMock !== false ? 'on' : ''}`} onClick={() => change('Mockup', [{ op: 'update_screen', screen: screen.id, showMock: screen.showMock === false }])} title="Show the painted mockup behind the outline">
+                    Mockup
+                  </button>
+                )}
+                <button className="proto-icon-btn proto-dock-fold" title="Fold the tools" onClick={() => setDockOpen(false)}>
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                </button>
+              </div>
+            )}
+            {mode === 'edit' && !selected && !dockOpen && (
+              <button className="proto-dock-handle" title="Add pieces, assets and finishing" onClick={() => setDockOpen(true)}>
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                Tools
+              </button>
+            )}
+            {mode === 'edit' && !selected && waiting > 0 && (
+              <button className="btn small primary proto-setup" disabled={settingUp} title={`Set up ${waitingPieces.map((e) => e.label.trim() || KIND_NAME[e.kind]).join(', ')} to do what you wrote`} onClick={() => void setUp()}>
+                {settingUp ? 'Setting up…' : `Set up · ${waiting}`}
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -864,29 +828,42 @@ function Inspector({ el, screen, p, onChange, onDelete, onDone }: { el: ProtoEle
  * is held.
  */
 /**
- * The screen on show and the ways to the one before and after it (in the prototype's order): its screens are made and
- * named on the flow, and a card opened there opens its screen here.
+ * The screen on show, by name, and every other one a click away: a menu of the screens with their pictures (a screen
+ * may lead to several, so there is no before and after). Its screens are made and named on the map.
  */
-function ScreenNav({ p, at, onGo }: { p: Prototype; at: string; onGo: (id: string) => void }): React.JSX.Element {
-  const i = Math.max(0, p.screens.findIndex((s) => s.id === at))
-  const prev = p.screens[i - 1]
-  const next = p.screens[i + 1]
+function ScreenPicker({ p, at, onGo }: { p: Prototype; at: string; onGo: (id: string) => void }): React.JSX.Element {
+  const [open, setOpen] = useState(false)
+  const here = p.screens.find((s) => s.id === at)
+  useEffect(() => {
+    if (!open) return
+    const close = (): void => setOpen(false)
+    const esc = (e: KeyboardEvent): void => void (e.key === 'Escape' && setOpen(false))
+    window.addEventListener('pointerdown', close)
+    window.addEventListener('keydown', esc)
+    return () => {
+      window.removeEventListener('pointerdown', close)
+      window.removeEventListener('keydown', esc)
+    }
+  }, [open])
   return (
-    <div className="proto-nav">
-      <button className="icon-btn" disabled={!prev} title={prev ? `Back to ${prev.name}` : 'This is the first screen'} onClick={() => prev && onGo(prev.id)}>
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+    <span className="proto-pick" onPointerDown={(e) => e.stopPropagation()}>
+      <button className={`proto-pick-btn ${open ? 'on' : ''}`} aria-expanded={open} title="Pick a screen" onClick={() => setOpen(!open)}>
+        {at === p.start && <i className="proto-start">Start</i>}
+        <b>{here?.name}</b>
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
       </button>
-      <span className="proto-nav-name">
-        {p.screens[i]?.id === p.start && <i title="Where it starts">Start</i>}
-        <b>{p.screens[i]?.name}</b>
-        <small>
-          {i + 1} / {p.screens.length}
-        </small>
-      </span>
-      <button className="icon-btn" disabled={!next} title={next ? `On to ${next.name}` : 'This is the last screen'} onClick={() => next && onGo(next.id)}>
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
-      </button>
-    </div>
+      {open && (
+        <div className="pop proto-pick-menu" role="menu">
+          {p.screens.map((s) => (
+            <button key={s.id} role="menuitem" className={`pop-item proto-pick-row ${s.id === at ? 'on' : ''}`} onClick={() => (setOpen(false), onGo(s.id))}>
+              <ScreenThumb screen={s} proto={p} />
+              <span>{s.name}</span>
+              {s.id === p.start && <i className="proto-start">Start</i>}
+            </button>
+          ))}
+        </div>
+      )}
+    </span>
   )
 }
 

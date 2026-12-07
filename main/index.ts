@@ -353,7 +353,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'company:unlink': (id: string) => unlinkRoles(String(id)),
   // prototypes beside a chat: screens that look like they work (painted on request with the user's image key)
   'sample:get': (chatId: string) => getSample(String(chatId ?? '')),
-  // research before building: the first step of a chat's Build panel, and the References page
+  // research before building: the Research tab of a chat's brainstorm, and the References page
   'research:forChat': (chatId: string) => researchOf(String(chatId ?? '')),
   'research:pick': (id: string, ideaId: string, pick: IdeaPick) => (['take', 'maybe', 'skip'].includes(pick) ? pickResearchIdea(String(id ?? ''), String(ideaId ?? ''), pick) : null),
   'research:still': (name: string) => researchStill(String(name ?? '')),

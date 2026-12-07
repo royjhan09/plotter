@@ -31,26 +31,30 @@ export function workflowRows(list: WorkflowSummary[], here: string | null): Feat
     .map((w) => ({ kind: 'workflow', id: w.id, ...(w.chatId ? { chatId: w.chatId } : {}), title: w.title, chatTitle: w.chatTitle ?? '', note: w.routes.length > 1 ? plural(w.routes.length, 'route') : '', here: !!here && w.chatId === here, updatedAt: w.updatedAt }))
 }
 
-/** The brainstorm boards: one per chat that has one, in the project (or only the chat being worked in, outside one). */
-export function boardRows(chats: ChatSummary[], projectId: string | undefined, here: string | null): FeatureRow[] {
+/**
+ * The brainstorms: one per chat with notes or research, in the project (or only the chat being worked in, outside
+ * one). items: the project's build items, whose research belongs to its chat's brainstorm.
+ */
+export function boardRows(chats: ChatSummary[], projectId: string | undefined, here: string | null, items: BuildItem[] = []): FeatureRow[] {
+  const refs = new Map(items.flatMap((i) => (i.kind === 'research' && i.chatId ? [[i.chatId, i] as const] : [])))
   return chats
-    .filter((c) => c.board !== undefined && !c.archived && (projectId ? c.projectId === projectId : c.id === here))
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .map((c) => ({ kind: 'board', id: c.id, chatId: c.id, title: c.title || 'Brainstorm', chatTitle: c.title, note: plural(c.board ?? 0, 'note'), here: c.id === here, updatedAt: c.updatedAt }))
+    .filter((c) => (c.board !== undefined || refs.has(c.id)) && !c.archived && (projectId ? c.projectId === projectId : c.id === here))
+    .map((c) => ({ c, r: refs.get(c.id) }))
+    .sort((a, b) => Math.max(b.c.updatedAt, b.r?.updatedAt ?? 0) - Math.max(a.c.updatedAt, a.r?.updatedAt ?? 0))
+    .map(({ c, r }): FeatureRow => ({ kind: 'board', id: c.id, chatId: c.id, title: c.title || 'Brainstorm', chatTitle: c.title, note: [c.board !== undefined ? plural(c.board, 'note') : '', r ? plural(r.screens, 'reference') : ''].filter(Boolean).join(' · '), here: c.id === here, updatedAt: Math.max(c.updatedAt, r?.updatedAt ?? 0) }))
 }
 
-const STEP_ORDER: BuildItem['kind'][] = ['research', 'flow', 'prototype']
-const STEP_LABEL: Record<BuildItem['kind'], string> = { research: 'Research', flow: 'Flow', prototype: 'Prototype' }
+const STEP_LABEL: Record<'flow' | 'prototype', string> = { flow: 'Map', prototype: 'Screens' }
 
-/** The builds: a chat's research, flow and prototype are one build, named after its newest piece, newest first. */
+/** The builds: a chat's flow and prototype are one build (its map and its screens), named after its newest piece, newest first. */
 export function buildRows(items: BuildItem[], chats: ChatSummary[], here: string | null): FeatureRow[] {
   const byChat = new Map<string, BuildItem[]>()
-  for (const i of items) if (i.chatId) byChat.set(i.chatId, [...(byChat.get(i.chatId) ?? []), i])
+  for (const i of items) if (i.chatId && i.kind !== 'research') byChat.set(i.chatId, [...(byChat.get(i.chatId) ?? []), i])
   const titleOf = new Map(chats.map((c) => [c.id, c.title]))
   return [...byChat.entries()]
     .map(([chatId, list]): FeatureRow => {
       const newest = list.reduce((a, b) => (b.updatedAt > a.updatedAt ? b : a))
-      const steps = STEP_ORDER.filter((k) => list.some((i) => i.kind === k)).map((k) => STEP_LABEL[k])
+      const steps = (['flow', 'prototype'] as const).filter((k) => list.some((i) => i.kind === k)).map((k) => STEP_LABEL[k])
       return { kind: 'build', id: chatId, chatId, title: newest.title, chatTitle: titleOf.get(chatId) ?? '', note: steps.join(' · '), here: chatId === here, updatedAt: newest.updatedAt }
     })
     .sort((a, b) => b.updatedAt - a.updatedAt)

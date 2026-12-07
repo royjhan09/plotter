@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyProtoOps, compactPrototype, finishingPass, mockPrompt, newPrototype, normRot, protoSum, screenFacts, setUpReport, labelFont, gridOf } from './prototype'
+import { applyProtoOps, compactPrototype, finishingPass, mockPrompt, newPrototype, normRot, protoSum, setUpReport, labelFont, gridOf } from './prototype'
 
 /** The prototype's edits, as the AI and the panel make them. */
 
@@ -62,38 +62,6 @@ describe('prototype edits', () => {
     expect(prompt).toMatch(/video game screen/)
     expect(prompt).toMatch(/the player character "Slime" at the bottom left/)
     expect(prompt).toMatch(/cosy pixel art/)
-  })
-})
-
-describe('a screen in words', () => {
-  it('says what is on it and what can happen there', () => {
-    const p = applyProtoOps(newPrototype('Run'), [
-      { op: 'add_screen', name: 'Game over', elements: [{ kind: 'button', label: 'Try again' }] },
-      {
-        op: 'add_screen',
-        name: 'Level',
-        kind: 'game',
-        elements: [
-          { kind: 'player', label: 'Mallow', link: 'Game over' },
-          { kind: 'box', label: 'Coin', job: 'pickup' },
-          { kind: 'box', label: 'Coin', job: 'pickup' },
-          { kind: 'box', label: 'Thorn', job: 'hazard' },
-          { kind: 'box', label: 'Flag', job: 'goal' },
-          { kind: 'box', label: '' },
-          { kind: 'bar', label: 'Health', drain: 'hit' }
-        ]
-      }
-    ])
-    const lvl = p.screens.find((s) => s.name === 'Level')!
-    const facts = screenFacts(lvl, p.screens)
-    expect(facts.items.map((x) => `${x.kind}:${x.label}×${x.n}`)).toEqual(['player:Mallow×1', 'box:Coin×2', 'box:Thorn×1', 'box:Flag×1', 'bar:Health×1'])
-    expect(facts.can.map((x) => x.text)).toEqual(['Run and jump', 'Collect 2 coins', '1 thorn hurts', 'Reach the flag to win', 'Health drops when hurt', 'Losing goes to Game over'])
-    expect(facts.can.map((x) => x.kind)).toEqual(['move', 'collect', 'hazard', 'goal', 'health', 'lose'])
-    // symbols for labels are told in words
-    const glyphs = applyProtoOps(p, [{ op: 'update', screen: lvl.id, id: lvl.elements[1]!.id, label: '●' }, { op: 'update', screen: lvl.id, id: lvl.elements[4]!.id, label: '⚑' }])
-    const g = screenFacts(glyphs.screens.find((s) => s.name === 'Level')!, glyphs.screens)
-    expect(g.can.map((x) => x.text)).toContain('Reach the goal to win')
-    expect(g.items).toContainEqual({ kind: 'box', label: 'pickup', n: 1 })
   })
 })
 

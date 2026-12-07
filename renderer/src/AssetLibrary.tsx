@@ -1,3 +1,4 @@
+import { crisp } from './protoShape'
 import { useEffect, useRef, useState } from 'react'
 import { ART_STYLES, ASSET_KINDS, DEFAULT_SOUND, GAME_MOMENTS, isLicenceFile, licenceFrom, type SoundOn, type Asset, type AssetDraft, type AssetKind, type MakeStatus } from '../../shared/assets'
 import type { Prototype } from '../../shared/prototype'
@@ -16,7 +17,6 @@ const api = window.plotter
 /** What a dragged asset carries to the screen. */
 export const ASSET_DRAG = 'application/x-plotter-asset'
 /** A small picture (pixel art, at most 256 px) is scaled up crisp, never blurred. */
-export const crisp = (e: React.SyntheticEvent<HTMLImageElement>): void => void e.currentTarget.classList.toggle('crisp', e.currentTarget.naturalWidth <= 256)
 export const clean = (e: unknown): string => (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
 export function AssetsPanel({ proto, onClose, onPlace, onSounds, toast, startKind }: { proto: Prototype; onClose: () => void; onPlace: (a: Asset | AssetDraft) => void; onSounds: (patch: Partial<Record<SoundOn, string | null>>, label: string) => void; toast: (m: string) => void; startKind?: AssetKind }): React.JSX.Element {

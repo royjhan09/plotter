@@ -595,7 +595,7 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
   const newFeature = async (kind: FeatureKind): Promise<void> => {
     const c = workedChat
     const kindHere = c?.kind ?? paneKind[side]
-    const has = !c ? false : kind === 'board' ? c.board !== undefined : kind === 'workflow' ? !!c.workflows : (await api.build.list({ chatId: c.id }).catch(() => [])).length > 0
+    const has = !c ? false : kind === 'board' ? c.board !== undefined : kind === 'workflow' ? !!c.workflows : (await api.build.list({ chatId: c.id }).catch(() => [])).some((i) => i.kind !== 'research')
     const can = kindHere !== 'claude' && (kind === 'board' || !c?.teamMembers)
     if (can && !has) return askFeature(workedIn ?? `new:${side}`, { kind })
     closePages()
@@ -1216,7 +1216,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
           onOpenWorkflow={openWorkflow}
           onOpenBuild={(i) => {
             if (!i.chatId) return
-            askFeature(i.chatId, { kind: 'build', step: i.kind })
+            askFeature(i.chatId, i.kind === 'research' ? { kind: 'board', tab: 'research' } : { kind: 'build', step: i.kind })
             showChat(i.chatId)
           }}
           onDeleted={() => {

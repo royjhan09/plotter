@@ -3,15 +3,14 @@ import { gapSize, protoGap, type Flow } from '../../shared/flow'
 import type { Prototype } from '../../shared/prototype'
 import type { ProtoFocus } from './Prototype'
 import type { Sample } from '../../shared/api'
-import type { Research } from '../../shared/research'
 
 const FlowPanel = lazy(() => import('./Flow').then((m) => ({ default: m.FlowPanel })))
 const PrototypePanel = lazy(() => import('./Prototype').then((m) => ({ default: m.PrototypePanel })))
 const SamplePanel = lazy(() => import('./Sample').then((m) => ({ default: m.SamplePanel })))
-const ResearchPanel = lazy(() => import('./Research').then((m) => ({ default: m.ResearchPanel })))
 
 const api = window.plotter
-export type BuildStep = 'research' | 'flow' | 'prototype'
+/** Build's two modes: the map (the flow, every screen at once) and the screens (one at a time, to edit or play). */
+export type BuildStep = 'flow' | 'prototype'
 
 /** What each step asks Plotter for when the user presses it (sent as their message, so the chat shows it). */
 export const BUILD_ASK = {
@@ -25,20 +24,21 @@ export const BUILD_ASK = {
 }
 
 /**
- * Making something to try, beside the chat, in three steps: Research (references, why the original works, ideas to make
- * it the user's own, what it takes to make), Flow (the screens and the ways between them) and Prototype
- * (screens that look like they work, built from the flow). The flow comes first: Plotter maps it before it makes a
- * prototype (a prototype started blank by hand needs none); both are drawn from the brainstorm when the chat has one.
- * The steps sit in one row at the top (each by its icon, filled once made, the open one marked); the flow offers the prototype at its foot, and nothing is made until the user presses it. The prototype
- * follows the flow: when the flow has screens or ways the prototype lacks, the offer is to update it (only what is
- * missing; the user's own work stays). A playable sample the chat made (one page) shows in the Prototype step; with a
- * drawn prototype too, a Canvas | Playable switch picks which, the newer first.
+ * Making something to try, beside the chat, seen two ways (as a design tool's grid and single view): the Map (the flow:
+ * every screen as a card showing the screen itself, and the ways between them) and Screens (one screen at a time, to
+ * edit or play, picked by name). The flow comes first: Plotter maps it before it makes the screens (a prototype started
+ * blank by hand needs none), drawn from the brainstorm and its research when the chat has them. The map offers the
+ * screens at its foot, and nothing is made until the user presses it. The screens follow the flow: when the flow has
+ * screens or ways they lack, the offer is to update them (only what is missing; the user's own work stays). A playable
+ * sample the chat made (one page) shows in Screens; with a drawn prototype too, a Canvas | Playable switch picks which,
+ * the newer first.
  */
 export function BuildPanel(props: {
   step: BuildStep
   onStep: (s: BuildStep) => void
-  /** the chat has a brainstorm to draw from */
+  /** the chat has a brainstorm to draw from, and ideas picked in its research */
   hasNotes: boolean
+  hasPicks: boolean
   flowId: string | null
   protoId: string | null
   /** asks Plotter (as the user's message); busy while a reply is coming */
@@ -50,8 +50,6 @@ export function BuildPanel(props: {
   toast: (m: string) => void
   /** the chat's playable sample: with one, the next move is the real build, never a step back to a prototype */
   sample: Sample | null
-  /** the chat's research board */
-  research: Research | null
   /** hands the build to Claude Code (when it can join this chat) */
   onBuildReal?: () => void
 }): React.JSX.Element {
@@ -95,47 +93,37 @@ export function BuildPanel(props: {
   const showSample = !!sample && (!protoId || playable)
   const screens = flow?.screens.length ?? 0
   const gap = useMemo(() => (flow && proto && flow.screens.length ? gapSize(protoGap(flow, proto)) : 0), [flow, proto])
-  const research = props.research
-  const has: Record<BuildStep, number> = { research: research?.refs.length ?? 0, flow: screens, prototype: proto?.screens.length || (sample ? 1 : 0) }
-  const STEPS: { id: BuildStep; name: string }[] = [
-    { id: 'research', name: 'Research' },
-    { id: 'flow', name: 'Flow' },
-    { id: 'prototype', name: 'Prototype' }
+  const has: Record<BuildStep, number> = { flow: screens, prototype: proto?.screens.length || (sample ? 1 : 0) }
+  const MODES: { id: BuildStep; name: string; tip: string }[] = [
+    { id: 'flow', name: 'Map', tip: 'Every screen and the ways between them' },
+    { id: 'prototype', name: 'Screens', tip: 'One screen at a time, to edit or play' }
   ]
 
   // the next move, offered at the foot of a step that has enough in it
   // (with a playable sample in the chat, the next move is the real build, never back to a prototype)
-  const picked = !!research?.ideas.some((i) => i.pick === 'take')
   const offer: { label: string; ask: () => void } | null =
-    step === 'research'
-      ? research && !flowId && (picked || Object.values(research.why).some((x) => x?.length))
-        ? { label: picked ? 'Map the flow from the ideas picked' : 'Map the flow', ask: () => props.onAsk(BUILD_ASK.fromResearch) }
-        : null
-      : sample && ((step === 'prototype' && showSample) || (step === 'flow' && screens >= 2 && !protoId))
+    sample && ((step === 'prototype' && showSample) || (step === 'flow' && screens >= 2 && !protoId))
       ? props.onBuildReal
         ? { label: 'Build it for real', ask: props.onBuildReal }
         : null
       : step === 'flow' && screens >= 2 && !protoId
-        ? { label: 'Make the prototype', ask: () => props.onAsk(BUILD_ASK.prototype(true)) }
+        ? { label: 'Make the screens', ask: () => props.onAsk(BUILD_ASK.prototype(true)) }
         : (step === 'flow' || step === 'prototype') && gap > 0
-          ? { label: `Update the prototype · ${gap} change${gap === 1 ? '' : 's'}`, ask: () => props.onAsk(BUILD_ASK.update) }
+          ? { label: `Update the screens · ${gap} change${gap === 1 ? '' : 's'}`, ask: () => props.onAsk(BUILD_ASK.update) }
           : null
 
   return (
     <aside className={`build ${props.full ? 'full' : ''}`} aria-label="Build">
-      <nav className="build-steps" aria-label="Steps">
-        {STEPS.map((s, i) => (
-          <span key={s.id} className="build-step-wrap">
-            {i > 0 && <i className="build-sep" aria-hidden="true">›</i>}
-            <button className={`build-step ${step === s.id ? 'on' : ''} ${has[s.id] ? 'done' : ''}`} aria-current={step === s.id ? 'step' : undefined} onClick={() => props.onStep(s.id)}>
-              <span className="build-mark" aria-hidden="true">
-                {s.id === 'research' ? <ResearchIcon size={13} /> : s.id === 'flow' ? <FlowIcon size={13} /> : <PrototypeIcon size={13} />}
-              </span>
-              {s.name}
-              {has[s.id] > 0 && <small>{has[s.id]}</small>}
+      <nav className="build-modes">
+        <span className="build-mode" role="tablist" aria-label="Show">
+          {MODES.map((m) => (
+            <button key={m.id} role="tab" aria-selected={step === m.id} className={step === m.id ? 'on' : ''} title={m.tip} onClick={() => props.onStep(m.id)}>
+              {m.id === 'flow' ? <FlowIcon size={15} /> : <PrototypeIcon size={15} />}
+              {m.name}
+              {has[m.id] > 0 && <small>{has[m.id]}</small>}
             </button>
-          </span>
-        ))}
+          ))}
+        </span>
         {step === 'prototype' && sample && protoId && (
           <span className="proto-mode build-switch" role="group" aria-label="Show">
             <button className={playable ? '' : 'on'} aria-pressed={!playable} onClick={() => setPlayable(false)}>
@@ -148,21 +136,13 @@ export function BuildPanel(props: {
         )}
       </nav>
       <div className="build-body">
-        {step === 'research' &&
-          (research ? (
-            <Suspense fallback={<div className="research" />}>
-              <ResearchPanel research={research} full={props.full} onFull={props.onFull} />
-            </Suspense>
-          ) : (
-            <Empty icon={<ResearchIcon />} title="Research" action="Research it" busy={busy} onAct={() => props.onAsk(BUILD_ASK.research)} />
-          ))}
         {step === 'flow' &&
           (flowId ? (
             <Suspense fallback={<div className="flow" />}>
               <FlowPanel key={flowId} id={flowId} proto={proto} full={props.full} onFull={props.onFull} toast={props.toast} onChange={setFlow} onOpen={protoId ? (s) => (setFocus({ flowId: s.id, name: s.name, kind: s.kind === 'game' ? 'game' : 'app', n: (focus?.n ?? 0) + 1 }), props.onStep('prototype')) : undefined} />
             </Suspense>
           ) : (
-            <Empty icon={<FlowIcon />} title="Flow" action={props.hasNotes ? 'Map the flow from the brainstorm' : 'Map the flow from the chat'} busy={busy} onAct={() => props.onAsk(BUILD_ASK.flow(props.hasNotes))} />
+            <Empty icon={<FlowIcon />} title="Map" action={props.hasPicks ? 'Map the flow from the ideas picked' : props.hasNotes ? 'Map the flow from the brainstorm' : 'Map the flow from the chat'} busy={busy} onAct={() => props.onAsk(props.hasPicks ? BUILD_ASK.fromResearch : BUILD_ASK.flow(props.hasNotes))} />
           ))}
         {step === 'prototype' &&
           (showSample && sample ? (
@@ -174,7 +154,7 @@ export function BuildPanel(props: {
               <PrototypePanel key={protoId} id={protoId} full={props.full} onFull={props.onFull} toast={props.toast} onChange={setProto} focus={focus} />
             </Suspense>
           ) : (
-            <Empty icon={<PrototypeIcon />} title="Prototype" action={screens ? 'Make it from the flow' : 'Map the flow, then make it'} busy={busy} onAct={() => props.onAsk(BUILD_ASK.prototype(screens > 0))} more={{ label: 'Start blank', onAct: props.onBlankPrototype }} />
+            <Empty icon={<PrototypeIcon />} title="Screens" action={screens ? 'Make it from the flow' : 'Map the flow, then make it'} busy={busy} onAct={() => props.onAsk(BUILD_ASK.prototype(screens > 0))} more={{ label: 'Start blank', onAct: props.onBlankPrototype }} />
           ))}
       </div>
       {offer && (
@@ -207,17 +187,7 @@ function Empty({ icon, title, action, onAct, busy, more }: { icon?: React.ReactN
   )
 }
 
-/** Research's mark: a magnifier over lines (on its step, its Empty card and its rows on a project's page). */
-export function ResearchIcon({ size = 16 }: { size?: number }): React.JSX.Element {
-  return (
-    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="10.5" cy="10.5" r="6" />
-      <path d="m15 15 5 5M8 9h5M8 12h3.5" />
-    </svg>
-  )
-}
-
-/** The flow's mark: screens joined by a way (on its step, its Empty card and its rows on a project's page). */
+/** The flow's mark: screens joined by a way (on its mode, its Empty card and its rows on a project's page). */
 export function FlowIcon({ size = 16 }: { size?: number }): React.JSX.Element {
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

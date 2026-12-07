@@ -7,11 +7,11 @@ const chat = (id: string, more: Partial<ChatSummary> = {}): ChatSummary => ({ id
 const item = (kind: BuildItem['kind'], chatId: string, updatedAt: number, title: string = kind): BuildItem => ({ kind, id: `${kind}-${chatId}-${updatedAt}`, title, chatId, screens: 0, updatedAt })
 
 describe('the top bar’s feature menus', () => {
-  it('groups a chat’s research, flow and prototype into one build, named after its newest piece', () => {
+  it('groups a chat’s flow and prototype into one build, named after its newest piece (research is its brainstorm’s)', () => {
     const rows = buildRows([item('flow', 'a', 5, 'Catnap flow'), item('research', 'a', 2), item('prototype', 'a', 9, 'Catnap rooms'), item('flow', 'b', 7, 'Shop flow')], [chat('a'), chat('b')], 'b')
     expect(rows.map((r) => [r.id, r.title, r.note, r.here])).toEqual([
-      ['a', 'Catnap rooms', 'Research · Flow · Prototype', false],
-      ['b', 'Shop flow', 'Flow', true]
+      ['a', 'Catnap rooms', 'Map · Screens', false],
+      ['b', 'Shop flow', 'Map', true]
     ])
     expect(rows[0]!.chatTitle).toBe('Chat a')
   })
@@ -24,6 +24,12 @@ describe('the top bar’s feature menus', () => {
     ])
     expect(boardRows(chats, undefined, 'd').map((r) => r.id)).toEqual(['d'])
     expect(boardRows(chats, undefined, 'c')).toEqual([])
+    // a chat with research and no notes has a brainstorm too
+    expect(boardRows(chats, 'p', 'a', [item('research', 'c', 9)]).map((r) => [r.id, r.note])).toEqual([
+      ['c', '0 references'],
+      ['b', '0 notes'],
+      ['a', '3 notes']
+    ])
   })
 
   it('marks the workflows made in the open chat', () => {

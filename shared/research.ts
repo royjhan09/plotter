@@ -1,7 +1,7 @@
 /**
  * Research before building something like an existing product (a game like Meowdoku): references gathered and kept
  * (link + moment + the frames seen, never re-hosted), why the original works, ideas to make it the user's own, and
- * what it takes to make (assets to buy, the team). One per chat, the first step of its Build panel (main/research.ts).
+ * what it takes to make (assets to buy, the team). One per chat, the Research tab of its brainstorm (main/research.ts).
  */
 
 /** What a reference is kept for. */

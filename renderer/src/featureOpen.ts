@@ -6,7 +6,9 @@ import type { FeatureKind } from '../../shared/features'
  * a workflow in it): kept until that chat is on screen, which then opens or starts it. A chat already on screen hears
  * the ask at once. Asks go to a chat by its id, or to a side's new chat as `new:left` / `new:right`.
  */
-export type FeatureAsk = { kind: FeatureKind; step?: BuildStep }
+/** A brainstorm's two tabs: the user's notes and the research on something like it. */
+export type BrainTab = 'notes' | 'research'
+export type FeatureAsk = { kind: FeatureKind; step?: BuildStep; tab?: BrainTab }
 export const FEATURE_ASKED = 'plotter-feature-asked'
 const wanted = new Map<string, FeatureAsk>()
 

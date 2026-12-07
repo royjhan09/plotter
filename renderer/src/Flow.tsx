@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { applyFlowOps, CARD_H, CARD_W, deleteOps, flowSlots, flowSum, isScreen, layoutFlow, moveScreenOps, type Flow, type FlowVersions, type FlowKind, type FlowScreen, type FlowOp, type FlowSlot } from '../../shared/flow'
+import { applyFlowOps, CARD_H, CARD_W, deleteOps, flowSlots, flowSum, isScreen, layoutFlow, moveScreenOps, type Flow, type FlowVersions, type FlowScreen, type FlowOp, type FlowSlot } from '../../shared/flow'
 import { SaveButton, VersionsButton } from './Versions'
-import { useCamera, type Cam, type Camera } from './diagram/camera'
+import { useCamera, type Cam } from './diagram/camera'
 import { trackDrag, useDiagramKeys } from './diagram/pointer'
 import { focusAround, pickInBox } from './diagram/select'
 import { placeLabels } from './diagram/labels'
-import { DetailsCard, EditCard, useFocusInPlace } from './diagram/cards'
+import { EditCard, useFocusInPlace } from './diagram/cards'
+import { ScreenThumb } from './protoShape'
 import { ZoomCorner } from './diagram/controls'
-import { DEVICE_RATIO, screenFacts, type ElementKind, type FactKind, type Prototype, type ProtoScreen, type ScreenFacts } from '../../shared/prototype'
+import type { Prototype, ProtoScreen } from '../../shared/prototype'
 
 /**
  * The project's flow beside the chat (in the Build panel): its screens as cards, top to bottom from where it starts,
@@ -56,7 +57,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
   const [zoom, setZoom] = useState(1)
   const view = useRef<HTMLDivElement>(null)
   // a screen or a way open in the small editing card (double-click; or just made, to name it)
-  const [edit, setEdit] = useState<{ kind: 'screen' | 'way'; id: string; fresh?: boolean } | null>(null)
+  const [edit, setEdit] = useState<{ kind: 'screen' | 'way'; id: string } | null>(null)
   const [linking, setLinking] = useState<{ from: string; x: number; y: number; x0: number; y0: number; over: string | null } | null>(null)
   // the way back under the pointer (its arc is drawn while pointed at)
   const [peek, setPeek] = useState<string | null>(null)
@@ -393,8 +394,8 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
     const up = (): void => {
       edge.stop()
       if (rest) clearTimeout(rest)
-      // a click, not a drag: its details open beside it (a click on the screen they are open for closes them)
-      if (!moving) return setEdit((e) => (e?.kind === 'screen' && e.id === sid ? null : { kind: 'screen', id: sid }))
+      // a click, not a drag: it is picked (in focus, its strip above it)
+      if (!moving) return
       setTarget(null)
       const ops = held && slot ? moveScreenOps(cur, sid, slot) : null
       const me = cur.screens.find((s) => s.id === sid)
@@ -473,7 +474,7 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
     const next = change(from ? 'Add screen and way' : 'Add screen', [{ op: 'add_screen', id, name: `Screen ${n}`, kind: 'app', at: spot }, ...(from ? [{ op: 'link', from, to: id, action: 'go on' } as FlowOp] : [])])
     if (next?.screens.some((s) => s.id === id)) {
       setSel([id])
-      setEdit({ kind: 'screen', id, fresh: true })
+      setEdit({ kind: 'screen', id })
     }
   }
   const nameOf = (sid: string): string => f.screens.find((x) => x.id === sid)?.name ?? sid
@@ -563,7 +564,8 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
                 className={`flow-card k-${s.kind} ${sel.includes(s.id) ? 'sel' : near.has(s.id) ? 'near' : ''} ${dragId === s.id ? 'moving' : ''} ${(linking?.over === s.id && linking.from !== s.id) || peeked?.to === s.id ? 'target' : ''}`}
                 style={{ transform: `translate(${p.x}px, ${p.y}px)`, width: CARD_W, height: CARD_H }}
                 onPointerDown={(e) => startMove(e, s.id)}
-                onDoubleClick={(e) => !(e.target as HTMLElement).closest('button, .flow-return, .flow-handle') && setEdit({ kind: 'screen', id: s.id })}
+                onDoubleClick={(e) => !(e.target as HTMLElement).closest('button, input, .flow-return, .flow-handle') && (mini && onOpen ? onOpen(s) : setEdit({ kind: 'screen', id: s.id }))}
+                title={s.note || undefined}
               >
                 <div className="flow-card-top">
                   {shown.start === s.id && <span className="flow-start">Start</span>}
@@ -575,11 +577,16 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
                   )}
                 </div>
                 {mini ? (
-                  <button className="flow-mini-open" title={`Open ${s.name} in the prototype`} onClick={() => onOpen?.(s)}>
-                    <Mini screen={mini} proto={proto!} />
+                  <button className="flow-mini-open" title={`Open ${s.name} in Screens`} onClick={() => onOpen?.(s)}>
+                    <ScreenThumb screen={mini} proto={proto!} />
                   </button>
                 ) : (
-                  <p className="flow-note">{s.note || '—'}</p>
+                  <span className="flow-purpose-wrap">
+                    <span className="flow-purpose" aria-hidden="true">
+                      <PurposeIcon name={s.name} step={!isScreen(s)} />
+                    </span>
+                    {s.note && <p className="flow-note">{s.note}</p>}
+                  </span>
                 )}
                 {returns.length > 0 && (
                   <div className="flow-returns">
@@ -601,32 +608,26 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
                 <span className="flow-pill-text">{w.l.action}</span>
               </span>
             ))}
-          {edit?.kind === 'screen' &&
+          {sel.length === 1 &&
             !dragId &&
+            !linking &&
             (() => {
-              const s = f.screens.find((x) => x.id === edit.id)
+              const s = f.screens.find((x) => x.id === sel[0])
               if (!s) return null
-              const p = at(s.id)
               const ps = minis.get(s.id)
               return (
-                <ScreenCard
+                <CardStrip
                   key={s.id}
                   screen={s}
-                  facts={ps && proto ? screenFacts(ps, proto.screens) : null}
-                  mini={ps && proto ? <Mini screen={ps} proto={proto} /> : null}
-                  out={f.links.filter((l) => l.from === s.id).map((l) => ({ id: l.id, action: l.action, other: nameOf(l.to) }))}
-                  into={f.links.filter((l) => l.to === s.id).map((l) => ({ id: l.id, action: l.action, other: nameOf(l.from) }))}
-                  card={p}
+                  at={at(s.id)}
                   k={zoom}
-                  camera={camera}
-                  fresh={!!edit.fresh}
-                  onOpen={onOpen && isScreen(s) && ps ? () => (setEdit(null), onOpen(s)) : undefined}
-                  onWay={(id) => setEdit({ kind: 'way', id })}
-                  onDone={(patch) => {
-                    setEdit((e) => (e?.kind === 'screen' && e.id === s.id ? null : e))
-                    // kept as it closes (also when another screen's details take its place); not for a screen just deleted
-                    if (patch && fRef.current?.screens.some((x) => x.id === s.id)) change('Edit screen', [{ op: 'update_screen', screen: s.id, ...patch }])
+                  naming={edit?.kind === 'screen' && edit.id === s.id}
+                  onOpen={onOpen && isScreen(s) && ps ? () => onOpen(s) : undefined}
+                  onRename={(name) => {
+                    setEdit((e) => (e?.kind === 'screen' ? null : e))
+                    if (name && name !== s.name && fRef.current?.screens.some((x) => x.id === s.id)) change('Rename screen', [{ op: 'update_screen', screen: s.id, name }])
                   }}
+                  onScreen={() => change(isScreen(s) ? 'No screen' : 'Make it a screen', [{ op: 'update_screen', screen: s.id, kind: isScreen(s) ? 'step' : 'app' }])}
                 />
               )
             })()}
@@ -673,160 +674,72 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
 }
 
 /**
- * A screen's details, beside it on the map (a click on it): its picture (a click opens it in the prototype), its name
- * and words as text that can be typed into, its kind; then what is on it (chips with an icon for each kind), what can
- * happen there (a line each, with its icon) and its ways (→ out, ← in; a click opens one). Enter or a click away keeps
- * the changes, Esc drops them. It keeps its size at any zoom and stays wholly in view (on the card's left when there is
- * no room on its right), its lists scrolling when it is taller than the view.
+ * The picked card's strip, just above it (keeping its size at any zoom): its name, typed into in place (a card just
+ * made is named at once; Enter or leaving keeps it, Esc puts it back), Open in Screens, and whether it is a screen at
+ * all (No screen: something that happens between screens, which the prototype makes no screen for).
  */
-function ScreenCard({ screen, facts, mini, out, into, card, k, camera, fresh, onOpen, onWay, onDone }: { screen: FlowScreen; facts: ScreenFacts | null; mini: React.ReactNode; out: { id: string; action: string; other: string }[]; into: { id: string; action: string; other: string }[]; card: { x: number; y: number }; k: number; camera: Camera; fresh: boolean; onOpen?: () => void; onWay: (id: string) => void; onDone: (patch: { name?: string; note?: string; kind?: FlowKind } | null) => void }): React.JSX.Element {
-  const [name, setName] = useState(screen.name)
-  const [note, setNote] = useState(screen.note ?? '')
-  // a screen or not (No screen: something that happens between screens); whether a screen is played follows the prototype
-  const [noScreen, setNoScreen] = useState(screen.kind === 'step')
-  // however it closes (see DetailsCard), what was typed is kept, unless Esc dropped it
-  const done = (keep: boolean): void => {
-    if (!keep) return onDone(null)
-    const patch: { name?: string; note?: string; kind?: FlowKind } = {}
-    if (name.trim() && name.trim() !== screen.name) patch.name = name.trim()
-    if (note.trim() !== (screen.note ?? '')) patch.note = note.trim()
-    if (noScreen !== (screen.kind === 'step')) patch.kind = noScreen ? 'step' : 'app'
-    onDone(Object.keys(patch).length ? patch : null)
-  }
-  const nameField = useRef<HTMLInputElement | null>(null)
-  // a screen just made is named at once; one opened to look at does not take the keyboard
-  useEffect(() => void (fresh && nameField.current?.focus({ preventScroll: true })), [fresh])
-  const ways = [...out.map((w) => ({ ...w, dir: 'out' as const })), ...into.map((w) => ({ ...w, dir: 'in' as const }))]
+function CardStrip({ screen, at, k, naming, onOpen, onRename, onScreen }: { screen: FlowScreen; at: { x: number; y: number }; k: number; naming: boolean; onOpen?: (() => void) | undefined; onRename: (name: string) => void; onScreen: () => void }): React.JSX.Element {
+  const field = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (naming) field.current?.focus({ preventScroll: true })
+    if (naming) field.current?.select()
+  }, [naming])
   return (
-    <DetailsCard item={card} itemW={CARD_W} k={k} camera={camera} className="flow-details" onClose={done}>
-      {(close) => (
-        <>
-      {mini && onOpen && (
-        <button className="flow-details-shot" title="Open in the prototype" onClick={() => (close(true), onOpen())}>
-          {mini}
-          <span>
-            Open
-            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="m9 18 6-6-6-6" />
-            </svg>
-          </span>
+    <div className="flow-strip" data-dg-float="" style={{ transform: `translate(${at.x}px, ${at.y}px) scale(${1 / k}) translateY(-100%)` }} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      <input
+        ref={field}
+        key={screen.name}
+        className="flow-strip-name"
+        defaultValue={screen.name}
+        aria-label="Name"
+        onBlur={(e) => onRename(e.target.value.trim())}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur()
+          if (e.key === 'Escape') {
+            e.currentTarget.value = screen.name
+            e.currentTarget.blur()
+          }
+          e.stopPropagation()
+        }}
+      />
+      {onOpen && (
+        <button className="flow-strip-btn" title="Open it in Screens" onClick={onOpen}>
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M14 4h6v6M20 4l-8 8M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+          </svg>
+          Open
         </button>
       )}
-      <input ref={nameField} className="flow-details-name" value={name} aria-label="Name" onChange={(e) => setName(e.target.value)} />
-      <textarea className="flow-details-note" rows={2} value={note} placeholder={noScreen ? 'What happens…' : 'What is on it…'} aria-label={noScreen ? 'What happens' : 'What is on the screen'} onChange={(e) => setNote(e.target.value)} />
-      <button className="flow-details-noscreen" role="switch" aria-checked={noScreen} title="Something that happens between screens (saving, a check): the prototype makes no screen for it" onClick={() => setNoScreen(!noScreen)}>
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <rect x="4" y="5" width="16" height="14" rx="2.5" strokeDasharray="3 3" />
-        </svg>
+      <button className={`flow-strip-btn ${isScreen(screen) ? '' : 'on'}`} role="switch" aria-checked={!isScreen(screen)} title="Something that happens between screens (saving, a check): the prototype makes no screen for it" onClick={onScreen}>
         No screen
-        <i aria-hidden="true" />
       </button>
-      {facts && facts.items.length > 0 && (
-        <section>
-          <h5>On screen</h5>
-          <div className="flow-details-chips">
-            {facts.items.map((it) => (
-              <span key={`${it.kind}:${it.label}`} className="flow-details-chip" title={`${ITEM_NAME[it.kind]}${it.label ? `: ${it.label}` : ''}${it.n > 1 ? ` (${it.n})` : ''}`}>
-                {JOB_FACT[it.label] ? <FactIcon kind={JOB_FACT[it.label]!} /> : <ItemIcon kind={it.kind} />}
-                {(it.label || ITEM_NAME[it.kind]).replace(/^./, (c) => c.toUpperCase())}
-                {it.n > 1 && <b>×{it.n}</b>}
-              </span>
-            ))}
-          </div>
-        </section>
-      )}
-      {facts && facts.can.length > 0 && (
-        <section>
-          <h5>What can happen</h5>
-          {facts.can.map((c) => (
-            <p key={c.text} className={`flow-details-fact f-${c.kind}`}>
-              <FactIcon kind={c.kind} />
-              {c.text}
-            </p>
-          ))}
-        </section>
-      )}
-      {ways.length > 0 && (
-        <section>
-          <h5>Ways</h5>
-          {ways.map((w) => (
-            <button key={`${w.dir}:${w.id}`} className={`flow-details-way ${w.dir}`} title={w.dir === 'out' ? `Goes to ${w.other}: ${w.action}` : `Comes from ${w.other}: ${w.action}`} onClick={() => (close(true), onWay(w.id))}>
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                {w.dir === 'out' ? <path d="M5 12h13M13 6l6 6-6 6" /> : <path d="M19 12H6M11 6l-6 6 6 6" />}
-              </svg>
-              <b>{w.other}</b>
-              <i>{w.action}</i>
-            </button>
-          ))}
-        </section>
-      )}
-        </>
-      )}
-    </DetailsCard>
+    </div>
   )
 }
 
-/** A game piece named only by its job is drawn with that job's icon (a coin, a warning, a flag). */
-const JOB_FACT: Record<string, FactKind | undefined> = { pickup: 'collect', hazard: 'hazard', goal: 'goal' }
-const ITEM_NAME: Record<ElementKind, string> = { box: 'Box', text: 'Text', button: 'Button', image: 'Picture', player: 'Player', counter: 'Counter', bar: 'Bar' }
+/** What a card is for, from its name, as a line icon (help, settings, a level, home, winning…), so a card with no screen drawn yet still reads at a glance. */
+const PURPOSES: [RegExp, React.ReactNode][] = [
+  [/tutorial|hint|tip|learn|onboard/i, <path key="t" d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3Z" />],
+  [/help|how to|guide|faq|rules|\?$/i, <><circle key="c" cx="12" cy="12" r="8.5" /><path key="q" d="M9.6 9.4a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2.2-2.4 3.6M12 17v.01" /></>],
+  [/setting|option|preference|config/i, <><circle key="c" cx="12" cy="12" r="3" /><path key="g" d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8" /></>],
+  [/pause/i, <path key="p" d="M9 5v14M15 5v14" />],
+  [/win|victory|complete|clear|reward|result|score|star/i, <path key="w" d="M8 4h8v4a4 4 0 0 1-8 0V4ZM8 6H5a3 3 0 0 0 3 3M16 6h3a3 3 0 0 1-3 3M12 12v4M8.5 20h7M10 16h4l.5 4h-5z" />],
+  [/lose|lost|game over|fail|try again|retry|dead/i, <path key="l" d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5" />],
+  [/level|stage|puzzle|board|round|play|game|match|room/i, <><rect key="r" x="4" y="4" width="16" height="16" rx="2" /><path key="g" d="M4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16" /></>],
+  [/album|collection|postcard|gallery|photo|sticker|card/i, <><rect key="r" x="4" y="5" width="16" height="14" rx="2.5" /><path key="m" d="m5 17 5-5 4 4 2-2 3 3M15.5 9.5v.01" /></>],
+  [/shop|store|buy|purchase|coin/i, <path key="s" d="M5 8h14l-1 12H6L5 8ZM9 8V6.5a3 3 0 0 1 6 0V8" />],
+  [/map|world|select|choose|chapter/i, <path key="m" d="m3.5 6.5 5.5-2 6 2 5.5-2v13l-5.5 2-6-2-5.5 2v-13ZM9 4.5v13M15 6.5v13" />],
+  [/story|intro|dialog|chat|talk|cutscene|message/i, <path key="d" d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" />],
+  [/profile|account|sign|login|log in|player/i, <><circle key="c" cx="12" cy="8" r="3.5" /><path key="b" d="M5 20c.8-4 3.4-6 7-6s6.2 2 7 6" /></>],
+  [/save|load|progress|sync/i, <path key="s" d="M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4ZM8 4v5h7V4M8 20v-6h8v6" />],
+  [/home|title|menu|main|start|splash|welcome/i, <path key="h" d="M4 11 12 4l8 7M6 9.5V20h4.5v-5h3v5H18V9.5" />]
+]
 
-/** A prototype piece's kind as a small line icon. */
-function ItemIcon({ kind }: { kind: ElementKind }): React.JSX.Element {
-  const d: Record<ElementKind, React.ReactNode> = {
-    box: <rect x="5" y="5" width="14" height="14" rx="2.5" />,
-    text: <path d="M6 6.5h12M12 6.5V18" />,
-    button: (
-      <>
-        <rect x="3.5" y="7" width="17" height="10" rx="5" />
-        <path d="M9.5 12h5" />
-      </>
-    ),
-    image: (
-      <>
-        <rect x="4" y="5" width="16" height="14" rx="2.5" />
-        <path d="m5 17 5-5 4 4 2-2 3 3" />
-      </>
-    ),
-    player: (
-      <>
-        <circle cx="12" cy="7.5" r="3" />
-        <path d="M6.5 19.5c.6-3.6 2.7-5.5 5.5-5.5s4.9 1.9 5.5 5.5" />
-      </>
-    ),
-    counter: <path d="M9 4.5 7.5 19.5M16.5 4.5 15 19.5M5 9h14.5M4.5 15h14.5" />,
-    bar: (
-      <>
-        <rect x="3.5" y="9" width="17" height="6" rx="3" />
-        <path d="M6.5 12h6" />
-      </>
-    )
-  }
+function PurposeIcon({ name, step }: { name: string; step: boolean }): React.JSX.Element {
+  const hit = PURPOSES.find(([re]) => re.test(name))?.[1]
   return (
-    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {d[kind]}
-    </svg>
-  )
-}
-
-/** What can happen, as a small line icon: moving, collecting, getting hurt, winning, health, counting, losing. */
-function FactIcon({ kind }: { kind: FactKind }): React.JSX.Element {
-  const d: Record<FactKind, React.ReactNode> = {
-    move: <path d="M4 18c3-9 9-12 16-12M16 3l4 3-4 3" />,
-    collect: (
-      <>
-        <circle cx="12" cy="12" r="7.5" />
-        <path d="M12 8.5v7" />
-      </>
-    ),
-    hazard: <path d="M12 4 21 19.5H3L12 4ZM12 10v4M12 17v.01" />,
-    goal: <path d="M6 21V4M6 4h11l-2.5 4L17 12H6" />,
-    health: <path d="M12 19.5s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 2.5c0 5.6-7.5 10-7.5 10Z" />,
-    count: <path d="M9 4.5 7.5 19.5M16.5 4.5 15 19.5M5 9h14.5M4.5 15h14.5" />,
-    lose: <path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5" />
-  }
-  return (
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {d[kind]}
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      {hit ?? (step ? <path d="M12 3.5 20.5 12 12 20.5 3.5 12Z" /> : <rect x="6" y="3" width="12" height="18" rx="2.5" />)}
     </svg>
   )
 }
@@ -860,29 +773,5 @@ function PlayedIcon(): React.JSX.Element {
       <path d="M7 8h10a4 4 0 0 1 3.9 4.8l-.8 3.6a2.3 2.3 0 0 1-4 1L14.5 15.5h-5L7.9 17.4a2.3 2.3 0 0 1-4-1l-.8-3.6A4 4 0 0 1 7 8Z" />
       <path d="M8 10.8v2.6M6.7 12.1h2.6M15.5 11.3v.01M17.3 12.9v.01" />
     </svg>
-  )
-}
-
-/** A screen of the prototype in miniature: its pieces as blocks in the prototype's colours. */
-
-function Mini({ screen, proto }: { screen: ProtoScreen; proto: Prototype }): React.JSX.Element {
-  const [bg, surface, accent, text] = proto.palette
-  return (
-    <span className="flow-mini" style={{ background: screen.background ?? bg, aspectRatio: String(DEVICE_RATIO[proto.device]) }}>
-      {screen.elements.map((e) => (
-        <i
-          key={e.id}
-          style={{
-            left: `${e.x}%`,
-            top: `${e.y}%`,
-            width: `${e.w}%`,
-            height: `${e.h}%`,
-            background: e.kind === 'text' || e.kind === 'counter' ? 'transparent' : e.role === 'cta' || e.kind === 'player' || e.kind === 'button' ? accent : surface,
-            ...(e.kind === 'text' || e.kind === 'counter' ? { borderBottom: `2px solid ${text}`, opacity: 0.6 } : {}),
-            ...(e.kind === 'player' ? { borderRadius: '30%' } : {})
-          }}
-        />
-      ))}
-    </span>
   )
 }

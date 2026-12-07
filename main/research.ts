@@ -217,7 +217,7 @@ export function researchTools(chatId: string): LocalTool[] {
       run: async (args) => {
         const r = save(applyResearch(ensure(chatId, String(args['title'] ?? '')), args, Date.now()))
         const parts = ['why', 'ideas', 'assets', 'team', 'picks'].filter((k) => k in args)
-        return { output: JSON.stringify({ saved: parts, shown: 'on the research board in the Build panel; talk it through, do not repeat it' }), run: { kind: 'research', title: `Research: ${r.title}`, output: parts.map((p) => (p === 'why' ? 'why it works' : p)).join(', '), code: chatId } }
+        return { output: JSON.stringify({ saved: parts, shown: 'on the Research tab of the chat’s brainstorm; talk it through, do not repeat it' }), run: { kind: 'research', title: `Research: ${r.title}`, output: parts.map((p) => (p === 'why' ? 'why it works' : p)).join(', '), code: chatId } }
       }
     }
   ]

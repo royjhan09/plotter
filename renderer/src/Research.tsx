@@ -13,11 +13,11 @@ const TABS: { id: Tab; name: string }[] = [
 ]
 
 /**
- * The research board, the first step of Build: References (cards that play their moment only when clicked), Why it
+ * The research, a brainstorm's second tab: References (cards that play their moment only when clicked), Why it
  * works (points backed by references), Make it yours (ideas to take, maybe or skip) and Get it made (assets to buy,
  * the team). The AI fills it; the user picks the ideas.
  */
-export function ResearchPanel({ research, full, onFull }: { research: Research; full: boolean; onFull: (on: boolean) => void }): React.JSX.Element {
+export function ResearchPanel({ research }: { research: Research }): React.JSX.Element {
   const counts = researchCounts(research)
   const count: Record<Tab, number> = { refs: counts.refs, why: counts.why, ideas: counts.ideas, made: counts.made }
   const [tab, setTab] = useState<Tab>(() => (localStorage.getItem('plotter.research.tab') as Tab | null) ?? 'refs')
@@ -30,18 +30,6 @@ export function ResearchPanel({ research, full, onFull }: { research: Research; 
   }
   return (
     <div className="research">
-      <div className="proto-head">
-        <span className="sample-title" title={research.title}>
-          {research.title}
-        </span>
-        <span className="proto-tools">
-          <button className="icon-btn" title={full ? 'Leave full screen' : 'Full screen'} onClick={() => onFull(!full)}>
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              {full ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
-            </svg>
-          </button>
-        </span>
-      </div>
       <div className="research-tabs" role="tablist">
         {TABS.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
