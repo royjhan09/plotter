@@ -1697,6 +1697,11 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       return true
     }
     const follow = (change: Parameters<typeof api.workflow.follow>[1]): void => void api.workflow.follow(wf!.id, change).catch((e) => toast(cleanError(e)))
+    // judged by a check of its own (a decompilation's compare): its verdict, with no Overseer call
+    if (r.kind === 'checked') {
+      follow({ kind: 'judge', runId: run.id, judgement: { verdict: r.verdict, why: r.why, ...(r.missing?.length ? { missing: r.missing } : {}) } })
+      return false
+    }
     if (r.kind === 'none') {
       follow(claimed ? { kind: 'yourWord', runId: run.id, ok: true } : { kind: 'waitYou', runId: run.id, why: `Nothing the Overseer could use shows it: ${r.why}` })
       return false

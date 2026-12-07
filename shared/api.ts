@@ -1661,7 +1661,8 @@ export interface SendRequest {
  * with why (missing: no way in yet; broken: its way in fails; none: nothing on a screen shows it) and, when the way in is
  * the builder's to make or mend, the play contract's file.
  */
-export type PlayReadiness = { ready: true; what: string } | { ready: false; kind: 'missing' | 'broken' | 'none'; why: string; contract?: string }
+/** checked: the step was judged by a check of its own with no model call (a decompilation's compare), its verdict given. */
+export type PlayReadiness = { ready: true; what: string } | { ready: false; kind: 'missing' | 'broken' | 'none'; why: string; contract?: string } | { ready: false; kind: 'checked'; verdict: 'done' | 'not_yet'; why: string; missing?: string[] }
 
 export type AppRun = { how: 'started'; what: string } | { how: 'terminal'; command: string } | { how: 'page'; file: string } | { how: 'folder' } | { how: 'none'; why: string }
 
