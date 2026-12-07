@@ -1,27 +1,23 @@
 import { Suspense, lazy, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { keptFeatureShares, SideEdge } from './SplitHandle'
-import { ROLE_TOOL_INFO, type Attachment, type Chat, type ChatKind, type ChatMessage, type BesideChat, type ClaudeChatConfig, type HandOff, type MessageModes, type Model, type Project, type ReplyEvent, type RoleEntity, type TeamAlso, type TeamSetup, type HistoryItem, type PageKind, type PluginInfo, type Sample } from '../../shared/api'
+import { createPortal } from 'react-dom'
+import { ROLE_TOOL_INFO, type Attachment, type Chat, type ChatKind, type ChatMessage, type BesideChat, type ClaudeChatConfig, type HandOff, type MessageModes, type Model, type Project, type ReplyEvent, type RoleEntity, type TeamAlso, type TeamSetup, type HistoryItem, type PageKind, type Sample } from '../../shared/api'
 import type { Research } from '../../shared/research'
 import { useFeatures } from './features'
 import { memberKey, mentionsIn } from '../../shared/mentions'
 import { Composer, EffortMenu } from './Composer'
 import { VoiceMode } from './VoiceMode'
 import { toAttachment } from './attachments'
-import { CanvasContext, PaneSideContext, useWorkflow } from './sidePanes'
+import { CanvasContext, useWorkflow } from './sidePanes'
 import { PDF_EXPORT, PdfBadge } from '@private/renderer/PdfPreview'
-import { BROWSER, BrowserIcon, type BrowserAttach } from '@private/renderer/browserLink'
-import { TERMINAL, TerminalIcon, type TerminalAsk } from '@private/renderer/terminalLink'
+import type { BrowserAttach } from '@private/renderer/browserLink'
+import { askTerminal } from '@private/renderer/terminalLink'
 import { Arrow, HandOffCard, Message, sideName, type HandTo, type SideAction } from './Message'
-import { HUE, HueIcon, LOOK, hueStyle } from './hue'
-import { RailIcon, ThemeButton } from './RailIcon'
-import type { Theme } from './theme'
 import { ClaudeBuddy, folderName } from './ClaudeBuddy'
 import { SproutBot } from './SproutBot'
 import { MascotScene } from './PageAgent'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { RolesContext, useRole } from './roles'
 import { CLAUDE_CODE, FolderPicker, sendClaudeTurn, startClaudeChat } from '@private/renderer/ClaudeCode'
-import icon from '../../assets/sprout.svg'
 import { KitScope } from './kitScope'
 import { MapperAvatar, PointedChip, setPointed, useWorkflowAsker, usePointed } from './mapper'
 import { guestOfferIn } from '../../shared/workflow'
@@ -30,12 +26,12 @@ import { FOLLOW_EVENT, stepAiRoles, takePendingFollow, useFollowRun, useProofRul
 import { asSeen } from './Figure'
 import { aiWorked, copyOf as wfCopyOf, crossedOut, liveCopy, moveRun, noteRun, offerStateRun, placeChecked, proofOf, retryRun, ruleFor, runPlace, waysOut, wayLabel, yourWordRun, YOU, type FollowRun } from '../../shared/workflow'
 import { applyDecided, decidedIn, routeDecided, type DecidedScope, type Decision } from '../../shared/decisions'
-import { DecidedIcon, DecidedPanel } from './Decided'
+import { DecidedStrip } from './Decided'
 import { applyBoard, boardIn, type Board } from '../../shared/board'
-import { BUILD_ASK, BuildIcon, BuildPanel, type BuildStep } from './Build'
-import { takeBuild } from './buildOpen'
-import { BoardIcon, BoardPanel } from './Board'
-import { setPaneSlot } from './paneSlot'
+import { BUILD_ASK, BuildPanel, type BuildStep } from './Build'
+import { FEATURE_ASKED, PANE_ASKED, takeFeature, type PaneAsk } from './featureOpen'
+import { BoardPanel } from './Board'
+import { useFeatureSlot } from './paneSlot'
 import { makeDraftBox, onDraft, takeDraft, useDraftValue } from './draft'
 import { onClaudeProgress, withLive } from './ccLive'
 
@@ -147,12 +143,6 @@ export interface ChatPaneProps {
   toast: (message: string) => void
   savePdf: (messageId: string | undefined, target: { id: string; title: string }) => void
   pdfBusy: boolean
-  /** The browser pane beside the chats: open or not, and its switch. */
-  browserOpen?: boolean
-  onToggleBrowser?: () => void
-  /** The terminal beside the chats: open or not, and its switch (it opens in this chat's folder). */
-  terminalOpen?: boolean
-  onToggleTerminal?: (folder: TerminalAsk['folder']) => void
   /** "Send to Claude Code" from a reply or the + menu: starts a Claude Code chat (opened beside this one). */
   /** What this side's new chat is, text to start it with and a reply handed to it; a new n means "start a new chat now". */
   newChat: { kind: ChatKind; seed?: string; projectId?: string; roleId?: string; team?: TeamSetup; build?: string; send?: boolean; /** call the Workflow mapper in with the seed (a Lab suggestion that becomes a workflow) */ map?: boolean; /** a Claude Code chat: the folder it builds in (a capability's new folder) */ folder?: string; n: number }
@@ -161,9 +151,11 @@ export interface ChatPaneProps {
   /** Something the chat beside sent here; a new n means "it just arrived": this chat answers it right away. */
   /** attach: put it in the message box as a card (the user adds what to do and sends it) instead of answering at once. */
   incoming?: { from: HandOff; n: number; attach?: boolean }
-  /** All projects (for the project name in the top bar). */
+  /** All projects (for what the chat's project decided). */
   projects: Project[]
-  onOpenProject: (id: string) => void
+  /** The board or Build the features column shows (the app keeps one, for the chat it names by `featureKey`). */
+  feature?: ChatFeature | null
+  onFeature?: (f: ChatFeature | null) => void
   /** Sends something straight to the chat beside (the "Send to …" button on a reply). */
   sendBeside?: (from: HandOff) => void
   /** Which kind of chat this side shows now (so the other side knows what is beside it). */
@@ -172,10 +164,10 @@ export interface ChatPaneProps {
   page?: PageKind
   /** Plotter's agent: only its latest reply, as a speech bubble, and a plain message box (no top bar, no extras). */
   bubble?: boolean
-  /** The app's light/dark (a ChatGPT chat follows and switches it; a Claude Code chat has its own, dark by default). */
-  theme: Theme
-  setTheme: (t: Theme) => void
 }
+
+/** A chat's board or Build open in the features column; key: the chat's id, or `new:<side>` for a side's new chat. */
+export type ChatFeature = { kind: 'board' | 'build'; key: string }
 
 /**
  * One open chat: its own messages, message box, sending and streaming. Two can sit side by side, each
@@ -185,19 +177,10 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const [chat, setChat] = useState<Chat | null>(null)
   // the message box's text: the box redraws on each key, this screen reads it when it needs it (draftBox.get())
   const draftBox = useMemo(makeDraftBox, [])
-  // each kind's kept share of the features column, read once (a drag sets it on the column itself)
-  const featureShares = useMemo(keptFeatureShares, [])
   const setDraft = draftBox.set
   // a seed put in the box for a new chat (sent or mapped once the chat is set up)
   const [seedTick, setSeedTick] = useState(0)
   const feats = useFeatures()
-  // plugins with a screen of their own: each gets a button in the top bar that opens it beside this chat
-  const [screens, setScreens] = useState<PluginInfo[]>([])
-  useEffect(() => {
-    const load = (): void => void api.plugins.list().then((l) => setScreens(l.filter((x) => x.screen && x.enabled !== false)), () => setScreens([]))
-    load()
-    return api.plugins.onChanged(load)
-  }, [])
   // a message put ready for this chat elsewhere (a plugin screen beside it, the Market's Combine with…) fills the
   // message box, now or when the chat opens (the user reads it and sends it)
   const chatIdRef = useRef(p.chatId)
@@ -219,12 +202,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const [voice, setVoice] = useState(false)
   const canvas = useContext(CanvasContext)
   const workflow = useWorkflow()
-  // the side this chat is on (the agent's bubble belongs to no side): what it opens beside keeps it on screen
-  const paneSide = p.bubble ? undefined : p.side
   const workflowRef = useRef(workflow.current)
   workflowRef.current = workflow.current
-  const closeWorkflow = useRef(workflow.close)
-  closeWorkflow.current = workflow.close
   const openWorkflowRef = useRef(workflow.open)
   openWorkflowRef.current = workflow.open
   const chatRef = useRef<Chat | null>(null)
@@ -237,10 +216,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   pendingRef.current = pending
   const waiters = useRef(new Map<string, Waiter>())
   const scroller = useRef<HTMLDivElement>(null)
-  // the Decided panel: auto (open once the chat has decisions), or what the user last chose
-  const [decidedPref, setDecidedPref] = useState<string>(() => localStorage.getItem('plotter.decided') ?? 'auto')
   const [freshDecided, setFreshDecided] = useState<string[]>([])
-  // About you: lasting facts about the user every chat reads (shown in the Decided panel; kept by main)
+  // About you: lasting facts about the user every chat reads (shown in the Decided strip; kept by main)
   const [aboutYou, setAboutYou] = useState<Decision[]>([])
   useEffect(() => void api.decided.you().then(setAboutYou).catch(() => undefined), [p.chatId])
   // notes that just arrived on the brainstorm board glow a moment
@@ -333,13 +310,14 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       })
       .catch(() => undefined)
   }, [chat, busyNow, isClaude])
-  const [newMenu, setNewMenu] = useState(false)
+  // the name row's ⋯ menu (PDF, Claude Code)
+  const [moreMenu, setMoreMenu] = useState(false)
   useEffect(() => {
-    if (!newMenu) return
-    const close = (): void => setNewMenu(false)
+    if (!moreMenu) return
+    const close = (): void => setMoreMenu(false)
     window.addEventListener('click', close)
     return () => window.removeEventListener('click', close)
-  }, [newMenu])
+  }, [moreMenu])
 
   // Show the chat the app asks for (a click in the list, a drop, a new chat).
   useEffect(() => {
@@ -354,8 +332,6 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       setChat(null)
       setDraft('')
       setAttachments([])
-      // a new chat here has no diagram: the one beside belonged to the chat that was here
-      if (!p.bubble && workflowRef.current) closeWorkflow.current()
       return
     }
     let live = true
@@ -368,13 +344,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       setLimitHit(false)
       // what was guessed for the chat before is not for this one
       setSuggestion('')
-      // a diagram open beside belongs to its own chat: another chat here puts it away (a chat the mapper is in brings its own)
-      const open = workflowRef.current
-      if (p.bubble) return
-      if (c.guest) {
-        // the mapper is in this chat: its diagram opens with it
-        if (open?.id !== c.guest.workflowId) openWorkflowRef.current(c.guest.workflowId, undefined, p.side)
-      } else if (open && !(c.workflows ?? []).includes(open.id)) closeWorkflow.current()
+      // the mapper is in this chat: its diagram opens with it (a diagram whose chat left the screen is put away by the app)
+      if (!p.bubble && c.guest && workflowRef.current?.id !== c.guest.workflowId) openWorkflowRef.current(c.guest.workflowId)
     })
     return () => {
       live = false
@@ -531,7 +502,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       api.workflow.onOps((e) => {
         const g = chatRef.current?.guest
         if (!g || g.workflowId !== e.workflowId || !pendingRef.current || !e.ops.some((o) => o.by === 'role')) return
-        if (workflowRef.current?.id !== e.workflowId) workflow.open(e.workflowId, undefined, paneSide)
+        if (workflowRef.current?.id !== e.workflowId) workflow.open(e.workflowId)
       }),
     [workflow]
   )
@@ -647,7 +618,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           if (sw && current.guest?.workflowId === sw.from) {
             chatRef.current = { ...current, messages: msgs, guest: { ...current.guest, workflowId: sw.to, seen: -1 }, workflows: [...new Set([...(current.workflows ?? []).filter((id) => id !== sw.from), sw.to])] }
             setChat(chatRef.current)
-            workflow.open(sw.to, undefined, paneSide)
+            workflow.open(sw.to)
             // it read the tree with the tool: from here it is told only what changes
             void api.workflow.get(sw.to).then((w) => {
               const cur = chatRef.current
@@ -737,9 +708,14 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
 
   // The chat follows a reply to the bottom only while the user is there: scrolling up to read stops it (the reply keeps
   // coming below, with a ↓ button to go back down); back at the bottom, or on sending, it follows again
-  // beside the chat, one at a time: the brainstorm board (open by itself on a chat that has one), or the Build panel
-  // (flow › prototype, one step shown at a time; null: put away), which opens at the step Plotter just drew or changed
-  const [boardOpen, setBoardOpen] = useState(false)
+  // in the features column, one feature at a time (the app keeps which, for one chat): the brainstorm board, or the Build
+  // panel (research › flow › prototype, one step shown at a time), which opens at the step Plotter just drew or changed
+  const featureKey = chat?.id ?? `new:${p.side}`
+  const featureKeyRef = useRef(featureKey)
+  featureKeyRef.current = featureKey
+  const onFeatureRef = useRef(p.onFeature)
+  onFeatureRef.current = p.onFeature
+  const featureSlot = useFeatureSlot()
   const [buildStep, setBuildStep] = useState<BuildStep | null>(null)
   const [buildFull, setBuildFull] = useState(false)
   const [flowIds, setFlowIds] = useState<string[]>([])
@@ -750,10 +726,6 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const buildChat = chat?.id
   useEffect(() => {
     setBuildFull(false)
-    // opened from a project's page at one of its flows or prototypes: Build opens at that step
-    const asked = takeBuild(buildChat)
-    setBuildStep(asked)
-    setBoardOpen(!asked && !!chatRef.current?.board)
     if (!buildChat || isClaude) {
       setProtoIds([])
       setFlowIds([])
@@ -776,8 +748,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         setProtoIds(l.map((x) => x.id))
         // it followed an edit on the flow: stay on the flow
         if (e.fromFlow) return
-        setBoardOpen(false)
-        setBuildStep('prototype')
+        showBuild('prototype')
       })
     })
     const offFlow = api.flow.onChanged((e) => {
@@ -786,8 +757,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         setFlowIds(l.map((x) => x.id))
         // it only took in the prototype's screens: stay where the panel is
         if (e.followed) return
-        setBoardOpen(false)
-        setBuildStep('flow')
+        showBuild('flow')
       })
     })
     const offResearch = api.research.onChanged((e) => {
@@ -796,8 +766,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         setResearchBoard((was) => {
           // a reply kept or wrote something: the board opens; a pick by hand only refreshes it
           if (r && (!was || r.refs.length !== was.refs.length || JSON.stringify(r.why) !== JSON.stringify(was.why) || r.assets.length + r.team.length !== was.assets.length + was.team.length || r.ideas.length !== was.ideas.length)) {
-            setBoardOpen(false)
-            setBuildStep('research')
+            showBuild('research')
           }
           return r
         })
@@ -807,25 +776,16 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       if (!buildChat || e.chatId !== buildChat) return
       void api.sample.get(buildChat).then((s) => {
         setSample(s)
-        setBoardOpen(false)
-        setBuildStep('prototype')
+        showBuild('prototype')
       }, () => undefined)
     })
     // a card in the chat (Prototype: …, Flow: …, Sample: …) opens its step
-    const openProto = (): void => (setBoardOpen(false), setBuildStep('prototype'))
-    const openFlow = (): void => (setBoardOpen(false), setBuildStep('flow'))
-    const openResearch = (): void => (setBoardOpen(false), setBuildStep('research'))
-    // a project's page asked for a step of this chat's Build panel (the chat was already on screen)
-    const openAsked = (): void => {
-      const step = takeBuild(buildChat)
-      if (!step) return
-      setBoardOpen(false)
-      setBuildStep(step)
-    }
+    const openProto = (): void => showBuild('prototype')
+    const openFlow = (): void => showBuild('flow')
+    const openResearch = (): void => showBuild('research')
     window.addEventListener('plotter-open-prototype', openProto)
     window.addEventListener('plotter-open-flow', openFlow)
     window.addEventListener('plotter-open-research', openResearch)
-    window.addEventListener('plotter-open-build', openAsked)
     return () => {
       offProto()
       offFlow()
@@ -834,24 +794,64 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       window.removeEventListener('plotter-open-prototype', openProto)
       window.removeEventListener('plotter-open-flow', openFlow)
       window.removeEventListener('plotter-open-research', openResearch)
-      window.removeEventListener('plotter-open-build', openAsked)
     }
   }, [buildChat])
-  const buildShown = !isClaude && !p.bubble && buildStep !== null
-  const boardShown = !isClaude && !p.bubble && !!chat?.board && boardOpen && !buildShown
-  /** The top bar's Build: puts the panel away, or opens it at the prototype when there is one, else at the flow. */
-  const toggleBuild = (): void => {
-    if (buildShown) return setBuildStep(null)
-    setBoardOpen(false)
-    setBuildStep(protoIds[0] || sample ? 'prototype' : flowIds[0] ? 'flow' : 'research')
+  const mine = !p.bubble && !isClaude && p.feature?.key === featureKey
+  const buildShown = mine && p.feature?.kind === 'build' && buildStep !== null
+  const boardShown = mine && p.feature?.kind === 'board' && !!chat?.board
+  /** Build opens at a step in the features column (in place of what was there). */
+  function showBuild(step: BuildStep): void {
+    setBuildStep(step)
+    onFeatureRef.current?.({ kind: 'build', key: featureKeyRef.current })
   }
-  /** The top bar's Brainstorm: shows or hides the board (putting Build away); with none yet, starts one. */
-  const toggleBoard = (): void => {
-    if (!chatRef.current?.board) return void startBrainstorm()
-    if (boardShown) return setBoardOpen(false)
-    setBuildStep(null)
-    setBoardOpen(true)
+  /** Where Build opens when asked without a step: the prototype once there is one (or a sample), else the flow, else research. */
+  const bestStep = async (id: string | undefined): Promise<BuildStep> => {
+    if (!id) return 'research'
+    const [protos, flows, s] = await Promise.all([api.prototype.list(id).catch(() => []), api.flow.list(id).catch(() => []), api.sample.get(id).catch(() => null)])
+    return protos.length || s ? 'prototype' : flows.length ? 'flow' : 'research'
   }
+  // a new chat that got its id (a brainstorm or a blank prototype started it) keeps its feature open
+  useEffect(() => {
+    if (chat?.id && p.feature?.key === `new:${p.side}`) p.onFeature?.({ ...p.feature, key: chat.id })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chat?.id])
+  // what the top bar or a project's page asked of this chat: open its feature, or start it when it has none
+  const takeAsked = useRef<() => void>(() => undefined)
+  takeAsked.current = () => {
+    if (p.bubble || isClaude) return
+    const ask = takeFeature(featureKey)
+    if (!ask) return
+    if (ask.kind === 'workflow') {
+      const ids = chatRef.current?.workflows ?? []
+      if (ids.length) workflow.open(ids[ids.length - 1]!)
+      else void callIn(draftBox.get().trim() || undefined).then(() => setDraft(''))
+    } else if (ask.kind === 'board') {
+      if (chatRef.current?.board) onFeatureRef.current?.({ kind: 'board', key: featureKey })
+      else void startBrainstorm()
+    } else if (ask.step) showBuild(ask.step)
+    else void bestStep(chatRef.current?.id).then(showBuild)
+  }
+  useEffect(() => takeAsked.current(), [featureKey, isClaude])
+  useEffect(() => {
+    const on = (): void => takeAsked.current()
+    window.addEventListener(FEATURE_ASKED, on)
+    return () => window.removeEventListener(FEATURE_ASKED, on)
+  }, [])
+  // the top bar's pencil and terminal act in the chat being worked in (its project and folder)
+  const paneAsked = useRef<(ask: PaneAsk) => void>(() => undefined)
+  paneAsked.current = (ask) => {
+    if (ask === 'terminal') askTerminal({ folder: terminalFolder() })
+    else newChat(ask === 'new-claude' ? 'claude' : 'chatgpt')
+  }
+  useEffect(() => {
+    if (p.bubble) return
+    const on = (e: Event): void => {
+      const d = (e as CustomEvent<{ side: 'left' | 'right'; ask: PaneAsk }>).detail
+      if (d.side === p.side) paneAsked.current(d.ask)
+    }
+    window.addEventListener(PANE_ASKED, on)
+    return () => window.removeEventListener(PANE_ASKED, on)
+  }, [p.bubble, p.side])
   /** A step's button: asks Plotter (as the user's message), answered by Plotter whoever was answering. */
   const askBuild = (text: string): void => {
     const cur = chatRef.current
@@ -865,7 +865,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     const made = await api.prototype.create({ chatId: cur.id }).catch((e: unknown) => (toast(cleanError(e)), null))
     if (made) {
       setProtoIds([made.id])
-      setBuildStep('prototype')
+      showBuild('prototype')
     }
   }
   /** The board changed by hand (or switched on and off): saved with the chat; the model reads it with the next message. */
@@ -880,8 +880,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   /** Brainstorm: the board opens beside the chat (a new chat when there is none) and the user's messages go on it. */
   const startBrainstorm = async (): Promise<void> => {
     if (isClaude) return
-    setBuildStep(null)
-    setBoardOpen(true)
+    onFeatureRef.current?.({ kind: 'board', key: featureKeyRef.current })
     const cur = chatRef.current
     if (cur) return setBoard({ notes: cur.board?.notes ?? [], on: true })
     await freshChat('Brainstorm', { board: { on: true, notes: [] } })
@@ -898,8 +897,6 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     return fresh
   }
   const decidedProject = p.projects.find((x) => x.id === chat?.projectId)
-  const decidedCount = (decidedProject?.decisions?.length ?? 0) + (chat?.decisions?.length ?? 0)
-  const decidedShown = !isClaude && !p.bubble && (decidedPref === 'open' || (decidedPref === 'auto' && decidedCount > 0 && !workflow.current && !buildShown && !boardShown))
   /** The user changed what was decided (a chat's own list is saved with the chat; the project's and About you by main). The model reads it with the next message. */
   const setDecisions = (scope: DecidedScope, next: Decision[]): void => {
     if (scope === 'you') return void api.decided.setYou(next).then(setAboutYou).catch(() => undefined)
@@ -1001,7 +998,6 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
 
   /** The pencil's menu: a new ChatGPT chat, or a new Claude Code chat (in this chat's folder if it has one). */
   const newChat = (kind: ChatKind): void => {
-    setNewMenu(false)
     if (pendingRef.current) return
     const current = chatRef.current
     setNewKind(kind)
@@ -1243,7 +1239,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     // already in this chat: switch to it (and send what was typed)
     if (from?.guest) {
       if (from.guest.away) setWho('mapper')
-      workflow.open(from.guest.workflowId, undefined, paneSide)
+      workflow.open(from.guest.workflowId)
       if (first) void sendRef.current(first).catch(() => undefined)
       return
     }
@@ -1272,7 +1268,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       setDraft('')
       if (!from) onChatId(base.id)
       refreshList()
-      workflow.open(wf.id, undefined, paneSide)
+      workflow.open(wf.id)
       if (built) void api.lab.built(built, base.id)
       await (first ? sendRef.current(first) : sendRef.current(undefined, undefined, true))
     } catch (e) {
@@ -1976,7 +1972,6 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   // the latest reply failed, stopped or was cut off, and it answered the user's own message: it can be asked again
   const lastMsg = messages[messages.length - 1]
   const retryable = !pending && !isClaude && !chat?.team && lastMsg?.role === 'assistant' && !lastMsg.speaker && !lastMsg.cc && (!!lastMsg.error || !!lastMsg.partial) && messages[messages.length - 2]?.role === 'user' && !messages[messages.length - 2]?.from
-  const projectOf = p.projects.find((x) => x.id === (chat ? chat.projectId : newProject))
   const role = useRole(chat ? chat.roleId : newRole)
   const team = isClaude ? undefined : chat ? chat.team : newTeam
   const roleById = (id: string | undefined): RoleEntity | undefined => (id ? roles.find((r) => r.id === id) : undefined)
@@ -2020,7 +2015,6 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   // the asked-for tools card looks again after each message and when a Claude Code turn ends (it may have asked for one)
   const toolsRev = `${messages.length}:${messages[messages.length - 1]?.cc?.state ?? ''}`
   return (
-    <PaneSideContext.Provider value={paneSide}>
     <KitScope.Provider value={kitScope}>
     <main
       ref={paneRef}
@@ -2036,39 +2030,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       }}
     >
       {!p.bubble && (
-      <header className="topbar">
-        <div className="pop-anchor">
-          <button
-            className="topbar-new"
-            title="New chat"
-            disabled={!!pending}
-            onClick={(e) => {
-              e.stopPropagation()
-              if (!CLAUDE_CODE) return newChat('chatgpt') // only one kind of chat in this build
-              setNewMenu(!newMenu)
-            }}
-          >
-            <RailIcon name="new" />
-          </button>
-          {newMenu && (
-            <div className="pop new-menu" onClick={(e) => e.stopPropagation()}>
-              <button className="pop-item" onClick={() => newChat('chatgpt')}>
-                <img src={icon} alt="" className="new-menu-icon" />
-                <span className="new-menu-text">
-                  <b>New chat</b>
-                  <span>ChatGPT, on your ChatGPT plan</span>
-                </span>
-              </button>
-              <button className="pop-item" onClick={() => newChat('claude')}>
-                <ClaudeBuddy size={26} />
-                <span className="new-menu-text">
-                  <b>New chat</b>
-                  <span>Claude Code, in a project folder</span>
-                </span>
-              </button>
-            </div>
-          )}
-        </div>
+      <header className="chat-row">
         <span className="chat-heading">{chat?.title ?? ''}</span>
         {team && (
           <span className="team-head" title={team.members.map((id) => roleById(id)?.name).filter(Boolean).join(', ')}>
@@ -2084,92 +2046,30 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             {team.members.length} members
           </span>
         )}
-        {projectOf && (
-          <button className="project-chip" title={`Open the project “${projectOf.name}”`} onClick={() => p.onOpenProject(projectOf.id)}>
-            <HueIcon look={LOOK.project} />
-            <span>{projectOf.name}</span>
-          </button>
-        )}
-        {/* the chat's tools are always in its top bar, so they can be found: each starts its feature, or says what it needs */}
-        {/* Claude Code: brought into this chat to build (it answers when switched to; its steps go to its log) */}
-        {!isClaude && !team && CLAUDE_CODE && (
-          <button
-            className={`theme-btn topbar-icon project-top ${chat?.coder?.on ? 'on' : ''}`}
-            title={chat?.coder ? (chat.coder.on ? 'Claude Code answers your next message' : 'Talk to Claude Code') : 'Bring Claude Code into this chat to build what you discuss'}
-            onClick={() => void callCoder(chat?.coder ? undefined : draftBox.get().trim() || undefined)}
-          >
-            <ClaudeBuddy size={20} working={coderBusy} />
-          </button>
-        )}
-        {!isClaude && feats.mapper && (!!chat?.workflows?.length || !team) && (
-          <button
-            className={`theme-btn topbar-icon ${workflow.current && chat?.workflows?.includes(workflow.current.id) ? 'on' : ''}`}
-            style={hueStyle(LOOK.workflow.hue)}
-            title={chat?.workflows?.length ? (workflow.current && chat.workflows.includes(workflow.current.id) ? 'Hide the workflow diagram' : 'Show this chat’s workflow diagram') : 'Workflow mapper: map how something gets made, beside the chat, then make it faster, cheaper, better'}
-            disabled={!chat?.workflows?.length && !!pending}
-            onClick={() => {
-              if (!chat?.workflows?.length) return void callIn(draftBox.get().trim() || undefined).then(() => setDraft(''))
-              const id = chat.workflows[chat.workflows.length - 1]!
-              if (workflow.current?.id === id) workflow.close()
-              else workflow.open(id, undefined, paneSide)
-            }}
-          >
-            <MapperAvatar size={20} />
-          </button>
-        )}
-        {!isClaude && (!!chat?.board || !team) && (
-          <button
-            className={`theme-btn topbar-icon board-toggle ${boardShown ? 'on' : ''} ${chat?.board?.on ? 'live' : ''}`}
-            style={hueStyle(HUE.pink)}
-            title={chat?.board ? (boardShown ? 'Hide the brainstorm board' : 'Show the brainstorm board') : 'Brainstorm: brain-dump freely; every idea lands as a note on a board beside the chat'}
-            onClick={toggleBoard}
-          >
-            <BoardIcon />
-            {!!chat?.board?.notes.length && <span className="decided-badge board-badge">{chat.board.notes.length}</span>}
-          </button>
-        )}
-        {!isClaude && !team && feats.prototypes && (
-          <button className={`theme-btn topbar-icon ${buildShown ? 'on' : ''}`} style={hueStyle(LOOK.build.hue)} title={buildShown ? 'Put Build away' : 'Build: research, the flow, then a prototype'} onClick={toggleBuild}>
-            <BuildIcon />
-          </button>
-        )}
-        {!isClaude && (
-          <button
-            className={`theme-btn topbar-icon decided-toggle ${decidedShown ? 'on' : ''} ${freshDecided.length && !decidedShown ? 'news' : ''}`}
-            style={hueStyle(HUE.green)}
-            title={decidedShown ? 'Hide what was decided' : 'Show what was decided in this chat'}
-            onClick={() => {
-              const next = decidedShown ? 'closed' : 'open'
-              localStorage.setItem('plotter.decided', next)
-              setDecidedPref(next)
-            }}
-          >
-            <DecidedIcon />
-            {decidedCount > 0 && <span className="decided-badge">{decidedCount}</span>}
-          </button>
-        )}
-        {!isClaude &&
-          screens.map((s) => (
-            <button key={s.id} className="theme-btn topbar-icon plugin-screen-btn" title={s.screen!.title} onClick={() => window.dispatchEvent(new CustomEvent('plotter-plugin-screen', { detail: { pluginId: s.id, ...(p.chatId ? { chatId: p.chatId } : {}) } }))}>
-              {s.icon ? <img src={s.icon} alt="" /> : <span className="plugin-screen-initial">{s.name.slice(0, 1)}</span>}
+        {/* what acts on the whole chat: bring in Claude Code, convert it to a PDF */}
+        {(PDF_EXPORT || (!isClaude && !team && CLAUDE_CODE)) && (
+          <div className="pop-anchor">
+            <button className={`chat-more ${chat?.coder?.on ? 'on' : ''}`} title="More" aria-expanded={moreMenu} onClick={(e) => (e.stopPropagation(), setMoreMenu(!moreMenu))}>
+              {coderBusy ? <ClaudeBuddy size={18} working /> : '⋯'}
             </button>
-          ))}
-        {PDF_EXPORT && (
-          <button className="theme-btn topbar-icon" title={messages.length ? 'Convert this chat to a PDF' : 'Convert this chat to a PDF (once there is something in it)'} onClick={() => chat && p.savePdf(undefined, chat)} disabled={!!pending || ccBusy || p.pdfBusy || !messages.length}>
-            <PdfBadge />
-          </button>
+            {moreMenu && (
+              <div className="pop chat-more-menu" onClick={() => setMoreMenu(false)}>
+                {!isClaude && !team && CLAUDE_CODE && (
+                  <button className="pop-item" onClick={() => void callCoder(chat?.coder ? undefined : draftBox.get().trim() || undefined)}>
+                    <ClaudeBuddy size={22} working={coderBusy} />
+                    <span>{chat?.coder ? (chat.coder.on ? 'Claude Code answers next' : 'Talk to Claude Code') : 'Bring in Claude Code'}</span>
+                  </button>
+                )}
+                {PDF_EXPORT && (
+                  <button className="pop-item" onClick={() => chat && p.savePdf(undefined, chat)} disabled={!!pending || ccBusy || p.pdfBusy || !messages.length}>
+                    <PdfBadge />
+                    <span>Convert to PDF</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         )}
-        {BROWSER && p.onToggleBrowser && (
-          <button className={`theme-btn topbar-icon ${p.browserOpen ? 'on' : ''}`} style={hueStyle(HUE.blue)} title={p.browserOpen ? 'Close the browser' : 'Open the browser beside the chat'} onClick={p.onToggleBrowser}>
-            <BrowserIcon />
-          </button>
-        )}
-        {TERMINAL && p.onToggleTerminal && (
-          <button className={`theme-btn topbar-icon ${p.terminalOpen ? 'on' : ''}`} style={hueStyle(HUE.grey)} title={p.terminalOpen ? 'Close the terminal' : 'Open a terminal beside the chat'} onClick={() => p.onToggleTerminal!(terminalFolder())}>
-            <TerminalIcon />
-          </button>
-        )}
-        <ThemeButton theme={p.theme} onChange={p.setTheme} />
         {p.onClose && (
           <button className="pane-close" title="Close this side" onClick={p.onClose}>
             ×
@@ -2178,11 +2078,16 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       </header>
       )}
 
-      {/* under the top bar: the chat on the left, always its full height, and its features column on the right (its
-          diagram, board, Build, Decided, and the browser and the terminal, drawn here by the app in the right-hand
-          chat), one above the other; so the top bar spans everything a chat has open */}
-      <div className="pane-body">
-      <div className="pane-col">
+      {/* what was decided: a strip pinned over the messages, unfolding over them */}
+      {!p.bubble && !isClaude && (
+        <DecidedStrip
+          lists={{ chat: chat?.decisions ?? [], ...(decidedProject ? { project: { name: decidedProject.name, list: decidedProject.decisions ?? [] } } : {}), ...(feats.memory ? { you: aboutYou } : {}) }}
+          fresh={freshDecided}
+          {...(chat ? { chatId: chat.id } : {})}
+          onChange={setDecisions}
+          onJump={jumpTo}
+        />
+      )}
       <div className="scroller" ref={scroller}>
         {p.bubble ? (
           // the agent's latest reply only (its tool cards included), or a hello while there is none
@@ -2458,7 +2363,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             </span>
             <span className="guest-bar-acts">
               {chat.guest && !chat.coder?.on && workflow.current?.id !== chat.guest.workflowId && (
-                <button className="btn small" onClick={() => workflow.open(chat.guest!.workflowId, undefined, paneSide)}>
+                <button className="btn small" onClick={() => workflow.open(chat.guest!.workflowId)}>
                   Open diagram
                 </button>
               )}
@@ -2615,12 +2520,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           )}
         </div>
       </div>
-      </div>
-      <div className="pane-side" style={featureShares}>
-      <SideEdge />
-      {/* the chat's workflow diagram is drawn here (by the app) */}
-      {!p.bubble && <div className="pane-slot" ref={(el) => setPaneSlot(p.side, el)} />}
-      {boardShown && chat?.board && (
+      {boardShown && chat?.board && featureSlot && createPortal(
         <BoardPanel
           board={chat.board}
           fresh={freshNotes}
@@ -2628,14 +2528,15 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           onJump={jumpTo}
           next={
             flowIds[0]
-              ? { label: 'Open the flow', onAct: () => (setBoardOpen(false), setBuildStep('flow')) }
+              ? { label: 'Open the flow', onAct: () => showBuild('flow') }
               : chat.board.notes.length >= 3
                 ? { label: 'Map a flow from this', onAct: () => askBuild(BUILD_ASK.flow(true)), busy: !!pending }
                 : undefined
           }
-        />
+        />,
+        featureSlot
       )}
-      {buildShown && buildStep && (
+      {buildShown && buildStep && featureSlot && createPortal(
         <BuildPanel
           step={buildStep}
           onStep={setBuildStep}
@@ -2651,20 +2552,9 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           sample={sample}
           research={researchBoard}
           {...(!isClaude && !team && CLAUDE_CODE ? { onBuildReal: () => void callCoder(BUILD_ASK.real) } : {})}
-        />
+        />,
+        featureSlot
       )}
-      {decidedShown && (
-        <DecidedPanel
-          lists={{ chat: chat?.decisions ?? [], ...(decidedProject ? { project: { name: decidedProject.name, list: decidedProject.decisions ?? [] } } : {}), ...(feats.memory ? { you: aboutYou } : {}) }}
-          fresh={freshDecided}
-          {...(chat ? { chatId: chat.id } : {})}
-          onChange={setDecisions}
-          onJump={jumpTo}
-        />
-      )}
-      {!p.bubble && <div className="tools-slot" ref={(el) => setPaneSlot(p.side, el, 'tools')} />}
-      </div>
-      </div>
 
       {voice && (
         <VoiceMode
@@ -2677,6 +2567,5 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       )}
     </main>
     </KitScope.Provider>
-    </PaneSideContext.Provider>
   )
 }

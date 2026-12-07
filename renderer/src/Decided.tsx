@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { byTopic, nextDecisionId, type DecidedScope, type Decision } from '../../shared/decisions'
 
-/** The Decided panel's icon: a list with ticks. */
+/** Decided's icon: a list with ticks. */
 export function DecidedIcon(): React.JSX.Element {
   return (
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -125,52 +125,71 @@ export interface DecidedLists {
 }
 
 /**
- * What was decided, beside the chat: the project's list (or the chat's own outside a project) first, what the chat
- * decided before it joined the project, then About you. A reply notes them (no extra model call); the user can open
- * the message one was decided in, change it, remove it, or add their own (Topic: decision) to the list on top.
+ * What was decided, pinned over the chat's messages as one strip (Decided · 5) that unfolds over them: the project's
+ * list (or the chat's own outside a project) first, what the chat decided before it joined the project, then About
+ * you. A reply notes them (no extra model call); the user can open the message one was decided in, change it, remove
+ * it, or add their own (Topic: decision) to the list on top. A click away, Esc or the strip folds it again.
  */
-export function DecidedPanel({ lists, fresh, chatId, onChange, onJump }: { lists: DecidedLists; fresh: string[]; chatId?: string; onChange: (scope: DecidedScope, next: Decision[]) => void; onJump: (msgId: string) => void }): React.JSX.Element {
+export function DecidedStrip({ lists, fresh, chatId, onChange, onJump }: { lists: DecidedLists; fresh: string[]; chatId?: string; onChange: (scope: DecidedScope, next: Decision[]) => void; onJump: (msgId: string) => void }): React.JSX.Element | null {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
-  // a new decision scrolls into view
+  useEffect(() => {
+    if (!open) return
+    const away = (e: PointerEvent): void => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const esc = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('pointerdown', away)
+    window.addEventListener('keydown', esc)
+    return () => {
+      window.removeEventListener('pointerdown', away)
+      window.removeEventListener('keydown', esc)
+    }
+  }, [open])
+  // a new decision scrolls into view while the list is open
   useEffect(() => {
     const id = fresh[fresh.length - 1]
-    if (id) body.current?.querySelector(`[data-dec="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  }, [fresh])
+    if (id && open) body.current?.querySelector(`[data-dec="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [fresh, open])
   const main: DecidedScope = lists.project ? 'project' : 'chat'
   const mainList = lists.project ? lists.project.list : lists.chat
-  const count = mainList.length + (lists.project ? lists.chat.length : 0)
-  const jumpable = (d: Decision): (() => void) | null => (d.msgId && (!d.chatId || d.chatId === chatId) ? () => onJump(d.msgId!) : null)
+  const jumpable = (d: Decision): (() => void) | null => (d.msgId && (!d.chatId || d.chatId === chatId) ? () => (setOpen(false), onJump(d.msgId!)) : null)
   const scopes: { scope: DecidedScope; title: string; list: Decision[] }[] = [
     ...(lists.project ? [{ scope: 'project' as const, title: lists.project.name, list: lists.project.list }] : []),
     ...(lists.chat.length || !lists.project ? [{ scope: 'chat' as const, title: 'This chat', list: lists.chat }] : []),
     ...(lists.you?.length ? [{ scope: 'you' as const, title: 'About you', list: lists.you }] : [])
   ]
-  const empty = scopes.every((s) => !s.list.length)
+  const count = scopes.reduce((n, s) => n + s.list.length, 0)
+  // shown once something is decided
+  if (!count) return null
   return (
-    <aside className="decided" aria-label="Decided">
-      <div className="decided-head">
+    <div className={`decided-strip ${open ? 'open' : ''}`} ref={box}>
+      <button className={`decided-bar ${fresh.length ? 'news' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)}>
         <DecidedIcon />
         <b>Decided</b>
         {count > 0 && <span className="decided-n">{count}</span>}
-      </div>
-      <DecidedAdd onAdd={(raw) => onChange(main, addTyped(mainList, raw, main))} />
-      <div className="decided-list" ref={body}>
-        {/* empty: a faint mark, no help text (the add box says what goes here) */}
-        {empty && (
-          <span className="decided-empty" aria-hidden="true">
-            <DecidedIcon />
-          </span>
-        )}
-        {!empty &&
-          scopes.map((s) =>
-            s.list.length ? (
-              <div key={s.scope} className={`decided-scope ${s.scope}`}>
-                {scopes.length > 1 && <h3 className="decided-scope-title">{s.title}</h3>}
-                <DecidedGroups list={s.list} fresh={fresh} jumpable={jumpable} onChange={(next) => onChange(s.scope, next)} />
-              </div>
-            ) : null
-          )}
-      </div>
-    </aside>
+        <svg className="decided-caret" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
+      {open && (
+        <div className="decided-drop" role="dialog" aria-label="Decided">
+          <DecidedAdd onAdd={(raw) => onChange(main, addTyped(mainList, raw, main))} />
+          <div className="decided-list" ref={body}>
+            {scopes.map((s) =>
+              s.list.length ? (
+                <div key={s.scope} className={`decided-scope ${s.scope}`}>
+                  {scopes.length > 1 && <h3 className="decided-scope-title">{s.title}</h3>}
+                  <DecidedGroups list={s.list} fresh={fresh} jumpable={jumpable} onChange={(next) => onChange(s.scope, next)} />
+                </div>
+              ) : null
+            )}
+          </div>
+        </div>
+      )}
+    </div>
   )
 }

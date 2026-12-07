@@ -1545,6 +1545,10 @@ export interface ChatSummary {
   mapper?: boolean
   /** A followed step in it waits for you (your word, or it kept failing). */
   needsYou?: string
+  /** It has a brainstorm board: how many notes are on it. */
+  board?: number
+  /** How many workflow diagrams were made in it. */
+  workflows?: number
 }
 
 export interface Account {
@@ -1980,7 +1984,7 @@ export interface PlotterApi {
   }
   /** What chats have made to try (flows and prototypes), in a project or everywhere. */
   build: {
-    list: (filter: { projectId?: string }) => Promise<BuildItem[]>
+    list: (filter: { projectId?: string; chatId?: string }) => Promise<BuildItem[]>
   }
   /** A chat's project flow: its screens and the ways between them (see shared/flow.ts), drawn from the brainstorm. */
   flow: {

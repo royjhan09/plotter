@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from 'react'
-import { CanvasContext, PaneSideContext } from './sidePanes'
+import { CanvasContext } from './sidePanes'
 import { CanvasEdge } from './SplitHandle'
 import type { CanvasDoc } from '../../shared/api'
 import { Markdown } from './LazyMarkdown'
@@ -11,9 +11,7 @@ import { Markdown } from './LazyMarkdown'
  */
 
 export function useCanvas(): { open: (doc: CanvasDoc) => void; current: CanvasDoc | null } {
-  const c = useContext(CanvasContext)
-  const side = useContext(PaneSideContext)
-  return { current: c.current, open: (doc) => c.open(doc, side) }
+  return useContext(CanvasContext)
 }
 
 /** ```canvas / ```canvas:python block → { title, text, lang }. The first line is the title. */

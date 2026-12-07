@@ -1683,7 +1683,7 @@ body,
 .shell.with-canvas.side-full.pinned {
   grid-template-columns: 56px 264px 1fr;
 }
-/* the diagram in full screen: the chat column steps aside inside its pane, the chat's top bar stays */
+/* the diagram in full screen: the chats step aside, the top bar stays */
 .shell.side-full .pane-col {
   display: none;
 }
@@ -1692,12 +1692,9 @@ body,
   width: auto;
   border-left: 0;
 }
-/* where a chat's diagram is drawn: in its features column (empty, it takes no room) */
+/* the open diagram or plugin screen in the features column */
 .pane-slot {
   display: flex;
-}
-.pane-slot:empty {
-  display: none;
 }
 /* a plugin's own screen beside the chat: its page fills the panel under a quiet head */
 .pane-slot > .plugin-screen {
@@ -2658,11 +2655,25 @@ a.recipe-by:hover {
   margin-top: 2px;
 }
 
-/* top bar: new-chat pencil + the chat's title (like ChatGPT) */
+/* the top bar over the chats and the features column: the pencil and the project on the left, its features at the right */
 .topbar {
+  flex: none;
   gap: 10px;
-  padding: 8px 16px;
+  padding: 8px 12px 8px 16px;
   min-height: 52px;
+}
+.topbar-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  min-width: 0;
+}
+.topbar-tools > * {
+  flex: none;
+}
+.topbar-icon.pressed {
+  background: var(--sand);
 }
 .topbar-new {
   width: 36px;
@@ -2677,10 +2688,6 @@ a.recipe-by:hover {
 }
 .topbar-new:hover:not(:disabled) {
   background: var(--sand);
-}
-.topbar .chat-heading {
-  color: var(--ink);
-  font-size: var(--type-md);
 }
 
 /* ---------- attached pictures (as in Claude Code) ---------- */
@@ -3030,9 +3037,6 @@ a.recipe-by:hover {
 }
 
 /* ---------- PDF export ---------- */
-.topbar .chat-heading {
-  margin-right: auto;
-}
 .msg-actions {
   display: flex;
   gap: 4px;
@@ -3107,6 +3111,8 @@ a.recipe-by:hover {
   .rail,
   .sidebar,
   .topbar,
+  .chat-row,
+  .decided-strip,
   .composer-wrap,
   .canvas-panel,
   .modal-back,
@@ -3679,10 +3685,9 @@ a.recipe-by:hover {
    Two chats side by side, and Claude Code chats (dark, neon)
    ====================================================================== */
 .panes {
-  container: panes / inline-size;
   position: relative;
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
   height: 100%;
@@ -3957,42 +3962,53 @@ a.recipe-by:hover {
   container: chatpane / inline-size;
   overflow: clip;
 }
-/* a chat too narrow for its name and all its tools in one row (beside the browser, at its narrowest): the tools
-   wrap onto a row under the name, never cut off at the edge (wider, a top bar with more tools wraps only as it must) */
-.pane .topbar {
+/* each chat's name row: its name, ⋯ (PDF, Claude Code) and, with two chats, the × that closes its side */
+.chat-row {
   flex: none;
-  flex-wrap: wrap;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: 4px 8px 0 18px;
 }
-@container chatpane (max-width: 519px) {
-  .pane .topbar {
-    gap: 4px;
-    justify-content: flex-end;
-  }
-  .pane .topbar .chat-heading {
-    flex: 1 1 calc(100% - 52px);
-  }
-  /* two chats side by side: the × that closes this side stays on the name's row */
-  .pane .topbar:has(> .pane-close) .chat-heading {
-    flex-basis: calc(100% - 90px);
-  }
-  .pane .topbar > .pane-close {
-    order: -1;
-  }
-  .pane .topbar > :is(.pop-anchor, .chat-heading) {
-    order: -2;
-  }
-}
-.pane .topbar > :not(.chat-heading) {
-  flex: none;
-}
-.pane .chat-heading {
+.chat-row .chat-heading {
   flex: 1 1 0;
-  min-width: 40px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
 }
-.panes.split .topbar {
-  gap: 6px;
-  padding-left: 10px;
-  padding-right: 10px;
+.chat-row > :not(.chat-heading) {
+  flex: none;
+}
+.chat-more {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font-size: var(--type-lg);
+  line-height: 1;
+}
+.chat-more:hover,
+.chat-more[aria-expanded='true'] {
+  background: var(--sand);
+  color: var(--ink);
+}
+.chat-more.on {
+  color: #7950f2;
+}
+.chat-more-menu {
+  top: calc(100% + 6px);
+  bottom: auto;
+  right: 0;
+  width: 240px;
+}
+.chat-more-menu .pop-item {
+  gap: 10px;
 }
 /* the buddy at work: a little hop, leaves swaying (Plotter-style, no glow) */
 .buddy-avatar .buddy,
@@ -4163,8 +4179,64 @@ a.recipe-by:hover {
 }
 
 
-.pane .topbar .theme-btn {
+/* a feature's menu in the top bar: the project's items of that kind, newest first, the open one lit, then + New */
+.feature-menu {
+  top: calc(100% + 6px);
+  bottom: auto;
+  right: 0;
+  width: 300px;
+  max-height: min(420px, 70vh);
+  overflow-y: auto;
+}
+.feature-row {
+  gap: 10px;
+}
+.feature-row.on {
+  background: color-mix(in srgb, var(--orange) 9%, var(--surface));
+}
+.feature-row-text {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+  text-align: left;
+}
+.feature-row-text b,
+.feature-row-text span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.feature-row-text b {
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+}
+.feature-row-text span {
+  font-size: var(--role-desc);
+  color: var(--muted);
+}
+.feature-here {
   flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--orange);
+}
+.feature-new {
+  gap: 10px;
+  margin-top: 2px;
+}
+.feature-plus {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--orange);
+  color: #fff;
+  font-size: var(--type-lg);
+  line-height: 1;
 }
 
 /* the pencil's "which chat?" menu */
@@ -4574,11 +4646,7 @@ a.recipe-by:hover {
   --cc-accent-soft: rgba(169, 139, 255, 0.4);
   --cc-accent-text: #c4b1ff;
 }
-.pane.claude .topbar {
-  border-bottom: 1px solid var(--cc-accent-soft);
-}
-.pane.claude .theme-btn:hover,
-.pane.claude .topbar-new:hover:not(:disabled) {
+.pane.claude .chat-more:hover {
   background: rgba(169, 139, 255, 0.14);
   color: var(--cc-accent-text);
 }
@@ -4898,7 +4966,7 @@ a.recipe-by:hover {
   padding: 4px 10px 2px;
 }
 
-/* the project's name in a chat's top bar */
+/* the project of the chat being worked in, in the top bar */
 .project-chip {
   flex: none;
   display: inline-flex;
@@ -4924,9 +4992,6 @@ a.recipe-by:hover {
 .project-chip:hover {
   color: var(--ink);
   border-color: var(--orange-soft);
-}
-.pane.claude .project-chip:hover {
-  border-color: var(--cc-accent);
 }
 
 /* the project page */
@@ -8849,7 +8914,7 @@ a.recipe-by:hover {
   color: var(--bad);
 }
 
-/* small icon buttons in a chat's top bar (PDF, browser) */
+/* the top bar's icon buttons (the features, the browser, the terminal) */
 .topbar-icon:disabled {
   opacity: 0.45;
 }
@@ -8858,7 +8923,7 @@ a.recipe-by:hover {
   color: color-mix(in srgb, var(--kind, var(--ink)) 90%, var(--ink));
 }
 
-/* the browser and the terminal in the chat's features column, one above the other when both are open */
+/* the browser and the terminal in the features column, one above the other when both are open */
 .side-stack {
   display: flex;
   flex-direction: column;
@@ -15507,46 +15572,95 @@ button.todos-group-head {
   }
 }
 
-/* ---------------------------------------------------------------- Decided: what the chat settled, beside it */
-/* under a chat's top bar: the chat on the left, always its full height, and its features column on the right */
+/* under the top bar: the chats side by side, each its full height, and the features column on their right (anything
+   wider than its place is clipped, never sliding the screen sideways) */
 .pane-body {
   container: panebody / inline-size;
   position: relative;
   flex: 1 1 auto;
   display: flex;
   min-height: 0;
+  overflow: clip;
 }
 .pane-col {
   flex: 1 1 0;
   display: flex;
-  flex-direction: column;
   min-width: 0;
   min-height: 0;
 }
-.decided {
+/* ---------------------------------------------------------------- Decided: a strip pinned over the chat's messages */
+.decided-strip {
   position: relative;
+  z-index: 5;
+  flex: none;
+  display: flex;
+  padding: 2px 16px 6px;
+}
+.decided-bar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px 0 9px;
+  border: 1px solid var(--sand);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--leaf-text);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+.decided-bar svg {
+  width: 16px;
+  height: 16px;
+}
+.decided-bar b {
+  color: var(--ink);
+  font-size: var(--role-label);
+  font-weight: var(--role-label-weight);
+}
+.decided-bar:hover,
+.decided-strip.open .decided-bar {
+  border-color: color-mix(in srgb, var(--leaf) 45%, var(--sand));
+  background: color-mix(in srgb, var(--leaf) 6%, var(--surface));
+}
+.decided-caret {
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.decided-strip.open .decided-caret {
+  transform: rotate(180deg);
+}
+/* something new was decided: a ring breathes out from the strip a few times */
+.decided-bar.news::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 2px solid var(--leaf);
+  border-radius: 999px;
+  animation: ring-breathe 1.4s ease-out 3;
+}
+.decided-drop {
+  position: absolute;
+  top: calc(100% - 2px);
+  left: 12px;
+  width: min(440px, calc(100% - 24px));
+  max-height: 60vh;
   display: flex;
   flex-direction: column;
-  background: var(--paper);
-  animation: decided-in 200ms ease-out;
+  padding-top: 8px;
+  border: 1px solid var(--sand);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  animation: decided-drop 150ms ease-out;
 }
-@keyframes decided-in {
+@keyframes decided-drop {
   from {
     opacity: 0;
-    transform: translateX(12px);
+    transform: translateY(-4px);
   }
-}
-.decided-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 12px 10px 16px;
-  color: var(--leaf-text);
-}
-.decided-head b {
-  color: var(--ink);
-  font-size: var(--role-name);
-  font-weight: var(--role-name-weight);
 }
 .decided-n {
   padding: 0 7px;
@@ -15563,7 +15677,6 @@ button.todos-group-head {
   overflow-y: auto;
   padding: 0 10px 12px;
 }
-.decided-empty,
 .board-empty {
   display: grid;
   place-items: center;
@@ -15571,7 +15684,6 @@ button.todos-group-head {
   min-height: 120px;
   color: var(--sand-strong);
 }
-.decided-empty svg,
 .board-empty svg {
   width: 40px;
   height: 40px;
@@ -15756,32 +15868,7 @@ button.todos-group-head {
 .about-you .decided-add {
   padding: 0 0 8px;
 }
-/* the header button: its count, and a breathing ring when something new was decided while the panel is closed */
-.decided-toggle {
-  position: relative;
-}
-.decided-badge {
-  position: absolute;
-  top: 1px;
-  right: -2px;
-  min-width: 15px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: var(--leaf);
-  color: #fff;
-  font-size: var(--type-2xs);
-  font-weight: 700;
-  line-height: 15px;
-}
-.decided-toggle.news::after {
-  content: '';
-  position: absolute;
-  inset: 2px;
-  border: 2px solid var(--leaf);
-  border-radius: 10px;
-  animation: ring-breathe 1.4s ease-out 3;
-}
-/* the message a decision was made in, shown from the panel */
+/* the message a decision was made in, shown from the list */
 .msg-glow {
   animation: msg-glow 1.8s ease-out;
   border-radius: 14px;
@@ -15794,10 +15881,10 @@ button.todos-group-head {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .decided,
+  .decided-drop,
   .decided-item.fresh,
   .decided-item.fresh .decided-tick svg,
-  .decided-toggle.news::after,
+  .decided-bar.news::after,
   .msg-glow {
     animation: none;
   }
@@ -16272,16 +16359,6 @@ button.todos-group-head {
   color: var(--muted);
   font-size: var(--type-sm);
   --hue: #868e96;
-}
-/* the header button: lit while the board is taking notes */
-.board-toggle {
-  position: relative;
-}
-.board-toggle.live {
-  color: #f59f00;
-}
-.board-badge {
-  background: #f59f00;
 }
 @media (prefers-reduced-motion: reduce) {
   .board,
@@ -20192,10 +20269,10 @@ input.proto-insp-label::placeholder {
   font-style: italic;
 }
 
-/* A chat's features column: right of the chat under its top bar, holding what the chat has open (its diagram,
-   brainstorm board, Build, Decided, then the browser and the terminal) one above the other, each its share of the
-   height. It takes the share of the widest kind open (each kind keeps its own, set by the column's edge), never
-   squeezing the chat below what can be read. */
+/* The features column: right of the chats (one or two) under the top bar, holding the open feature (a diagram, a
+   plugin's screen, a chat's brainstorm board or Build), then the browser and the terminal, one above the other, each its
+   share of the height. It takes the share of the widest kind open (each kind keeps its own, set by the column's edge),
+   never squeezing the chats below what can be read. */
 .pane-side {
   --side-share: 0.45;
   --side-min: 320px;
@@ -20208,61 +20285,61 @@ input.proto-insp-label::placeholder {
   border-left: 1px solid var(--sand);
   background: var(--surface);
 }
-.pane-side:not(:has(> :where(.board, .build, .decided, .pane-slot:not(:empty)), > .tools-slot > :where(.side-stack))) {
+.pane-side:not(:has(> :where(.pane-slot, .side-stack), > .feature-slot > :where(.board, .build))) {
   display: none;
 }
-/* the widest kind open decides (later rules win) */
-.pane-side:has(> :where(.decided)) {
-  --side-share: var(--share-decided, 0.26);
-  --side-min: 240px;
+/* two chats side by side: each keeps the same room as one chat alone */
+:where(.panes.split) .pane-side {
+  width: max(min(var(--side-min), calc(100cqw - 640px)), min(calc(var(--side-share) * 100cqw), calc(100cqw - 720px)));
 }
-.pane-side:has(> :where(.tools-slot) > :where(.side-stack.terminal-only)) {
+/* the widest kind open decides (later rules win) */
+.pane-side:has(> :where(.side-stack.terminal-only)) {
   --side-share: var(--share-terminal, 0.42);
   --side-min: 320px;
 }
-.pane-side:has(> :where(.tools-slot) > :where(.side-stack:not(.terminal-only))) {
+.pane-side:has(> :where(.side-stack:not(.terminal-only))) {
   --side-share: var(--share-browser, 0.45);
   --side-min: 320px;
 }
-.pane-side:has(> :where(.board)) {
+.pane-side:has(> :where(.feature-slot) > :where(.board)) {
   --side-share: var(--share-board, 0.5);
   --side-min: 320px;
 }
-.pane-side:has(> :where(.pane-slot:not(:empty))) {
+.pane-side:has(> :where(.pane-slot)) {
   --side-share: var(--share-workflow, 0.5);
   --side-min: 320px;
 }
-.pane-side:has(> :where(.build)) {
+.pane-side:has(> :where(.feature-slot) > :where(.build)) {
   --side-share: var(--share-build, 0.58);
   --side-min: 420px;
 }
-.tools-slot {
+.feature-slot {
   display: contents;
 }
 /* each piece takes its share of the column's height and scrolls on its own; a hairline between them */
-.pane-side > :is(.pane-slot, .board, .build, .decided),
-.pane-side > .tools-slot > .side-stack {
+.pane-side > :is(.pane-slot, .side-stack),
+.pane-side > .feature-slot > :is(.board, .build) {
   flex: 1 1 0;
   min-width: 0;
   min-height: 0;
   box-shadow: 0 -1px 0 var(--sand);
 }
-/* Build in full screen: the chat steps aside under the same top bar */
-.pane-body:has(> .pane-side > .build.full) > .pane-col {
+/* Build in full screen: the chats step aside under the same top bar */
+.pane-body:has(> .pane-side > .feature-slot > .build.full) > .pane-col {
   display: none;
 }
-.pane-side:has(> .build.full) {
+.pane-side:has(> .feature-slot > .build.full) {
   flex: 1 1 auto;
   width: auto;
   border-left: 0;
 }
-.pane-side:has(> .build.full) > .split-handle {
+.pane-side:has(> .feature-slot > .build.full) > .split-handle {
   display: none;
 }
-/* Too narrow for the chat and the column side by side: the column slides over the chat's right side at its narrowest,
-   still on the right and never under the chat, a strip of the chat always showing beside it (as Claude Code's panes do) */
+/* Too narrow for the chats and the column side by side: the column slides over the chats' right side at its narrowest,
+   still on the right and never under them, a strip of the chats always showing beside it (as Claude Code's panes do) */
 @container panebody (max-width: 639px) {
-  .shell:not(.side-full) .pane-side:not(:has(> .build.full)) {
+  .shell:not(.side-full) .pane-side:not(:has(> .feature-slot > .build.full)) {
     position: absolute;
     top: 0;
     right: 0;
@@ -20272,6 +20349,20 @@ input.proto-insp-label::placeholder {
     box-shadow: -10px 0 28px rgba(0, 0, 0, 0.14);
   }
   .pane-side > .split-handle {
+    display: none;
+  }
+}
+@container panebody (max-width: 959px) {
+  .shell:not(.side-full) .panes.split .pane-side:not(:has(> .feature-slot > .build.full)) {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 6;
+    width: min(calc(100cqw - 48px), var(--side-min));
+    box-shadow: -10px 0 28px rgba(0, 0, 0, 0.14);
+  }
+  .panes.split .pane-side > .split-handle {
     display: none;
   }
 }

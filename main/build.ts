@@ -29,14 +29,14 @@ export function joinProject(chatId: string, name: string): string | undefined {
 }
 
 /** The flows and prototypes made in a project's chats (or in every chat), newest first. */
-export function buildItems(filter: { projectId?: string }): BuildItem[] {
+export function buildItems(filter: { projectId?: string; chatId?: string }): BuildItem[] {
   const projectOf = (chatId?: string, own?: string): string | undefined => (chatId ? getChat(chatId)?.projectId : undefined) ?? own
   const items: BuildItem[] = [
     ...allResearch().map((r): BuildItem => ({ kind: 'research', id: r.id, title: r.title, chatId: r.chatId, projectId: projectOf(r.chatId, r.projectId), screens: r.refs.length, updatedAt: r.updatedAt })),
     ...allFlows().map((f): BuildItem => ({ kind: 'flow', id: f.id, title: f.title, chatId: f.chatId, projectId: projectOf(f.chatId, f.projectId), screens: f.screens.length, updatedAt: f.updatedAt })),
     ...allPrototypes().map((p): BuildItem => ({ kind: 'prototype', id: p.id, title: p.title, chatId: p.chatId, projectId: projectOf(p.chatId, p.projectId), screens: p.screens.length, updatedAt: p.updatedAt }))
   ]
-  return items.filter((i) => !filter.projectId || i.projectId === filter.projectId).sort((a, b) => b.updatedAt - a.updatedAt)
+  return items.filter((i) => (!filter.projectId || i.projectId === filter.projectId) && (!filter.chatId || i.chatId === filter.chatId)).sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
 /** Prototype screens taken out with their flow screen, kept so that undoing the delete on the flow brings them back. */

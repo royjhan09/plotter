@@ -28,6 +28,7 @@ export const HUE = {
 export type Look = { hue: string; icon: string }
 
 const ICON = {
+  idea: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3Z',
   chat: 'M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z',
   project: 'M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z',
   todo: 'M8.5 12l2.5 2.5 4.5-5M5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13A1.5 1.5 0 0 1 5.5 4z',
@@ -86,6 +87,7 @@ export const LOOK = {
   stack: { hue: HUE.blue, icon: ICON.stack },
   design: { hue: HUE.coral, icon: ICON.design },
   build: { hue: HUE.indigo, icon: ICON.build },
+  idea: { hue: HUE.pink, icon: ICON.idea },
   skill: { hue: HUE.blue, icon: ICON.skill },
   plugin: { hue: HUE.indigo, icon: ICON.plugin },
   ability: { hue: HUE.teal, icon: ICON.ability },

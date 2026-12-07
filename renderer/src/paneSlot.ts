@@ -1,25 +1,21 @@
 import { useSyncExternalStore } from 'react'
 
 /**
- * Where something that belongs to a chat is drawn by the app, with a portal, so it sits under that chat's top bar and
- * the chat's own header buttons open and close it: a panel (the workflow diagram) on the right of the chat's area,
- * like the brainstorm board and Decided; and tools (the browser and the terminal) on the right of everything the
- * chat has open. Each pane registers its slots.
+ * Where a chat's board or Build is drawn: the app's one features column, beside the chats. The chat keeps drawing it
+ * (its step, its data, its AI calls) and puts it there with a portal.
  */
-export type SlotKind = 'panel' | 'tools'
-type Side = 'left' | 'right'
-const slots: Record<`${SlotKind}:${Side}`, HTMLElement | null> = { 'panel:left': null, 'panel:right': null, 'tools:left': null, 'tools:right': null }
+let slot: HTMLElement | null = null
 const listeners = new Set<() => void>()
 
-export function setPaneSlot(side: Side, el: HTMLElement | null, kind: SlotKind = 'panel'): void {
-  if (slots[`${kind}:${side}`] === el) return
-  slots[`${kind}:${side}`] = el
+export function setFeatureSlot(el: HTMLElement | null): void {
+  if (slot === el) return
+  slot = el
   for (const l of listeners) l()
 }
 
-export function usePaneSlot(side: Side, kind: SlotKind = 'panel'): HTMLElement | null {
+export function useFeatureSlot(): HTMLElement | null {
   return useSyncExternalStore(
     (cb) => (listeners.add(cb), () => void listeners.delete(cb)),
-    () => slots[`${kind}:${side}`]
+    () => slot
   )
 }

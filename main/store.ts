@@ -77,7 +77,7 @@ const safeId = (id: string): string => {
   return id
 }
 
-const summaryOf = (chat: Chat): ChatSummary => ({ id: chat.id, title: chat.title, updatedAt: chat.updatedAt, pinned: !!chat.pinned, archived: !!chat.archived, kind: chat.kind ?? 'chatgpt', ...(chat.projectId ? { projectId: chat.projectId } : {}), ...(chat.roleId ? { roleId: chat.roleId } : {}), ...(chat.team ? { teamMembers: chat.team.members, ...(chat.team.companyId ? { teamCompanyId: chat.team.companyId } : {}) } : {}), ...(chat.parentId ? { parentId: chat.parentId } : {}), ...(chat.guest?.own ? { mapper: true } : {}), ...(chat.needsYou ? { needsYou: chat.needsYou } : {}) })
+const summaryOf = (chat: Chat): ChatSummary => ({ id: chat.id, title: chat.title, updatedAt: chat.updatedAt, pinned: !!chat.pinned, archived: !!chat.archived, kind: chat.kind ?? 'chatgpt', ...(chat.projectId ? { projectId: chat.projectId } : {}), ...(chat.roleId ? { roleId: chat.roleId } : {}), ...(chat.team ? { teamMembers: chat.team.members, ...(chat.team.companyId ? { teamCompanyId: chat.team.companyId } : {}) } : {}), ...(chat.parentId ? { parentId: chat.parentId } : {}), ...(chat.guest?.own ? { mapper: true } : {}), ...(chat.board ? { board: chat.board.notes.length } : {}), ...(chat.workflows?.length ? { workflows: chat.workflows.length } : {}), ...(chat.needsYou ? { needsYou: chat.needsYou } : {}) })
 
 /**
  * Each chat file's summary, kept with the size and time of the file it was read from: listing the chats (after every

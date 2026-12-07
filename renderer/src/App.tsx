@@ -1,4 +1,3 @@
-import { createPortal } from 'react-dom'
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { SignInAgainProvider, useSignInAgain } from './SignInAgain'
 import { PageAgent } from './PageAgent'
@@ -7,21 +6,23 @@ import { useThemeSetting } from './theme'
 import { CanvasContext, WorkflowContext, type WorkflowTarget } from './sidePanes'
 import { PluginScreen, type PluginScreenTarget } from './PluginScreen'
 import { useFeatures } from './features'
-import { usePaneSlot } from './paneSlot'
-import { keptCanvasWidth } from './SplitHandle'
+import { setFeatureSlot } from './paneSlot'
+import { keptCanvasWidth, keptFeatureShares, SideEdge } from './SplitHandle'
+import { TopBar } from './TopBar'
+import { askFeature, askPane } from './featureOpen'
+import type { FeatureKind, FeatureRow } from '../../shared/features'
 import { CustomizePanel, type Tab as SettingsTab } from './settingsRail'
 import { PDF_EXPORT, PdfPreview } from '@private/renderer/PdfPreview'
 import { ChatList, CompanySwitcher } from './ChatList'
-import { openBuild } from './buildOpen'
 import { ClaudeBuddy } from './ClaudeBuddy'
 import { CLAUDE_CODE } from '@private/renderer/ClaudeCode'
-import { ChatPane, announceRename, cleanError } from './ChatPane'
+import { ChatPane, announceRename, cleanError, type ChatFeature } from './ChatPane'
 import { RailIcon } from './RailIcon'
 // the Market, Company and Lab pages load the first time they open (not with the app)
 import { COMPANY, MARKET, Company, Kits, Market, Pixel } from '@private/renderer/pages'
 import { ApprovalPrompt } from '@private/renderer/Approvals'
 import { BROWSER, queueBrowserOpen } from '@private/renderer/browserLink'
-import { TERMINAL, TERMINAL_ASK, TERMINAL_LEAVE_PAGE, askTerminal, type TerminalAsk } from '@private/renderer/terminalLink'
+import { TERMINAL, TERMINAL_ASK, TERMINAL_LEAVE_PAGE } from '@private/renderer/terminalLink'
 import { RolesContext } from './roles'
 import { PAGE_TITLE, RAIL_PANELS, RailPanel, type PagePanel, type PanelGo } from '@private/renderer/RailPanels'
 import icon from '../../assets/sprout.svg'
@@ -308,12 +309,18 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
     setPanel(null)
   }
   const [canvas, setCanvas] = useState<CanvasDoc | null>(null)
-  // A panel beside the chats (a document, a diagram) and two chats never share the screen: opening one keeps only the
-  // chat it came from (the focused one when it says nothing), and opening a second chat puts the panel away.
-  const keepOneRef = useRef<(side?: 'left' | 'right') => void>(() => undefined)
-  const canvasApi = useMemo(() => ({ open: (doc: CanvasDoc, side?: 'left' | 'right') => (setWorkflow(null), setCanvas(doc), keepOneRef.current(side)), current: canvas }), [canvas])
-  // a workflow diagram beside the chat (the Workflow mapper's, or one opened from a project)
+  const canvasApi = useMemo(() => ({ open: (doc: CanvasDoc) => (setWorkflow(null), setCanvas(doc)), current: canvas }), [canvas])
+  // The features column, right of the chats (one or two) under the top bar: one feature at a time (a workflow diagram, a
+  // plugin's screen, or a chat's brainstorm board or Build), then the browser and the terminal below it.
+  // a workflow diagram (the Workflow mapper's, or one opened from a project or the top bar)
   const [workflow, setWorkflow] = useState<WorkflowTarget | null>(null)
+  // a chat's board or Build: drawn by that chat, in the column's slot
+  const [feature, setFeature] = useState<ChatFeature | null>(null)
+  const onFeature = useCallback((f: ChatFeature | null) => {
+    setFeature(f)
+    if (f) (setWorkflow(null), setPluginScreen(null), setCanvas(null))
+  }, [])
+  const featureShares = useMemo(keptFeatureShares, [])
   // the workflow diagram in full screen (the chat steps aside until it is closed or shrunk again)
   const [sideFull, setSideFull] = useState(false)
   useEffect(() => {
@@ -322,33 +329,34 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
   // the document canvas's kept share (a chat's diagram sits in its features column, which keeps its own)
   const sideWidth = useMemo(() => keptCanvasWidth(), [])
   const workflowApi = useMemo(
-    () => ({ open: (id: string, copyId?: string, side?: 'left' | 'right') => (setCanvas(null), setWorkflow((w) => (w?.id === id && !copyId ? w : { id, ...(copyId ? { copyId } : {}) })), keepOneRef.current(side)), close: () => setWorkflow(null), current: workflow }),
+    () => ({ open: (id: string, copyId?: string) => (setCanvas(null), setFeature(null), setPluginScreen(null), setWorkflow((w) => (w?.id === id && !copyId ? w : { id, ...(copyId ? { copyId } : {}) }))), close: () => setWorkflow(null), current: workflow }),
     [workflow]
   )
-  /** A workflow from a project or company page: its chat, with the diagram beside it. */
+  /** A workflow from the top bar or a project or company page: its chat on screen, with the diagram beside it. */
   const openWorkflow = (w: { id: string; chatId?: string }): void => {
-    if (w.chatId && chats.some((c) => c.id === w.chatId)) openChat(w.chatId)
+    if (w.chatId && chats.some((c) => c.id === w.chatId)) showChat(w.chatId)
     else closePages()
     setCanvas(null)
+    setFeature(null)
+    setPluginScreen(null)
     setWorkflow({ id: w.id })
-    keepOneRef.current()
   }
-  // a plugin's own screen beside its chat (opened and put away from the chat's top bar; one panel at a time)
+  // a plugin's own screen (opened and put away from the top bar; one feature at a time)
   const [pluginScreen, setPluginScreen] = useState<PluginScreenTarget | null>(null)
   useEffect(() => {
     const toggle = (e: Event): void => {
       const t = (e as CustomEvent<PluginScreenTarget>).detail
       setPluginScreen((cur) => (cur?.pluginId === t.pluginId && cur.chatId === t.chatId ? null : t))
       setWorkflow(null)
+      setFeature(null)
       setCanvas(null)
-      keepOneRef.current()
     }
     window.addEventListener('plotter-plugin-screen', toggle)
     return () => window.removeEventListener('plotter-plugin-screen', toggle)
   }, [])
   useEffect(() => {
-    if (workflow || canvas) setPluginScreen(null)
-  }, [workflow, canvas])
+    if (canvas) setPluginScreen(null)
+  }, [canvas])
   const setWorkflowCopy = useCallback((copyId: string) => setWorkflow((w) => (w ? { ...w, copyId } : w)), [])
 
   const refreshList = useCallback(() => void api.chats.list().then(setChats), [])
@@ -364,11 +372,6 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
       }),
     []
   )
-  // the pane the diagram is drawn in (a panel opening keeps one chat: the left pane)
-  const diagramSlot = usePaneSlot(split ? (focus === 'right' ? 'right' : 'left') : 'left')
-  // the browser and the terminal: under the right-hand chat's top bar (it stays there while focus moves between two
-  // chats, since moving its pages would load them again)
-  const toolsSlot = usePaneSlot(split ? 'right' : 'left', 'tools')
   const openProject = projectOpen ? projects.find((p) => p.id === projectOpen) : undefined
   // the page on screen (the one in front, as the pages are drawn), for the chat beside it
   const pageOn: PageKind | null = settingsOpen
@@ -552,22 +555,54 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
     setRightId(null)
     setFocus('left')
   }
-  /** Two chats on screen and a panel opening: the chat it belongs to stays (moved to the left), the other closes. */
-  keepOneRef.current = (from?: 'left' | 'right'): void => {
-    if (!split) return
-    if ((from ?? focus) === 'right' && rightId) setLeftId(rightId)
-    closeRight()
+  /** A chat brought to the front: already on screen, it takes the focus; else it opens on the side worked in. */
+  const showChat = (id: string): void => {
+    if (leftId === id) return (closePages(), setFocus('left'))
+    if (split && rightId === id) return (closePages(), setFocus('right'))
+    openChat(id)
   }
-  // a second chat opening beside a panel puts the panel away (it is still in its chat, one click to open again)
-  const wasSplit = useRef(split)
+  // what is on screen, by the key a chat's feature names it with (a new chat: its side)
+  const onScreen = [leftId ?? 'new:left', ...(split ? [rightId ?? 'new:right'] : [])]
+  const onScreenRef = useRef(onScreen)
+  onScreenRef.current = onScreen
+  // a chat's feature goes when its chat leaves the screen (opened again from the top bar's menu)
   useEffect(() => {
-    if (split && !wasSplit.current) {
-      setWorkflow(null)
-      setCanvas(null)
-      setPluginScreen(null)
-    }
-    wasSplit.current = split
-  }, [split])
+    setFeature((f) => (f && !onScreenRef.current.includes(f.key) ? null : f))
+    setPluginScreen((t) => (t?.chatId && !onScreenRef.current.includes(t.chatId) ? null : t))
+    const open = workflow?.id
+    if (open)
+      void api.workflow.get(open).then((w) => {
+        if (w?.chatId && !onScreenRef.current.includes(w.chatId)) setWorkflow((cur) => (cur?.id === open ? null : cur))
+      })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leftId, rightId, split])
+
+  // The top bar: the chat being worked in, its project, and the project's features.
+  const workedIn = side === 'left' ? leftId : rightId
+  const workedChat = workedIn ? chats.find((c) => c.id === workedIn) : undefined
+  const workedProject = projects.find((x) => x.id === (workedIn ? workedChat?.projectId : (side === 'left' ? leftNew : rightNew).projectId))
+  /** An item picked in a feature's menu: its chat on screen, and the item open in the column. */
+  const pickFeature = (row: FeatureRow): void => {
+    if (row.kind === 'workflow') return openWorkflow({ id: row.id, ...(row.chatId ? { chatId: row.chatId } : {}) })
+    if (!row.chatId) return
+    askFeature(row.chatId, { kind: row.kind })
+    showChat(row.chatId)
+  }
+  /**
+   * + New in a feature's menu: started in the chat being worked in when it has none of that kind yet (and can have
+   * one), else in a new chat in the same project.
+   */
+  const newFeature = async (kind: FeatureKind): Promise<void> => {
+    const c = workedChat
+    const kindHere = c?.kind ?? paneKind[side]
+    const has = !c ? false : kind === 'board' ? c.board !== undefined : kind === 'workflow' ? !!c.workflows : (await api.build.list({ chatId: c.id }).catch(() => [])).length > 0
+    const can = kindHere !== 'claude' && (kind === 'board' || !c?.teamMembers)
+    if (can && !has) return askFeature(workedIn ?? `new:${side}`, { kind })
+    closePages()
+    setSideNew(side, 'chatgpt', undefined, workedProject?.id)
+    setSideId(side, null)
+    askFeature(`new:${side}`, { kind })
+  }
 
   /** Converts a whole chat, or one reply with its question, to a PDF and shows it; Download in the preview saves it. */
   const savePdf = useCallback((messageId: string | undefined, target: { id: string; title: string }): void => {
@@ -780,8 +815,8 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
   // A page is never beside anything: while one is open, the panel waits until the chats are back.
   type DropKey = 'left' | 'right' | 'side'
   const pageOpen = settingsOpen || marketOpen || kitsOpen || companyOpen || pixelOpen || assetsOpen || refsOpen || !!openProject
-  // a plugin screen shows beside its own chat only
-  const screenOn = !!pluginScreen && !workflow && !pageOpen && (!pluginScreen.chatId || pluginScreen.chatId === leftId)
+  // a plugin screen shows while its chat is on screen
+  const screenOn = !!pluginScreen && !workflow && !pageOpen && (!pluginScreen.chatId || onScreen.includes(pluginScreen.chatId))
   const [dropZones, setDropZones] = useState<{ key: DropKey; x1: number; x2: number; label: string }[] | null>(null)
   useLayoutEffect(() => {
     if (!dragging) return setDropZones(null)
@@ -842,13 +877,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
     refreshList,
     toast: showToast,
     savePdf,
-    pdfBusy: !!pdf,
-    theme,
-    setTheme,
-    browserOpen,
-    onToggleBrowser: BROWSER ? () => setBrowserOpen((o) => !o) : undefined,
-    terminalOpen,
-    onToggleTerminal: TERMINAL ? (folder: TerminalAsk['folder']) => (terminalOpen ? setTerminalOpen(false) : askTerminal({ folder })) : undefined
+    pdfBusy: !!pdf
   }
 
   const rightPane = (
@@ -865,7 +894,8 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
             beside={sideInfo('left')}
             incoming={rightIn}
             projects={projects}
-            onOpenProject={setProjectOpen}
+            feature={feature}
+            onFeature={onFeature}
             onKind={onRightKind}
             sendBeside={(from) => setLeftIn((prev) => ({ from, attach: true, n: (prev?.n ?? 0) + 1 }))}
           />
@@ -1186,8 +1216,8 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
           onOpenWorkflow={openWorkflow}
           onOpenBuild={(i) => {
             if (!i.chatId) return
-            openBuild(i.chatId, i.kind)
-            openChat(i.chatId)
+            askFeature(i.chatId, { kind: 'build', step: i.kind })
+            showChat(i.chatId)
           }}
           onDeleted={() => {
             setProjectOpen(null)
@@ -1254,7 +1284,6 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
               onFocus={() => undefined}
               newChat={pageChatNew}
               projects={projects}
-              onOpenProject={setProjectOpen}
               onKind={() => undefined}
             />
           </div>
@@ -1270,27 +1299,62 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
         }}
         onDrop={onPanesDrop}
       >
-        <ChatPane {...paneProps} chatId={leftId} onChatId={onLeftId} side="left" split={split} focused={!split || focus === 'left'} onFocus={() => setFocus('left')} newChat={leftNew} beside={split ? sideInfo('right') : undefined} incoming={leftIn} projects={projects} onOpenProject={setProjectOpen} onKind={onLeftKind} sendBeside={split ? (from) => setRightIn((prev) => ({ from, attach: true, n: (prev?.n ?? 0) + 1 })) : undefined} />
-        {split && rightPane}
-        {/* the browser and the terminal go in the chat's features column, one above the other when both are open (their
-            box stays while either is, so opening the other never reloads the one showing) */}
-        {((BROWSER && browserOpen) || (TERMINAL && terminalOpen)) &&
-          toolsSlot &&
-          createPortal(
-            <div className={`side-stack ${BROWSER && browserOpen ? '' : 'terminal-only'}`}>
-              {BROWSER && browserOpen && (
-                <Suspense fallback={<aside className="browser-pane" />}>
-                  <BrowserPane onClose={() => setBrowserOpen(false)} />
+        <TopBar
+          side={side}
+          chat={workedChat}
+          project={workedProject}
+          chats={chats}
+          open={{ workflow: workflow && !pageOpen ? workflow.id : null, board: feature?.kind === 'board' ? feature.key : null, build: feature?.kind === 'build' ? feature.key : null }}
+          onOpenProject={setProjectOpen}
+          onPick={pickFeature}
+          onNew={(k) => void newFeature(k)}
+          onClose={(k) => (k === 'workflow' ? setWorkflow(null) : setFeature(null))}
+          browserOpen={browserOpen}
+          onToggleBrowser={() => setBrowserOpen((o) => !o)}
+          terminalOpen={terminalOpen}
+          onToggleTerminal={() => (terminalOpen ? setTerminalOpen(false) : askPane(side, 'terminal'))}
+          theme={theme}
+          setTheme={setTheme}
+        />
+        <div className="pane-body">
+          <div className="pane-col">
+            <ChatPane {...paneProps} chatId={leftId} onChatId={onLeftId} side="left" split={split} focused={!split || focus === 'left'} onFocus={() => setFocus('left')} newChat={leftNew} beside={split ? sideInfo('right') : undefined} incoming={leftIn} projects={projects} feature={feature} onFeature={onFeature} onKind={onLeftKind} sendBeside={split ? (from) => setRightIn((prev) => ({ from, attach: true, n: (prev?.n ?? 0) + 1 })) : undefined} />
+            {split && rightPane}
+          </div>
+          {/* the features column: the open feature (a diagram, a plugin's screen, or a chat's board or Build, which that
+              chat draws in the slot), then the browser and the terminal, one above the other (their box stays while
+              either is, so opening the other never reloads the one showing) */}
+          <div className="pane-side" style={featureShares}>
+            <SideEdge />
+            {screenOn && (
+              <div className="pane-slot">
+                <PluginScreen target={pluginScreen!} />
+              </div>
+            )}
+            {workflow && !pageOpen && (
+              <div className="pane-slot">
+                <Suspense fallback={<aside className="canvas-panel wf-panel" />}>
+                  <WorkflowPanel target={workflow} full={sideFull} onFull={setSideFull} onCopy={setWorkflowCopy} onClose={() => setWorkflow(null)} />
                 </Suspense>
-              )}
-              {TERMINAL && terminalOpen && (
-                <Suspense fallback={<aside className="terminal-pane" />}>
-                  <TerminalPane onClose={() => setTerminalOpen(false)} />
-                </Suspense>
-              )}
-            </div>,
-            toolsSlot
-          )}
+              </div>
+            )}
+            <div className="feature-slot" ref={setFeatureSlot} />
+            {((BROWSER && browserOpen) || (TERMINAL && terminalOpen)) && (
+              <div className={`side-stack ${BROWSER && browserOpen ? '' : 'terminal-only'}`}>
+                {BROWSER && browserOpen && (
+                  <Suspense fallback={<aside className="browser-pane" />}>
+                    <BrowserPane onClose={() => setBrowserOpen(false)} />
+                  </Suspense>
+                )}
+                {TERMINAL && terminalOpen && (
+                  <Suspense fallback={<aside className="terminal-pane" />}>
+                    <TerminalPane onClose={() => setTerminalOpen(false)} />
+                  </Suspense>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
         {dropSide && !dropZones && dropSide !== 'side' && (
           <div className="drop-zones">
             <div className={`drop-zone ${dropSide === 'left' ? 'on' : ''}`}>{split ? 'Open on the left' : 'Open here'}</div>
@@ -1304,17 +1368,6 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
           <CanvasPanel doc={canvas} onChange={setCanvas} onClose={() => setCanvas(null)} />
         </Suspense>
       )}
-      {/* the diagram belongs to its chat: drawn in that chat's pane, under its top bar (whose mapper button opens and closes it) */}
-      {screenOn && diagramSlot && createPortal(<PluginScreen target={pluginScreen!} />, diagramSlot)}
-      {workflow &&
-        !pageOpen &&
-        diagramSlot &&
-        createPortal(
-          <Suspense fallback={<aside className="canvas-panel wf-panel" />}>
-            <WorkflowPanel target={workflow} full={sideFull} onFull={setSideFull} onCopy={setWorkflowCopy} onClose={() => setWorkflow(null)} />
-          </Suspense>,
-          diagramSlot
-        )}
       {dropZones && (
         <div
           className="drop-layer"

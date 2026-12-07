@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest'
+import { boardRows, buildRows, workflowRows } from './features'
+import type { BuildItem, ChatSummary } from './api'
+import type { WorkflowSummary } from './workflow'
+
+const chat = (id: string, more: Partial<ChatSummary> = {}): ChatSummary => ({ id, title: `Chat ${id}`, updatedAt: 0, ...more })
+const item = (kind: BuildItem['kind'], chatId: string, updatedAt: number, title: string = kind): BuildItem => ({ kind, id: `${kind}-${chatId}-${updatedAt}`, title, chatId, screens: 0, updatedAt })
+
+describe('the top bar’s feature menus', () => {
+  it('groups a chat’s research, flow and prototype into one build, named after its newest piece', () => {
+    const rows = buildRows([item('flow', 'a', 5, 'Catnap flow'), item('research', 'a', 2), item('prototype', 'a', 9, 'Catnap rooms'), item('flow', 'b', 7, 'Shop flow')], [chat('a'), chat('b')], 'b')
+    expect(rows.map((r) => [r.id, r.title, r.note, r.here])).toEqual([
+      ['a', 'Catnap rooms', 'Research · Flow · Prototype', false],
+      ['b', 'Shop flow', 'Flow', true]
+    ])
+    expect(rows[0]!.chatTitle).toBe('Chat a')
+  })
+
+  it('lists the project’s boards newest first, and only the open chat’s outside a project', () => {
+    const chats = [chat('a', { projectId: 'p', board: 3, updatedAt: 1 }), chat('b', { projectId: 'p', board: 0, updatedAt: 4 }), chat('c', { projectId: 'p' }), chat('d', { board: 1 }), chat('e', { projectId: 'p', board: 2, archived: true })]
+    expect(boardRows(chats, 'p', 'a').map((r) => [r.id, r.note, r.here])).toEqual([
+      ['b', '0 notes', false],
+      ['a', '3 notes', true]
+    ])
+    expect(boardRows(chats, undefined, 'd').map((r) => r.id)).toEqual(['d'])
+    expect(boardRows(chats, undefined, 'c')).toEqual([])
+  })
+
+  it('marks the workflows made in the open chat', () => {
+    const wf = (id: string, chatId: string, updatedAt: number): WorkflowSummary => ({ id, title: id, goal: '', chatId, chatTitle: chatId, copies: [], routes: [], updatedAt })
+    expect(workflowRows([wf('w1', 'a', 1), wf('w2', 'b', 3)], 'a').map((r) => [r.id, r.here])).toEqual([
+      ['w2', false],
+      ['w1', true]
+    ])
+  })
+})

@@ -3,17 +3,17 @@
  * back to the usual split. What is kept is a SHARE of the room (not a width in pixels), so the split holds when the
  * window is made bigger or smaller.
  *
- * Two places something can be beside a chat: the document canvas, a grid column of the shell beside the chats
- * (--side-frac); and the chat's features column, under its top bar on its right (ChatPane's .pane-side), which holds
- * the chat's panels (its diagram, brainstorm board, Build, Decided) and the browser and terminal, one above the
- * other. The column takes the share of the widest kind open in it, each kind keeping its own share.
+ * Two places something can be beside the chats: the document canvas, a grid column of the shell beside them
+ * (--side-frac); and the features column, under the app's top bar on the right of one chat or two (App's .pane-side),
+ * which holds the open workflow, brainstorm board or Build and the browser and terminal, one above the other. The
+ * column takes the share of the widest kind open in it, each kind keeping its own share.
  */
 
-/** What can sit in a chat's features column, widest first: the first one open decides the column's width. */
-const FEATURES = ['build', 'workflow', 'board', 'browser', 'terminal', 'decided'] as const
-export type FeatureKind = (typeof FEATURES)[number]
+/** What can sit in the features column, widest first: the first one open decides the column's width. */
+const FEATURES = ['build', 'workflow', 'board', 'browser', 'terminal'] as const
+type FeatureKind = (typeof FEATURES)[number]
 
-/** The narrowest the chat may get beside its features column, and the narrowest the canvas may get. */
+/** The narrowest a chat may get beside the features column, and the narrowest the canvas may get. */
 const MIN_CHAT = 360
 const MIN_SIDE = 320
 
@@ -31,6 +31,8 @@ for (const old of [
   'plotter.panelShare.board',
   'plotter.panelShare.build',
   'plotter.panelShare.decided',
+  'plotter.featureShare.decided',
+  'plotter.decided',
   'plotter.sideShare.workflow',
   'plotter.sideShare.browser',
   'plotter.sideShare.terminal',
@@ -62,12 +64,11 @@ export function keptFeatureShares(): React.CSSProperties {
 /** The kind that decides the column's width now: the widest kind open in it (as the styles pick it). */
 function decidingKind(side: HTMLElement): FeatureKind | null {
   const open: Record<FeatureKind, boolean> = {
-    build: !!side.querySelector(':scope > .build'),
-    workflow: !!side.querySelector(':scope > .pane-slot:not(:empty)'),
-    board: !!side.querySelector(':scope > .board'),
-    browser: !!side.querySelector(':scope > .tools-slot > .side-stack:not(.terminal-only)'),
-    terminal: !!side.querySelector(':scope > .tools-slot > .side-stack.terminal-only'),
-    decided: !!side.querySelector(':scope > .decided')
+    build: !!side.querySelector(':scope > .feature-slot > .build'),
+    workflow: !!side.querySelector(':scope > .pane-slot'),
+    board: !!side.querySelector(':scope > .feature-slot > .board'),
+    browser: !!side.querySelector(':scope > .side-stack:not(.terminal-only)'),
+    terminal: !!side.querySelector(':scope > .side-stack.terminal-only')
   }
   return FEATURES.find((k) => open[k]) ?? null
 }
@@ -80,7 +81,9 @@ function dragEdge(e: React.PointerEvent<HTMLDivElement>, panel: HTMLElement, roo
   const handle = e.currentTarget
   e.preventDefault()
   const right = panel.getBoundingClientRect().right
-  const max = Math.max(min, right - room.left - MIN_CHAT)
+  // two chats beside the features column each keep the room of one
+  const chats = panel.closest('.panes.split') ? MIN_CHAT * 2 : MIN_CHAT
+  const max = Math.max(min, right - room.left - chats)
   handle.setPointerCapture(e.pointerId)
   document.body.classList.add('resizing-side')
   let f = panel.getBoundingClientRect().width / room.width
@@ -120,7 +123,7 @@ export function CanvasEdge(): React.JSX.Element {
   return <div {...handleProps} onPointerDown={down} onDoubleClick={reset} />
 }
 
-/** The left edge of a chat's features column: sets the share of the kind that decides its width. */
+/** The left edge of the features column: sets the share of the kind that decides its width. */
 export function SideEdge(): React.JSX.Element {
   const down = (e: React.PointerEvent<HTMLDivElement>): void => {
     const side = e.currentTarget.parentElement

@@ -371,7 +371,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'prototype:saveVersion': (id: string, name?: string) => saveProtoVersion(String(id ?? ''), typeof name === 'string' ? name : undefined),
   'prototype:restore': (id: string, n: number) => restoreProtoVersion(String(id ?? ''), Number(n)),
   'prototype:renameVersion': (id: string, n: number, name: string) => renameProtoVersion(String(id ?? ''), Number(n), String(name ?? '')),
-  'build:list': (filter: { projectId?: string }) => buildItems(typeof filter?.projectId === 'string' ? { projectId: filter.projectId } : {}),
+  'build:list': (filter: { projectId?: string; chatId?: string }) => buildItems({ ...(typeof filter?.projectId === 'string' ? { projectId: filter.projectId } : {}), ...(typeof filter?.chatId === 'string' ? { chatId: filter.chatId } : {}) }),
   'flow:list': (chatId: string) => flowsOf(String(chatId ?? '')),
   'flow:get': (id: string) => getFlow(String(id ?? '')),
   'flow:adopt': (protoId: string) => adoptScreensOf(String(protoId ?? '')),
