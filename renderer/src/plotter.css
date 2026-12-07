@@ -972,6 +972,12 @@ a.btn.ghost {
   background: var(--cream);
   color: var(--ink);
 }
+/* Auto effort: what the last turn ran at, quieter than the choice itself */
+.effort-btn .effort-ran,
+.coder-working .coder-effort {
+  color: var(--placeholder);
+  font-weight: 400;
+}
 
 /* pop-up menus (+ and reasoning) */
 .pop-anchor {

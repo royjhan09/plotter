@@ -109,10 +109,11 @@ export function cleanError(e: unknown): string {
 
 /** Claude Code's own effort levels (claude --effort), shown in the same menu as ChatGPT's reasoning levels. */
 const CLAUDE_EFFORTS = [
+  { effort: 'auto', description: 'Recommended · picks one for each turn' },
   { effort: 'low', description: 'Quick, light changes · uses the least' },
   { effort: 'medium', description: 'Everyday tasks' },
   { effort: 'high', description: 'Harder problems' },
-  { effort: 'xhigh', description: 'Recommended for building · uses more' },
+  { effort: 'xhigh', description: 'Thinks longest before it builds · slower, uses more' },
   { effort: 'max', description: 'The deepest work · slowest, uses the most' }
 ]
 const CC_EFFORT_KEY = 'plotter.ccEffort'
@@ -356,7 +357,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   useEffect(() => {
     if (p.newChat.n === 0) return
     setNewKind(p.newChat.kind)
-    if (p.newChat.kind === 'claude') setCcNew(p.newChat.folder ? { folder: p.newChat.folder, mode: 'edit', effort: localStorage.getItem(CC_EFFORT_KEY) ?? 'xhigh' } : null)
+    if (p.newChat.kind === 'claude') setCcNew(p.newChat.folder ? { folder: p.newChat.folder, mode: 'edit', effort: localStorage.getItem(CC_EFFORT_KEY) ?? 'auto' } : null)
     setDraft(p.newChat.seed ?? '')
     seedAt.current = seedTick + 1
     setSeedTick((n) => n + 1)
@@ -404,7 +405,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       const name = (await api.projects.list()).find((x) => x.id === newProject)?.name ?? 'new project'
       return api.claudeCode.suggestFolder(name).catch(() => '')
     }
-    void start().then((folder) => setCcNew((c) => c ?? { folder, mode: 'edit', effort: localStorage.getItem(CC_EFFORT_KEY) ?? 'xhigh' }))
+    void start().then((folder) => setCcNew((c) => c ?? { folder, mode: 'edit', effort: localStorage.getItem(CC_EFFORT_KEY) ?? 'auto' }))
     void api.claudeCode.available().then((a) => setCcMissing(a.ok ? null : (a.error ?? 'Claude Code is not available.')))
   }, [chat, newKind, ccNew, newProject])
 
@@ -1324,6 +1325,16 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
 
   /** Claude Code at work in this chat (its answer is still to come). */
   const coderBusy = !!chat?.messages.some((m) => m.speaker === 'claude' && m.partial)
+  /** Auto effort: what Claude Code's latest turn here ran at, and why (shown beside Auto under the message box). */
+  const ccRan = useMemo(() => {
+    const ms = chat?.messages ?? []
+    for (let i = ms.length - 1; i >= 0; i--) {
+      const m = ms[i]!
+      if (m.cc?.effort) return { effort: m.cc.effort, why: m.cc.effortWhy ?? '' }
+      if (m.effort) return m.effort
+    }
+    return undefined
+  }, [chat?.messages])
 
   /** Claude Code's turn: the message goes in the chat, and Claude Code works on it in its log; its answer comes back here. */
   const coderTurn = async (text: string): Promise<void> => {
@@ -1383,7 +1394,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       // its log: a Claude Code chat in the folder, nested under this one, where every step of every turn is kept
       const log: Chat = { id: newId(), kind: 'claude', title: `Claude Code · ${base.title}`.slice(0, 80), titled: true, model: 'claude-code', cc: { folder: path, mode: 'edit' }, parentId: base.id, ...(base.projectId ? { projectId: base.projectId } : {}), messages: [], createdAt: now, updatedAt: now }
       await api.chats.save(log)
-      const next: Chat = { ...base, coder: { chatId: log.id, folder: path, joinedAt: now, on: true, effort: localStorage.getItem(CC_EFFORT_KEY) ?? 'xhigh' }, messages: [...base.messages, { id: newId(), role: 'user', text: '', at: now, event: { guest: 'claude', kind: 'joined' } }], updatedAt: now }
+      const next: Chat = { ...base, coder: { chatId: log.id, folder: path, joinedAt: now, on: true, effort: localStorage.getItem(CC_EFFORT_KEY) ?? 'auto' }, messages: [...base.messages, { id: newId(), role: 'user', text: '', at: now, event: { guest: 'claude', kind: 'joined' } }], updatedAt: now }
       chatRef.current = next
       setChat(next)
       await api.chats.save(next)
@@ -2511,10 +2522,10 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             </button>
           )}
           {isClaude ? (
-            <EffortMenu title="Effort" efforts={CLAUDE_EFFORTS} effort={cc?.effort ?? 'xhigh'} setEffort={(effort) => setCc({ effort })} />
+            <EffortMenu title="Effort" efforts={CLAUDE_EFFORTS} effort={cc?.effort ?? 'auto'} setEffort={(effort) => setCc({ effort })} ran={(cc?.effort ?? 'auto') === 'auto' ? ccRan : undefined} />
           ) : chat?.coder?.on ? (
             // talking to Claude Code: its effort, the one its turns are sent with
-            <EffortMenu title="Claude Code’s effort" efforts={CLAUDE_EFFORTS} effort={chat.coder.effort ?? 'xhigh'} setEffort={setCoderEffort} />
+            <EffortMenu title="Claude Code’s effort" efforts={CLAUDE_EFFORTS} effort={chat.coder.effort ?? 'auto'} setEffort={setCoderEffort} ran={(chat.coder.effort ?? 'auto') === 'auto' ? ccRan : undefined} />
           ) : (
             <EffortMenu efforts={p.model?.efforts ?? []} effort={p.effort} setEffort={p.setEffort} />
           )}

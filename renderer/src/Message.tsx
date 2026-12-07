@@ -11,6 +11,7 @@ import { dollars, tokenCount, usageTitle } from './usage'
 import { SproutBot } from './SproutBot'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { MenuIcon } from './PlusMenu'
+import { effortLabel } from './Composer'
 import { ClaudeTurn } from '@private/renderer/ClaudeCode'
 import { memberKey } from '../../shared/mentions'
 import icon from '../../assets/sprout.svg'
@@ -65,6 +66,8 @@ const QUIET_MS = 20_000
 function Working({ since, logId, onStop, onLog }: { since: number; logId?: string; onStop?: (() => void) | undefined; onLog?: () => void }): React.JSX.Element {
   const [now, setNow] = useState(Date.now())
   const [last, setLast] = useState<ClaudeCodeStep | null>(null)
+  // Auto effort: what this turn runs at, and why
+  const [ran, setRan] = useState<{ effort: string; why: string } | null>(null)
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(t)
@@ -74,6 +77,7 @@ function Working({ since, logId, onStop, onLog }: { since: number; logId?: strin
     const latest = (m?: ChatMessage): void => {
       if (m?.cc?.state !== 'running') return
       setLast(m.cc.steps.filter((s) => s.kind !== 'image').at(-1) ?? null)
+      if (m.cc.effort) setRan({ effort: m.cc.effort, why: m.cc.effortWhy ?? '' })
     }
     // opened mid-run: the log as it is now, then each update as it comes
     void window.plotter.chats.get(logId).then((c) => c && latest(withLive(c).messages.at(-1)), () => undefined)
@@ -87,7 +91,10 @@ function Working({ since, logId, onStop, onLog }: { since: number; logId?: strin
   return (
     <div className="thinking coder-working" role="status">
       <span className="thinking-dot" aria-hidden="true" />
-      <span className="thinking-time">Building {secondsLabel(Math.max(0, now - since))}</span>
+      <span className="thinking-time" {...(ran ? { title: `Auto picked ${effortLabel(ran.effort)} effort: ${ran.why}` } : {})}>
+        Building {secondsLabel(Math.max(0, now - since))}
+        {ran && <span className="coder-effort"> · {effortLabel(ran.effort)}</span>}
+      </span>
       <span className="coder-doing" title={doing}>
         {doing}
       </span>

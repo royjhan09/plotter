@@ -10,6 +10,7 @@ import { DRAWING, PictureViewer, SketchEditor, type RectSource } from '@private/
 const api = window.plotter
 
 export const EFFORT_LABEL: Record<string, string> = {
+  auto: 'Auto',
   minimal: 'Minimal',
   low: 'Low',
   medium: 'Medium',
@@ -486,7 +487,7 @@ function LiveWave({ level }: { level: () => number }): React.JSX.Element {
  * The reasoning (or Claude Code effort) menu, on the row below the message box so the box keeps its room.
  * It opens upward, from the right.
  */
-export function EffortMenu({ efforts, effort, setEffort, title = 'Reasoning' }: { efforts: EffortLevel[]; effort: string; setEffort: (e: string) => void; title?: string }): React.JSX.Element | null {
+export function EffortMenu({ efforts, effort, setEffort, title = 'Reasoning', ran }: { efforts: EffortLevel[]; effort: string; setEffort: (e: string) => void; title?: string; ran?: { effort: string; why: string } | undefined }): React.JSX.Element | null {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -507,8 +508,9 @@ export function EffortMenu({ efforts, effort, setEffort, title = 'Reasoning' }: 
   if (!efforts.length) return null
   return (
     <div className="pop-anchor effort-below" ref={box}>
-      <button className={`effort-btn small ${open ? 'open' : ''}`} title={title} onClick={() => setOpen(!open)}>
-        {effortLabel(effort)} <Chevron />
+      <button className={`effort-btn small ${open ? 'open' : ''}`} title={ran ? `${title}: Auto ran the last turn at ${effortLabel(ran.effort)} (${ran.why})` : title} onClick={() => setOpen(!open)}>
+        {effortLabel(effort)}
+        {ran && <span className="effort-ran"> · {effortLabel(ran.effort)}</span>} <Chevron />
       </button>
       {open && (
         <div className="pop right">

@@ -180,6 +180,8 @@ export interface ChatMessage {
   event?: { guest: 'workflow' | 'claude'; kind: 'joined' | 'left' | 'started' | 'session'; chatId?: string; title?: string }
   /** A Claude Code reply in a Plotter chat: the chat that keeps its steps (its log). */
   log?: { chatId: string }
+  /** A Claude Code reply in a Plotter chat with Auto effort: the effort it ran at, and why. */
+  effort?: { effort: string; why: string }
   at: number
 }
 
@@ -1170,7 +1172,7 @@ export type ChatKind = 'chatgpt' | 'claude'
 export interface ClaudeChatConfig {
   folder: string
   mode: ClaudeCodeMode
-  /** Claude Code's effort level (--effort): low, medium, high, xhigh or max. */
+  /** Claude Code's effort level (--effort): low, medium, high, xhigh or max; auto: Plotter picks one for each turn. */
   effort?: string
   /** Claude Code's session id, so each new message continues the same session (--resume). */
   sessionId?: string
@@ -1215,6 +1217,9 @@ export interface ClaudeCodeTurn {
   usage?: ReplyUsage
   /** Shell commands it was refused (nothing can approve one mid-run): offered to the user to run in the terminal. */
   denied?: string[]
+  /** Auto effort: the effort this turn ran at, and why it was picked (a build, a quick ask, stuck). */
+  effort?: string
+  effortWhy?: string
 }
 
 /** A Claude Code reply changed (sent while it works, and once at the end). */
