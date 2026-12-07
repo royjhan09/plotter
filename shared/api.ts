@@ -1643,6 +1643,9 @@ export interface SendRequest {
   coder?: { folder: string }
 }
 
+/** How a built app was opened: started (Godot), or what the window does (a command in the terminal, a page in the browser, its folder), or why it could not be. */
+export type AppRun = { how: 'started'; what: string } | { how: 'terminal'; command: string } | { how: 'page'; file: string } | { how: 'folder' } | { how: 'none'; why: string }
+
 /** The pages the chat beside a page can be opened on. */
 export type PageKind = 'company' | 'market' | 'pixel' | 'assets' | 'kits' | 'settings' | 'project'
 
@@ -2388,6 +2391,8 @@ export interface PlotterApi {
     /** Stops a chat's run (for a group member: memberKey(chatId, roleId)). */
     stop: (chatId: string) => Promise<void>
     openFolder: (folder: string) => Promise<void>
+    /** Opens the app built in a folder: a Godot game starts; the rest says how the window opens it (runApp). */
+    run: (folder: string) => Promise<AppRun>
     /** Where a new project folder with this name would go (next to recent projects; not created yet). */
     suggestFolder: (name: string) => Promise<string>
     /** Creates a new, empty project folder and returns its path. */

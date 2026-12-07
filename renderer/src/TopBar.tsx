@@ -88,14 +88,13 @@ export function TopBar(p: {
     if (kind === 'workflow') return workflowRows(await api.workflow.list(where).catch(() => []), here)
     return buildRows(await api.build.list(where).catch(() => []), p.chats, here)
   }
-  /** A kind's icon: its menu, or straight to + New while there is none yet. */
+  /** A kind's icon: its menu (+ New alone while there is none yet); it never starts anything by itself. */
   const pressKind = async (kind: FeatureKind): Promise<void> => {
     if (menu?.kind === kind) return setMenu(null)
     setNewMenu(false)
     const rows = await rowsOf(kind)
     // one open that is not listed yet (a Build with nothing in it): the icon puts it away
     if (p.open[kind] && !rows.some((r) => p.open[r.kind] === r.id)) return p.onClose(kind)
-    if (!rows.length) return p.onNew(kind)
     setMenu({ kind, rows })
   }
   const shown = KINDS.filter((k) => (k.kind === 'workflow' ? feats.mapper : k.kind === 'build' ? feats.prototypes : true))

@@ -45,7 +45,8 @@ import { getUiFrame, pluginScreenCsp, putUiFrame, UI_FRAME_CSP } from './uiFrame
 import { showInExplorer } from './frontExplorer'
 import { pdfHandlers } from '@private/main/pdf'
 import { addIdea, getIdea, markBuilt, readLab, removeIdea, setLabCapture, updateIdea } from '@private/main/lab'
-import { dismissAsk, findTools, forgetFoundTool, foundTools, gameTools, keepFoundTool, saveToolKey, toolIcons, toolSet, useTool } from '@private/main/gameStack'
+import { dismissAsk, findTools, forgetFoundTool, foundTools, gameTools, godotPath, keepFoundTool, saveToolKey, toolIcons, toolSet, useTool } from '@private/main/gameStack'
+import { runApp } from './runApp'
 import { createPrototype, getPrototype, paintScreen, setUpPrototype, prototypesOf, prototypeVersions, renameVersion as renameProtoVersion, restoreVersion as restoreProtoVersion, savePrototype, saveVersion as saveProtoVersion } from './prototype'
 import type { Device, Prototype } from '../shared/prototype'
 import { getSample } from './sample'
@@ -742,6 +743,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'claudeCode:folderExists': (path: string) => !!path && existsSync(String(path)),
   'claudeCode:stop': (chatId: string) => stopClaude(String(chatId)),
   'claudeCode:live': (messageId: string) => liveReply(String(messageId)),
+  'claudeCode:run': (folder: string) => (typeof folder === 'string' && folder ? runApp(folder, godotPath) : { how: 'none', why: 'No folder.' }),
   'claudeCode:openFolder': async (folder: string) => {
     if (typeof folder !== 'string' || !folder) return
     if (BROWSER_ONLY) return showInExplorer(folder)

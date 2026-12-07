@@ -9,7 +9,7 @@ describe('references', () => {
     expect(youtubeId('https://youtu.be/dQw4w9WgXcQ')).toBe('dQw4w9WgXcQ')
     expect(youtubeId('https://www.youtube.com/shorts/dQw4w9WgXcQ')).toBe('dQw4w9WgXcQ')
     expect(youtubeId('https://itch.io/game')).toBeNull()
-    expect(embedUrl({ url: 'https://youtu.be/dQw4w9WgXcQ', start: 12, end: 20 })).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1&rel=0&modestbranding=1&start=12&end=20')
+    expect(embedUrl({ url: 'https://youtu.be/dQw4w9WgXcQ', start: 12, end: 20 })).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&playsinline=1&rel=0&modestbranding=1&enablejsapi=1&start=12&end=20')
     expect(embedUrl({ url: 'https://store.steampowered.com/app/1' })).toBeNull()
     expect(momentUrl({ url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', start: 65 })).toBe('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=65s')
   })

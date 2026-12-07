@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { ClipPlayer } from './ClipPlayer'
 import { clock, embedUrl, momentUrl, REF_TAG_LABEL, REF_TAGS, researchCounts, WHY_LABEL, WHY_PARTS, type IdeaPick, type Reference, type RefTag, type Research } from '../../shared/research'
 
 const api = window.plotter
@@ -88,7 +89,10 @@ export function RefGrid({ refs, lit, from }: { refs: Reference[]; lit?: string |
   )
 }
 
-/** A kept reference: its still, then a click plays its moment in the card (a page opens at that moment instead). */
+/**
+ * A kept reference: its still, then a click plays its moment in the card, looped with its own short timeline, and
+ * opens it big (a page opens at that moment instead).
+ */
 export function ReferenceCard({ ref_: r, lit, from }: { ref_: Reference; lit?: boolean; from?: string | undefined }): React.JSX.Element {
   const box = useRef<HTMLDivElement>(null)
   const [still, setStill] = useState<string | null>(null)
@@ -115,7 +119,7 @@ export function ReferenceCard({ ref_: r, lit, from }: { ref_: Reference; lit?: b
     <div ref={box} className={`ref-card k-${r.kind} ${lit ? 'lit' : ''}`}>
       <div className="ref-still">
         {playing && player ? (
-          <iframe src={player} title={r.title} allow="autoplay; encrypted-media" referrerPolicy="strict-origin-when-cross-origin" />
+          <ClipPlayer src={player} start={r.start ?? 0} end={r.end} title={r.title} />
         ) : (
           <>
             {still ? <img src={still} alt="" /> : <span className="ref-still-none" aria-hidden="true">{r.kind === 'sound' ? '♪' : r.kind === 'video' ? '▶' : '◧'}</span>}

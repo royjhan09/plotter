@@ -260,22 +260,49 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
   const lit = target ? slotSeg(target) : null
   // above the first card the line is only the last bit of it, ending at the card
   if (lit && target && 'first' in target) lit[1] = lit[3] - 22
-  // each way on as a curve with its label at the middle; a way back is drawn (round the right) only while pointed at
-  const ways = shown.links.filter((l) => !lay.back.has(l.id) || l.id === peek).map((l) => {
+  const shiftOf = (l: (typeof shown.links)[number]): number => {
+    const twins = shown.links.filter((x) => x.from === l.from && x.to === l.to)
+    return (twins.indexOf(l) - (twins.length - 1) / 2) * 26
+  }
+  // a way back, a way that leads up the map (screens kept in their own places) or a way down that would pass behind
+  // another card (it skips a row): drawn round the right side, never a line across the cards
+  const roundSide = (l: (typeof shown.links)[number]): boolean => {
     const a = at(l.from)
     const b = at(l.to)
-    const twins = shown.links.filter((x) => x.from === l.from && x.to === l.to)
-    const shift = (twins.indexOf(l) - (twins.length - 1) / 2) * 26
-    // a way back (drawn only while pointed at), or a way that leads up the map (screens kept in their own places):
-    // round the right side, never a line climbing across the cards
-    if (lay.back.has(l.id) || b.y + CARD_H / 2 < a.y) {
-      const reach = BACK_REACH
+    if (lay.back.has(l.id) || b.y + CARD_H / 2 < a.y) return true
+    return shown.screens.some((c) => {
+      if (c.id === l.from || c.id === l.to) return false
+      const p = at(c.id)
+      if (p.y <= a.y || p.y >= b.y) return false
+      const t = (p.y + CARD_H / 2 - (a.y + CARD_H)) / Math.max(1, b.y - (a.y + CARD_H))
+      const x = a.x + (b.x - a.x) * Math.min(1, Math.max(0, t)) + CARD_W / 2 + shiftOf(l)
+      return x > p.x - 8 && x < p.x + CARD_W + 8
+    })
+  }
+  const drawn = shown.links.filter((l) => !lay.back.has(l.id) || l.id === peek)
+  const sides = new Set(drawn.filter(roundSide).map((l) => l.id))
+  // each way on as a curve with its label at the middle; a way back is drawn (round the right) only while pointed at
+  const ways = drawn.map((l) => {
+    const a = at(l.from)
+    const b = at(l.to)
+    const shift = shiftOf(l)
+    if (sides.has(l.id)) {
+      // several round the side from one card leave it apart and keep apart all the way (the longest outermost)
+      const out_ = drawn.filter((x) => x.from === l.from && sides.has(x.id)).sort((x, y) => Math.abs(at(x.to).y - a.y) - Math.abs(at(y.to).y - a.y))
+      const k = out_.indexOf(l)
+      const reach = BACK_REACH + k * 22
       const x0 = a.x + CARD_W
-      const y0 = a.y + CARD_H / 2 + shift / 3
+      const y0 = a.y + CARD_H / 2 + (k - (out_.length - 1) / 2) * 12 + shift / 3
       const x3 = b.x + CARD_W
       const y3 = b.y + CARD_H / 2 - shift / 3
-      const out = Math.max(x0, x3) + reach
-      return { l, back: lay.back.has(l.id), side: true, d: `M ${x0} ${y0} C ${out} ${y0}, ${out} ${y3}, ${x3 + 6} ${y3}`, mid: { x: (x0 + 3 * out + 3 * out + x3) / 8, y: (y0 + 3 * y0 + 3 * y3 + y3) / 8 } }
+      // clear of every card between the two it joins
+      const past = shown.screens.filter((c) => at(c.id).y > Math.min(a.y, b.y) - CARD_H && at(c.id).y < Math.max(a.y, b.y) + CARD_H).map((c) => at(c.id).x + CARD_W)
+      const out = Math.max(x0, x3, ...past) + reach
+      const round = (t: number): { x: number; y: number } => {
+        const u = 1 - t
+        return { x: u * u * u * x0 + 3 * u * u * t * out + 3 * u * t * t * out + t * t * t * (x3 + 6), y: u * u * u * y0 + 3 * u * u * t * y0 + 3 * u * t * t * y3 + t * t * t * y3 }
+      }
+      return { l, back: lay.back.has(l.id), side: true, d: `M ${x0} ${y0} C ${out} ${y0}, ${out} ${y3}, ${x3 + 6} ${y3}`, mid: round(0.5), along: round }
     }
     const x0 = a.x + CARD_W / 2 + shift
     const y0 = a.y + CARD_H
@@ -289,10 +316,11 @@ export function FlowPanel({ id, proto, full, onFull, toast, onChange, onOpen }: 
     }
     return { l, back: false, side: false, d: `M ${x0} ${y0} C ${x0} ${y0 + bend}, ${x3} ${y3 - bend}, ${x3} ${y3}`, mid: at3(0.5), along: at3 }
   })
-  // labels never sit on each other (the shared placement: middle first, else along the way, else cut short)
+  // labels never sit on each other or on a card (the shared placement: middle first, else along the way, else cut short)
   const pills = placeLabels(
-    ways.flatMap((w) => (w.back || !w.along ? [] : [{ id: w.l.id, text: w.l.action, along: w.along }])),
-    { max: PILL_MAX, min: PILL_MIN }
+    ways.flatMap((w) => (w.back ? [] : [{ id: w.l.id, text: w.l.action, along: w.along }])),
+    { max: PILL_MAX, min: PILL_MIN },
+    shown.screens.map((c) => ({ ...at(c.id), w: CARD_W, h: CARD_H }))
   )
 
   // moving: a card dragged onto a way on goes in between (dropped above the first card, it starts). The way nearest the

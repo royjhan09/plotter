@@ -595,6 +595,7 @@ export function installDevBridge(): void {
       sendMember: (chatId, messageId, roleId, by) => call('claudeCode:sendMember', chatId, messageId, roleId, by),
       stop: (chatId) => call('claudeCode:stop', chatId),
       openFolder: (folder) => call('claudeCode:openFolder', folder),
+      run: (folder) => call('claudeCode:run', folder),
       suggestFolder: (name) => call('claudeCode:suggestFolder', name),
       makeFolder: (path) => call('claudeCode:makeFolder', path),
       folderExists: (path) => call('claudeCode:folderExists', path),

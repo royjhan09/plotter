@@ -488,6 +488,7 @@ const api: PlotterApi = {
     sendMember: (chatId, messageId, roleId, by) => ipcRenderer.invoke('claudeCode:sendMember', chatId, messageId, roleId, by),
     stop: (chatId) => ipcRenderer.invoke('claudeCode:stop', chatId),
     openFolder: (folder) => ipcRenderer.invoke('claudeCode:openFolder', folder),
+    run: (folder) => ipcRenderer.invoke('claudeCode:run', folder),
     suggestFolder: (name) => ipcRenderer.invoke('claudeCode:suggestFolder', name),
     makeFolder: (path) => ipcRenderer.invoke('claudeCode:makeFolder', path),
     folderExists: (path) => ipcRenderer.invoke('claudeCode:folderExists', path),

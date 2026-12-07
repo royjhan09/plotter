@@ -122,13 +122,17 @@ export function youtubeId(url: string): string | null {
   return m ? m[1]! : null
 }
 
-/** The player a video or sound reference plays in, at its moment (YouTube only; others open in the browser pane). */
+/**
+ * The player a video or sound reference plays in (YouTube only; others open in the browser pane): bare, with none of
+ * YouTube's own controls, starting at its moment and stopping at its end; the card's own controls drive it through its
+ * messages (enablejsapi), so only the moment is ever shown.
+ */
 export function embedUrl(r: Pick<Reference, 'url' | 'start' | 'end'>): string | null {
   const id = youtubeId(r.url)
   if (!id) return null
-  const q = new URLSearchParams({ autoplay: '1', rel: '0', modestbranding: '1' })
-  if (r.start) q.set('start', String(r.start))
-  if (r.end && r.end > (r.start ?? 0)) q.set('end', String(r.end))
+  const q = new URLSearchParams({ autoplay: '1', controls: '0', disablekb: '1', fs: '0', iv_load_policy: '3', playsinline: '1', rel: '0', modestbranding: '1', enablejsapi: '1' })
+  if (r.start) q.set('start', String(Math.floor(r.start)))
+  if (r.end && r.end > (r.start ?? 0)) q.set('end', String(Math.ceil(r.end)))
   return `https://www.youtube-nocookie.com/embed/${id}?${q.toString()}`
 }
 

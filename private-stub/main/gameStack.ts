@@ -22,3 +22,4 @@ export const forgetFoundTool = (_id: string): FoundTool[] => []
 export const STACK_GUIDE = ''
 export const stackChatTools = (_chatId: string | undefined): import('../../main/openai').LocalTool[] => []
 export const stackNow = (_chatId: string | undefined): string => ''
+export const godotPath = async (): Promise<string | null> => null

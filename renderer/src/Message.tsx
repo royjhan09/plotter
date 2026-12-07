@@ -140,6 +140,18 @@ function Thinking({ since, thought }: { since: number; thought?: string | null }
  */
 export const Message = memo(MessageView)
 
+/** Opens the app a coding AI built, from its reply: a play mark and the words. */
+function OpenApp({ onOpen }: { onOpen: () => void }): React.JSX.Element {
+  return (
+    <button className="open-app" title="Run what it built: a Godot game in Godot, a web app in the terminal or the browser" onClick={onOpen}>
+      <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
+        <path d="M8 5.5v13l10.5-6.5z" fill="currentColor" />
+      </svg>
+      Open the app
+    </button>
+  )
+}
+
 function MessageView({
   m,
   typing,
@@ -154,7 +166,8 @@ function MessageView({
   role,
   teamFirst,
   onRetry,
-  answer
+  answer,
+  onOpenApp
 }: {
   m: ChatMessage
   typing: boolean
@@ -181,6 +194,8 @@ function MessageView({
   onRetry?: () => void
   /** A reply with an Ask card: undefined while it can be answered, the user's next message once answered, null once the chat moved on. */
   answer?: string | null
+  /** A coding AI's finished reply: open the app it built (its folder run as its kind runs). */
+  onOpenApp?: () => void
 }): React.JSX.Element {
   if (m.role === 'user')
     return (
@@ -256,6 +271,7 @@ function MessageView({
                     {m.usage.costUsd !== undefined ? `≈${dollars(m.usage.costUsd)}` : `${tokenCount(m.usage.input + m.usage.output)} tokens`}
                   </span>
                 )}
+                {onOpenApp && !m.error && <OpenApp onOpen={onOpenApp} />}
                 <HandButtons list={handTo} />
                 {m.log && onLog && (
                   <button className="coder-log" title="Every step Claude Code took (files, commands, checks)" onClick={() => onLog(m.log!.chatId)}>
@@ -283,6 +299,7 @@ function MessageView({
               <button title="Copy Claude Code's answer" onClick={() => void navigator.clipboard.writeText(m.text)}>
                 Copy
               </button>
+              {onOpenApp && m.cc.state === 'done' && <OpenApp onOpen={onOpenApp} />}
             </div>
           )}
         </div>

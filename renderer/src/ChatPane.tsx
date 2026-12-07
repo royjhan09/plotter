@@ -825,7 +825,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     if (ask.kind === 'workflow') {
       const ids = chatRef.current?.workflows ?? []
       if (ids.length) workflow.open(ids[ids.length - 1]!)
-      else void callIn(draftBox.get().trim() || undefined).then(() => setDraft(''))
+      else void callIn(undefined, undefined, true) // opened from the top bar: the mapper waits for the user's first message
     } else if (ask.kind === 'board') {
       if (chatRef.current?.board) onFeatureRef.current?.({ kind: 'board', key: featureKey })
       else void startBrainstorm()
@@ -1231,9 +1231,10 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   /**
    * Brings the Workflow mapper into the chat the user is in (a new chat when there is none): it reads the whole chat, its
    * diagram opens beside it, and the switch above the message box picks who answers from then on (Plotter or the
-   * mapper, both reading everything). first: the message it was called in with (@Workflow …).
+   * mapper, both reading everything). first: the message it was called in with (@Workflow …); quiet: it joins and
+   * waits for the user's first message (opened from the top bar), with no reply of its own.
    */
-  const callIn = async (first?: string, built?: string): Promise<void> => {
+  const callIn = async (first?: string, built?: string, quiet?: boolean): Promise<void> => {
     if (pendingRef.current || !p.model || isClaude) return
     const from = chatRef.current
     if (from?.team) return toast('The Workflow mapper joins a one-on-one chat, not a team chat.')
@@ -1271,7 +1272,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       refreshList()
       workflow.open(wf.id)
       if (built) void api.lab.built(built, base.id)
-      await (first ? sendRef.current(first) : sendRef.current(undefined, undefined, true))
+      if (quiet) setWho('mapper')
+      else await (first ? sendRef.current(first) : sendRef.current(undefined, undefined, true))
     } catch (e) {
       toast(`Could not bring in the Workflow mapper: ${cleanError(e)}`)
     }
@@ -1992,6 +1994,22 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     const id = chatRef.current?.coder?.chatId
     if (id) void api.claudeCode.stop(id)
   }, [])
+  // Open the app: what the coding AI built, run as its kind runs (Godot starts; a web app's script in the terminal; a
+  // page in the browser pane; else its folder)
+  const openApp = useCallback(() => {
+    const folder = chatRef.current?.coder?.folder ?? chatRef.current?.cc?.folder
+    if (!folder) return
+    void api.claudeCode.run(folder).then(
+      (r) => {
+        if (r.how === 'terminal') askTerminal({ folder, command: r.command })
+        else if (r.how === 'page') void api.browser.show(`file:///${r.file.replace(/\\/g, '/')}`)
+        else if (r.how === 'folder') void api.claudeCode.openFolder(folder)
+        else if (r.how === 'none') toast(r.why)
+      },
+      (e: unknown) => toast(`Could not open the app: ${cleanError(e)}`)
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const sendSideRef = useRef<(msg: ChatMessage) => void>(() => undefined)
   sendSideRef.current = (msg) => p.sendBeside?.({ chat: chatRef.current?.title || 'Chat', text: msg.text, kind: 'side', sender: isClaude ? 'claude' : 'chatgpt' })
   const sideKind = p.beside?.kind
@@ -2239,6 +2257,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                 chatId={chat?.id}
                 handTo={handOffsFor(m, i)}
                 {...(m.speaker === 'claude' && chat?.coder ? { onStop: stopCoder, logId: chat.coder.chatId } : {})}
+                {...((m.speaker === 'claude' && chat?.coder) || (isClaude && m.cc) ? { onOpenApp: openApp } : {})}
                 onLog={onChatId}
                 typing={!!pending && i === messages.length - 1 && m.role === 'assistant'}
                 {...(pending && i === messages.length - 1 ? { activity, thought } : {})}
