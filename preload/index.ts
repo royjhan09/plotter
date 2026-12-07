@@ -23,7 +23,7 @@ const api: PlotterApi = {
     create: (name) => ipcRenderer.invoke('projects:create', name),
     rename: (id, name) => ipcRenderer.invoke('projects:rename', id, name),
     remove: (id) => ipcRenderer.invoke('projects:remove', id),
-    addNote: (id, text) => ipcRenderer.invoke('projects:addNote', id, text),
+    setDecisions: (id, list) => ipcRenderer.invoke('projects:setDecisions', id, list),
     setKit: (id, kitId) => ipcRenderer.invoke('projects:setKit', id, kitId),
     setBrand: (id, brandId) => ipcRenderer.invoke('projects:setBrand', id, brandId),
     setKinds: (id, kinds) => ipcRenderer.invoke('projects:setKinds', id, kinds),
@@ -33,8 +33,6 @@ const api: PlotterApi = {
     recruit: (id) => ipcRenderer.invoke('projects:recruit', id),
     hire: (id, pick) => ipcRenderer.invoke('projects:hire', id, pick),
     removeRole: (id, roleId) => ipcRenderer.invoke('projects:removeRole', id, roleId),
-    editNote: (id, noteId, text) => ipcRenderer.invoke('projects:editNote', id, noteId, text),
-    removeNote: (id, noteId) => ipcRenderer.invoke('projects:removeNote', id, noteId),
     onChanged: (listener) => {
       const handler = (): void => listener()
       ipcRenderer.on('projects:changed', handler)
@@ -384,10 +382,10 @@ const api: PlotterApi = {
     get: () => ipcRenderer.invoke('proofRules:get'),
     set: (rules) => ipcRenderer.invoke('proofRules:set', rules)
   },
-  memory: {
-    list: () => ipcRenderer.invoke('memory:list'),
-    remove: (id) => ipcRenderer.invoke('memory:remove', id),
-    clear: () => ipcRenderer.invoke('memory:clear')
+  decided: {
+    you: () => ipcRenderer.invoke('decided:you'),
+    setYou: (list) => ipcRenderer.invoke('decided:setYou', list),
+    apply: (chatId, items, msgId) => ipcRenderer.invoke('decided:apply', chatId, items, msgId)
   },
   connectors: {
     list: () => ipcRenderer.invoke('connectors:list'),

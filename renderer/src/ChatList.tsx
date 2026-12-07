@@ -327,7 +327,7 @@ export function ChatList({ chats, activeIds, focusId, query, visible, onOpen, on
                   const id = dragged()
                   if (id) onUpdate(id, { projectId: p.id })
                 }}
-                title={`${p.name}: ${own.length} chat${own.length === 1 ? '' : 's'}, ${p.notes.length} shared note${p.notes.length === 1 ? '' : 's'}. Drop a chat here to move it in.`}
+                title={`${p.name}: ${own.length} chat${own.length === 1 ? '' : 's'}, ${p.decisions?.length ?? 0} decided. Drop a chat here to move it in.`}
               >
                 <button
                   className={`project-caret ${open ? 'open' : ''}`}

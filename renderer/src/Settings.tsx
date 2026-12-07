@@ -1,6 +1,8 @@
 import { Suspense, useEffect, useState } from 'react'
 import { LAB, Lab } from '@private/renderer/pages'
-import type { ChatMetaPatch, ChatSummary, ConnectorStatus, Features, ImageKeyStatus, LabIdea, MarketTool, Memory, PythonStatus, ToolApproval } from '../../shared/api'
+import type { ChatMetaPatch, ChatSummary, ConnectorStatus, Features, ImageKeyStatus, LabIdea, MarketTool, PythonStatus, ToolApproval } from '../../shared/api'
+import type { Decision } from '../../shared/decisions'
+import { addTyped, DecidedAdd, DecidedGroups } from './Decided'
 import type { Theme } from './theme'
 import { ADVICE_LABEL, VISIBILITY } from './visibility'
 import { GetKey, KeyField, KeyStatus } from './KeyField'
@@ -79,7 +81,7 @@ export function Settings(props: SettingsProps): React.JSX.Element {
           {tab === 'features' && <FeaturesTab />}
           {tab === 'checking' && <CheckingTab />}
           {tab === 'images' && <ImagesTab onOpenMarket={props.onOpenMarket} />}
-          {tab === 'memory' && <MemoryTab />}
+          {tab === 'memory' && <AboutYouTab />}
           {tab === 'connectors' && <ConnectorsTab onOpenMarket={props.onOpenMarket} />}
           {tab === 'archived' && <ArchivedTab {...props} />}
           {tab === 'visibility' && <VisibilityTab />}
@@ -342,50 +344,37 @@ function ImagesTab({ onOpenMarket }: { onOpenMarket?: () => void }): React.JSX.E
   )
 }
 
-function MemoryTab(): React.JSX.Element {
-  const [list, setList] = useState<Memory[] | null>(null)
+/** About you: the lasting facts every chat reads, as a Decided list the user can add to, change and clear. */
+function AboutYouTab(): React.JSX.Element {
+  const [list, setList] = useState<Decision[] | null>(null)
   const [confirmClear, setConfirmClear] = useState(false)
-  useEffect(() => void api.memory.list().then(setList), [])
+  useEffect(() => void api.decided.you().then(setList), [])
+  const set = (next: Decision[]): void => void api.decided.setYou(next).then(setList)
   if (!list) return <div className="muted">Loading…</div>
   return (
     <>
-      <h3>Memory</h3>
-      <p className="settings-lead">What Plotter remembers about you. It is saved only on this PC and sent with your messages so answers fit you. Ask in a chat to remember or forget something, or delete it here.</p>
-      {list.length === 0 ? (
-        <div className="empty-box">Nothing remembered yet. Try “Remember that I’m studying for 컴활 2급”.</div>
-      ) : (
-        <>
-          <ul className="memory-list">
-            {list
-              .slice()
-              .reverse()
-              .map((m) => (
-                <li key={m.id}>
-                  <span>{m.text}</span>
-                  <span className="memory-date">{new Date(m.at).toLocaleDateString()}</span>
-                  <button className="memory-del" title="Forget this" onClick={() => void api.memory.remove(m.id).then(setList)}>
-                    ×
-                  </button>
-                </li>
-              ))}
-          </ul>
-          {confirmClear ? (
-            <div className="row-actions">
-              <span>Forget all {list.length} memories? This can’t be undone.</span>
-              <button className="btn danger" onClick={() => void api.memory.clear().then((l) => (setList(l), setConfirmClear(false)))}>
-                Forget all
-              </button>
-              <button className="btn ghost" onClick={() => setConfirmClear(false)}>
-                Cancel
-              </button>
-            </div>
-          ) : (
-            <button className="btn ghost" onClick={() => setConfirmClear(true)}>
-              Forget everything…
+      <h3>About you</h3>
+      <p className="settings-lead">Saved only on this PC and sent with your messages, so answers fit you.</p>
+      <div className="about-you">
+        <DecidedAdd placeholder="Add one (Topic: a fact about you)" onAdd={(raw) => set(addTyped(list, raw, 'you'))} />
+        <DecidedGroups list={list} onChange={set} />
+      </div>
+      {list.length > 0 &&
+        (confirmClear ? (
+          <div className="row-actions">
+            <span>Forget all {list.length}? This can’t be undone.</span>
+            <button className="btn danger" onClick={() => (set([]), setConfirmClear(false))}>
+              Forget all
             </button>
-          )}
-        </>
-      )}
+            <button className="btn ghost" onClick={() => setConfirmClear(false)}>
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <button className="btn ghost" onClick={() => setConfirmClear(true)}>
+            Forget everything…
+          </button>
+        ))}
     </>
   )
 }

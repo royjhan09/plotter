@@ -152,7 +152,7 @@ export function installDevBridge(): void {
       create: (name) => call('projects:create', name),
       rename: (id, name) => call('projects:rename', id, name),
       remove: (id) => call('projects:remove', id),
-      addNote: (id, text) => call('projects:addNote', id, text),
+      setDecisions: (id, list) => call('projects:setDecisions', id, list),
       setKit: (id, kitId) => call('projects:setKit', id, kitId),
       setBrand: (id, brandId) => call('projects:setBrand', id, brandId),
       setKinds: (id, kinds) => call('projects:setKinds', id, kinds),
@@ -162,8 +162,6 @@ export function installDevBridge(): void {
       recruit: (id) => call('projects:recruit', id),
       hire: (id, pick) => call('projects:hire', id, pick),
       removeRole: (id, roleId) => call('projects:removeRole', id, roleId),
-      editNote: (id, noteId, text) => call('projects:editNote', id, noteId, text),
-      removeNote: (id, noteId) => call('projects:removeNote', id, noteId),
       onChanged: (l) => {
         listeners.projects.add(l)
         return () => listeners.projects.delete(l)
@@ -486,10 +484,10 @@ export function installDevBridge(): void {
       get: () => call('proofRules:get'),
       set: (rules) => call('proofRules:set', rules)
     },
-    memory: {
-      list: () => call('memory:list'),
-      remove: (id) => call('memory:remove', id),
-      clear: () => call('memory:clear')
+    decided: {
+      you: () => call('decided:you'),
+      setYou: (list) => call('decided:setYou', list),
+      apply: (chatId, items, msgId) => call('decided:apply', chatId, items, msgId)
     },
     connectors: {
       list: () => call('connectors:list'),

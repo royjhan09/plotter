@@ -16,8 +16,8 @@ export const FEATURE_INFO: { key: keyof Features; name: string; text: string }[]
   { key: 'webSearch', name: 'Web search', text: 'Search the web and open links you give. Your question is sent to the web search.' },
   {
     key: 'memory',
-    name: 'Memory',
-    text: 'Remember things about you across chats (preferences, goals, facts you share). Saved only on this PC; you can see and delete them in the Memory tab.'
+    name: 'About you',
+    text: 'Remember lasting facts about you across chats (preferences, setup, goals). Saved only on this PC; see and change them in About you.'
   },
   {
     key: 'python',
@@ -86,7 +86,7 @@ export function NavIcon({ tab }: { tab: Tab | 'back' }): React.JSX.Element {
     case 'memory':
       return (
         <svg {...p}>
-          <path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 0V7a3 3 0 0 0-3-3ZM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 0" />
+          <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4.5 20.5a7.5 7.5 0 0 1 15 0" />
         </svg>
       )
     case 'connectors':
@@ -127,7 +127,7 @@ export const NAV: { group: string; items: { tab: Tab; label: string; words: stri
       { tab: 'features', label: 'Features', words: 'web search python canvas tools' },
       { tab: 'checking', label: 'Checking work', words: 'overseer proof check sign off tries strict workflow follow tests picture animation' },
       { tab: 'images', label: 'Images', words: 'image picture photo generate draw openai google gemini nano banana flux api key gpt-image' },
-      { tab: 'memory', label: 'Memory', words: 'remember forget memories' },
+      { tab: 'memory', label: 'About you', words: 'remember forget memory memories facts preferences decided' },
       { tab: 'connectors', label: 'Connections', words: 'connectors connections plugins google gmail calendar drive notion permissions sign in mcp' }
     ]
   },
@@ -156,7 +156,7 @@ export function CustomizePanel({ open, onSettings }: { open: boolean; onSettings
     if (!open) return
     void api.features.get().then(setF)
     void api.connectors.list().then(setConn)
-    void api.memory.list().then((l) => setMemCount(l.length))
+    void api.decided.you().then((l) => setMemCount(l.length))
   }, [open])
   return (
     <div className="customize">
@@ -176,9 +176,9 @@ export function CustomizePanel({ open, onSettings }: { open: boolean; onSettings
           <span className="side-meta">{c.connected ? (c.enabled ? 'Connected' : 'Paused') : 'Set up'}</span>
         </button>
       ))}
-      <div className="chat-list-label">Memory</div>
+      <div className="chat-list-label">About you</div>
       <button className="side-item" onClick={() => onSettings('memory')}>
-        🧠 Saved memories
+        Facts kept
         <span className="side-meta">{memCount}</span>
       </button>
       <button className="side-item" onClick={() => onSettings('features')}>

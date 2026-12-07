@@ -284,7 +284,7 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
     load()
     return api.roles.onChanged(load)
   }, [])
-  // Projects: groups of chats with a shared memory; one project's page can be open instead of the chats.
+  // Projects: groups of chats with one shared Decided list; one project's page can be open instead of the chats.
   const [projects, setProjects] = useState<Project[]>([])
   const [projectOpen, setProjectOpen] = useState<string | null>(null)
   const refreshProjects = useCallback(() => void api.projects.list().then(setProjects), [])
@@ -678,7 +678,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
     return { pane: s, chatId: id, kind: c?.kind ?? paneKind[s], title: c?.title ?? '' }
   }
 
-  /** Every chat goes (only the chats: diagrams, projects, to-dos, memories, roles and code stay); both panes start fresh. */
+  /** Every chat goes (only the chats: diagrams, projects, to-dos, what was decided, roles and code stay); both panes start fresh. */
   const removeAllChats = async (): Promise<void> => {
     setChats(await api.chats.removeAll())
     setLeftId(null)
@@ -1465,7 +1465,7 @@ function ConfirmDelete({ title, heading = 'Delete chat?', what = '', button = 'D
           {what} will be deleted from this PC. This can’t be undone.
         </p>
         {/* only the chat goes: say what stays, so nobody fears losing their work */}
-        <p className="confirm-keeps">Workflow diagrams, projects, to-dos, memories, roles and code stay.</p>
+        <p className="confirm-keeps">Workflow diagrams, projects, to-dos, what was decided, roles and code stay.</p>
         <div className="confirm-actions">
           <button className="btn ghost" onClick={onCancel}>
             Cancel

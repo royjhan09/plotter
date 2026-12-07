@@ -1,6 +1,6 @@
 import { useContext, useEffect, useState } from 'react'
 import { TodoList } from './Todos'
-import { PROJECT_KINDS, PROJECT_MEMORY_LIMIT, ROLE_TOOL_INFO, type ProjectKind, type ChatKind, type ChatSummary, type KitSummary, type BrandSummary, type Project, type RecruitPick, type RoleDeployment, type RoleEntity, type RoleKit, type RoleTool } from '../../shared/api'
+import { PROJECT_KINDS, ROLE_TOOL_INFO, type ProjectKind, type ChatKind, type ChatSummary, type KitSummary, type BrandSummary, type Project, type RecruitPick, type RoleDeployment, type RoleEntity, type RoleKit, type RoleTool } from '../../shared/api'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { ROLES } from '@private/renderer/Roles'
 import { RolesContext } from './roles'
@@ -10,6 +10,8 @@ import { TECH_STACK, TechStack } from '@private/renderer/GameTools'
 import { ProjectKit } from '@private/renderer/ProjectKit'
 import icon from '../../assets/sprout.svg'
 import { WorkflowList } from './Workflow'
+import { addTyped, DecidedAdd, DecidedGroups } from './Decided'
+import type { Decision } from '../../shared/decisions'
 import type { WorkflowSummary } from '../../shared/workflow'
 import type { BuildItem } from '../../shared/api'
 import { FlowIcon, PrototypeIcon } from './Build'
@@ -65,8 +67,6 @@ export function ProjectPage({
   toast: (m: string) => void
 }): React.JSX.Element {
   const [name, setName] = useState(project.name)
-  const [draft, setDraft] = useState('')
-  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   // the project's own actions (delete) sit in a menu by its name, not on every tab
   const [menuOpen, setMenuOpen] = useState(false)
@@ -102,12 +102,10 @@ export function ProjectPage({
   }, [onClose])
 
   const inProject = chats.filter((c) => c.projectId === project.id && !c.archived)
-  const used = project.notes.reduce((n, x) => n + x.text.length, 0)
-  const full = project.notes.length >= PROJECT_MEMORY_LIMIT.notes || used >= PROJECT_MEMORY_LIMIT.chars
   const fail = (e: unknown): void => toast((e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
 
   // the page is in tabs (one kind of thing at a time, not one long page); the last one picked stays
-  type Tab = 'chats' | 'build' | 'todo' | 'workflows' | 'team' | 'memory' | 'stack' | 'design'
+  type Tab = 'chats' | 'build' | 'todo' | 'workflows' | 'team' | 'decided' | 'stack' | 'design'
   const [tab, setTabState] = useState<Tab>(() => (localStorage.getItem('plotter.project.tab') as Tab | null) ?? 'chats')
   const setTab = (t: Tab): void => (localStorage.setItem('plotter.project.tab', t), setTabState(t))
   const TABS: [Tab, string, number | null, Look][] = [
@@ -116,21 +114,13 @@ export function ProjectPage({
     ['todo', 'To-do', null, LOOK.todo],
     ...(onOpenWorkflow ? ([['workflows', 'Workflows', null, LOOK.workflow]] as [Tab, string, null, Look][]) : []),
     ...(ROLES ? ([['team', 'Team', project.roles?.length ?? 0, LOOK.team]] as [Tab, string, number, Look][]) : []),
-    ['memory', 'Memory', project.notes.length, LOOK.memory],
+    ['decided', 'Decided', project.decisions?.length ?? 0, LOOK.decided],
     ['stack', 'Tech stack', null, LOOK.stack],
     ...(kits.length || brands.length ? ([['design', 'Design', null, LOOK.design]] as [Tab, string, null, Look][]) : [])
   ]
   const shown: Tab = TABS.some(([t]) => t === tab) ? tab : 'chats'
 
-  const add = async (): Promise<void> => {
-    if (!draft.trim()) return
-    try {
-      await api.projects.addNote(project.id, draft)
-      setDraft('')
-    } catch (e) {
-      fail(e)
-    }
-  }
+  const setDecided = (next: Decision[]): void => void api.projects.setDecisions(project.id, next).catch(fail)
 
   return (
     <div className="market-page project-page">
@@ -246,60 +236,10 @@ export function ProjectPage({
 
         {ROLES && shown === 'team' && <ProjectRoles project={project} onChat={onRoleChat} />}
 
-        {shown === 'memory' && (
-        <section className="project-section">
-            <div className="project-section-head">
-              <span title="Every chat in the project sees these notes: the chats save the decisions and facts the others need, and you can add, edit or remove any of them" />
-              <span className={`project-meter ${full ? 'full' : ''}`} title="Kept small so it stays cheap to send with every message">
-                {project.notes.length}/{PROJECT_MEMORY_LIMIT.notes} notes · {used.toLocaleString()}/{PROJECT_MEMORY_LIMIT.chars.toLocaleString()} characters
-              </span>
-            </div>
-            {project.notes.length === 0 && <p className="project-empty">No notes yet</p>}
-            <ul className="project-notes">
-              {project.notes.map((n) => (
-                <li key={n.id} className="project-note">
-                  {editing?.id === n.id ? (
-                    <textarea
-                      autoFocus
-                      value={editing.text}
-                      maxLength={PROJECT_MEMORY_LIMIT.noteChars}
-                      onChange={(e) => setEditing({ id: n.id, text: e.target.value })}
-                      onBlur={() => {
-                        if (editing.text.trim() !== n.text) void api.projects.editNote(project.id, n.id, editing.text).catch(fail)
-                        setEditing(null)
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.shiftKey) (e.currentTarget as HTMLTextAreaElement).blur()
-                        if (e.key === 'Escape') setEditing(null)
-                      }}
-                    />
-                  ) : (
-                    <span className="project-note-text" onClick={() => setEditing({ id: n.id, text: n.text })} title="Click to edit">
-                      {n.text}
-                    </span>
-                  )}
-                  <span className="project-note-by">
-                    {n.by} · {when(n.at)}
-                  </span>
-                  <button className="row-btn" title="Remove" onClick={() => void api.projects.removeNote(project.id, n.id).catch(fail)}>
-                    ×
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <div className="project-add">
-              <input
-                value={draft}
-                maxLength={PROJECT_MEMORY_LIMIT.noteChars}
-                placeholder={full ? 'The memory is full: remove a note first' : 'Add a note every chat should know…'}
-                disabled={full}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && void add()}
-              />
-              <button className="btn small primary" disabled={full || !draft.trim()} onClick={() => void add()}>
-                Add
-              </button>
-            </div>
+        {shown === 'decided' && (
+          <section className="project-section project-decided">
+            <DecidedAdd onAdd={(raw) => setDecided(addTyped(project.decisions ?? [], raw, 'project'))} />
+            {project.decisions?.length ? <DecidedGroups list={project.decisions} onChange={setDecided} /> : <p className="project-empty">Nothing decided yet</p>}
           </section>
         )}
 

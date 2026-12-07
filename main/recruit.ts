@@ -15,9 +15,9 @@ import { recruitTeam } from './openai'
 const isTool = (t: unknown): t is RoleTool => typeof t === 'string' && t in ROLE_TOOL_INFO
 const strs = (v: unknown, max: number): string[] => (Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean).slice(0, max) : [])
 
-/** Whether a project has enough to go on: a name of its own, or notes or chats. */
+/** Whether a project has enough to go on: a name of its own, or decisions or chats. */
 export function worthRecruiting(p: Project): boolean {
-  return ROLES && (p.name.trim().toLowerCase() !== 'new project' || p.notes.length > 0 || listChats().some((c) => c.projectId === p.id))
+  return ROLES && (p.name.trim().toLowerCase() !== 'new project' || (p.decisions?.length ?? 0) > 0 || listChats().some((c) => c.projectId === p.id))
 }
 
 export async function runRecruit(projectId: string): Promise<Project | null> {
@@ -29,7 +29,7 @@ export async function runRecruit(projectId: string): Promise<Project | null> {
   try {
     const out = await recruitTeam({
       project: p.name,
-      notes: p.notes.map((n) => n.text).slice(0, 20),
+      notes: (p.decisions ?? []).map((d) => d.text).slice(-20),
       chats: listChats()
         .filter((c) => c.projectId === p.id)
         .map((c) => c.title)

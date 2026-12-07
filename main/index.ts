@@ -7,7 +7,7 @@ import { authState, cancelSignIn, loadSession, onAuthChange, signIn, signOut } f
 import { projectsChanged, setAppEmitter } from './appEvents'
 import { getLibraryItem, listLibrary } from '@private/main/library'
 import { addCustomImageProvider, clearImageKey, imageKeyStatus, imageProviderIcons, refreshImageModels, removeCustomImageProvider, setImageKey, setImageOn, setImageOptions } from '@private/main/images'
-import { addNote, createProject, editNote, listProjects, removeNote, removeProject, removeProjectRole, renameProject, setProjectBrand, setProjectKinds, setRulePick, setProjectKit, setProjectRole } from './projects'
+import { createProject, listProjects, removeProject, setProjectDecisions, removeProjectRole, renameProject, setProjectBrand, setProjectKinds, setRulePick, setProjectKit, setProjectRole } from './projects'
 import { kindsOf } from './projectKinds'
 import { addWishes, cleanDraft, getRole, grantWish, listRoles, removeRole, saveCombined, saveRole, setRetired } from '@private/main/roles'
 import { addIdeas, adoptIdeas, dismissIdea, linkRole, roleKit } from '@private/main/roleKit'
@@ -37,7 +37,9 @@ import { onPythonStatus, pythonStatus, PY_SCHEME } from './python'
 import { connect as connectService, disconnect as disconnectService, listConnectors, setEnabled as setConnectorEnabled, setGoogleClient, setNotionToken } from './connectors'
 import { onSpeechStatus, speechStatus, transcribe, warmSpeech } from './speech'
 import { keepWindowState, openingBounds, showAsLeft } from './windowState'
-import { clearMemories, getChat, listChats, listMemories, readFeatures, readSettings, removeChat, removeMemory, saveChat, updateChatMeta, updateFeatures, updateSettings } from './store'
+import { aboutYou, getChat, listChats, readFeatures, readSettings, removeChat, saveChat, setAboutYou, updateChatMeta, updateFeatures, updateSettings } from './store'
+import { applyShared, cleanDecisions } from './decided'
+import type { DecidedItem, Decision } from '../shared/decisions'
 import { startDevBridge } from './devBridge'
 import { getUiFrame, pluginScreenCsp, putUiFrame, UI_FRAME_CSP } from './uiFrames'
 import { showInExplorer } from './frontExplorer'
@@ -213,13 +215,8 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     projectsChanged()
     return list
   },
-  'projects:addNote': (id: string, text: string) => {
-    const p = addNote(String(id), String(text ?? ''), 'You')
-    projectsChanged()
-    return p
-  },
-  'projects:editNote': (id: string, noteId: string, text: string) => {
-    const p = editNote(String(id), String(noteId), String(text ?? ''))
+  'projects:setDecisions': (id: string, list: Decision[]) => {
+    const p = setProjectDecisions(String(id), cleanDecisions(list, 'project'))
     projectsChanged()
     return p
   },
@@ -606,11 +603,6 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     if (BROWSER_ONLY) return showInExplorer(folder)
     await shell.openPath(folder)
   },
-  'projects:removeNote': (id: string, noteId: string) => {
-    const p = removeNote(String(id), String(noteId))
-    projectsChanged()
-    return p
-  },
 
   'library:list': () => listLibrary(),
   'library:get': (ref: LibraryRef) => getLibraryItem(ref),
@@ -643,7 +635,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     forgetGroup(String(id))
     removeChat(id)
   },
-  // every chat goes, and only the chats (a chat's file): its workflow diagrams, project, to-dos, memories and any code
+  // every chat goes, and only the chats (a chat's file): its workflow diagrams, project, to-dos, what was decided and any code
   // folder Claude Code worked in are not touched; running Claude Code sessions are stopped first
   'chats:removeAll': () => {
     for (const c of listChats()) {
@@ -665,9 +657,9 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'features:set': (patch: Partial<Features>) => updateFeatures(patch ?? {}),
   'proofRules:get': () => readSettings().proofRules ?? {},
   'proofRules:set': (rules: ProofRules) => updateSettings({ proofRules: rules ?? {} }).proofRules ?? {},
-  'memory:list': () => listMemories(),
-  'memory:remove': (id: string) => removeMemory(String(id)),
-  'memory:clear': () => clearMemories(),
+  'decided:you': () => aboutYou(),
+  'decided:setYou': (list: Decision[]) => setAboutYou(cleanDecisions(list, 'you')),
+  'decided:apply': (chatId: string, items: { you?: DecidedItem[]; project?: DecidedItem[] }, msgId: string) => applyShared(String(chatId), items ?? {}, String(msgId ?? '')),
   'connectors:list': () => listConnectors(),
   'connectors:setGoogleClient': (id: string, secret: string) => setGoogleClient(String(id), String(secret)),
   'connectors:setNotionToken': (token: string) => setNotionToken(String(token)),

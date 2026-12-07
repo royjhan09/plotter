@@ -14,7 +14,7 @@ export const assetsChanged = (): void => emitter('assets:changed', {})
 /** One chat sent something to the chat beside it. */
 export const deliverToSide = (d: SideDelivery): void => emitter('side:deliver', d)
 
-/** A project's chats or shared memory changed. */
+/** A project's chats or decisions changed. */
 export const projectsChanged = (): void => emitter('projects:changed', {})
 
 /** Something was saved to a design kit (by a chat, Claude Code or you); the main process can listen too. */

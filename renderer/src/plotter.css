@@ -2309,34 +2309,6 @@ a.recipe-by:hover {
 .switch.on span {
   transform: translateX(18px);
 }
-.memory-list {
-  list-style: none;
-  margin: 0 0 14px;
-  padding: 0;
-}
-.memory-list li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 4px;
-  border-top: 1px solid var(--sand);
-}
-.memory-list li span:first-child {
-  flex: 1;
-}
-.memory-date {
-  font-size: var(--type-xs);
-  color: var(--muted);
-}
-.memory-del {
-  border: 0;
-  background: none;
-  font-size: 18px;
-  color: var(--muted);
-}
-.memory-del:hover {
-  color: var(--bad);
-}
 .empty-box {
   border: 1px dashed var(--sand-strong);
   border-radius: 12px;
@@ -5020,81 +4992,16 @@ a.recipe-by:hover {
   text-overflow: ellipsis;
   font-size: var(--type-body);
 }
-.project-chat-when,
-.project-note-by {
+.project-chat-when {
   flex: none;
   font-size: var(--type-xs);
   color: var(--muted);
 }
-.project-chat .row-btn,
-.project-note .row-btn {
+.project-chat .row-btn {
   opacity: 0;
 }
-.project-chat:hover .row-btn,
-.project-note:hover .row-btn {
+.project-chat:hover .row-btn {
   opacity: 1;
-}
-.project-meter {
-  font-size: var(--type-xs);
-  color: var(--muted);
-}
-.project-meter.full {
-  color: var(--bad);
-}
-.project-notes {
-  list-style: none;
-  margin: 0 0 10px;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.project-note {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 7px 8px;
-  border-radius: 10px;
-}
-.project-note:hover {
-  background: var(--cream);
-}
-.project-note-text {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--type-body);
-  line-height: 1.45;
-  cursor: text;
-}
-.project-note textarea {
-  flex: 1;
-  font: inherit;
-  font-size: var(--type-body);
-  border: 1px solid var(--focus);
-  border-radius: 8px;
-  padding: 4px 8px;
-  resize: vertical;
-  min-height: 54px;
-  background: var(--paper);
-  color: var(--ink);
-}
-.project-add {
-  display: flex;
-  gap: 8px;
-}
-.project-add input {
-  flex: 1;
-  font: inherit;
-  font-size: var(--type-body);
-  border: 1px solid var(--sand);
-  border-radius: 10px;
-  padding: 7px 10px;
-  background: var(--paper);
-  color: var(--ink);
-}
-.project-add input:focus {
-  outline: 0;
-  border-color: var(--focus);
 }
 .link.danger {
   color: var(--bad);
@@ -15615,22 +15522,6 @@ button.todos-group-head {
   font-weight: 700;
   line-height: 18px;
 }
-.decided-x {
-  margin-left: auto;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 0;
-  border-radius: 7px;
-  background: none;
-  color: var(--muted);
-  font-size: var(--type-lg);
-  cursor: pointer;
-}
-.decided-x:hover {
-  background: var(--cream);
-  color: var(--ink);
-}
 .decided-list {
   flex: 1 1 auto;
   min-height: 0;
@@ -15805,6 +15696,30 @@ button.todos-group-head {
 .decided-add input:focus {
   outline: none;
   border-color: var(--leaf);
+}
+/* one list in three places: the project's (or the chat's own), what the chat decided before it joined, About you */
+.decided-scope + .decided-scope {
+  margin-top: 14px;
+  padding-top: 4px;
+  border-top: 1px solid var(--sand);
+}
+.decided-scope-title {
+  margin: 10px 6px 0;
+  color: var(--ink);
+  font-size: var(--role-label);
+  font-weight: 600;
+}
+.decided-scope.you .decided-scope-title {
+  color: var(--muted);
+}
+/* the same list on a project's Decided tab and in Settings › About you */
+.project-decided,
+.about-you {
+  max-width: 640px;
+}
+.project-decided .decided-add,
+.about-you .decided-add {
+  padding: 0 0 8px;
 }
 /* the header button: its count, and a breathing ring when something new was decided while the panel is closed */
 .decided-toggle {

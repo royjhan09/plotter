@@ -23,7 +23,7 @@ export const PAGE_NAMES: Record<PageKind, string> = {
   assets: 'the Assets page (the asset library: built-in pieces and sounds, and the pictures, sounds, music and voice the user brought in or kept from the AI, each with its area, tags, words and licence)',
   kits: 'the Design kits page (design rules, components and brands)',
   settings: 'Settings (its sections, the Lab of ideas to try among them)',
-  project: 'a project page (its chats, shared memory and roles)'
+  project: 'a project page (its chats, what it decided and its roles)'
 }
 
 const card = (title: string, output?: string): Omit<ToolRun, 'id'> => ({ kind: 'page', title, ...(output ? { output } : {}) })
@@ -292,9 +292,7 @@ const PAGE_ACTIONS: Record<PageKind, Record<string, string>> = {
   project: {
     'projects:rename': '(projectId, name)',
     'projects:remove': '(projectId) delete a project (its chats stay)',
-    'projects:addNote': '(projectId, text) a note to its shared memory',
-    'projects:editNote': '(projectId, noteId, text)',
-    'projects:removeNote': '(projectId, noteId)',
+    'projects:setDecisions': '(projectId, decisions) its whole Decided list: [{id: "p1", topic, text, at, by: "you"}] (keep the ids of ones that stay)',
     'projects:setRole': '(projectId, {roleId, tools: [], skillIds?, marketIds?, notes?}) put a role to work in it, or change how',
     'projects:removeRole': '(projectId, roleId)',
     'projects:setKit': '(projectId, kitId | null) its design kit',

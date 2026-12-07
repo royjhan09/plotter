@@ -2,7 +2,8 @@ import { app, safeStorage } from 'electron'
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeAtomic } from './files'
-import { DEFAULT_FEATURES, type Chat, type ChatMetaPatch, type ChatSummary, type Features, type Memory } from '../shared/api'
+import { DEFAULT_FEATURES, type Chat, type ChatMetaPatch, type ChatSummary, type Features } from '../shared/api'
+import { nextDecisionId, type Decision } from '../shared/decisions'
 import type { ProofRules } from '../shared/workflow'
 import type { WindowState } from './windowState'
 
@@ -218,36 +219,50 @@ export function updateFeatures(patch: Partial<Features>): Features {
   return next
 }
 
-// ---- memory: facts the model saved about the user ----
+// ---- About you: lasting facts about the user, the Decided list every chat reads ----
 
-const memoriesPath = (): string => join(root(), 'memories.json')
+const aboutYouPath = (): string => join(root(), 'about-you.json')
 
-export function listMemories(): Memory[] {
+/**
+ * About you, newest last. Facts saved as memories (memories.json, by chats before About you, or by a copy of the app
+ * still running an older build) are brought in whenever that file is there, each under General, and the file goes.
+ */
+export function aboutYou(): Decision[] {
+  let list: Decision[] = []
   try {
-    return JSON.parse(readFileSync(memoriesPath(), 'utf8')) as Memory[]
+    list = JSON.parse(readFileSync(aboutYouPath(), 'utf8')) as Decision[]
   } catch {
-    return []
+    // none yet
   }
+  const old = join(root(), 'memories.json')
+  if (!existsSync(old)) return list
+  let memories: unknown = []
+  try {
+    memories = JSON.parse(readFileSync(old, 'utf8'))
+  } catch {
+    // unreadable: dropped with the file
+  }
+  const merged = memoriesToAboutYou(Array.isArray(memories) ? memories : [], list)
+  setAboutYou(merged)
+  rmSync(old, { force: true })
+  return merged
 }
 
-function writeMemories(list: Memory[]): Memory[] {
+/** About you with saved memories added, each once, under General. */
+export function memoriesToAboutYou(memories: { text?: unknown; at?: unknown }[], list: Decision[] = []): Decision[] {
+  const out = [...list]
+  for (const m of memories) {
+    const text = typeof m?.text === 'string' ? m.text.trim().slice(0, 300) : ''
+    if (!text || out.some((d) => d.text.toLowerCase() === text.toLowerCase())) continue
+    out.push({ id: nextDecisionId(out, 'you'), topic: 'General', text, at: typeof m.at === 'number' ? m.at : Date.now(), by: 'chat' })
+  }
+  return out
+}
+
+export function setAboutYou(list: Decision[]): Decision[] {
   mkdirSync(root(), { recursive: true })
-  writeAtomic(memoriesPath(), JSON.stringify(list, null, 2))
+  writeAtomic(aboutYouPath(), JSON.stringify(list.slice(-200)))
   return list
-}
-
-export function addMemory(text: string): Memory {
-  const m: Memory = { id: Math.random().toString(36).slice(2, 8), text: text.trim().slice(0, 500), at: Date.now() }
-  writeMemories([...listMemories(), m].slice(-200))
-  return m
-}
-
-export function removeMemory(id: string): Memory[] {
-  return writeMemories(listMemories().filter((m) => m.id !== id))
-}
-
-export function clearMemories(): Memory[] {
-  return writeMemories([])
 }
 
 // ---- connector credentials and tokens: encrypted like the sign-in ----

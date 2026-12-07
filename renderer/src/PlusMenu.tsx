@@ -182,7 +182,7 @@ export function PlusMenu(p: {
         <div className="plus-sep" />
         <div className="plus-list">
           {(p.projects ?? []).map((pr) =>
-            item(<MenuIcon name="project" />, pr.name, `${pr.notes.length} shared note${pr.notes.length === 1 ? '' : 's'}`, run(() => p.onStartInProject?.(pr.id)))
+            item(<MenuIcon name="project" />, pr.name, `${pr.decisions?.length ?? 0} decided`, run(() => p.onStartInProject?.(pr.id)))
           )}
           {item(<MenuIcon name="plus" />, 'New project', 'Make a project and start this chat in it', run(() => p.onStartInProject?.('new')))}
         </div>

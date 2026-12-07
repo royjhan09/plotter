@@ -411,7 +411,7 @@ export async function runConversation(
   signal: AbortSignal
 ): Promise<void> {
   const input: unknown[] = opts.history.map(toInput)
-  // what changes between messages (memories, notes, lists, this message's modes) comes after the history, so the fixed
+  // what changes between messages (what was decided, lists, this message's modes) comes after the history, so the fixed
   // instructions stay byte-for-byte the same when it changes (measured with debug:cacheProbe: the plan's service caches
   // none of the request; the ~4k it reports with web search on is the search tool's own preamble)
   if (opts.context) input.push({ type: 'message', role: 'developer', content: [{ type: 'input_text', text: opts.context }] })

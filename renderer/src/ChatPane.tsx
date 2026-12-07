@@ -27,7 +27,7 @@ import { TAKEAWAYS_ASK, TakeawaysIcon } from './Takeaways'
 import { FOLLOW_EVENT, stepAiRoles, takePendingFollow, useFollowRun, useProofRules, type FollowAction, type FollowAsk } from './followRun'
 import { asSeen } from './Figure'
 import { aiWorked, copyOf as wfCopyOf, crossedOut, liveCopy, moveRun, noteRun, offerStateRun, placeChecked, proofOf, retryRun, ruleFor, runPlace, waysOut, wayLabel, yourWordRun, YOU, type FollowRun } from '../../shared/workflow'
-import { applyDecided, decidedIn, type Decision } from '../../shared/decisions'
+import { applyDecided, decidedIn, routeDecided, type DecidedScope, type Decision } from '../../shared/decisions'
 import { DecidedIcon, DecidedPanel } from './Decided'
 import { applyBoard, boardIn, type Board } from '../../shared/board'
 import { BUILD_ASK, BuildIcon, BuildPanel, type BuildStep } from './Build'
@@ -236,6 +236,9 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   // the Decided panel: auto (open once the chat has decisions), or what the user last chose
   const [decidedPref, setDecidedPref] = useState<string>(() => localStorage.getItem('plotter.decided') ?? 'auto')
   const [freshDecided, setFreshDecided] = useState<string[]>([])
+  // About you: lasting facts about the user every chat reads (shown in the Decided panel; kept by main)
+  const [aboutYou, setAboutYou] = useState<Decision[]>([])
+  useEffect(() => void api.decided.you().then(setAboutYou).catch(() => undefined), [p.chatId])
   // notes that just arrived on the brainstorm board glow a moment
   const [freshNotes, setFreshNotes] = useState<string[]>([])
   useEffect(() => {
@@ -677,13 +680,22 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           if (r.fresh.length) setFreshNotes(r.fresh)
         }
         // what the reply settled goes to the Decided panel
-        const decided = ev.type === 'error' ? [] : decidedIn(last.text)
+        // (facts about the user go to About you, and in a project the project's list takes the rest: both kept by main)
+        const decided = routeDecided(ev.type === 'error' ? [] : decidedIn(last.text), !!current.projectId)
         let decisions = current.decisions
-        if (decided.length) {
-          const r = applyDecided(current.decisions ?? [], decided, last.id, Date.now())
+        if (decided.chat.length) {
+          const r = applyDecided(current.decisions ?? [], decided.chat, last.id, Date.now())
           decisions = r.list
           if (r.fresh.length) setFreshDecided(r.fresh)
         }
+        if (decided.you.length || decided.project.length)
+          void api.decided
+            .apply(current.id, { you: decided.you, project: decided.project }, last.id)
+            .then((r) => {
+              setAboutYou(r.you)
+              if (r.fresh.length) setFreshDecided((f) => [...f, ...r.fresh])
+            })
+            .catch(() => undefined)
         if (/```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer|takeaways-offer|decided|board)/i.test(last.text)) msgs[msgs.length - 1] = { ...last, text: last.text.replace(/\n*```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer|takeaways-offer|decided|board)[ \t]*\n[\s\S]*?```/gi, '').replace(/\n*```[ \t]*(kit-uses|role-wish|lab-idea|guest-offer|takeaways-offer|decided|board)[ \t]*\n[\s\S]*$/i, '') }
         if (offer) msgs[msgs.length - 1] = { ...msgs[msgs.length - 1]!, offer }
         if (takeOffer) msgs[msgs.length - 1] = { ...msgs[msgs.length - 1]!, offerTakeaways: true }
@@ -846,9 +858,13 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     refreshList()
     return fresh
   }
-  const decidedShown = !isClaude && !p.bubble && (decidedPref === 'open' || (decidedPref === 'auto' && (chat?.decisions?.length ?? 0) > 0 && !workflow.current && !buildShown && !boardShown))
-  /** The user changed what was decided (it is saved with the chat, and the model reads it with the next message). */
-  const setDecisions = (next: Decision[]): void => {
+  const decidedProject = p.projects.find((x) => x.id === chat?.projectId)
+  const decidedCount = (decidedProject?.decisions?.length ?? 0) + (chat?.decisions?.length ?? 0)
+  const decidedShown = !isClaude && !p.bubble && (decidedPref === 'open' || (decidedPref === 'auto' && decidedCount > 0 && !workflow.current && !buildShown && !boardShown))
+  /** The user changed what was decided (a chat's own list is saved with the chat; the project's and About you by main). The model reads it with the next message. */
+  const setDecisions = (scope: DecidedScope, next: Decision[]): void => {
+    if (scope === 'you') return void api.decided.setYou(next).then(setAboutYou).catch(() => undefined)
+    if (scope === 'project') return void (decidedProject && api.projects.setDecisions(decidedProject.id, next).catch(() => undefined))
     const cur = chatRef.current
     if (!cur) return
     const updated = { ...cur, decisions: next }
@@ -2091,7 +2107,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             }}
           >
             <DecidedIcon />
-            {!!chat?.decisions?.length && <span className="decided-badge">{chat.decisions.length}</span>}
+            {decidedCount > 0 && <span className="decided-badge">{decidedCount}</span>}
           </button>
         )}
         {!isClaude &&
@@ -2595,14 +2611,11 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       )}
       {decidedShown && (
         <DecidedPanel
-          decisions={chat?.decisions ?? []}
+          lists={{ chat: chat?.decisions ?? [], ...(decidedProject ? { project: { name: decidedProject.name, list: decidedProject.decisions ?? [] } } : {}), ...(feats.memory ? { you: aboutYou } : {}) }}
           fresh={freshDecided}
+          {...(chat ? { chatId: chat.id } : {})}
           onChange={setDecisions}
           onJump={jumpTo}
-          onClose={() => {
-            localStorage.setItem('plotter.decided', 'closed')
-            setDecidedPref('closed')
-          }}
         />
       )}
       </div>

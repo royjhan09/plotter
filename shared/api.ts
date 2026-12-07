@@ -1,4 +1,4 @@
-import type { Decision } from './decisions'
+import type { DecidedItem, Decision } from './decisions'
 import type { Board } from './board'
 import type { Device, Prototype, ProtoVersions, SetUpResult } from './prototype'
 import type { Flow, FlowVersions } from './flow'
@@ -193,7 +193,7 @@ export interface Chat {
   kind?: ChatKind
   /** For a Claude Code chat: where it works, what it may do, and the session it continues. */
   cc?: ClaudeChatConfig
-  /** The project it belongs to (its chats share the project's memory). */
+  /** The project it belongs to (its chats share the project's Decided list). */
   projectId?: string
   /** The role it talks as (a ChatGPT chat with a job, its own tools and its own look). */
   roleId?: string
@@ -402,12 +402,12 @@ export interface LibraryItem {
   at: number
 }
 
-/** A group of chats (ChatGPT and Claude Code) that share a small memory of what matters in the project. */
+/** A group of chats (ChatGPT and Claude Code) that share one Decided list of what the project settled. */
 export interface Project {
   id: string
   name: string
-  /** Shared memory: short notes every chat in the project sees. Kept small on purpose (see PROJECT_MEMORY_LIMIT). */
-  notes: ProjectNote[]
+  /** What the project decided: one list every chat in it shares (the Decided panel, its page's Decided tab). */
+  decisions?: Decision[]
   /** The design kit its chats build with (otherwise the default kit). */
   kitId?: string
   /** The brand its chats build with: a brand's id, 'none' (each app picks its own look), or unset (the default brand). */
@@ -908,12 +908,12 @@ export type RoleTool = 'web' | 'python' | 'memory' | 'pictures' | 'kit' | 'conne
 export const ROLE_TOOL_INFO: Record<RoleTool, { label: string; hint: string }> = {
   web: { label: 'Web search', hint: 'Looks things up on the web and cites them.' },
   python: { label: 'Python', hint: 'Runs code: maths, data, charts and the files you attach.' },
-  memory: { label: 'Memory', hint: 'Remembers lasting facts about you across chats.' },
+  memory: { label: 'About you', hint: 'Remembers lasting facts about you across chats.' },
   pictures: { label: 'Pictures', hint: 'Draws pictures, and makes images with your key if you set one.' },
   kit: { label: 'Design kit', hint: 'Uses and updates your design kit for anything visual.' },
   connectors: { label: 'Connected apps', hint: 'Uses the apps you connected (mail, calendar, files…).' },
   market: { label: 'Market tools', hint: 'Uses the tools you added from the Market.' },
-  project: { label: 'Project memory', hint: "Reads and adds to its project's shared memory." },
+  project: { label: 'Project', hint: "Reads and adds to what its project decided." },
   browser: { label: 'Browser', hint: 'Opens, reads and uses web pages in the browser pane beside the chat.' },
   skills: { label: 'Skills', hint: 'Follows the skills you added in the Market when a job matches one.' },
   workflow: { label: 'Workflow diagrams', hint: 'Draws, measures and changes a workflow diagram beside the chat it is called into.' }
@@ -1129,17 +1129,6 @@ export interface KitSummary {
 
 export type KitPatch = { name?: string; description?: string; tokens?: Record<string, string> }
 
-export interface ProjectNote {
-  id: string
-  text: string
-  /** Which chat (or "you") added it. */
-  by: string
-  at: number
-}
-
-/** The shared memory's size cap: notes and characters, so it stays cheap to send with every message. */
-export const PROJECT_MEMORY_LIMIT = { notes: 40, chars: 5000, noteChars: 400 }
-
 /** The chat open on the other side, so a chat can send something to it. */
 export interface BesideChat {
   pane: 'left' | 'right'
@@ -1163,7 +1152,7 @@ export interface ClaudeChatConfig {
   effort?: string
   /** Claude Code's session id, so each new message continues the same session (--resume). */
   sessionId?: string
-  /** When the shared project memory was last sent to this session (it is sent again only after it changes). */
+  /** When the project (its decisions) was last sent to this session (it is sent again only after it changes). */
   projectSeenAt?: number
   /** When the design kit was last sent to this session (sent again only after it changes). */
   kitSeenAt?: number
@@ -1641,12 +1630,6 @@ export interface Features {
 
 export const DEFAULT_FEATURES: Features = { webSearch: true, memory: true, python: true, canvas: true, mapper: true, prototypes: true, lab: true, pixel: true }
 
-export interface Memory {
-  id: string
-  text: string
-  at: number
-}
-
 export type ConnectorId = 'google' | 'notion'
 
 export interface ConnectorStatus {
@@ -1876,7 +1859,8 @@ export interface PlotterApi {
     rename: (id: string, name: string) => Promise<Project[]>
     /** Deletes the project; its chats stay, outside any project. */
     remove: (id: string) => Promise<Project[]>
-    addNote: (id: string, text: string) => Promise<Project>
+    /** The user changed the project's Decided list. */
+    setDecisions: (id: string, list: Decision[]) => Promise<Project>
     /** The design kit the project's chats build with (null: the default kit). */
     setKit: (id: string, kitId: string | null) => Promise<Project>
     /** A brand's id, 'none' (no brand), or null for the default brand. */
@@ -1887,8 +1871,6 @@ export interface PlotterApi {
     pickRule: (id: string, topic: string, ruleId: string | null) => Promise<Project>
     /** What the project is: chosen, or guessed from its folders and name. */
     kinds: (id: string) => Promise<{ kinds: ProjectKind[]; guessed: boolean }>
-    editNote: (id: string, noteId: string, text: string) => Promise<Project>
-    removeNote: (id: string, noteId: string) => Promise<Project>
     /** The Recruiter suggests the team this project needs (again). */
     recruit: (id: string) => Promise<Project>
     /** Adds one of the Recruiter's picks to the project (creating the role first if it is new). */
@@ -2206,7 +2188,7 @@ export interface PlotterApi {
   onSideDelivery: (listener: (d: SideDelivery) => void) => () => void
   chats: {
     list: () => Promise<ChatSummary[]>
-    /** Deletes every chat (pinned, archived and in projects too). Only the chats: workflow diagrams, projects, to-dos, memories, roles and code folders stay. Returns what is left. */
+    /** Deletes every chat (pinned, archived and in projects too). Only the chats: workflow diagrams, projects, to-dos, what was decided, roles and code folders stay. Returns what is left. */
     removeAll: () => Promise<ChatSummary[]>
     get: (id: string) => Promise<Chat | null>
     save: (chat: Chat) => Promise<void>
@@ -2255,10 +2237,12 @@ export interface PlotterApi {
     get: () => Promise<ProofRules>
     set: (rules: ProofRules) => Promise<ProofRules>
   }
-  memory: {
-    list: () => Promise<Memory[]>
-    remove: (id: string) => Promise<Memory[]>
-    clear: () => Promise<Memory[]>
+  decided: {
+    /** About you: lasting facts about the user, which every chat reads. */
+    you: () => Promise<Decision[]>
+    setYou: (list: Decision[]) => Promise<Decision[]>
+    /** Puts a reply's decisions for About you and the chat's project in their lists (the chat's own stay with the chat). */
+    apply: (chatId: string, items: { you: DecidedItem[]; project: DecidedItem[] }, msgId: string) => Promise<{ you: Decision[]; project?: Decision[]; fresh: string[] }>
   }
   connectors: {
     list: () => Promise<ConnectorStatus[]>

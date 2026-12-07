@@ -1,25 +1,51 @@
 import { app } from 'electron'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { PROJECT_MEMORY_LIMIT, type Chat, type Project, type RoleDeployment, type ToolChanges } from '../shared/api'
+import type { Chat, Project, RoleDeployment, ToolChanges } from '../shared/api'
+import { applyDecided, nextDecisionId, type Decision } from '../shared/decisions'
 import { isProjectKind, type ProjectKind } from '../shared/api'
 import { getChat, listChats } from './store'
 import { writeAtomic } from './files'
 
 /**
- * Projects: groups of chats (ChatGPT and Claude Code) with a small shared memory. The memory is a short
- * list of notes (decisions, facts, where things stand), capped so sending it with every message stays cheap.
- * Chats add notes themselves when something matters to the whole project; the user can edit them.
+ * Projects: groups of chats (ChatGPT and Claude Code) that share one Decided list: what the project settled, noted by
+ * its chats' replies and edited by the user, sent with each message capped to its newest (see shared/decisions.ts).
  */
 
 const path = (): string => join(app.getPath('userData'), 'projects.json')
 
 export function listProjects(): Project[] {
+  let list: (Project & { notes?: OldNote[] })[]
   try {
-    return JSON.parse(readFileSync(path(), 'utf8')) as Project[]
+    list = JSON.parse(readFileSync(path(), 'utf8')) as typeof list
   } catch {
     return []
   }
+  // projects once kept a shared memory of notes: they become the project's decisions under Notes, once
+  if (!list.some((p) => p.notes?.length)) return list
+  return write(list.map(notesToDecisions))
+}
+
+interface OldNote {
+  id?: string
+  text?: string
+  by?: string
+  at?: number
+}
+
+/**
+ * A project as saved before its notes became decisions: each note a decision under Notes. An empty notes list stays on
+ * disk, so a copy of the app still running an older build (the desktop app until it is next started) can read it.
+ */
+export function notesToDecisions(p: Project & { notes?: OldNote[] }): Project {
+  const { notes, ...rest } = p
+  if (!notes?.length) return p
+  const decisions = [...(rest.decisions ?? [])]
+  for (const n of notes) {
+    if (typeof n?.text !== 'string' || !n.text.trim() || decisions.some((d) => d.text.toLowerCase() === n.text!.trim().toLowerCase())) continue
+    decisions.push({ id: nextDecisionId(decisions, 'project'), topic: 'Notes', text: n.text.trim().slice(0, 300), at: typeof n.at === 'number' ? n.at : Date.now(), by: n.by === 'You' ? 'you' : 'chat' })
+  }
+  return { ...rest, notes: [], ...(decisions.length ? { decisions } : {}) } as Project
 }
 
 function write(list: Project[]): Project[] {
@@ -34,7 +60,7 @@ export const getProject = (id: string | undefined): Project | null => (id ? (lis
 
 export function createProject(name: string, companyId?: string): Project {
   const now = Date.now()
-  const p: Project = { id: newId(), name: name.trim().slice(0, 80) || 'New project', notes: [], ...(companyId ? { companyId } : {}), createdAt: now, updatedAt: now }
+  const p: Project = { id: newId(), name: name.trim().slice(0, 80) || 'New project', ...(companyId ? { companyId } : {}), createdAt: now, updatedAt: now }
   write([...listProjects(), p])
   return p
 }
@@ -65,25 +91,20 @@ function update(id: string, change: (p: Project) => Project): Project {
   return next
 }
 
-const memoryChars = (p: Project): number => p.notes.reduce((n, x) => n + x.text.length, 0)
-
-/** Adds a note to the shared memory; refuses (with the reason) when the memory is full. */
-export function addNote(id: string, text: string, by: string): Project {
-  const clean = text.trim().replace(/\s+/g, ' ')
-  if (!clean) throw new Error('The note is empty.')
-  if (clean.length > PROJECT_MEMORY_LIMIT.noteChars) throw new Error(`Keep a note under ${PROJECT_MEMORY_LIMIT.noteChars} characters.`)
-  return update(id, (p) => {
-    if (p.notes.length >= PROJECT_MEMORY_LIMIT.notes || memoryChars(p) + clean.length > PROJECT_MEMORY_LIMIT.chars)
-      throw new Error('The shared memory is full. Replace or forget an old note first.')
-    if (p.notes.some((n) => n.text.toLowerCase() === clean.toLowerCase())) return p
-    return { ...p, notes: [...p.notes, { id: newId(), text: clean, by, at: Date.now() }] }
-  })
+/** The user changed the project's Decided list (the Decided panel, its page's Decided tab). */
+export function setProjectDecisions(id: string, list: Decision[]): Project {
+  return update(id, (p) => ({ ...p, decisions: list.slice(-200) }))
 }
 
-export function editNote(id: string, noteId: string, text: string): Project {
-  const clean = text.trim().replace(/\s+/g, ' ').slice(0, PROJECT_MEMORY_LIMIT.noteChars)
-  if (!clean) return removeNote(id, noteId)
-  return update(id, (p) => ({ ...p, notes: p.notes.map((n) => (n.id === noteId ? { ...n, text: clean, at: Date.now() } : n)) }))
+/** Puts a reply's decisions in the project's list; the ids it added or changed come back as fresh. */
+export function addProjectDecisions(id: string, items: Parameters<typeof applyDecided>[1], msgId: string | undefined, chatId: string | undefined): { project: Project; fresh: string[] } {
+  let fresh: string[] = []
+  const project = update(id, (p) => {
+    const r = applyDecided(p.decisions ?? [], items, msgId, Date.now(), 'project', chatId)
+    fresh = r.fresh
+    return { ...p, decisions: r.list }
+  })
+  return { project, fresh }
 }
 
 /** The design kit the project's chats build with; null goes back to the default kit. */
@@ -180,11 +201,7 @@ export function removeProjectRole(id: string, roleId: string): Project {
 export const roleInProject = (projectId: string | undefined, roleId: string | undefined): RoleDeployment | undefined =>
   projectId && roleId ? getProject(projectId)?.roles?.find((r) => r.roleId === roleId) : undefined
 
-export function removeNote(id: string, noteId: string): Project {
-  return update(id, (p) => ({ ...p, notes: p.notes.filter((n) => n.id !== noteId) }))
-}
-
-/** The project as a chat sees it: its name, the other chats in it, and the shared memory (with note ids). */
+/** The project as a chat sees it: its name and the other chats in it (its decisions go with the Decided note). */
 export function projectContext(chat: Pick<Chat, 'id' | 'projectId'>): { project: Project; text: string } | null {
   const project = getProject(chat.projectId)
   if (!project) return null
@@ -192,12 +209,7 @@ export function projectContext(chat: Pick<Chat, 'id' | 'projectId'>): { project:
     .filter((c) => c.projectId === project.id && c.id !== chat.id && !c.archived)
     .slice(0, 12)
     .map((c) => `- ${c.kind === 'claude' ? 'Claude Code' : 'ChatGPT'}: ${c.title}`)
-  const notes = project.notes.map((n) => `- [${n.id}] ${n.text}`)
-  const text = [
-    `This chat is part of the project "${project.name}".`,
-    others.length ? `Other chats in it:\n${others.join('\n')}` : 'It is the only chat in the project so far.',
-    notes.length ? `Shared project memory (every chat in the project sees it; [id] note):\n${notes.join('\n')}` : 'The shared project memory is empty.'
-  ].join('\n')
+  const text = [`This chat is part of the project "${project.name}".`, others.length ? `Other chats in it:\n${others.join('\n')}` : 'It is the only chat in the project so far.'].join('\n')
   return { project, text }
 }
 

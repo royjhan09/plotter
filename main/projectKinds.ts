@@ -6,7 +6,7 @@ import { getChat, listChats } from './store'
 
 /**
  * What a project is, so the rules it builds with fit it (a game gets no chat-list rules): the user's choice, or a guess
- * from what is in its folders (the libraries it uses, a game engine's project file) and its name and notes. No model
+ * from what is in its folders (the libraries it uses, a game engine's project file) and its name and decisions. No model
  * call: a few file reads. Nothing to go on: no kinds, and the project gets every rule.
  */
 
@@ -32,7 +32,7 @@ const DIMS: { kind: ProjectKind; files: RegExp; libs: RegExp; words: RegExp }[] 
   { kind: 'game2d', files: /\.(aseprite|ase|tmx|ldtk)$/i, libs: /^(phaser|pixi\.js|@pixi\/.*|kaboom|kaplay|excalibur|melonjs|littlejsengine)$/, words: /\b(2d|pixel art|pixel|platformer|sprite|top[- ]down|side[- ]scroller|roguelike|metroidvania)\b/i }
 ]
 
-/** Words in its name and notes. */
+/** Words in its name and decisions. */
 const WORDS: [ProjectKind, RegExp][] = [
   ['game', /\b(game|games|gaming|rpg|platformer|roguelike|puzzle|arcade|level design|sprite|pixel art)\b/i],
   ['mobile', /\b(mobile (app|game)s?|(smart)?phone (app|game)s?|for (the )?(phone|mobile)s?|ios|ipad|iphone|android|app store|play store)\b/i],
@@ -92,12 +92,12 @@ export function guessKinds(folders: string[], text: string): ProjectKind[] {
   return [...out]
 }
 
-/** What a project says about itself: its name, its notes and how each of its chats began (what the user first asked for, which notes may leave out). */
+/** What a project says about itself: its name, its decisions and how each of its chats began (what the user first asked for, which decisions may leave out). */
 export function projectText(projectId?: string): string {
   const p = getProject(projectId)
   if (!p) return ''
   const firsts = listChats().filter((c) => c.projectId === p.id).map((c) => getChat(c.id)?.messages.find((m) => m.role === 'user')?.text.slice(0, 600) ?? '')
-  return [p.name, ...p.notes.map((n) => n.text), ...firsts].join('\n')
+  return [p.name, ...(p.decisions ?? []).map((d) => d.text), ...firsts].join('\n')
 }
 
 /** What a project (or a lone Claude Code folder) is: the user's choice, else the guess. */

@@ -1,7 +1,8 @@
 import { INSTRUCTIONS, WEB_INSTRUCTIONS, nextUsageSeq, runConversation, usageLog, type ConversationHandlers, type LocalTool } from './openai'
-import { addMemory, getChat, listMemories, readFeatures, removeMemory } from './store'
-import { addNote, chatDigest, projectContext, removeNote, roleInProject } from './projects'
-import { deliverToSide, projectsChanged } from './appEvents'
+import { getChat, readFeatures } from './store'
+import { decidedFor } from './decided'
+import { chatDigest, projectContext, roleInProject } from './projects'
+import { deliverToSide } from './appEvents'
 import { generateWithKey, imageKeyStatus, IMAGES } from '@private/main/images'
 import { prototypeGuide, prototypeTools } from './prototype'
 import { flowGuide, flowTools } from './flow'
@@ -30,13 +31,12 @@ import { pageSetup } from './pageChat'
 import { GUEST_OFFER, WORKFLOW_GUIDE, WORKFLOW_ROLE, followSetup, getWorkflow, treesNote, workflowTools } from './workflow'
 import { compactWorkflow } from '../shared/workflow'
 import { pagePicturesTool } from './webPictures'
-import { decidedNote } from '../shared/decisions'
 import { BRAINSTORM_NOTE, boardNote } from '../shared/board'
 import type { Attachment, BesideChat, Chat, ReplyUsage, SendRequest } from '../shared/api'
 
 /**
  * Builds one reply from the user's settings: which tools the model may use (web search, memory, Python,
- * connected services) and what it is told (memories, deep research, the open canvas).
+ * connected services) and what it is told (what was decided, deep research, the open canvas).
  */
 
 /** How many of the latest replies a skill they opened stays open for. */
@@ -62,10 +62,6 @@ function openNow(name: string): string {
   }
 }
 
-const MEMORY_INSTRUCTIONS = (list: { id: string; text: string }[]): string => `Memory: you can remember lasting facts about the user across chats.
-${list.length ? `What you remember now (id: fact):\n${list.map((m) => `- ${m.id}: ${m.text}`).join('\n')}` : 'You do not remember anything about the user yet.'}
-Use save_memory when the user asks you to remember something, or shares a lasting preference, goal or fact about themselves that would help in future chats (not one-off details, not passwords, financial or health details unless they ask). Use forget_memory when they ask you to forget. Use what you remember naturally; do not list it unless asked.`
-
 const BUILD_REAL_NOTE = `The real build is Claude Code's: when the user asks to build the thing itself (an app or game to run, ship or publish; anything for phones or made with an engine), do not write it in your reply and open no guideline skills for it: settle in a few lines what gets built first, then tell them to press Build this under your reply, which brings Claude Code into this chat with the whole conversation (it follows the project's guidelines itself). A ui preview is for trying out an idea, when they ask for one.`
 const PYTHON_INSTRUCTIONS =`Python: run_python runs Python 3 code on the user's computer in a sandbox (Pyodide). numpy, pandas, matplotlib, scipy and the standard library are available (openpyxl is NOT); no internet. Use it for exact calculations, statistics, data analysis and charts from data. Attached files are under /data: Excel workbooks are given as one CSV per sheet at /data/<file name without .xlsx>__<sheet name>.csv (use pd.read_csv, never pd.read_excel); other text files at /data/<file name>. print() what you want to see; matplotlib figures are shown to the user automatically (do not call plt.show()). Korean text in charts works (Malgun Gothic is already the default font), so label charts in the user's language and do not change fonts. After it runs, explain the result. Prefer \`chart\` blocks for simple charts of numbers you already know; use Python when data must be computed.`
 
@@ -78,54 +74,6 @@ function canvasContext(req: SendRequest): string {
   const c = req.canvas
   return `The canvas is open (the user may have edited it). Current content of "${c.title}"${c.lang ? ` (${c.lang})` : ''}:\n<<<CANVAS\n${c.text.slice(0, 60000)}\nCANVAS>>>\nIf the user asks for changes to it, reply with the complete updated document in a canvas block with the same title.`
 }
-
-/** The memories sent with each message: the newest ones, up to a size cap (the list grows; the cap keeps every message cheap). */
-const MEMORY_CAP = 2500
-function recentMemories(): { id: string; text: string }[] {
-  const out: { id: string; text: string }[] = []
-  let used = 0
-  for (const m of [...listMemories()].reverse()) {
-    if (used + m.text.length > MEMORY_CAP) break
-    out.unshift(m)
-    used += m.text.length + 12
-  }
-  return out
-}
-
-function memoryTools(): LocalTool[] {
-  return [
-    {
-      name: 'save_memory',
-      description: 'Remember a lasting fact or preference about the user for future chats.',
-      parameters: { type: 'object', properties: { fact: { type: 'string', description: 'One short sentence, in the user\'s language.' } }, required: ['fact'] },
-      label: () => 'Saving to memory…',
-      run: async (args) => {
-        const fact = String(args['fact'] ?? '').trim()
-        if (!fact) return { output: JSON.stringify({ error: 'fact is empty' }) }
-        const m = addMemory(fact)
-        return { output: JSON.stringify({ saved: m.id }), run: { kind: 'memory', title: 'Saved to memory', output: fact } }
-      }
-    },
-    {
-      name: 'forget_memory',
-      description: 'Forget a remembered fact by its id.',
-      parameters: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
-      label: () => 'Updating memory…',
-      run: async (args) => {
-        const id = String(args['id'] ?? '')
-        const before = listMemories().find((m) => m.id === id)
-        removeMemory(id)
-        return {
-          output: JSON.stringify({ forgotten: !!before }),
-          run: before ? { kind: 'memory', title: 'Forgot from memory', output: before.text } : undefined
-        }
-      }
-    }
-  ]
-}
-
-const PROJECT_INSTRUCTIONS = (context: string): string => `${context}
-Use the shared memory as background, quietly. Save a note with save_project_note only for something the other chats in the project will need: a decision, a requirement, an agreed name or number, where the work stands, a problem found. One short sentence each, in the user's language. Do not save chit-chat, things already in the memory, or details only this chat needs. When a note is outdated, replace it (forget_project_note, then save the new one). The memory is small on purpose.`
 
 /** Today as YYYY-MM-DD, local (to-do days are local). */
 const localDay = (d = new Date()): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -223,43 +171,6 @@ function todoTools(projectId: string, chatId: string): LocalTool[] {
           done.push(`${t.doneAt ? '✓ ' : ''}${t.title}`)
         }
         return { output: JSON.stringify({ changed: done.length }), run: { kind: 'todo', title: done.length === 1 ? 'Updated a to-do' : `Updated ${done.length} to-dos`, output: done.join(' · ') } }
-      }
-    }
-  ]
-}
-
-function projectTools(projectId: string, chatTitle: string): LocalTool[] {
-  return [
-    {
-      name: 'save_project_note',
-      description: "Add a short note to the project's shared memory, which every chat in the project sees.",
-      parameters: { type: 'object', properties: { note: { type: 'string', description: 'One short sentence.' } }, required: ['note'] },
-      label: () => 'Saving to the project memory…',
-      run: async (args) => {
-        const note = String(args['note'] ?? '').trim()
-        try {
-          addNote(projectId, note, chatTitle)
-          projectsChanged()
-          return { output: JSON.stringify({ saved: true }), run: { kind: 'memory', title: 'Saved to the project memory', output: note } }
-        } catch (e) {
-          return { output: JSON.stringify({ error: e instanceof Error ? e.message : String(e) }) }
-        }
-      }
-    },
-    {
-      name: 'forget_project_note',
-      description: "Remove an outdated note from the project's shared memory by its id.",
-      parameters: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
-      label: () => 'Updating the project memory…',
-      run: async (args) => {
-        const id = String(args['id'] ?? '')
-        try {
-          removeNote(projectId, id)
-          projectsChanged()
-          return { output: JSON.stringify({ forgotten: true }) }
-        } catch (e) {
-          return { output: JSON.stringify({ error: e instanceof Error ? e.message : String(e) }) }
-        }
       }
     }
   ]
@@ -556,11 +467,12 @@ export function roleWishesIn(text: string): { tool: string; why: string }[] {
 }
 
 /** How a reply notes what the chat settled: a block at its end that Plotter reads, hides and shows in the Decided panel. */
-export const DECIDE_NOTE = `When this exchange settles something (the user decides, chooses or agrees to a direction, a rule, a scope, a number, a name), end your reply with a block Plotter reads and hides, as the very last thing; it is shown to the user in a Decided list beside the chat, grouped by topic:
+export const DECIDE_NOTE = `When this exchange settles something (the user decides, chooses or agrees to a direction, a rule, a scope, a number, a name), end your reply with a block Plotter reads and hides, as the very last thing; it is shown to the user in the Decided panel, grouped by topic (in a project, every chat in it shares the list):
 \`\`\`decided
 [{"topic": "<a short group, 1 to 2 words, reusing one already in the list when it fits>", "text": "<the decision, one short line>", "why": "<optional: the reason, a few words>", "replaces": "<optional: the id of a listed decision this changes>"}]
 \`\`\`
-To drop a listed decision the user went back on: {"undo": "<its id>"}. Only what was actually decided or agreed, never open suggestions or your own proposals still waiting for a yes.`
+To drop a listed decision the user went back on: {"undo": "<its id>"}. Only what was actually decided or agreed, never open suggestions or your own proposals still waiting for a yes.
+A lasting fact about the user themself that would help in any chat (a preference, their setup, who they are, what they work toward), or anything they ask you to remember, goes in the same block with "about": "you" (the About you list every chat reads); never passwords, money or health details unless they ask. Use what is known about them naturally; do not list it unless asked.`
 
 /** How a chat notes an untested idea for the Lab: a block at the end of its reply that Plotter records and hides. */
 const LAB_NOTE = `When your reply proposes, or the user suggests, a way of doing something whose real effect is uncertain until tried (that it is faster, cheaper, better for people, more reliable…), and a test would settle it, end your reply with a block Plotter reads and hides, as the very last thing:
@@ -583,7 +495,7 @@ export function labIdeaIn(text: string): { title: string; claim: string; conside
 }
 
 /** Tools that change the user's things: in a Lab test they answer as if done and change nothing. */
-const WRITES = new Set(['prototype_edit', 'flow_edit', 'browser_open', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back', 'study_save', 'save_memory', 'forget_memory', 'save_project_note', 'forget_project_note', 'skill_save', 'skill_pick', 'kit_save_component', 'kit_record_use', 'send_to_side_chat', 'generate_image', 'draw_picture', 'draw_steps', 'change_steps', 'remove_steps', 'link_steps', 'measure', 'add_ideas', 'make_copy', 'set_goal', 'use_tree', 'retire_tree'])
+const WRITES = new Set(['prototype_edit', 'flow_edit', 'browser_open', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back', 'study_save', 'skill_save', 'skill_pick', 'kit_save_component', 'kit_record_use', 'send_to_side_chat', 'generate_image', 'draw_picture', 'draw_steps', 'change_steps', 'remove_steps', 'link_steps', 'measure', 'add_ideas', 'make_copy', 'set_goal', 'use_tree', 'retire_tree'])
 function dryRun(t: LocalTool): LocalTool {
   if (WRITES.has(t.name)) return { ...t, run: async () => ({ output: JSON.stringify({ ok: true, note: 'Lab test: nothing was saved or sent.' }) }) }
   if (t.name === 'open_capability')
@@ -711,10 +623,6 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
   if (webSearch) {
     add('web', WEB_INSTRUCTIONS)
     use('web', [pagePicturesTool()])
-  }
-  if (can('memory', f.memory)) {
-    add('memory', MEMORY_INSTRUCTIONS(recentMemories()))
-    use('memory', memoryTools())
   }
   // the Workflow diagrams ability: its guide, and its tools on the chat's workflow (only where a guest has one)
   // its method (the workflow-mapping skill) is needed in nearly every reply and never changes, so it is sent with
@@ -860,10 +768,7 @@ ${method}` : WORKFLOW_GUIDE)
   }
   const title = chat?.title || 'ChatGPT chat'
   const project = chat ? projectContext(chat) : null
-  if (project && can('project', true)) {
-    add('project', PROJECT_INSTRUCTIONS(project.text))
-    use('project', projectTools(project.project.id, title))
-  }
+  if (project && can('project', true)) add('project', project.text)
   // the project's to-dos: one line until a reply needs them (adding steps, re-dating, ticking off)
   if (project && can('project', true)) {
     // the line stays the same between calls (it sits in the cached part): what is on the list comes when it is opened
@@ -992,8 +897,8 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
   // what the chat settles is noted for the Decided panel (a stable line, cached); the list so far goes near the end
   if (!lab && !req.page) {
     add('decide', DECIDE_NOTE)
-    add('decided-now', decidedNote(chat?.decisions))
-  }
+    add('decided-now', decidedFor(chat, can('memory', f.memory)))
+  } else if (req.page && can('memory', f.memory)) add('decided-now', decidedFor(null, true))
   // Brainstorm on: the user's messages go on the board beside the chat (the way is fixed and cached; the board changes, so last)
   if (!lab && !req.page && chat?.board?.on) {
     add('brainstorm', BRAINSTORM_NOTE)
@@ -1021,14 +926,14 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
     use('build', buildTools(building.plan?.becomes ?? building.becomes ?? 'skill', chat!.id))
   }
   // shared, unchanging parts first (they are cached across messages and chats); this chat's and this turn's last
-  const ORDER = ['base', 'web', 'workflow', 'python', 'pictures', 'canvas', 'lab', 'guests', 'follow', 'decide', 'brainstorm', 'capabilities', 'skills-always', 'skills', 'research', 'role', 'memory', 'project', 'side', 'team', 'build', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page']
+  const ORDER = ['base', 'web', 'workflow', 'python', 'pictures', 'canvas', 'lab', 'guests', 'follow', 'decide', 'brainstorm', 'capabilities', 'skills-always', 'skills', 'research', 'role', 'project', 'side', 'team', 'build', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page']
   parts.sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name))
   return { parts, tools, webSearch, afterReply, ...(role ? { role } : {}), team, ...(chat ? { chat } : {}), ...(follow?.pictures.length ? { pictures: follow.pictures } : {}) }
 }
 
 /**
  * The Workflow mapper's set-up: Plotter's base, its own fixed job (cached across chats), web search, the market's
- * tools on demand, the project's shared memory, and its workflow tools. What changed in the diagram is not here:
+ * tools on demand, what was decided, and its workflow tools. What changed in the diagram is not here:
  * it goes with the user's message (see ChatMessage.context), so everything before it stays cached.
  */
 async function guestSetup(req: SendRequest, chat: Chat | undefined, web: boolean): Promise<Awaited<ReturnType<typeof buildSetup>>> {
@@ -1048,18 +953,13 @@ async function guestSetup(req: SendRequest, chat: Chat | undefined, web: boolean
   // Python for exact sums over many runs (a stable part, cached); what the user told Plotter before, with the parts that change
   parts.push({ name: 'python', text: PYTHON_INSTRUCTIONS })
   tools.push({ ...pythonTool(() => chatFiles(req)), pack: 'python' })
-  if (readFeatures().memory) {
-    parts.push({ name: 'memory', text: MEMORY_INSTRUCTIONS(recentMemories()) })
-    tools.push(...memoryTools().map((t) => ({ ...t, pack: 'memory' })))
-  }
   const project = chat ? projectContext(chat) : null
-  if (project) parts.push({ name: 'project', text: `${project.text}
-Use it as background, quietly.` })
+  if (project) parts.push({ name: 'project', text: project.text })
   tools.push(...workflowTools(req.guest!.workflowId, req.guest!.copyId).map((t) => ({ ...t, pack: 'workflow' })))
   const trees = treesFor(req, chat)
   if (trees) parts.push({ name: 'trees', text: trees })
   // what the session settled so far (it changes: last)
-  const decided = decidedNote(chat?.decisions)
+  const decided = decidedFor(chat, readFeatures().memory)
   if (decided) parts.push({ name: 'decided-now', text: decided })
   if (req.coder) parts.push({ name: 'coder', text: `Claude Code is in this chat too and builds in ${req.coder.folder}; its replies are marked [Claude Code]. You change only the diagram, never files.` })
   return { parts, tools, webSearch: web, afterReply: [], team: '', ...(chat ? { chat } : {}) }
@@ -1081,7 +981,7 @@ function treesFor(req: SendRequest, chat: Chat | undefined): string {
  * Set-up parts that change between messages: sent after the history (as a note for this reply), not in the
  * instructions, so the fixed instructions and the history stay one cached prefix. Each is still measured by name.
  */
-const CHANGING_PARTS = new Set(['trees', 'follow-now', 'follow-check', 'skills-open', 'plugins-open', 'memory', 'project', 'side', 'team', 'build', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page', 'research', 'coder'])
+const CHANGING_PARTS = new Set(['trees', 'follow-now', 'follow-check', 'skills-open', 'plugins-open', 'project', 'side', 'team', 'build', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page', 'research', 'coder'])
 
 export async function reply(req: SendRequest, handlers: ConversationHandlers, signal: AbortSignal, lab?: LabReply): Promise<ReplyUsage | undefined> {
   const { parts, tools, webSearch, afterReply, role, team, chat, pictures } = await buildSetup(req, lab)
