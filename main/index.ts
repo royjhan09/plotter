@@ -48,6 +48,7 @@ import { addIdea, getIdea, markBuilt, readLab, removeIdea, setLabCapture, update
 import { dismissAsk, findTools, forgetFoundTool, foundTools, gameTools, keepFoundTool, saveToolKey, toolIcons, toolSet, useTool } from '@private/main/gameStack'
 import { createPrototype, getPrototype, paintScreen, setUpPrototype, prototypesOf, prototypeVersions, renameVersion as renameProtoVersion, restoreVersion as restoreProtoVersion, savePrototype, saveVersion as saveProtoVersion } from './prototype'
 import type { Device, Prototype } from '../shared/prototype'
+import { getSample } from './sample'
 import type { Flow } from '../shared/flow'
 import type { AssetDraft, AssetKind } from '../shared/assets'
 import { flowsOf, flowVersions, getFlow, renameFlowVersion, restoreFlowVersion, saveFlow, saveFlowVersion } from './flow'
@@ -336,6 +337,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'company:link': (link: Omit<RoleLink, 'id'>) => linkRoles(link ?? ({} as Omit<RoleLink, 'id'>)),
   'company:unlink': (id: string) => unlinkRoles(String(id)),
   // prototypes beside a chat: screens that look like they work (painted on request with the user's image key)
+  'sample:get': (chatId: string) => getSample(String(chatId ?? '')),
   'prototype:list': (chatId: string) => prototypesOf(String(chatId ?? '')),
   'prototype:get': (id: string) => getPrototype(String(id ?? '')),
   'prototype:save': (p: Prototype) => savePrototype({ ...p, updatedAt: Date.now() }),

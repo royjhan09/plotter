@@ -3,9 +3,11 @@ import { keptPanelWidth, PanelEdge } from './SplitHandle'
 import { gapSize, protoGap, type Flow } from '../../shared/flow'
 import type { Prototype } from '../../shared/prototype'
 import type { ProtoFocus } from './Prototype'
+import type { Sample } from '../../shared/api'
 
 const FlowPanel = lazy(() => import('./Flow').then((m) => ({ default: m.FlowPanel })))
 const PrototypePanel = lazy(() => import('./Prototype').then((m) => ({ default: m.PrototypePanel })))
+const SamplePanel = lazy(() => import('./Sample').then((m) => ({ default: m.SamplePanel })))
 
 const api = window.plotter
 export type BuildStep = 'flow' | 'prototype'
@@ -15,8 +17,8 @@ export const BUILD_ASK = {
   flow: (fromBoard: boolean): string => (fromBoard ? 'Map the flow of this project from the brainstorm.' : 'Map the flow of this project from what we discussed.'),
   prototype: (fromFlow: boolean): string => (fromFlow ? 'Make the prototype from the flow.' : 'Map the flow of this project, then make the prototype from it.'),
   update: 'Update the prototype to match the flow.',
-  /** for Claude Code, once the chat already has a working preview: the real thing, not a step back to a prototype */
-  real: 'Build what we made in this chat for real, as a project I can run and publish, starting from the working preview above and what we settled.'
+  /** for Claude Code, once the chat has a playable sample: the real thing, not a step back to a prototype */
+  real: 'Build what we made in this chat for real, as a project I can run and publish, starting from the playable sample and what we settled.'
 }
 
 /**
@@ -25,7 +27,8 @@ export const BUILD_ASK = {
  * prototype (a prototype started blank by hand needs none); both are drawn from the brainstorm when the chat has one.
  * The steps sit in one row at the top (each by its icon, filled once made, the open one marked); the flow offers the prototype at its foot, and nothing is made until the user presses it. The prototype
  * follows the flow: when the flow has screens or ways the prototype lacks, the offer is to update it (only what is
- * missing; the user's own work stays).
+ * missing; the user's own work stays). A playable sample the chat made (one page) shows in the Prototype step; with a
+ * drawn prototype too, a Canvas | Playable switch picks which, the newer first.
  */
 export function BuildPanel(props: {
   step: BuildStep
@@ -41,8 +44,8 @@ export function BuildPanel(props: {
   full: boolean
   onFull: (on: boolean) => void
   toast: (m: string) => void
-  /** the chat already has a working preview (a ```ui build in a reply): a prototype would be a step back */
-  built: boolean
+  /** the chat's playable sample: with one, the next move is the real build, never a step back to a prototype */
+  sample: Sample | null
   /** hands the build to Claude Code (when it can join this chat) */
   onBuildReal?: () => void
 }): React.JSX.Element {
@@ -52,6 +55,8 @@ export function BuildPanel(props: {
   const [proto, setProto] = useState<Prototype | null>(null)
   // a card opened on the flow: the prototype opens at its screen
   const [focus, setFocus] = useState<ProtoFocus | null>(null)
+  // the Prototype step with both a sample and a drawn prototype: which one shows (the one made or changed last)
+  const [playable, setPlayable] = useState(true)
   // every prototype screen has its card on the flow: screens made beyond it are taken in when the panel opens
   useEffect(() => {
     if (flowId && protoId) void window.plotter.flow.adopt(protoId).catch(() => undefined)
@@ -77,23 +82,28 @@ export function BuildPanel(props: {
     }
   }, [protoId, step])
 
+  const sample = props.sample
+  const sampleAt = sample?.updatedAt ?? 0
+  const protoAt = proto?.updatedAt ?? 0
+  useEffect(() => setPlayable(sampleAt >= protoAt), [sampleAt, protoAt])
+  const showSample = !!sample && (!protoId || playable)
   const screens = flow?.screens.length ?? 0
   const gap = useMemo(() => (flow && proto && flow.screens.length ? gapSize(protoGap(flow, proto)) : 0), [flow, proto])
-  const has: Record<BuildStep, number> = { flow: screens, prototype: proto?.screens.length ?? 0 }
+  const has: Record<BuildStep, number> = { flow: screens, prototype: proto?.screens.length || (sample ? 1 : 0) }
   const STEPS: { id: BuildStep; name: string }[] = [
     { id: 'flow', name: 'Flow' },
     { id: 'prototype', name: 'Prototype' }
   ]
 
   // the next move, offered at the foot of a step that has enough in it
-  // (with a working preview in the chat already, the next move is the real build, never back to a prototype)
+  // (with a playable sample in the chat, the next move is the real build, never back to a prototype)
   const offer: { label: string; ask: () => void } | null =
-    step === 'flow' && screens >= 2 && !protoId
-        ? props.built
-          ? props.onBuildReal
-            ? { label: 'Build it for real', ask: props.onBuildReal }
-            : null
-          : { label: 'Make the prototype', ask: () => props.onAsk(BUILD_ASK.prototype(true)) }
+    sample && ((step === 'prototype' && showSample) || (step === 'flow' && screens >= 2 && !protoId))
+      ? props.onBuildReal
+        ? { label: 'Build it for real', ask: props.onBuildReal }
+        : null
+      : step === 'flow' && screens >= 2 && !protoId
+        ? { label: 'Make the prototype', ask: () => props.onAsk(BUILD_ASK.prototype(true)) }
         : (step === 'flow' || step === 'prototype') && gap > 0
           ? { label: `Update the prototype · ${gap} change${gap === 1 ? '' : 's'}`, ask: () => props.onAsk(BUILD_ASK.update) }
           : null
@@ -114,6 +124,16 @@ export function BuildPanel(props: {
             </button>
           </span>
         ))}
+        {step === 'prototype' && sample && protoId && (
+          <span className="proto-mode build-switch" role="group" aria-label="Show">
+            <button className={playable ? '' : 'on'} aria-pressed={!playable} onClick={() => setPlayable(false)}>
+              Canvas
+            </button>
+            <button className={playable ? 'on' : ''} aria-pressed={playable} onClick={() => setPlayable(true)}>
+              Playable
+            </button>
+          </span>
+        )}
       </nav>
       <div className="build-body">
         {step === 'flow' &&
@@ -125,7 +145,11 @@ export function BuildPanel(props: {
             <Empty icon={<FlowIcon />} title="Flow" action={props.hasNotes ? 'Map the flow from the brainstorm' : 'Map the flow from the chat'} busy={busy} onAct={() => props.onAsk(BUILD_ASK.flow(props.hasNotes))} />
           ))}
         {step === 'prototype' &&
-          (protoId ? (
+          (showSample && sample ? (
+            <Suspense fallback={<div className="sample" />}>
+              <SamplePanel sample={sample} full={props.full} onFull={props.onFull} />
+            </Suspense>
+          ) : protoId ? (
             <Suspense fallback={<div className="proto" />}>
               <PrototypePanel key={protoId} id={protoId} full={props.full} onFull={props.onFull} toast={props.toast} onChange={setProto} focus={focus} />
             </Suspense>

@@ -1,7 +1,7 @@
 import type { ToolRun } from './api'
 
 /** Runs that keep a card of their own: they open something (a flow, a workflow), show pictures, or failed. */
-export const isSolo = (r: ToolRun): boolean => r.kind === 'workflow' || r.kind === 'recipe' || r.kind === 'flow' || r.kind === 'prototype' || r.kind === 'image' || !!r.figures?.length || !!r.error
+export const isSolo = (r: ToolRun): boolean => r.kind === 'workflow' || r.kind === 'recipe' || r.kind === 'flow' || r.kind === 'prototype' || r.kind === 'sample' || r.kind === 'image' || !!r.figures?.length || !!r.error
 
 /** What one kind of run did, in a few words: "Followed 5 skills", "Following brand · 5 skills", "Ran Python ×3". */
 function chipLabel(kind: ToolRun['kind'], list: ToolRun[], live: boolean): string {

@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ROLE_TOOL_INFO, type Attachment, type Chat, type ChatKind, type ChatMessage, type BesideChat, type ClaudeChatConfig, type HandOff, type MessageModes, type Model, type Project, type ReplyEvent, type RoleEntity, type TeamAlso, type TeamSetup, type HistoryItem, type PageKind, type PluginInfo } from '../../shared/api'
+import { ROLE_TOOL_INFO, type Attachment, type Chat, type ChatKind, type ChatMessage, type BesideChat, type ClaudeChatConfig, type HandOff, type MessageModes, type Model, type Project, type ReplyEvent, type RoleEntity, type TeamAlso, type TeamSetup, type HistoryItem, type PageKind, type PluginInfo, type Sample } from '../../shared/api'
 import { useFeatures } from './features'
 import { memberKey, mentionsIn } from '../../shared/mentions'
 import { Composer, EffortMenu } from './Composer'
@@ -740,6 +740,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const [buildFull, setBuildFull] = useState(false)
   const [flowIds, setFlowIds] = useState<string[]>([])
   const [protoIds, setProtoIds] = useState<string[]>([])
+  // the chat's playable sample (one page), shown in the Prototype step
+  const [sample, setSample] = useState<Sample | null>(null)
   const buildChat = chat?.id
   useEffect(() => {
     setBuildFull(false)
@@ -750,8 +752,11 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     if (!buildChat || isClaude) {
       setProtoIds([])
       setFlowIds([])
+      setSample(null)
       return
     }
+    setSample(null)
+    void api.sample.get(buildChat).then((s) => setSample(s && s.chatId === buildChat ? s : null), () => undefined)
     void api.prototype.list(buildChat).then((l) => setProtoIds(l.map((x) => x.id)), () => setProtoIds([]))
     void api.flow.list(buildChat).then((l) => setFlowIds(l.map((x) => x.id)), () => setFlowIds([]))
   }, [buildChat, isClaude])
@@ -777,7 +782,15 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         setBuildStep('flow')
       })
     })
-    // a card in the chat (Prototype: …, Flow: …) opens its step
+    const offSample = api.sample.onChanged((e) => {
+      if (!buildChat || e.chatId !== buildChat) return
+      void api.sample.get(buildChat).then((s) => {
+        setSample(s)
+        setBoardOpen(false)
+        setBuildStep('prototype')
+      }, () => undefined)
+    })
+    // a card in the chat (Prototype: …, Flow: …, Sample: …) opens its step
     const openProto = (): void => (setBoardOpen(false), setBuildStep('prototype'))
     const openFlow = (): void => (setBoardOpen(false), setBuildStep('flow'))
     // a project's page asked for a step of this chat's Build panel (the chat was already on screen)
@@ -793,6 +806,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     return () => {
       offProto()
       offFlow()
+      offSample()
       window.removeEventListener('plotter-open-prototype', openProto)
       window.removeEventListener('plotter-open-flow', openFlow)
       window.removeEventListener('plotter-open-build', openAsked)
@@ -1934,7 +1948,6 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
 
   const messages = chat?.messages ?? []
   // a reply already built something that works in the chat (a ```ui preview)
-  const hasPreview = useMemo(() => messages.some((m) => m.role === 'assistant' && m.text.includes('```ui')), [messages])
   // the latest reply failed, stopped or was cut off, and it answered the user's own message: it can be asked again
   const lastMsg = messages[messages.length - 1]
   const retryable = !pending && !isClaude && !chat?.team && lastMsg?.role === 'assistant' && !lastMsg.speaker && !lastMsg.cc && (!!lastMsg.error || !!lastMsg.partial) && messages[messages.length - 2]?.role === 'user' && !messages[messages.length - 2]?.from
@@ -2605,7 +2618,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           full={buildFull}
           onFull={setBuildFull}
           toast={toast}
-          built={hasPreview}
+          sample={sample}
           {...(!isClaude && !team && CLAUDE_CODE ? { onBuildReal: () => void callCoder(BUILD_ASK.real) } : {})}
         />
       )}

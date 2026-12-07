@@ -39,7 +39,7 @@ export interface BuildItem {
 
 export interface ToolRun {
   id: string
-  kind: 'python' | 'memory' | 'connector' | 'market' | 'side' | 'image' | 'kit' | 'skill' | 'page' | 'workflow' | 'todo' | 'prototype' | 'flow' | 'recipe'
+  kind: 'python' | 'memory' | 'connector' | 'market' | 'side' | 'image' | 'kit' | 'skill' | 'page' | 'workflow' | 'todo' | 'prototype' | 'flow' | 'recipe' | 'sample'
   /** One line, e.g. "Ran Python", "Saved to memory", "Searched Gmail". */
   title: string
   /** Python: the code; connector: the request. */
@@ -51,6 +51,14 @@ export interface ToolRun {
   figures?: string[]
   /** Workflow: the chat's mapper moved from its new, empty workflow to an existing tree (the empty one is gone). */
   switch?: { from: string; to: string }
+}
+
+/** A chat's playable sample: one page of HTML shown in the Build panel's Prototype step (main/sample.ts). */
+export interface Sample {
+  chatId: string
+  title: string
+  html: string
+  updatedAt: number
 }
 
 /** A picture of the pane's page in the dev browser mode (the pane cannot hold pages there; main draws it off screen). */
@@ -1918,6 +1926,11 @@ export interface PlotterApi {
     save: (todo: Partial<Todo> & { title?: string }) => Promise<Todo>
     remove: (id: string) => Promise<void>
     onChanged: (listener: () => void) => () => void
+  }
+  /** A chat's playable sample (one page), shown in the Build panel's Prototype step. */
+  sample: {
+    get: (chatId: string) => Promise<Sample | null>
+    onChanged: (listener: (e: { chatId: string }) => void) => () => void
   }
   /** Prototypes: screens that look like they work, beside a chat (see shared/prototype.ts). */
   prototype: {

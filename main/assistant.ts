@@ -5,6 +5,7 @@ import { chatDigest, projectContext, roleInProject } from './projects'
 import { deliverToSide } from './appEvents'
 import { generateWithKey, imageKeyStatus, IMAGES } from '@private/main/images'
 import { prototypeGuide, prototypeTools } from './prototype'
+import { sampleGuide, sampleTools } from './sample'
 import { flowGuide, flowTools } from './flow'
 import { brandFor, kitBrief, kitFor } from '@private/main/kits'
 import { KIT_GUIDE, KIT_TAGS_GUIDE, kitToolSpecs, runKitTool } from '@private/main/kitOps'
@@ -495,7 +496,7 @@ export function labIdeaIn(text: string): { title: string; claim: string; conside
 }
 
 /** Tools that change the user's things: in a Lab test they answer as if done and change nothing. */
-const WRITES = new Set(['prototype_edit', 'flow_edit', 'browser_open', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back', 'study_save', 'skill_save', 'skill_pick', 'kit_save_component', 'kit_record_use', 'send_to_side_chat', 'generate_image', 'draw_picture', 'draw_steps', 'change_steps', 'remove_steps', 'link_steps', 'measure', 'add_ideas', 'make_copy', 'set_goal', 'use_tree', 'retire_tree'])
+const WRITES = new Set(['prototype_edit', 'sample_save', 'flow_edit', 'browser_open', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back', 'study_save', 'skill_save', 'skill_pick', 'kit_save_component', 'kit_record_use', 'send_to_side_chat', 'generate_image', 'draw_picture', 'draw_steps', 'change_steps', 'remove_steps', 'link_steps', 'measure', 'add_ideas', 'make_copy', 'set_goal', 'use_tree', 'retire_tree'])
 function dryRun(t: LocalTool): LocalTool {
   if (WRITES.has(t.name)) return { ...t, run: async () => ({ output: JSON.stringify({ ok: true, note: 'Lab test: nothing was saved or sent.' }) }) }
   if (t.name === 'open_capability')
@@ -806,9 +807,11 @@ ${method}` : WORKFLOW_GUIDE)
   if (req.chatId && f.prototypes)
     lazy.push({
       name: 'prototype',
-      brief: 'a prototype beside this chat, built from the brainstorm and the flow: screens that look like they work (buttons that click through, counters that tick), and game screens played for real (run, jump, coins, a goal). Open it to make one when the user asks for a prototype, a clickable mockup or to see roughly how something would look and work (describing what they want to make is not asking: talk it through), to update it to the flow, and to read or change the one already there',
-      guide: prototypeGuide(req.chatId),
-      tools: prototypeTools(req.chatId)
+      brief: 'a prototype beside this chat, built from the brainstorm and the flow: screens that look like they work (buttons that click through, counters that tick), and game screens played for real (run, jump, coins, a goal). Open it to make one when the user asks for a prototype, a clickable mockup or to see roughly how something would look and work (describing what they want to make is not asking: talk it through), to update it to the flow, and to read or change the one already there; open it too for any playable sample or screen of what is being made, which goes beside the chat, never into a reply',
+      guide: `${prototypeGuide(req.chatId)}
+
+${sampleGuide(req.chatId)}`,
+      tools: [...prototypeTools(req.chatId), ...sampleTools(req.chatId)]
     })
   // the Workflow mapper is in this chat too (the user switches who answers): its diagram, read when a reply needs it
   const diagram = req.diagram && !req.guest ? getWorkflow(req.diagram.workflowId) : null

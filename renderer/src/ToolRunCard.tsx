@@ -67,8 +67,8 @@ export function ToolRunCard({ run }: { run: ToolRun }): React.JSX.Element {
   const [open, setOpen] = useState(false)
   if (run.kind === 'workflow') return <WorkflowRunCard run={run} />
   if (run.kind === 'recipe') return <RecipeRunCard run={run} />
-  // a flow or a prototype Plotter drew or changed: open its step in the Build panel beside the chat
-  if (run.kind === 'prototype' || run.kind === 'flow')
+  // a flow, a prototype or a playable sample Plotter made or changed: open its step in the Build panel beside the chat
+  if (run.kind === 'prototype' || run.kind === 'flow' || run.kind === 'sample')
     return (
       <div className={`toolrun ${run.kind}`}>
         <button className="toolrun-head" onClick={() => run.code && window.dispatchEvent(new CustomEvent(run.kind === 'flow' ? 'plotter-open-flow' : 'plotter-open-prototype', { detail: run.code }))}>

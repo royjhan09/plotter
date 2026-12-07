@@ -141,6 +141,14 @@ const api: PlotterApi = {
       return () => ipcRenderer.removeListener('todos:changed', handler)
     }
   },
+  sample: {
+    get: (chatId) => ipcRenderer.invoke('sample:get', chatId),
+    onChanged: (listener) => {
+      const handler = (_e: unknown, payload: { chatId: string }): void => listener(payload)
+      ipcRenderer.on('sample:changed', handler)
+      return () => ipcRenderer.removeListener('sample:changed', handler)
+    }
+  },
   prototype: {
     list: (chatId) => ipcRenderer.invoke('prototype:list', chatId),
     get: (id) => ipcRenderer.invoke('prototype:get', id),

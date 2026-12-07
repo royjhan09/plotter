@@ -38,6 +38,7 @@ const listeners = {
   claudeCode: new Set<(u: ClaudeCodeUpdate) => void>(),
   claudeShared: new Set<(e: { chatId: string; message: ChatMessage }) => void>(),
   prototype: new Set<(e: { id: string }) => void>(),
+  sample: new Set<(e: { chatId: string }) => void>(),
   flow: new Set<(e: { id: string; chatId: string }) => void>(),
   side: new Set<(d: SideDelivery) => void>(),
   projects: new Set<() => void>(),
@@ -103,6 +104,7 @@ export function installDevBridge(): void {
   })
   events.addEventListener('python:status', (e) => listeners.python.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('claudeCode:update', (e) => listeners.claudeCode.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
+  events.addEventListener('sample:changed', (e) => listeners.sample.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('prototype:changed', (e) => listeners.prototype.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('flow:changed', (e) => listeners.flow.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('assets:changed', () => listeners.assets.forEach((l) => l()))
@@ -256,6 +258,13 @@ export function installDevBridge(): void {
       onChanged: (listener) => {
         listeners.todos.add(listener)
         return () => listeners.todos.delete(listener)
+      }
+    },
+    sample: {
+      get: (chatId) => call('sample:get', chatId),
+      onChanged: (l) => {
+        listeners.sample.add(l)
+        return () => listeners.sample.delete(l)
       }
     },
     prototype: {

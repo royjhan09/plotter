@@ -177,9 +177,10 @@ export async function renderMermaid(el: HTMLElement, src: string): Promise<void>
 /**
  * ```ui blocks: model-written HTML/CSS/JS mockups (wireframes, cards, palettes, clickable quizzes …).
  * They run in a sandboxed iframe with scripts but no same-origin, served from Plotter's isolated preview
- * origin with a no-network policy (main/uiFrames.ts). The page reports its height by postMessage.
+ * origin with a no-network policy (main/uiFrames.ts). The page reports its height by postMessage; with fill (a
+ * playable sample in the Build panel) the frame fills its box instead.
  */
-export function renderUi(el: HTMLElement, src: string): () => void {
+export function renderUi(el: HTMLElement, src: string, fill = false): () => void {
   const dark = currentTheme() === 'dark'
   // a live preview already showing stays until the finished one has loaded, so it does not flash
   const before = el.querySelector<HTMLIFrameElement>('iframe.ui-frame')
@@ -189,7 +190,7 @@ export function renderUi(el: HTMLElement, src: string): () => void {
   let frame: HTMLIFrameElement | null = null
   let gone = false
   const onMessage = (e: MessageEvent): void => {
-    if (!frame || e.source !== frame.contentWindow) return
+    if (fill || !frame || e.source !== frame.contentWindow) return
     const h = (e.data as { plotterUiHeight?: unknown } | null)?.plotterUiHeight
     if (typeof h === 'number' && h > 0) frame.style.height = `${Math.min(Math.ceil(h), 4000)}px`
   }
@@ -202,7 +203,7 @@ export function renderUi(el: HTMLElement, src: string): () => void {
       frame.className = 'ui-frame'
       frame.setAttribute('sandbox', window.plotter.ui.sandbox)
       frame.setAttribute('referrerpolicy', 'no-referrer')
-      frame.title = 'Interactive preview'
+      frame.title = fill ? 'Playable sample' : 'Interactive preview'
       frame.src = window.plotter.ui.frameUrl(id)
       if (before) {
         const next = frame
