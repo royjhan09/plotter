@@ -9,6 +9,7 @@ import { listPlugins, savePlugin } from '@private/main/plugins'
 import { listRoles } from '@private/main/roles'
 import { listMarket } from '@private/main/market'
 import { runStudyTool, studyBrief, studyToolSpecs } from '@private/main/studies'
+import { methodTools } from '@private/main/studyMethods'
 import { capabilitySpecs, foundNote, piecesByName, runWorkflowSave, WORKFLOW_SAVE } from '@private/main/capability'
 
 /**
@@ -232,9 +233,10 @@ ${whatTheUserHas()}`
           const roles = listRoles().filter((r) => !r.builtin).map((r) => r.name).slice(0, 30)
           extra = `${researchBrief(chatId)}\n\nTheir roles: ${roles.length ? roles.join(', ') : 'none yet'}.`
         }
-        // a study method: the folder scan, the save that ends the reply, and the parts library for its plan (handed over now)
+        // a study method: the folder scan, the save that ends the reply, the method's own tools (playing a game through its
+        // window) and the parts library for its plan (handed over now)
         if (s.name.startsWith('study-')) {
-          addTools.push(...studyTools())
+          addTools.push(...studyTools(), ...methodTools(s.name))
           extra = studyBrief()
         }
         // asking for a capability: what the user has, with each plugin's line, and what this chat's searches found
