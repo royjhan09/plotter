@@ -187,6 +187,8 @@ export interface ChatMessage {
   ranProof?: ClaudeCodeStep[]
   /** A Claude Code reply that could not finish the step it was given: why, and what would unblock it. */
   blocked?: string
+  /** It waits on something only the user can do (an install, a key): no try is spent sending it back. */
+  blockedOn?: 'you'
   /** A build step's brief Plotter wrote for Claude Code (not the user's words): shown as a line naming the step, the brief on hover. */
   step?: { n: number; of: number; label: string; again?: boolean }
   /** A Claude Code reply in a Plotter chat with Auto effort: the effort it ran at, and why. */
@@ -1203,7 +1205,7 @@ export interface ClaudeCodeStep {
   /** text = what Claude Code said; tool = what it did ("Edit src/App.tsx"); image = a picture a tool returned (text is a data URL). */
   kind: 'text' | 'tool' | 'image'
   text: string
-  /** A command it ran (Bash): whether it passed and the end of its output, recorded as proof. */
+  /** A run it made (a shell command, or a tool such as the engine's): whether it passed and the end of its output, recorded as proof. */
   result?: { ok: boolean; out: string }
 }
 
@@ -1214,8 +1216,10 @@ export interface ReplyUsage {
   input: number
   cached: number
   output: number
-  /** Claude Code's own estimate of what the run would cost at API prices (on a Claude plan it counts toward limits). */
+  /** Claude Code's own estimate of what this turn would cost at API prices (on a Claude plan it counts toward limits). */
   costUsd?: number
+  /** Claude Code's estimate for its whole session so far (what it reports): the next turn's cost is counted from it. */
+  sessionCostUsd?: number
 }
 
 export interface ClaudeCodeTurn {

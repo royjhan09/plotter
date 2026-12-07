@@ -69,8 +69,13 @@ Shall I start?`)
   })
 
   it('reads why a step is blocked', () => {
-    expect(parseBlocked('It fails.\n<step_blocked>The export templates are missing; install them</step_blocked>')).toBe('The export templates are missing; install them')
+    expect(parseBlocked('It fails.\n<step_blocked>The export templates are missing; install them</step_blocked>')).toEqual({ why: 'The export templates are missing; install them', onYou: false })
     expect(parseBlocked('All good.')).toBeUndefined()
+  })
+
+  it('reads a step only the user can unblock', () => {
+    expect(parseBlocked('Asked for them.\n<step_blocked for="you">The Android SDK and Java 17 are not installed</step_blocked>')).toEqual({ why: 'The Android SDK and Java 17 are not installed', onYou: true })
+    expect(withoutBuildMarkers('Asked for them. <step_blocked for="you">No SDK</step_blocked>')).toBe('Asked for them.')
   })
 
   it('briefs one step, with what the last check found missing', () => {

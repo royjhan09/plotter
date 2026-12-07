@@ -643,13 +643,13 @@ export function followSetup(workflowId: string, runId: string, by: string, check
   )
   const blocked = tool(
     'step_blocked',
-    'You tried the step the user is on and cannot finish it (a run keeps failing, something you need cannot be had). It counts as a try: you are sent back while tries are left, then the user is told.',
-    { why: { type: 'string', description: 'What stops it, with the last error in a few words.' }, needs: { type: 'string', description: 'What would unblock it.' } },
+    'You tried the step the user is on and cannot finish it (a run keeps failing, something you need cannot be had). It counts as a try: you are sent back while tries are left, then the user is told; when only the user can unblock it (on_you), they are told at once.',
+    { why: { type: 'string', description: 'What stops it, with the last error in a few words.' }, needs: { type: 'string', description: 'What would unblock it.' }, on_you: { type: 'boolean', description: 'Only the user can unblock it (an install, a key, an account, a device): trying again would not help.' } },
     ['why'],
     'Telling them it is stuck…',
     (args) => {
       const needs = str(args['needs'], 200)
-      followWorkflow(workflowId, { kind: 'judge', runId, judgement: { verdict: 'not_yet', blocked: true, why: str(args['why'], 600), ...(needs ? { missing: [needs] } : {}) } })
+      followWorkflow(workflowId, { kind: 'judge', runId, judgement: { verdict: 'not_yet', blocked: true, why: str(args['why'], 600), ...(needs ? { missing: [needs] } : {}), ...(args['on_you'] === true ? { onYou: true } : {}) } })
     }
   )
   const off = tool(

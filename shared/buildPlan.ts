@@ -16,10 +16,10 @@ export const BUILD_GUIDE = `How to build here. Building the app or a big part of
 <build_plan title="what is built">
 Step name | Done when: a result that can be checked | Proof: tests, picture, motion or file
 </build_plan>
-one step per line, 3 to 8 steps, each small enough for one turn, the first getting something running. A plan said again replaces the last one until building starts. While a plan is followed you are given one step at a time: do only that step, show it working in a way Plotter records (run its tests, or run the app and look at a screenshot of it with Read), and end your answer; the Overseer checks it against Done when. If it cannot be done, end with <step_blocked>why, and what would unblock it</step_blocked>. A small change (a colour, a bug) needs no plan.`
+one step per line, 3 to 8 steps, each small enough for one turn, the first getting something running. A plan said again replaces the last one until building starts. While a plan is followed you are given one step at a time: do only that step, show it working in a way Plotter records, and end your answer; the Overseer checks it against Done when. Plotter records the output of your shell commands and tools (run the tests in the shell or with the engine's tool) and the pictures you open with Read; a file you only read is not proof. If it cannot be done, end with <step_blocked>why, and what would unblock it</step_blocked>; when only the user can unblock it (an install, a key, an account, a device), write <step_blocked for="you"> so it waits for them instead of coming back to you. A small change (a colour, a bug) needs no plan.`
 
 const PLAN_RE = /<build_plan(?:\s+title="([^"]*)")?\s*>([\s\S]*?)<\/build_plan>/i
-const BLOCKED_RE = /<step_blocked>([\s\S]*?)<\/step_blocked>/i
+const BLOCKED_RE = /<step_blocked(\s+for="you")?\s*>([\s\S]*?)<\/step_blocked>/i
 const PROOFS: ProofKind[] = ['tests', 'picture', 'motion', 'file', 'text']
 
 export interface PlanStep {
@@ -51,11 +51,11 @@ export function parseBuildPlan(text: string): BuildPlan | null {
   return { title: (m[1] ?? '').trim().slice(0, 80) || 'the app', steps: steps.slice(0, 12) }
 }
 
-/** Why the step could not be done, if the answer says so. */
-export function parseBlocked(text: string): string | undefined {
+/** Why the step could not be done, if the answer says so, and whether only the user can unblock it (for="you"). */
+export function parseBlocked(text: string): { why: string; onYou: boolean } | undefined {
   const m = BLOCKED_RE.exec(text)
-  const why = m?.[1]?.trim().replace(/\s+/g, ' ')
-  return why ? why.slice(0, 400) : undefined
+  const why = m?.[2]?.trim().replace(/\s+/g, ' ')
+  return why ? { why: why.slice(0, 400), onYou: !!m?.[1] } : undefined
 }
 
 /** The answer as the chat shows it: the plan and the blocked note are shown by their own cards. */

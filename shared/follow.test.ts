@@ -194,6 +194,16 @@ describe('following a workflow', () => {
     r = judgeRun(r, c, { verdict: 'not_yet', blocked: true, why: 'Still no flashstreak.' }, 3, () => '9')
     expect(r.steps['s2']).toMatchObject({ tries: 2, wait: 'stuck' })
   })
+  it('a step blocked on what only you can do waits for you at once, never sent back', () => {
+    const c = copy()
+    let r = newRun('r1', c, 1)
+    r = judgeRun(r, c, { verdict: 'not_yet', blocked: true, onYou: true, why: 'The Android SDK, Java 17 and the export templates are not installed.' }, 2, () => '9')
+    expect(lastCheck(r)).toMatchObject({ verdict: 'not_yet', blocked: true, onYou: true })
+    expect(r.steps['s2']).toMatchObject({ tries: 1, wait: 'stuck' })
+    // on you without being blocked is nothing: only the one doing it says what it waits on
+    r = judgeRun(newRun('r2', c, 1), c, { verdict: 'not_yet', onYou: true, why: 'Missing a test.' }, 2, () => '9')
+    expect(r.steps['s2']?.wait).toBeUndefined()
+  })
   it('a not yet on a step you work by hand counts no tries', () => {
     const c = copy()
     let r = moveRun(moveRun(newRun('r1', c, 1), c, { state: 'done', now: 2 }), c, { state: 'done', way: 'e3', now: 3 })

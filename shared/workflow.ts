@@ -340,6 +340,8 @@ export interface StepCheck {
   progress?: boolean
   /** The one doing the step said it cannot finish it (a run that fails, something it cannot get): a try, like a not yet. */
   blocked?: boolean
+  /** Blocked on something only the user can do: it waits for them at once. */
+  onYou?: boolean
   at: number
 }
 
@@ -414,6 +416,8 @@ export interface Judgement {
   progress?: boolean
   /** The one doing it cannot finish it (step_blocked), not the Overseer's verdict. */
   blocked?: boolean
+  /** Blocked on something only the user can do (an install, a key, an account): it waits for them at once, never sent back. */
+  onYou?: boolean
 }
 
 /** A change to a run, from the Next step card, the diagram or the reply's follow tools. */
@@ -714,7 +718,7 @@ export function judgeRun(run: FollowRun, c: WorkflowCopy, j: Judgement, now: num
   const at = run.at
   if (!at) return run
   const list = (v?: string[]): string[] | undefined => (v?.length ? v.map((x) => x.trim().slice(0, 200)).filter(Boolean).slice(0, 8) : undefined)
-  const check: StepCheck = { verdict: j.verdict, why: j.why.trim().slice(0, 600), ...(list(j.missing) ? { missing: list(j.missing)! } : {}), ...(list(j.beforeNext) ? { beforeNext: list(j.beforeNext)! } : {}), ...(j.progress ? { progress: true } : {}), ...(j.blocked ? { blocked: true } : {}), at: now }
+  const check: StepCheck = { verdict: j.verdict, why: j.why.trim().slice(0, 600), ...(list(j.missing) ? { missing: list(j.missing)! } : {}), ...(list(j.beforeNext) ? { beforeNext: list(j.beforeNext)! } : {}), ...(j.progress ? { progress: true } : {}), ...(j.blocked ? { blocked: true } : {}), ...(j.blocked && j.onYou ? { onYou: true } : {}), at: now }
   let next: FollowRun = clone(run)
   delete next.ask
   const st = next.steps[at] ?? { state: 'doing' as const }
@@ -733,7 +737,7 @@ export function judgeRun(run: FollowRun, c: WorkflowCopy, j: Judgement, now: num
     }
     return moveRun(next, c, { state: 'done', ...(way ? { way: way.edge.id } : {}), now })
   }
-  if (j.verdict === 'not_yet') return step && rule && !j.progress ? tryAgain(next, at, step, rule) : next
+  if (j.verdict === 'not_yet') return step && rule && !j.progress ? tryAgain(next, at, step, rule, !!(j.blocked && j.onYou)) : next
   if (j.detour?.label.trim()) {
     const from = runStepId(next) ?? at
     const d: Detour = { id: `d${newId()}`, label: j.detour.label.trim().slice(0, 80), ...(j.detour.roles?.length ? { roles: j.detour.roles } : {}), ...(j.detour.doneWhen?.trim() ? { doneWhen: j.detour.doneWhen.trim().slice(0, 300) } : {}), from }
@@ -747,12 +751,15 @@ export function judgeRun(run: FollowRun, c: WorkflowCopy, j: Judgement, now: num
   return next
 }
 
-/** A not yet on a step AI roles work counts a try; past its tries it is stuck and waits for you. */
-function tryAgain(run: FollowRun, at: string, step: Checked, rule: ProofRule): FollowRun {
+/**
+ * A not yet on a step AI roles work counts a try; past its tries it is stuck and waits for you. Blocked on you (an
+ * install, a key) it waits at once: sending it back only had the builder say it was still blocked, twice.
+ */
+function tryAgain(run: FollowRun, at: string, step: Checked, rule: ProofRule, onYou = false): FollowRun {
   if (!aiWorked(step)) return run
   const st = run.steps[at]!
   st.tries = (st.tries ?? 0) + 1
-  if (st.tries > rule.tries) st.wait = 'stuck'
+  if (onYou || st.tries > rule.tries) st.wait = 'stuck'
   return run
 }
 

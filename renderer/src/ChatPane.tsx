@@ -1745,7 +1745,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     const run = fl.runRef.current
     if (!cur?.follow || !run || stepAnswer.error) return
     if (stepAnswer.blocked) {
-      void api.workflow.follow(cur.follow.workflowId, { kind: 'judge', runId: run.id, judgement: { verdict: 'not_yet', blocked: true, why: stepAnswer.blocked } }).catch((e) => toast(cleanError(e)))
+      void api.workflow.follow(cur.follow.workflowId, { kind: 'judge', runId: run.id, judgement: { verdict: 'not_yet', blocked: true, why: stepAnswer.blocked, ...(stepAnswer.blockedOn === 'you' ? { onYou: true } : {}) } }).catch((e) => toast(cleanError(e)))
       return
     }
     void checkRef.current()

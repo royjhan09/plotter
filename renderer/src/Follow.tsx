@@ -181,9 +181,7 @@ export function NextStep({ wf, run, roles, rules, busy, onAct }: { wf: Workflow;
       {wait === 'stuck' ? (
         <div className="follow-needs">
           <b>Needs you</b>
-          <span>
-            Still not right after {tries} {tries === 1 ? 'try' : 'tries'}
-          </span>
+          <span>{check?.onYou ? 'Only you can unblock it' : `Still not right after ${tries} ${tries === 1 ? 'try' : 'tries'}`}</span>
         </div>
       ) : null}
       {check && (check.verdict !== 'done' || wait === 'you') && <Verdict check={check} />}

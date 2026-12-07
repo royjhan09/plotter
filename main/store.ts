@@ -2,7 +2,7 @@ import { app, safeStorage } from 'electron'
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeAtomic } from './files'
-import { DEFAULT_FEATURES, type Chat, type ChatMetaPatch, type ChatSummary, type Features } from '../shared/api'
+import { DEFAULT_FEATURES, type Chat, type ChatMetaPatch, type ChatSummary, type Features, type ReplyUsage } from '../shared/api'
 import { nextDecisionId, type Decision } from '../shared/decisions'
 import type { ProofRules } from '../shared/workflow'
 import type { WindowState } from './windowState'
@@ -116,10 +116,36 @@ export function listChats(): ChatSummary[] {
 
 export function getChat(id: string): Chat | null {
   try {
-    return oldSharedAsks(JSON.parse(readFileSync(join(chatsDir(), `${safeId(id)}.json`), 'utf8')) as Chat)
+    return oldRunCosts(oldSharedAsks(JSON.parse(readFileSync(join(chatsDir(), `${safeId(id)}.json`), 'utf8')) as Chat))
   } catch {
     return null
   }
+}
+
+/**
+ * Claude Code's turns once kept the cost of their whole session so far as their own (it reports the session's total),
+ * so each answer showed a running total: read now as each turn's own cost, the session's total kept beside it. A total
+ * lower than the one before means a new session began. Group members are counted apart, by who answered.
+ */
+export function oldRunCosts(chat: Chat): Chat {
+  const usageOf = (m: Chat['messages'][number]): ReplyUsage | undefined => m.cc?.usage ?? (m.speaker === 'claude' ? m.usage : undefined)
+  if (!chat.messages.some((m) => { const u = usageOf(m); return u?.costUsd !== undefined && u.sessionCostUsd === undefined })) return chat
+  const before = new Map<string, number>()
+  const messages = chat.messages.map((m) => {
+    const u = usageOf(m)
+    if (u?.costUsd === undefined) return m
+    const who = m.cc ? `cc:${chat.team ? (m.speaker ?? '') : ''}` : 'answer'
+    if (u.sessionCostUsd !== undefined) {
+      before.set(who, u.sessionCostUsd)
+      return m
+    }
+    const total = u.costUsd
+    const prev = before.get(who) ?? 0
+    before.set(who, total)
+    const usage: ReplyUsage = { ...u, costUsd: Math.round((total >= prev ? total - prev : total) * 1e4) / 1e4, sessionCostUsd: total }
+    return m.cc?.usage ? { ...m, cc: { ...m.cc, usage } } : { ...m, usage }
+  })
+  return { ...chat, messages }
 }
 
 /**
