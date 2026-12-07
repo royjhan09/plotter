@@ -1302,7 +1302,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     }
   }
 
-  // calling Claude Code in: the folder it will build in (the project's, or a new one named after the chat)
+  // calling Claude Code in: the folder it will build in (the project's, or a new one named after the project or chat)
   const [coderJoin, setCoderJoin] = useState<{ folder: string; isNew: boolean; first?: string } | null>(null)
   const callCoder = async (first?: string): Promise<void> => {
     if (isClaude || !CLAUDE_CODE) return
@@ -1316,7 +1316,9 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     const projectId = cur?.projectId ?? newProject ?? undefined
     const own = projectId ? (await api.stack.state(projectId).catch(() => null))?.folder : null
     if (own) return setCoderJoin({ folder: own, isNew: false, ...(first ? { first } : {}) })
-    const name = (cur?.title || first || 'new project').replace(/[^\w\s-]/g, '').trim() || 'new project'
+    // named after the project it builds, else the chat
+    const projectName = projectId ? (await api.projects.list().catch(() => [])).find((x) => x.id === projectId)?.name : undefined
+    const name = (projectName || cur?.title || first || 'new project').replace(/[^\w\s-]/g, '').trim() || 'new project'
     const folder = await api.claudeCode.suggestFolder(name).catch(() => '')
     setCoderJoin({ folder, isNew: true, ...(first ? { first } : {}) })
   }
@@ -1356,12 +1358,13 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   /**
    * Under the latest reply in a chat with more than one AI in it: a button for each of the others, calling it out to
    * act on that reply (all of them read the whole chat anyway). Doing hand-offs send at once (update the map, build
-   * it); a discussion with Plotter starts in the message box, for the user to finish.
+   * it); a discussion with Plotter starts in the message box, for the user to finish. In a project, Build this shows
+   * before Claude Code has joined too, and brings it in.
    */
   const starter = useRef<string | null>(null)
   const handOffsFor = (m: ChatMessage, i: number): HandTo[] => {
     const cur = chat
-    if (!cur || isClaude || cur.team || (!cur.guest && !cur.coder) || pending || coderBusy) return NO_HANDS
+    if (!cur || isClaude || cur.team || (!cur.guest && !cur.coder && !(CLAUDE_CODE && cur.projectId)) || pending || coderBusy) return NO_HANDS
     if (m.role !== 'assistant' || !m.text || m.partial) return NO_HANDS
     // only the latest reply (nothing said after it)
     if (cur.messages.slice(i + 1).some((x) => !x.event)) return NO_HANDS
@@ -1386,6 +1389,14 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           setWho('coder')
           void coderTurn(from === 'mapper' ? 'Build what the Workflow mapper just mapped.' : 'Build what Plotter and I just discussed.')
         }
+      })
+    // in a project, the real build is Claude Code's even before it joins: Build this brings it in
+    else if (!cur.coder && cur.projectId && from === 'main')
+      out.push({
+        who: 'coder',
+        label: 'Build this',
+        title: 'Bring in Claude Code to build this in the project’s folder',
+        onClick: () => void callCoder('Build what Plotter and I just discussed, for real, in this project.')
       })
     if (from !== 'main')
       out.push({
@@ -2436,7 +2447,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             ))}
           </div>
         )}
-        {isClaude && chat?.projectId && (
+        {chat?.projectId && (
           <Suspense fallback={null}>
             <AskedTools projectId={chat.projectId} chatId={chat.id} rev={toolsRev} />
           </Suspense>
