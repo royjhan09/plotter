@@ -7,10 +7,11 @@ import type { LocalTool } from './openai'
  */
 
 const MAX_HTML = 1_500_000
+export const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36'
 const MAX_PICTURES = 8
 
 /** Pages on this computer or its network are not fetched (only public web pages). */
-function isPublic(u: URL): boolean {
+export function isPublic(u: URL): boolean {
   if (u.protocol !== 'https:' && u.protocol !== 'http:') return false
   const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, '')
   if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal') || h === '::1' || h === '0.0.0.0') return false
@@ -35,7 +36,7 @@ export async function pagePictures(pageUrl: string, signal?: AbortSignal): Promi
   if (!isPublic(start)) throw new Error('Only public web pages can be read.')
   const res = await fetch(start, {
     redirect: 'follow',
-    headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36', Accept: 'text/html,application/xhtml+xml,image/*;q=0.8,*/*;q=0.5' },
+    headers: { 'User-Agent': BROWSER_UA, Accept: 'text/html,application/xhtml+xml,image/*;q=0.8,*/*;q=0.5' },
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000)
   })
   const final = new URL(res.url || start.href)

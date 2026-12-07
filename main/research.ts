@@ -6,6 +6,7 @@ import { writeAtomic } from './files'
 import { researchChanged } from './appEvents'
 import { getChat } from './store'
 import { seenPicture } from './seen'
+import { BROWSER_UA, isPublic, pagePictures } from './webPictures'
 import type { LocalTool } from './openai'
 import { applyResearch, cleanRef, keepRef, newResearch, nextId, pickIdea, researchNote, type IdeaPick, type Reference, type Research } from '../shared/research'
 
@@ -60,11 +61,9 @@ function ensure(chatId: string, title: string): Research {
   return researchOf(chatId) ?? newResearch(`x${Date.now().toString(36)}`, chatId, title || getChat(chatId)?.title || 'Research', Date.now())
 }
 
-/** A frame the AI saw, saved small (480 px wide) under research/files by its hash; null when it is gone. */
-function keepFrame(id: string): string | null {
-  const pic = seenPicture(id)
-  if (!pic) return null
-  let img = nativeImage.createFromDataURL(pic.data)
+/** A picture saved small (480 px wide JPEG) under research/files by its hash; null when it cannot be read. */
+function keepImage(source: Electron.NativeImage): string | null {
+  let img = source
   if (img.isEmpty()) return null
   if (img.getSize().width > 480) img = img.resize({ width: 480 })
   const jpg = img.toJPEG(78)
@@ -73,6 +72,42 @@ function keepFrame(id: string): string | null {
   const path = join(filesDir(), name)
   if (!existsSync(path)) writeAtomic(path, jpg)
   return name
+}
+
+/** A frame the AI saw, kept; null when it is gone. */
+function keepFrame(id: string): string | null {
+  const pic = seenPicture(id)
+  return pic ? keepImage(nativeImage.createFromDataURL(pic.data)) : null
+}
+
+/** The page's own preview picture (what it shows when shared: og:image and the like), kept as a still; null when it
+ *  has none or it cannot be read. No model call. */
+async function pageStill(url: string): Promise<string | null> {
+  try {
+    const page = await pagePictures(url)
+    const pic = page.pictures.find((p) => p.main) ?? page.pictures[0]
+    if (!pic) return null
+    const at = new URL(pic.url)
+    if (!isPublic(at)) return null
+    const res = await fetch(at, { headers: { 'User-Agent': BROWSER_UA, Accept: 'image/*' }, signal: AbortSignal.timeout(12000) })
+    if (!res.ok || !(res.headers.get('content-type') ?? '').startsWith('image/') || Number(res.headers.get('content-length') ?? 0) > 8e6) return null
+    return keepImage(nativeImage.createFromBuffer(Buffer.from(await res.arrayBuffer())))
+  } catch {
+    return null
+  }
+}
+
+/** References kept with no frame (a store page, a review, a clip the AI never looked at) get their page's preview
+ *  picture after the reply moves on, one at a time; one that cannot be had stays as it was. */
+async function fillStills(id: string, refIds: string[]): Promise<void> {
+  for (const refId of refIds.slice(0, 8)) {
+    const url = getResearch(id)?.refs.find((x) => x.id === refId)?.url
+    const still = url ? await pageStill(url) : null
+    const r = getResearch(id)
+    if (!still || !r) continue
+    if (!r.refs.some((x) => x.id === refId && !x.frames.length)) continue
+    save({ ...r, refs: r.refs.map((x) => (x.id === refId ? { ...x, frames: [still] } : x)) })
+  }
 }
 
 /** A kept frame as a data URL, for a reference card's still. */
@@ -156,6 +191,8 @@ export function researchTools(chatId: string): LocalTool[] {
         }
         if (!kept.length) return { output: JSON.stringify({ error: 'Nothing kept: each reference needs a title and a web link.' }) }
         r = save(r)
+        const bare = r.refs.filter((x) => kept.includes(x.id) && !x.frames.length).map((x) => x.id)
+        if (bare.length) void fillStills(r.id, bare)
         return {
           output: JSON.stringify({ kept, total: r.refs.length, ...(lost.length ? { framesGone: lost } : {}) }),
           run: { kind: 'research', title: `Kept ${kept.length} reference${kept.length === 1 ? '' : 's'}`, output: r.title, code: chatId }

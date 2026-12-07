@@ -24,7 +24,7 @@ import { listTodos, saveTodo, TODO_MODEL_CAP, todoLine } from './todos'
 import { companyIdOf, getCompany, roleTeam } from '@private/main/company'
 import { getIdea, labCapture, noteIdea } from '@private/main/lab'
 import { memberLine } from './team'
-import { OWN_ROLE_TOOLS, ROLE_TOOL_INFO, STUDY_ASK, lockedRole, type Kit, type RoleEntity, type RoleTool } from '../shared/api'
+import { GUIDELINE_SKILLS, OWN_ROLE_TOOLS, ROLE_TOOL_INFO, STUDY_ASK, lockedRole, type Kit, type RoleEntity, type RoleTool } from '../shared/api'
 import { pythonTool } from './python'
 import { connectorTools } from './connectors'
 import { marketCapability, marketTools, PLUGIN_OPENED, pluginCapabilities } from './marketChat'
@@ -64,6 +64,7 @@ function openNow(name: string): string {
 }
 
 const BUILD_REAL_NOTE = `The real build is Claude Code's: when the user asks to build the thing itself (an app or game to run, ship or publish; anything for phones or made with an engine), do not write it in your reply and open no guideline skills for it: settle in a few lines what gets built first, then tell them to press Build this under your reply, which brings Claude Code into this chat with the whole conversation (it follows the project's guidelines itself). A ui preview is for trying out an idea, when they ask for one.`
+const BUILD_REAL_REFUSED = "Not here: this project's real build is Claude Code's, and it follows the guidelines itself. Settle in a few lines what gets built first and tell the user to press Build this under your reply."
 const PYTHON_INSTRUCTIONS =`Python: run_python runs Python 3 code on the user's computer in a sandbox (Pyodide). numpy, pandas, matplotlib, scipy and the standard library are available (openpyxl is NOT); no internet. Use it for exact calculations, statistics, data analysis and charts from data. Attached files are under /data: Excel workbooks are given as one CSV per sheet at /data/<file name without .xlsx>__<sheet name>.csv (use pd.read_csv, never pd.read_excel); other text files at /data/<file name>. print() what you want to see; matplotlib figures are shown to the user automatically (do not call plt.show()). Korean text in charts works (Malgun Gothic is already the default font), so label charts in the user's language and do not change fonts. After it runs, explain the result. Prefer \`chart\` blocks for simple charts of numbers you already know; use Python when data must be computed.`
 
 const CANVAS_INSTRUCTIONS = `Canvas: for a long document the user will keep working on (essay, report, letter, plan, story) or a program longer than ~40 lines, put the whole document in a fenced block with the language \`canvas\` (or \`canvas:python\`, \`canvas:javascript\` … for code). Its first line is the title, e.g. "# 자기소개서 초안". Plotter opens it in a side panel the user can edit. Outside the block, say briefly what you wrote. To revise an open canvas, reply with the complete updated document in a new canvas block (same title) and a short note of what changed.`
@@ -733,6 +734,12 @@ ${method}` : WORKFLOW_GUIDE)
   const refuse: Record<string, string> = study ? { 'learn-from-source': 'This chat is a study: follow the study method that fits.' } : {}
   // a plugin's skills come with the plugin (opened as one): not listed on their own; a switched-off plugin's are refused
   for (const id of pieces.offSkills) refuse[id] = 'Its plugin is switched off.'
+  // in a project whose real build is Claude Code's, a "build it" opened every guideline skill and wrote the whole game into
+  // its reply (about 4 minutes and 382k tokens): there the guideline skills are refused with the way on, so the hand-off
+  // holds whatever the model makes of its note (Claude Code follows the guidelines itself)
+  const project = chat ? projectContext(chat) : null
+  const stack = project && can('project', true) ? stackChatTools(req.chatId) : []
+  if (stack.length && !chat?.team && !role) for (const id of GUIDELINE_SKILLS) refuse[id] = BUILD_REAL_REFUSED
   const skills = skillSetup(role?.skillIds?.length ? (roleSkills ?? []) : can('skills', true) ? undefined : [], role?.skillIds?.length ? skip : [...skip, ...pieces.skills], kitSkills, req.chatId, refuse)
   if (skills) {
     add('skills-always', skills.always)
@@ -768,7 +775,6 @@ ${method}` : WORKFLOW_GUIDE)
     add('plugins-open', `Plugins already open from your last replies (use them; do not open them again):\n\n${open.join('\n\n')}`)
   }
   const title = chat?.title || 'ChatGPT chat'
-  const project = chat ? projectContext(chat) : null
   if (project && can('project', true)) add('project', project.text)
   // the project's to-dos: one line until a reply needs them (adding steps, re-dating, ticking off)
   if (project && can('project', true)) {
@@ -781,7 +787,6 @@ ${method}` : WORKFLOW_GUIDE)
     })
   }
   // the project's tech stack: one line until a reply needs it (finding and adding a tool, even one Plotter lacks)
-  const stack = project && can('project', true) ? stackChatTools(req.chatId) : []
   if (stack.length)
     lazy.push({
       name: 'tech_stack',
