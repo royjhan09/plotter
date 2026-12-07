@@ -35,7 +35,7 @@ const DIMS: { kind: ProjectKind; files: RegExp; libs: RegExp; words: RegExp }[] 
 /** Words in its name and notes. */
 const WORDS: [ProjectKind, RegExp][] = [
   ['game', /\b(game|games|gaming|rpg|platformer|roguelike|puzzle|arcade|level design|sprite|pixel art)\b/i],
-  ['mobile', /\b(mobile app|ios|android|iphone|phone app)\b/i],
+  ['mobile', /\b(mobile (app|game)s?|(smart)?phone (app|game)s?|for (the )?(phone|mobile)s?|ios|ipad|iphone|android|app store|play store)\b/i],
   ['desktop', /\b(desktop app|electron app|windows app|mac app)\b/i],
   ['site', /\b(website|landing page|blog|portfolio site|docs site)\b/i],
   ['ai', /\b(chatbot|chat app|assistant|ai agent|llm|gpt|claude)\b/i],
@@ -92,6 +92,14 @@ export function guessKinds(folders: string[], text: string): ProjectKind[] {
   return [...out]
 }
 
+/** What a project says about itself: its name, its notes and how each of its chats began (what the user first asked for, which notes may leave out). */
+export function projectText(projectId?: string): string {
+  const p = getProject(projectId)
+  if (!p) return ''
+  const firsts = listChats().filter((c) => c.projectId === p.id).map((c) => getChat(c.id)?.messages.find((m) => m.role === 'user')?.text.slice(0, 600) ?? '')
+  return [p.name, ...p.notes.map((n) => n.text), ...firsts].join('\n')
+}
+
 /** What a project (or a lone Claude Code folder) is: the user's choice, else the guess. */
 export function kindsOf(projectId?: string, folder?: string): { kinds: ProjectKind[]; guessed: boolean } {
   const p = getProject(projectId)
@@ -103,6 +111,6 @@ export function kindsOf(projectId?: string, folder?: string): { kinds: ProjectKi
         const f = getChat(c.id)?.cc?.folder
         if (f) folders.add(f)
       }
-  const text = p ? [p.name, ...p.notes.map((n) => n.text)].join('\n') : ''
+  const text = projectText(projectId)
   return { kinds: withParentKinds(guessKinds([...folders], text)), guessed: true }
 }

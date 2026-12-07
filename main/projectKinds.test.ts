@@ -20,4 +20,9 @@ describe('guessKinds', () => {
   it('the words say so before there are files', () => {
     expect(guessKinds([], 'A desktop app for notes')).toEqual(['desktop'])
   })
+  it('a game said to be for phones is a mobile game', () => {
+    for (const said of ['A mobile game about cats', 'a cosy phone game', 'puzzle game for the phone', 'for iPad and Android'])
+      expect(guessKinds([], `${said}, a puzzle game`)).toContain('mobile')
+    expect(guessKinds([], 'A mobile-first website')).not.toContain('mobile')
+  })
 })
