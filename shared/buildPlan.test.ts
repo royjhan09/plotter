@@ -96,8 +96,8 @@ Shall I start?`)
 
   it('sends it to make the way in first when the Overseer cannot use what it built, with the contract to open', () => {
     const made = stepBrief({ label: 'Shop', n: 1, of: 3, doneWhen: 'tap Buy', playable: { why: 'There is no .plotter/play.json', contract: 'C:\\refs\\play-contract.md' } })
-    expect(made).toBe('Build step 1 of 3: "Shop". Plotter\'s Overseer cannot use what you built yet: There is no .plotter/play.json. Make it usable for the Overseer: Plotter\'s play contract is in C:\\refs\\play-contract.md (open it). Check it with play_check until it passes, then end your answer.')
-    expect(stepBrief({ label: 'Board', n: 1, of: 3, playable: { why: 'The game closed before it opened.' } })).toContain('yet: The game closed before it opened. Fix that so it opens. Check it with play_check')
+    expect(made).toBe('Build step 1 of 3: "Shop". Plotter\'s Overseer cannot use what you built yet: There is no .plotter/play.json. Make it usable for the Overseer: Plotter\'s play contract is in C:\\refs\\play-contract.md (open it). Check it with play until it opens and works, then end your answer.')
+    expect(stepBrief({ label: 'Board', n: 1, of: 3, playable: { why: 'The game closed before it opened.' } })).toContain('yet: The game closed before it opened. Fix that so it opens. Check it with play until')
   })
 
   it('tells the coding AI the map, each screen with what its pieces do, and where the mockups are', () => {
