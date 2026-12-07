@@ -8936,15 +8936,19 @@ a.recipe-by:hover {
   gap: 4px;
   padding: 6px 8px 0;
   min-height: 40px;
+  /* tabs shrink to their icon before the row would overflow; past that (dozens of tabs) the wheel scrolls it, with no
+     scrollbar eating the strip */
   overflow-x: auto;
+  scrollbar-width: none;
 }
 .bp-tab {
+  container: bptab / inline-size;
   display: flex;
   align-items: center;
   gap: 6px;
-  /* tabs share the row and shrink as more open, so New tab and Close the browser stay in view */
+  /* tabs share the row and shrink as more open, down to their icon, so New tab and Close the browser stay in view */
   flex: 0 1 190px;
-  min-width: 64px;
+  min-width: 30px;
   height: 30px;
   padding: 0 6px 0 10px;
   border-radius: 8px;
@@ -8954,6 +8958,22 @@ a.recipe-by:hover {
 }
 .bp-tab:hover {
   background: var(--sand);
+}
+/* a narrow tab keeps its × only while open, as a browser's do; narrower still, only its icon */
+@container bptab (max-width: 89px) {
+  .bp-tab:not(.on) .bp-x {
+    display: none;
+  }
+}
+@container bptab (max-width: 59px) {
+  .bp-tab-title,
+  .bp-tab .bp-x {
+    display: none;
+  }
+  .bp-tab > :first-child {
+    margin-inline: auto;
+    translate: -2px;
+  }
 }
 .bp-tab.on {
   color: var(--ink);
