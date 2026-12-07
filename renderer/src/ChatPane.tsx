@@ -2126,7 +2126,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           </button>
         )}
         {!isClaude && !team && feats.prototypes && (
-          <button className={`theme-btn topbar-icon ${buildShown ? 'on' : ''}`} style={hueStyle(LOOK.build.hue)} title={buildShown ? 'Put Build away' : 'Build: the flow, then a prototype'} onClick={toggleBuild}>
+          <button className={`theme-btn topbar-icon ${buildShown ? 'on' : ''}`} style={hueStyle(LOOK.build.hue)} title={buildShown ? 'Put Build away' : 'Build: research, the flow, then a prototype'} onClick={toggleBuild}>
             <BuildIcon />
           </button>
         )}

@@ -142,6 +142,18 @@ function allowMicrophone(): void {
   session.defaultSession.setPermissionCheckHandler((wc, permission) => permission === 'media' && !!wc && own(wc.getURL()))
 }
 
+/**
+ * A YouTube player embedded in the window (a reference played in its card) refuses to play without a Referer (its
+ * error 153), and a page loaded from a file sends none: such requests name the app instead, as YouTube asks of apps.
+ */
+function identifyEmbeds(): void {
+  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['https://www.youtube-nocookie.com/embed/*', 'https://www.youtube.com/embed/*'] }, (details, callback) => {
+    const headers = details.requestHeaders
+    if (!headers['Referer'] && !headers['referer']) headers['Referer'] = 'https://plotter.desktop.app/'
+    callback({ requestHeaders: headers })
+  })
+}
+
 // ---------------------------------------------------------------- one set of handlers, two doors
 
 type Emit = (channel: string, payload: unknown) => void
@@ -854,6 +866,7 @@ if (!single) {
   void app.whenReady().then(() => {
     loadSession()
     allowMicrophone()
+    identifyEmbeds()
     protocol.handle('plotter-ui', (req) => {
       const id = new URL(req.url).pathname.replace(/^\//, '')
       const html = getUiFrame(id)

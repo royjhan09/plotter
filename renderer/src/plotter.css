@@ -18181,6 +18181,16 @@ span.ts-open:hover {
 .asset-buy small.asset-buy-licence {
   color: #2b8a3e;
 }
+.asset-buy small:is(.asset-buy-licence, .asset-buy-why) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.asset-buy small.asset-buy-why {
+  -webkit-line-clamp: 3;
+  color: var(--ink);
+}
 .research-team {
   margin: 0;
   padding: 0;

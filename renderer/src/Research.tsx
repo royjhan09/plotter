@@ -115,7 +115,7 @@ export function ReferenceCard({ ref_: r, lit, from }: { ref_: Reference; lit?: b
     <div ref={box} className={`ref-card k-${r.kind} ${lit ? 'lit' : ''}`}>
       <div className="ref-still">
         {playing && player ? (
-          <iframe src={player} title={r.title} allow="autoplay; encrypted-media" referrerPolicy="no-referrer" />
+          <iframe src={player} title={r.title} allow="autoplay; encrypted-media" referrerPolicy="strict-origin-when-cross-origin" />
         ) : (
           <>
             {still ? <img src={still} alt="" /> : <span className="ref-still-none" aria-hidden="true">{r.kind === 'sound' ? '♪' : r.kind === 'video' ? '▶' : '◧'}</span>}
@@ -241,7 +241,7 @@ function Made({ research }: { research: Research }): React.JSX.Element {
           <h4>Assets to buy</h4>
           <div className="asset-buy-grid">
             {research.assets.map((a) => (
-              <a key={a.id} className="asset-buy" href={a.url} target="_blank" rel="noreferrer" title={a.why}>
+              <a key={a.id} className="asset-buy" href={a.url} target="_blank" rel="noreferrer">
                 <span className="asset-buy-pic">{a.picture ? <img src={a.picture} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <span aria-hidden="true">◧</span>}</span>
                 <b>{a.title}</b>
                 <small>
@@ -249,6 +249,7 @@ function Made({ research }: { research: Research }): React.JSX.Element {
                   {a.price && <> · {a.price}</>}
                 </small>
                 {a.licence && <small className="asset-buy-licence">{a.licence}</small>}
+                {a.why && <small className="asset-buy-why">{a.why}</small>}
               </a>
             ))}
           </div>

@@ -17,8 +17,13 @@ describe('references', () => {
   it('cleans what the AI sends and refuses a reference with no link', () => {
     expect(cleanRef({ title: 'x', url: 'file:///c:/a' }, 'r1', 5)).toBeNull()
     const r = cleanRef({ title: 'Stage stats popup', url: 'https://youtu.be/dQw4w9WgXcQ', start: 41.6, end: 30, tags: ['hook', 'nope', 'hook'], shows: 'A "82% passed" card after a stage' }, 'r1', 5)!
-    expect(r).toMatchObject({ kind: 'video', start: 42, tags: ['hook'], site: 'youtu.be', frames: [] })
-    expect(r).not.toHaveProperty('end')
+    // an end before the start is dropped, and a moment with only its start plays a short clip
+    expect(r).toMatchObject({ kind: 'video', start: 42, end: 54, tags: ['hook'], site: 'youtu.be', frames: [] })
+    expect(cleanRef({ title: 'Store page', url: 'https://example.com/game', start: 5 }, 'r2', 5)).not.toHaveProperty('end')
+    // a long text is cut at a word with an ellipsis, never mid-word
+    const long = cleanRef({ title: 'Free and commercial projects allowed, credit required, no resale of the sprites themselves '.repeat(2), url: 'https://example.com' }, 'r3', 5)!
+    expect(long.title.length).toBeLessThanOrEqual(100)
+    expect(long.title).toMatch(/ [a-z]+…$/i)
   })
 
   it('keeps the same moment once, with the frames it already had', () => {
@@ -51,6 +56,9 @@ describe('the board', () => {
     expect(r.ideas.map((x) => [x.id, x.pick])).toEqual([['i2', 'take'], ['i3', undefined]])
     // the same pick again clears it
     expect(pickIdea(r, 'i2', 'take', 6).ideas[0]).not.toHaveProperty('pick')
+    // picks the user gave in the chat are set as they said (never toggled), unknown ids and picks ignored
+    r = applyResearch(r, { picks: [{ id: 'i2', pick: 'take' }, { id: 'i3', pick: 'skip' }, { id: 'i9', pick: 'take' }, { id: 'i3', pick: 'nope' }] }, 7)
+    expect(r.ideas.map((x) => [x.id, x.pick])).toEqual([['i2', 'take'], ['i3', 'skip']])
   })
 
   it('keeps assets with a real link and a safe picture', () => {

@@ -97,7 +97,15 @@ export interface Research {
 /** Caps: a research is a board to read, not a dump. */
 export const RESEARCH_CAP = { refs: 40, points: 8, ideas: 12, assets: 12, team: 8 }
 
-const clip = (v: unknown, n: number): string => (typeof v === 'string' ? v.trim().slice(0, n) : '')
+/** text kept to n characters: a longer one is cut at a word where it can be, with an ellipsis, never mid-word */
+const clip = (v: unknown, n: number): string => {
+  if (typeof v !== 'string') return ''
+  const t = v.trim()
+  if (t.length <= n) return t
+  const cut = t.slice(0, n - 1)
+  const space = cut.lastIndexOf(' ')
+  return `${(space > n * 0.6 ? cut.slice(0, space) : cut).replace(/[\s,;:.—-]+$/, '')}…`
+}
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : undefined)
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 const words = (v: unknown, n: number, max = 80): string[] => list(v).map((x) => clip(x, max)).filter(Boolean).slice(0, n)
@@ -140,6 +148,9 @@ export function momentUrl(r: Pick<Reference, 'url' | 'start'>): string {
 export const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
 /** A reference as the AI sent it, cleaned; null when it has no link or no title. */
+/** how long a moment kept with only its start plays */
+const MOMENT_SECONDS = 12
+
 export function cleanRef(raw: Record<string, unknown>, id: string, now: number): Reference | null {
   const url = clip(raw['url'], 600)
   const title = clip(raw['title'], 100)
@@ -147,7 +158,9 @@ export function cleanRef(raw: Record<string, unknown>, id: string, now: number):
   const kinds: Reference['kind'][] = ['video', 'sound', 'page', 'image']
   const kind = kinds.includes(raw['kind'] as Reference['kind']) ? (raw['kind'] as Reference['kind']) : youtubeId(url) ? 'video' : 'page'
   const start = num(raw['start'])
-  const end = num(raw['end'])
+  const given = num(raw['end'])
+  // a moment kept with only its start plays a short clip, never the rest of the video
+  const end = given !== undefined && given > (start ?? 0) ? given : start !== undefined && (kind === 'video' || kind === 'sound') ? start + MOMENT_SECONDS : undefined
   const tags = list(raw['tags']).filter((t): t is RefTag => REF_TAGS.includes(t as RefTag))
   const site = clip(raw['site'], 40) || (() => {
     try {
@@ -163,7 +176,7 @@ export function cleanRef(raw: Record<string, unknown>, id: string, now: number):
     kind,
     url,
     ...(start !== undefined ? { start } : {}),
-    ...(end !== undefined && end > (start ?? 0) ? { end } : {}),
+    ...(end !== undefined ? { end } : {}),
     frames: [],
     shows: clip(raw['shows'], 240),
     why: clip(raw['why'], 240),
@@ -251,7 +264,7 @@ export function applyResearch(r: Research, patch: Record<string, unknown>, now: 
       if (!title || !/^https?:\/\//i.test(url)) continue
       const picture = clip(o['picture'], 600)
       const opt = (k: string, n: number): Record<string, string> => (clip(o[k], n) ? { [k]: clip(o[k], n) } : {})
-      assets.push({ id: nextId(assets.map((x) => x.id), 'a'), title, url, store: clip(o['store'], 40) || 'Store', ...opt('price', 30), ...opt('licence', 60), ...(/^https:\/\//i.test(picture) ? { picture } : {}), ...opt('why', 200) })
+      assets.push({ id: nextId(assets.map((x) => x.id), 'a'), title, url, store: clip(o['store'], 40) || 'Store', ...opt('price', 30), ...opt('licence', 120), ...(/^https:\/\//i.test(picture) ? { picture } : {}), ...opt('why', 200) })
     }
     next = { ...next, assets }
   }
@@ -267,6 +280,14 @@ export function applyResearch(r: Research, patch: Record<string, unknown>, now: 
     }
     next = { ...next, team }
   }
+  // what the user picked in the chat (an Ask card's answers), set as they said, never toggled
+  const picks = new Map<string, IdeaPick>()
+  for (const raw of list(patch['picks'])) {
+    const o = raw as Record<string, unknown> | null
+    const pick = o?.['pick'] as IdeaPick
+    if (typeof o?.['id'] === 'string' && (pick === 'take' || pick === 'maybe' || pick === 'skip')) picks.set(o['id'], pick)
+  }
+  if (picks.size) next = { ...next, ideas: next.ideas.map((x) => (picks.has(x.id) ? { ...x, pick: picks.get(x.id)! } : x)) }
   return next
 }
 

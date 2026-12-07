@@ -164,7 +164,7 @@ export function researchTools(chatId: string): LocalTool[] {
     },
     {
       name: 'research_save',
-      description: "Write sections of the chat's research board: why the original works (core, feel, hooks, appeal, lacks; each point with the refs that show it), ideas to make it the user's own (each with your pick: take, maybe, skip), assets to buy and the team. Send only the sections you write: the others stay as they are.",
+      description: "Write sections of the chat's research board: why the original works (core, feel, hooks, appeal, lacks; each point with the refs that show it), ideas to make it the user's own (each with your pick: take, maybe, skip), assets to buy, the team, and the user's picks once they chose (picks: idea id and take, maybe or skip). Send only the sections you write: the others stay as they are.",
       parameters: {
         type: 'object',
         properties: {
@@ -172,13 +172,14 @@ export function researchTools(chatId: string): LocalTool[] {
           why: { type: 'object', properties: { core: POINTS, feel: POINTS, hooks: POINTS, appeal: POINTS, lacks: POINTS } },
           ideas: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, text: { type: 'string' }, kind: { type: 'string', enum: ['rule', 'system', 'sound', 'look', 'other'] }, refs: { type: 'array', items: { type: 'string' } }, ai: { type: 'string', enum: ['take', 'maybe', 'skip'] } }, required: ['title', 'text'] } },
           assets: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, store: { type: 'string' }, url: { type: 'string' }, price: { type: 'string' }, licence: { type: 'string' }, picture: { type: 'string', description: 'A picture link from its page (page_pictures)' }, why: { type: 'string' } }, required: ['title', 'store', 'url'] } },
-          team: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, why: { type: 'string' }, have: { type: 'boolean' }, skills: { type: 'array', items: { type: 'string' } }, tools: { type: 'array', items: { type: 'string' } } }, required: ['name', 'why'] } }
+          team: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, why: { type: 'string' }, have: { type: 'boolean' }, skills: { type: 'array', items: { type: 'string' } }, tools: { type: 'array', items: { type: 'string' } } }, required: ['name', 'why'] } },
+          picks: { type: 'array', items: { type: 'object', properties: { id: { type: 'string', description: 'The idea id (i1)' }, pick: { type: 'string', enum: ['take', 'maybe', 'skip'] } }, required: ['id', 'pick'] } }
         }
       },
       label: () => 'Writing the research…',
       run: async (args) => {
         const r = save(applyResearch(ensure(chatId, String(args['title'] ?? '')), args, Date.now()))
-        const parts = ['why', 'ideas', 'assets', 'team'].filter((k) => k in args)
+        const parts = ['why', 'ideas', 'assets', 'team', 'picks'].filter((k) => k in args)
         return { output: JSON.stringify({ saved: parts, shown: 'on the research board in the Build panel; talk it through, do not repeat it' }), run: { kind: 'research', title: `Research: ${r.title}`, output: parts.map((p) => (p === 'why' ? 'why it works' : p)).join(', '), code: chatId } }
       }
     }
