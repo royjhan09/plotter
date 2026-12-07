@@ -1,6 +1,7 @@
 import { MapperAvatar, PointedChip } from './mapper'
 import { memo, useEffect, useRef, useState } from 'react'
-import type { ChatKind, ChatMessage, HandOff, RoleEntity } from '../../shared/api'
+import type { ChatKind, ChatMessage, ClaudeCodeStep, HandOff, RoleEntity } from '../../shared/api'
+import { onClaudeProgress, withLive } from './ccLive'
 import { Markdown } from './LazyMarkdown'
 import { badgeFor, sizeLabel } from './attachments'
 import { PictureViewer } from '@private/renderer/ImageViewer'
@@ -54,17 +55,47 @@ function HandButtons({ list }: { list: HandTo[] }): React.JSX.Element | null {
   )
 }
 
-/** Claude Code at work in a Plotter chat: how long so far, and Stop. Its steps are in its log, not here. */
-function Working({ since, onStop }: { since: number; onStop?: (() => void) | undefined }): React.JSX.Element {
+/** How long a quiet stretch lasts before the line says Claude Code is thinking rather than showing its last step. */
+const QUIET_MS = 20_000
+
+/**
+ * Claude Code at work in a Plotter chat: how long so far, what it is doing now (its latest step, or how long it has
+ * been thinking), its Log and Stop. Every step stays in its log; only the one under way shows here.
+ */
+function Working({ since, logId, onStop, onLog }: { since: number; logId?: string; onStop?: (() => void) | undefined; onLog?: () => void }): React.JSX.Element {
   const [now, setNow] = useState(Date.now())
+  const [last, setLast] = useState<ClaudeCodeStep | null>(null)
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(t)
   }, [])
+  useEffect(() => {
+    if (!logId) return
+    const latest = (m?: ChatMessage): void => {
+      if (m?.cc?.state !== 'running') return
+      setLast(m.cc.steps.filter((s) => s.kind !== 'image').at(-1) ?? null)
+    }
+    // opened mid-run: the log as it is now, then each update as it comes
+    void window.plotter.chats.get(logId).then((c) => c && latest(withLive(c).messages.at(-1)), () => undefined)
+    return onClaudeProgress((p) => p.chatId === logId && latest(p.message))
+  }, [logId])
+  // a command still running is what it is doing; any other step that long ago means it is thinking again
+  const quiet = now - (last?.at ?? since)
+  const running = last?.kind === 'tool' && /^Run /.test(last.text) && !last.result
+  // (before its first step the timer beside it already says how long)
+  const doing = running || (last && quiet < QUIET_MS) ? last!.text : quiet < QUIET_MS ? 'Starting' : last ? `Thinking ${secondsLabel(quiet)}` : 'Thinking'
   return (
     <div className="thinking coder-working" role="status">
       <span className="thinking-dot" aria-hidden="true" />
       <span className="thinking-time">Building {secondsLabel(Math.max(0, now - since))}</span>
+      <span className="coder-doing" title={doing}>
+        {doing}
+      </span>
+      {onLog && (
+        <button className="link muted coder-log" title="Every step Claude Code has taken so far" onClick={onLog}>
+          Log
+        </button>
+      )}
       {onStop && (
         <button className="link muted coder-stop" onClick={onStop}>
           Stop
@@ -111,6 +142,7 @@ function MessageView({
   handTo = [],
   onStop,
   onLog,
+  logId,
   side,
   role,
   teamFirst,
@@ -130,6 +162,8 @@ function MessageView({
   onStop?: () => void
   /** Claude Code's reply in a Plotter chat: open its log (every step it took). */
   onLog?: (chatId: string) => void
+  /** Claude Code in a Plotter chat: its log chat, where its steps arrive while it works. */
+  logId?: string
   /** In split view: sends this reply to the chat beside (which answers it). */
   side?: SideAction
   /** The role this chat talks as: its own look replaces the plain sprout. */
@@ -198,7 +232,7 @@ function MessageView({
             <b>Claude Code</b>
           </div>
           {m.partial ? (
-            <Working since={m.at} onStop={onStop} />
+            <Working since={m.at} onStop={onStop} {...(logId ? { logId } : {})} {...(logId && onLog ? { onLog: () => onLog(logId) } : {})} />
           ) : (
             <>
               {m.text ? <Markdown text={m.text} streaming={false} /> : null}

@@ -468,6 +468,15 @@ export function setUpReport(before: Prototype, after: Prototype, pieces: { scree
 export function labelFont(e: Pick<ProtoElement, 'kind' | 'label' | 'w' | 'h'>, extra = 0): string {
   const text = e.kind === 'text'
   const cap = Math.max(1.4, Math.min(e.h * (text ? 0.55 : 0.38), text ? 9 : 4.6))
+  const grid = gridOf(e.label)
+  // a board: each cell as big as its share of the box allows
+  if (grid) return `min(${round((e.h * 0.6) / grid.length)}cqh, ${round((e.w * 0.6) / grid[0]!.length)}cqw)`
+  // lines the label breaks itself: as many lines as it has, sized by the longest
+  const lines = e.label.trim().split('\n')
+  if (lines.length > 1) {
+    const longest = Math.max(1, ...lines.map((l) => l.trim().length))
+    return `min(${round(cap)}cqh, ${round((e.h * 0.9) / (lines.length * 1.15))}cqh, ${round((e.w * 0.95) / (longest * 0.6 + 0.8))}cqw)`
+  }
   const words = e.label.trim().split(/\s+/).filter(Boolean)
   const chars = e.label.trim().length + extra
   if (!chars) return `${cap}cqh`
@@ -479,3 +488,14 @@ export function labelFont(e: Pick<ProtoElement, 'kind' | 'label' | 'w' | 'h'>, e
   return sizes.length > 1 ? `max(${sizes.join(', ')})` : sizes[0]!
 }
 const round = (n: number): number => Math.round(n * 100) / 100
+
+/**
+ * A label written as rows (a puzzle board, a calendar): two or more lines with the same number of cells, split by
+ * spaces. It is drawn as a grid of cells, never run together on one line.
+ */
+export function gridOf(label: string): string[][] | null {
+  const rows = label.trim().split('\n').map((l) => l.trim().split(/\s+/).filter(Boolean)).filter((r) => r.length)
+  if (rows.length < 2 || rows.length > 16) return null
+  const cols = rows[0]!.length
+  return cols >= 2 && cols <= 16 && rows.every((r) => r.length === cols) ? rows : null
+}

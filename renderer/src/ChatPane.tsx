@@ -2227,7 +2227,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                 m={m}
                 chatId={chat?.id}
                 handTo={handOffsFor(m, i)}
-                {...(m.speaker === 'claude' && chat?.coder ? { onStop: stopCoder } : {})}
+                {...(m.speaker === 'claude' && chat?.coder ? { onStop: stopCoder, logId: chat.coder.chatId } : {})}
                 onLog={onChatId}
                 typing={!!pending && i === messages.length - 1 && m.role === 'assistant'}
                 {...(pending && i === messages.length - 1 ? { activity, thought } : {})}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyProtoOps, compactPrototype, finishingPass, mockPrompt, newPrototype, normRot, protoSum, screenFacts, setUpReport, labelFont } from './prototype'
+import { applyProtoOps, compactPrototype, finishingPass, mockPrompt, newPrototype, normRot, protoSum, screenFacts, setUpReport, labelFont, gridOf } from './prototype'
 
 /** The prototype's edits, as the AI and the panel make them. */
 
@@ -166,5 +166,18 @@ describe('a label fits its box', () => {
     const f = labelFont({ kind: 'box', label: 'a cat bed', w: 8, h: 8 })
     expect(f).toContain('max(')
     expect(f).toContain('cqw')
+  })
+})
+
+describe('a label written as rows', () => {
+  const board = '🐈 × · ·\n× × · ·\n· · · 🐈\n· · × ×'
+  it('is a grid when every row has the same number of cells', () => {
+    expect(gridOf(board)).toEqual([['🐈', '×', '·', '·'], ['×', '×', '·', '·'], ['·', '·', '·', '🐈'], ['·', '·', '×', '×']])
+    expect(labelFont({ kind: 'box', label: board, w: 80, h: 32 })).toBe('min(4.8cqh, 12cqw)')
+  })
+  it('is plain lines when the rows differ or there is one row', () => {
+    expect(gridOf('☀  🪟  🐈\nAfternoon at the Window')).toBeNull()
+    expect(gridOf('Play now')).toBeNull()
+    expect(labelFont({ kind: 'box', label: 'Nap\nlonger line', w: 80, h: 30 })).toBe('min(4.6cqh, 11.74cqh, 10.27cqw)')
   })
 })

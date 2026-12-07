@@ -213,7 +213,7 @@ const ELEMENT = {
   properties: {
     id: { type: 'string' },
     kind: { type: 'string', enum: ['box', 'text', 'button', 'image', 'player', 'counter', 'bar'] },
-    label: { type: 'string' },
+    label: { type: 'string', description: 'A board or grid: its rows one per line, cells split by spaces (drawn as a grid of cells).' },
     x: { type: 'number' },
     y: { type: 'number' },
     w: { type: 'number' },

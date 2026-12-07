@@ -17646,7 +17646,25 @@ span.ts-open:hover {
   align-items: center;
   gap: 10px;
 }
-.coder-working .coder-stop {
+.coder-working {
+  min-width: 0;
+}
+.coder-working .thinking-time {
+  flex: none;
+}
+/* what it is doing now: one line, cut with an ellipsis, so Log and Stop never move */
+.coder-working .coder-doing {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: var(--type-sm);
+}
+.coder-working .coder-stop,
+.coder-working .coder-log {
+  flex: none;
   font-size: var(--type-sm);
 }
 .coder-msg .msg-actions .coder-log {
@@ -19739,6 +19757,24 @@ span.ts-open:hover {
   max-width: 100%;
   overflow-wrap: normal;
   word-break: keep-all;
+  white-space: pre-line;
+}
+/* a board written as rows: one cell per square, thin lines between them */
+.pt-grid {
+  display: grid;
+  width: calc(100% - 1em);
+  height: calc(100% - 1em);
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.pt-grid > span {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  outline: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  line-height: 1;
 }
 .player.facing-left .pt-shape img {
   transform: scaleX(-1);

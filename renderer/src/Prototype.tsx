@@ -5,7 +5,7 @@ import { ASSET_DRAG, AssetsPanel, crisp } from './AssetLibrary'
 import { FinishPanel } from './FinishPanel'
 import { playAsset, playMusic, playSynth } from './sfx'
 import { DEFAULT_SOUND, GAME_MOMENTS, type Asset, type AssetDraft, type AssetKind, type SoundOn } from '../../shared/assets'
-import { applyProtoOps, finishingPass, labelFont, DEVICE_RATIO, JOBS, normRot, type Job, protoSum, type ProtoVersions, DEVICES, type Device, type ElementKind, type Motion, type ProtoElement, type ProtoOp, type ProtoScreen, type Prototype, type Role, type SetUpResult } from '../../shared/prototype'
+import { applyProtoOps, finishingPass, gridOf, labelFont,DEVICE_RATIO, JOBS, normRot, type Job, protoSum, type ProtoVersions, DEVICES, type Device, type ElementKind, type Motion, type ProtoElement, type ProtoOp, type ProtoScreen, type Prototype, type Role, type SetUpResult } from '../../shared/prototype'
 
 /**
  * A prototype beside the chat: screens that look like they work. Edit: drag, resize and retype elements, add screens,
@@ -118,6 +118,19 @@ function dragTo(el: ProtoElement, how: Handle, from: { x: number; y: number }, t
   return { ...at, x: pct(ncx - w / 2, W), y: pct(ncy - h / 2, H), w: pct(w, W), h: pct(h, H) }
 }
 
+/** A label as drawn: a board written as rows is a grid of cells; any other keeps the lines it was written in. */
+function Label({ label }: { label: string }): React.JSX.Element {
+  const grid = gridOf(label)
+  if (!grid) return <span className="pt-label">{label}</span>
+  return (
+    <span className="pt-grid" style={{ gridTemplateColumns: `repeat(${grid[0]!.length}, 1fr)`, gridTemplateRows: `repeat(${grid.length}, 1fr)` }}>
+      {grid.flat().map((c, i) => (
+        <span key={i}>{c}</span>
+      ))}
+    </span>
+  )
+}
+
 /** One element as drawn, in edit and play alike. value: a counter's number now, or a health bar's level now. */
 function Shape({ e, pal, value, playing, of }: { e: ProtoElement; pal: Prototype['palette']; value?: number; playing: boolean; of?: number }): React.JSX.Element {
   const inner =
@@ -134,7 +147,7 @@ function Shape({ e, pal, value, playing, of }: { e: ProtoElement; pal: Prototype
         </b>
       </span>
     ) : (
-      <span className="pt-label">{e.label}</span>
+      <Label label={e.label} />
     )
   return (
     <span className={`pt-shape k-${e.kind} ${e.image ? 'pic' : ''}`} style={{ ...look(e, pal), fontSize: labelFont(e, e.kind === 'counter' ? 4 : 0) }}>
@@ -171,10 +184,13 @@ function outlinePng(p: Prototype, s: ProtoScreen): string {
     g.strokeStyle = p.palette[4]
     g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1)
     g.fillStyle = role === 'cta' ? '#fff' : p.palette[3]
-    g.font = `${Math.max(10, Math.min(h * 0.45, 40))}px sans-serif`
+    // a label written in lines (a board's rows) is drawn line under line
+    const lines = e.kind === 'player' ? [e.label || 'player'] : e.label.split('\n')
+    const size = Math.max(10, Math.min((h * 0.45) / Math.max(1, lines.length * 0.6), 40))
+    g.font = `${size}px sans-serif`
     g.textAlign = 'center'
     g.textBaseline = 'middle'
-    g.fillText(e.kind === 'player' ? `${e.label || 'player'}` : e.label, x + w / 2, y + h / 2, w - 6)
+    lines.forEach((l, i) => g.fillText(l, x + w / 2, y + h / 2 + (i - (lines.length - 1) / 2) * size * 1.15, w - 6))
     g.restore()
   }
   return c.toDataURL('image/png')
