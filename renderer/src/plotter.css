@@ -19659,6 +19659,117 @@ input.proto-insp-label::placeholder {
   white-space: pre-wrap;
 }
 
+/* Ask card: the questions a reply needs settled, as options to click */
+.ask-card {
+  display: grid;
+  gap: 14px;
+  margin: 12px 0 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--sand);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.ask-q {
+  display: grid;
+  gap: 6px;
+}
+.ask-name {
+  font-size: var(--role-label);
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.ask-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ask-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--sand-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.15s;
+}
+.ask-option:hover:not(:disabled) {
+  background: var(--cream);
+}
+.ask-option:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.ask-option.on {
+  border-color: var(--orange);
+  background: color-mix(in srgb, var(--orange) 10%, var(--surface));
+  font-weight: 600;
+}
+.ask-option:disabled {
+  opacity: 1;
+  color: var(--ink);
+  cursor: default;
+}
+.ask-card.done .ask-option:not(.on) {
+  opacity: 0.55;
+}
+.ask-pick {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--orange);
+  color: #fff;
+  font-size: var(--type-2xs);
+  font-weight: 600;
+}
+.ask-say {
+  display: flex;
+  gap: 8px;
+}
+.ask-say input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 12px;
+  border: 1px solid var(--sand);
+  border-radius: 10px;
+  background: var(--cream);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-sm);
+  text-overflow: ellipsis;
+}
+.ask-say input:focus {
+  outline: none;
+  border-color: var(--orange);
+  background: var(--surface);
+}
+.ask-send {
+  flex: none;
+  padding: 7px 16px;
+  border: none;
+  border-radius: 10px;
+  background: var(--orange);
+  color: #fff;
+  font: inherit;
+  font-size: var(--type-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.ask-send:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ask-said {
+  margin: 0;
+  color: var(--muted);
+  font-style: italic;
+}
+
 /* the rows wrap (for the narrow layout below), and a wrapping row's line is as tall as its content: each piece
    takes the row's full height so the chat and its panels scroll inside it */
 .panes > :is(.pane, .side-stack),

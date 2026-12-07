@@ -1959,7 +1959,10 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     if (ownFolder) return ownFolder
     return folderProject ? ((await api.stack.state(folderProject).catch(() => null))?.folder ?? null) : null
   }, [ownFolder, folderProject])
-  const kitScope = useMemo(() => ({ projectId: chat?.projectId ?? newProject ?? null, chatTitle: chat?.title, chatId: p.chatId, terminalFolder }), [chat?.projectId, chat?.title, newProject, p.chatId, terminalFolder])
+  const sendFromCard = useCallback((text: string) => {
+    if (!pendingRef.current) void sendRef.current(text).catch(() => undefined)
+  }, [])
+  const kitScope = useMemo(() => ({ projectId: chat?.projectId ?? newProject ?? null, chatTitle: chat?.title, chatId: p.chatId, terminalFolder, send: sendFromCard }), [chat?.projectId, chat?.title, newProject, p.chatId, terminalFolder, sendFromCard])
   // the asked-for tools card looks again after each message and when a Claude Code turn ends (it may have asked for one)
   const toolsRev = `${messages.length}:${messages[messages.length - 1]?.cc?.state ?? ''}`
   return (
@@ -2270,6 +2273,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                 teamFirst={!m.speaker || messages[i - 1]?.speaker !== m.speaker}
                 side={m.role === 'assistant' ? sideAction : undefined}
                 {...(retryable && i === messages.length - 1 ? { onRetry: retryLast } : {})}
+                {...(m.role === 'assistant' && m.text.includes('```ask') ? { answer: i === messages.length - 1 ? undefined : messages[i + 1]?.role === 'user' ? messages[i + 1]!.text : null } : {})}
               />
               )
             )}

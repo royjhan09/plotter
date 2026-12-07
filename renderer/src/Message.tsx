@@ -114,7 +114,8 @@ function MessageView({
   side,
   role,
   teamFirst,
-  onRetry
+  onRetry,
+  answer
 }: {
   m: ChatMessage
   typing: boolean
@@ -137,6 +138,8 @@ function MessageView({
   teamFirst?: boolean
   /** The latest reply failed, stopped or was cut off: ask the same message again. */
   onRetry?: () => void
+  /** A reply with an Ask card: undefined while it can be answered, the user's next message once answered, null once the chat moved on. */
+  answer?: string | null
 }): React.JSX.Element {
   if (m.role === 'user')
     return (
@@ -277,7 +280,7 @@ function MessageView({
             <span className="activity-text">{activity}</span>
           </div>
         )}
-        {m.text ? <Markdown text={m.text} streaming={typing} runs={shownRuns(m.toolRuns)} /> : null}
+        {m.text ? <Markdown text={m.text} streaming={typing} runs={shownRuns(m.toolRuns)} answer={answer} /> : null}
         {m.error && m.error !== 'Stopped.' && <ReplyErrorLine error={m.error} />}
         {m.error === 'Stopped.' && <div className="stopped">Stopped</div>}
         {m.partial && !typing && !m.error && <div className="stopped cut">{onRetry ? 'Cut off before it finished (the app closed or lost the reply).' : 'Cut off before it finished (the app closed or lost the reply). Send your message again to get the rest.'}</div>}

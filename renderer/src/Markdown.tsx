@@ -10,6 +10,7 @@ import { liveUi, renderChart, renderMermaid, renderUi } from './visuals'
 import { useTheme } from './theme'
 import { CanvasCard, parseCanvas } from './Canvas'
 import { ToolRuns } from './ToolRunCard'
+import { AskCard } from './AskCard'
 import { Takeaways } from './Takeaways'
 import type { ToolRun } from '../../shared/api'
 import { KitScope } from './kitScope'
@@ -19,7 +20,7 @@ import { runnable } from '../../shared/shellBlock'
 
 /**
  * Replies as rich Markdown: tables, highlighted code, math (KaTeX), coloured callouts (> [!TIP] …), and
- * visual blocks (```chart, ```mermaid, ```ui, ```takeaways). A reply is split into text pieces and visual pieces; each
+ * visual blocks (```chart, ```mermaid, ```ui, ```takeaways, ```ask). A reply is split into text pieces and visual pieces; each
  * visual is drawn as soon as its block is complete, while the rest of the reply is still streaming.
  */
 
@@ -141,7 +142,7 @@ function splitPieces(text: string): Piece[] {
       i = j
       continue
     }
-    const open = /^```[ \t]*(chart|mermaid|ui|takeaways|canvas(?::[\w+#.-]+)?)[ \t]*$/i.exec(lines[i]!.trimEnd())
+    const open = /^```[ \t]*(chart|mermaid|ui|takeaways|ask|canvas(?::[\w+#.-]+)?)[ \t]*$/i.exec(lines[i]!.trimEnd())
     if (!open) {
       buf.push(lines[i]!)
       continue
@@ -169,7 +170,7 @@ function splitPieces(text: string): Piece[] {
 }
 
 const WAIT = (lang: string): string =>
-  lang.startsWith('canvas') ? 'Writing in canvas…' : ({ chart: 'Drawing chart…', mermaid: 'Drawing diagram…', ui: 'Drawing preview…', takeaways: 'Gathering what you could take…' } as Record<string, string>)[lang] ?? 'Drawing…'
+  lang.startsWith('canvas') ? 'Writing in canvas…' : ({ chart: 'Drawing chart…', mermaid: 'Drawing diagram…', ui: 'Drawing preview…', takeaways: 'Gathering what you could take…', ask: 'Writing questions…' } as Record<string, string>)[lang] ?? 'Drawing…'
 
 /** One finished visual. Memoised on its source, so later text arriving does not redraw it. */
 const Visual = memo(function Visual({ lang, src }: { lang: string; src: string }): React.JSX.Element {
@@ -290,14 +291,14 @@ const TextPiece = memo(function TextPiece({ text, live }: { text: string; live: 
   return <div ref={ref} dangerouslySetInnerHTML={{ __html: html }} />
 })
 
-export function Markdown({ text, streaming = false, runs }: { text: string; streaming?: boolean; runs?: ToolRun[] }): React.JSX.Element {
+export function Markdown({ text, streaming = false, runs, answer }: { text: string; streaming?: boolean; runs?: ToolRun[]; answer?: string | null }): React.JSX.Element {
   const pieces = useMemo(() => splitPieces(text), [text])
   const scope = useContext(KitScope)
   return (
     <div className="md">
       {pieces.map((p, i) => {
         const last = i === pieces.length - 1
-        if (p.kind === 'visual') return p.lang === 'ui' ? <UiPiece key={i} src={p.src} done /> : p.lang === 'takeaways' ? <Takeaways key={i} src={p.src} /> : <Visual key={i} lang={p.lang} src={p.src} />
+        if (p.kind === 'visual') return p.lang === 'ui' ? <UiPiece key={i} src={p.src} done /> : p.lang === 'takeaways' ? <Takeaways key={i} src={p.src} /> : p.lang === 'ask' ? <AskCard key={i} src={p.src} answer={answer} /> : <Visual key={i} lang={p.lang} src={p.src} />
         if (p.kind === 'canvas') return <CanvasCard key={i} doc={parseCanvas(p.lang, p.src)} auto={streaming} />
         if (p.kind === 'tools') {
           const list = p.ids.map((id) => runs?.find((r) => r.id === id)).filter((r): r is ToolRun => !!r)

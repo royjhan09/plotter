@@ -9,7 +9,7 @@ import type { ToolRun } from '../../shared/api'
 const load = (): Promise<typeof import('./Markdown')> => import('./Markdown')
 const Real = lazy(() => load().then((m) => ({ default: m.Markdown })))
 
-export function Markdown(p: { text: string; streaming?: boolean; runs?: ToolRun[] }): React.JSX.Element {
+export function Markdown(p: { text: string; streaming?: boolean; runs?: ToolRun[]; answer?: string | null }): React.JSX.Element {
   return (
     <Suspense fallback={<div className="md md-plain">{p.text}</div>}>
       <Real {...p} />
