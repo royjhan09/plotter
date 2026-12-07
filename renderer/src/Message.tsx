@@ -6,7 +6,7 @@ import { badgeFor, sizeLabel } from './attachments'
 import { PictureViewer } from '@private/renderer/ImageViewer'
 import { ClaudeBuddy } from './ClaudeBuddy'
 import { ReplyErrorLine } from './SignInAgain'
-import { tokenCount, usageTitle } from './usage'
+import { dollars, tokenCount, usageTitle } from './usage'
 import { SproutBot } from './SproutBot'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { MenuIcon } from './PlusMenu'
@@ -206,6 +206,11 @@ function MessageView({
                   <button title="Copy Claude Code’s answer" onClick={() => void navigator.clipboard.writeText(m.text)}>
                     Copy
                   </button>
+                )}
+                {m.usage && (
+                  <span className="msg-usage" title={usageTitle(m.usage, 'claude')}>
+                    {m.usage.costUsd !== undefined ? `≈${dollars(m.usage.costUsd)}` : `${tokenCount(m.usage.input + m.usage.output)} tokens`}
+                  </span>
                 )}
                 <HandButtons list={handTo} />
                 {m.log && onLog && (
@@ -412,9 +417,9 @@ export function HandOffCard({ from, onRemove }: { from: HandOff; onRemove?: () =
         <img src={icon} alt="" className="handoff-icon" />
         <span className="handoff-meta">
           <span className="handoff-label">
-            <span className="handoff-from">{from.kind === 'brief' ? 'Project brief from' : from.kind === 'side' ? `Sent by the ${from.sender === 'claude' ? 'Claude Code' : 'ChatGPT'} chat` : 'Reply from'}</span>
-            <b>{from.chat}</b>
-            {visuals > 0 && <span className="handoff-chip">{visuals === 1 ? '1 visual' : `${visuals} visuals`}</span>}
+            <span className="handoff-from">{from.kind === 'brief' ? 'Project brief from' : from.kind === 'side' ? `Sent by the ${from.sender === 'claude' ? 'Claude Code' : 'ChatGPT'} chat` : from.kind === 'chat' ? 'With the chat so far' : 'Reply from'}</span>
+            {from.kind === 'chat' ? <span className="handoff-chip">{from.count === 1 ? '1 message' : `${from.count ?? 0} messages`}</span> : <b>{from.chat}</b>}
+            {visuals > 0 && from.kind !== 'chat' && <span className="handoff-chip">{visuals === 1 ? '1 visual' : `${visuals} visuals`}</span>}
           </span>
           {!open && <span className="handoff-excerpt">{excerpt}</span>}
         </span>

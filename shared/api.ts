@@ -167,10 +167,13 @@ export interface HandOff {
   chat: string
   /** The reply's full text, or the brief (Markdown, visuals included). */
   text: string
-  /** brief: a project brief made from a whole chat (older chats, from the retired Create project). side: sent by the chat beside it. */
-  kind?: 'reply' | 'brief' | 'side'
+  /** brief: a project brief made from a whole chat (older chats, from the retired Create project). side: sent by the chat beside it.
+   *  chat: the Plotter chat Claude Code was called into, what was said there since its last turn (its log shows the user's own words, this folded). */
+  kind?: 'reply' | 'brief' | 'side' | 'chat'
   /** For side: which kind of chat sent it. */
   sender?: ChatKind
+  /** For chat: how many messages it holds. */
+  count?: number
 }
 
 export interface Chat {
@@ -225,6 +228,8 @@ export interface ChatCoder {
   joinedAt: number
   /** It answers the next message (the "Talking to" switch). */
   on?: boolean
+  /** Its effort, shown and set under the message box while it is talked to, and sent with each of its turns. */
+  effort?: string
 }
 
 /** What a team chat is for, and which roles are in it. */

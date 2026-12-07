@@ -2099,6 +2099,42 @@ a.recipe-by:hover {
 .lab-card .recipe-rows {
   margin: 4px 0 8px;
 }
+.toolrun.activity .toolrun-head {
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+/* the runs between two pieces of a reply's text, folded: a chip per kind with its count */
+.activity-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  min-width: 0;
+}
+.activity-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-size: var(--type-sm);
+  font-weight: 600;
+  color: var(--ink);
+}
+.activity-chip svg {
+  flex: none;
+  color: var(--muted);
+}
+.activity-chip.skill svg {
+  color: #3b6fd9;
+}
+.activity-list {
+  border-top: 1px solid var(--sand);
+  padding: 4px 10px;
+}
+.activity-list .toolrun {
+  margin: 6px 0;
+  border: none;
+  background: transparent;
+}
 .toolrun-toggle {
   margin-left: auto;
   font-size: var(--type-xs);
@@ -4127,77 +4163,9 @@ a.recipe-by:hover {
   padding: 6px 8px;
 }
 
-/* ---------- a side's own light/dark (Claude Code chats: dark unless switched) ----------
-   The same palettes as the app's (:root and dark), scoped to one side. */
-.pane.theme-dark {
-  --cream: #2a2a2e;
-  --paper: #1e1e21;
-  --sand: #313136;
-  --sand-strong: #46464d;
-  --ink: #f2f2f3;
-  --muted: #a3a3ab;
-  --orange: #f76707;
-  --orange-soft: #ff8a3d;
-  --orange-tint: #34343a;
-  --leaf: #40c057;
-  --leaf-light: #69db7c;
-  --leaf-tint: #34343a;
-  --bad: #ff6b6b;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 20px rgba(0, 0, 0, 0.35);
-  --shadow-pop: 0 12px 34px rgba(0, 0, 0, 0.55);
-  --surface: #26262a;
-  --bubble: #2f2f34;
-  --focus: #f2f2f3;
-  --placeholder: #77777f;
-  --leaf-text: #69db7c;
-  --code-bg: #0e0e10;
-  --stripe: rgba(255, 255, 255, 0.03);
-  --overlay: rgba(0, 0, 0, 0.6);
-  color-scheme: dark;
-  background: var(--paper);
-  color: var(--ink);
-}
-.pane.theme-dark .scroller,
-.pane.theme-dark .composer-wrap {
-  --focus: #77777f;
-}
-.pane.theme-light {
-  --cream: #f4f4f5;
-  --paper: #ffffff;
-  --sand: #e4e4e7;
-  --sand-strong: #c9c9cf;
-  --ink: #111113;
-  --muted: #5c5c66;
-  --orange: #e8590c;
-  --orange-soft: #f0772f;
-  --orange-tint: #ececef;
-  --leaf: #2f9e44;
-  --leaf-light: #51cf66;
-  --leaf-tint: #ececef;
-  --bad: #d9302c;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 6px 20px rgba(0, 0, 0, 0.07);
-  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.16);
-  --surface: #ffffff;
-  --bubble: #f1f1f3;
-  --focus: #111113;
-  --placeholder: #8a8a94;
-  --leaf-text: #2b8a3e;
-  --code-bg: #18181b;
-  --stripe: rgba(0, 0, 0, 0.025);
-  --overlay: rgba(0, 0, 0, 0.4);
-  color-scheme: light;
-  background: var(--paper);
-  color: var(--ink);
-}
-.pane.theme-light .scroller,
-.pane.theme-light .composer-wrap {
-  --focus: #a1a1aa;
-}
+
 .pane .topbar .theme-btn {
   flex: none;
-}
-.pane.theme-dark .topbar {
-  border-bottom-color: var(--sand);
 }
 
 /* the pencil's "which chat?" menu */
@@ -4261,16 +4229,6 @@ a.recipe-by:hover {
   padding: 0 5px;
   margin-right: 4px;
   opacity: 0.8;
-}
-/* the whole side is the chat area's colour, so no band shows beside the message box */
-.pane.theme-dark {
-  background: var(--paper);
-}
-.pane.theme-dark .topbar {
-  background: var(--paper);
-}
-.pane.theme-light {
-  background: #fff;
 }
 /* dragging a chat out of the panel: the panel stays (so the drag isn't cancelled) but lets it through */
 .sidebar.dragging {
@@ -4612,7 +4570,7 @@ a.recipe-by:hover {
   --cc-accent-soft: rgba(112, 72, 232, 0.35);
   --cc-accent-text: #6741d9;
 }
-.pane.claude.theme-dark {
+[data-theme='dark'] .pane.claude {
   --cc-accent: #a98bff;
   --cc-accent-soft: rgba(169, 139, 255, 0.4);
   --cc-accent-text: #c4b1ff;
@@ -4640,10 +4598,10 @@ a.recipe-by:hover {
 .pane.claude .round-btn:hover:not(:disabled) {
   background: #c0a8ff;
 }
-.pane.claude.theme-light .round-btn {
+[data-theme='light'] .pane.claude .round-btn {
   color: #fff;
 }
-.pane.claude.theme-light .round-btn:hover:not(:disabled) {
+[data-theme='light'] .pane.claude .round-btn:hover:not(:disabled) {
   background: #5f3dc4;
 }
 .pane.claude .round-btn:disabled {
@@ -5190,7 +5148,7 @@ a.recipe-by:hover {
 .msg-actions .send-beside.sent {
   opacity: 0.7;
 }
-.pane.theme-dark .msg-actions .send-beside.claude {
+[data-theme='dark'] .pane.claude .msg-actions .send-beside.claude {
   color: var(--cc-accent-text, #c8b6ff);
 }
 /* under the message box: the arrow toggle */

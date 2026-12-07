@@ -9,7 +9,7 @@ import 'highlight.js/styles/atom-one-dark.css'
 import { liveUi, renderChart, renderMermaid, renderUi } from './visuals'
 import { useTheme } from './theme'
 import { CanvasCard, parseCanvas } from './Canvas'
-import { ToolRunCard } from './ToolRunCard'
+import { ToolRuns } from './ToolRunCard'
 import { Takeaways } from './Takeaways'
 import type { ToolRun } from '../../shared/api'
 import { KitScope } from './kitScope'
@@ -109,12 +109,12 @@ type Piece =
   | { kind: 'text'; text: string }
   | { kind: 'visual'; lang: string; src: string }
   | { kind: 'canvas'; lang: string; src: string }
-  | { kind: 'tool'; id: string }
+  | { kind: 'tools'; ids: string[] }
   | { kind: 'pending'; lang: string; src: string }
 
 /**
  * Splits a reply at top-level ```chart / ```mermaid / ```ui / ```canvas blocks and [[tool:id]] markers
- * (where a Plotter tool ran). An unclosed block at the end is "pending".
+ * (where a Plotter tool ran; markers one after another make one piece). An unclosed block at the end is "pending".
  */
 function splitPieces(text: string): Piece[] {
   const lines = text.split('\n')
@@ -128,7 +128,10 @@ function splitPieces(text: string): Piece[] {
     const tool = /^\[\[tool:([\w-]+)\]\]$/.exec(lines[i]!.trim())
     if (tool) {
       flush()
-      pieces.push({ kind: 'tool', id: tool[1]! })
+      // runs one after another become one piece (they fold into one Activity row)
+      const prev = pieces[pieces.length - 1]
+      if (prev?.kind === 'tools') prev.ids.push(tool[1]!)
+      else pieces.push({ kind: 'tools', ids: [tool[1]!] })
       continue
     }
     // notes at the end of a reply are for Plotter (kit-uses: the kit pieces used; role-wish: a tool the role lacked; lab-idea: an untested idea for the Lab), never shown, even mid-stream
@@ -296,9 +299,9 @@ export function Markdown({ text, streaming = false, runs }: { text: string; stre
         const last = i === pieces.length - 1
         if (p.kind === 'visual') return p.lang === 'ui' ? <UiPiece key={i} src={p.src} done /> : p.lang === 'takeaways' ? <Takeaways key={i} src={p.src} /> : <Visual key={i} lang={p.lang} src={p.src} />
         if (p.kind === 'canvas') return <CanvasCard key={i} doc={parseCanvas(p.lang, p.src)} auto={streaming} />
-        if (p.kind === 'tool') {
-          const run = runs?.find((r) => r.id === p.id)
-          return run ? <ToolRunCard key={i} run={run} /> : null
+        if (p.kind === 'tools') {
+          const list = p.ids.map((id) => runs?.find((r) => r.id === id)).filter((r): r is ToolRun => !!r)
+          return list.length ? <ToolRuns key={i} runs={list} live={streaming && last} /> : null
         }
         if (p.kind === 'pending' && p.lang === 'ui' && streaming) return <UiPiece key={i} src={p.src} done={false} />
         if (p.kind === 'pending')

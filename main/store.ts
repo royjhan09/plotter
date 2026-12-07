@@ -115,10 +115,26 @@ export function listChats(): ChatSummary[] {
 
 export function getChat(id: string): Chat | null {
   try {
-    return JSON.parse(readFileSync(join(chatsDir(), `${safeId(id)}.json`), 'utf8')) as Chat
+    return oldSharedAsks(JSON.parse(readFileSync(join(chatsDir(), `${safeId(id)}.json`), 'utf8')) as Chat)
   } catch {
     return null
   }
+}
+
+/**
+ * Claude Code's log once saved its turns in a chat as the whole prompt it was sent (the chat wrapped in <plotter_chat>):
+ * read now as the user's own last words with the chat folded under them, as new turns are saved.
+ */
+export function oldSharedAsks(chat: Chat): Chat {
+  if (chat.kind !== 'claude' || !chat.parentId || !chat.messages.some((m) => m.role === 'user' && !m.from && m.text.startsWith('<plotter_chat title="'))) return chat
+  const messages = chat.messages.map((m) => {
+    const old = m.role === 'user' && !m.from ? /^<plotter_chat title="([^"]*)">\n([\s\S]*?)\n<\/plotter_chat>/.exec(m.text) : null
+    if (!old) return m
+    const lines = old[2]!.split(/\n\n(?=\[(?:You|Plotter|Workflow mapper)\] )/)
+    const said = [...lines].reverse().find((l) => l.startsWith('[You] '))?.slice(6).trim() ?? ''
+    return { ...m, text: said, from: { kind: 'chat' as const, chat: old[1]!, text: old[2]!, count: lines.length } }
+  })
+  return { ...chat, messages }
 }
 
 /** The chat file's time and size, to tell whether anyone wrote it since (null when there is none). */

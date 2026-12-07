@@ -12,7 +12,7 @@ import { TERMINAL, TerminalIcon, type TerminalAsk } from '@private/renderer/term
 import { Arrow, HandOffCard, Message, sideName, type HandTo, type SideAction } from './Message'
 import { HUE, HueIcon, LOOK, hueStyle } from './hue'
 import { RailIcon, ThemeButton } from './RailIcon'
-import { useClaudeTheme, type Theme } from './theme'
+import type { Theme } from './theme'
 import { ClaudeBuddy, folderName } from './ClaudeBuddy'
 import { SproutBot } from './SproutBot'
 import { MascotScene } from './PageAgent'
@@ -295,7 +295,6 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   useEffect(() => onKind(isClaude ? 'claude' : 'chatgpt'), [isClaude, onKind])
   const cc = chat ? chat.cc : ccNew
   const ccBusy = !!chat && chat.kind === 'claude' && chat.messages.some((m) => m.cc?.state === 'running')
-  const [ccTheme, setCcTheme] = useClaudeTheme()
 
   // A greyed-out guess at the next message (Tab fills it in), asked for when a reply finishes here.
   const [suggestion, setSuggestion] = useState('')
@@ -1333,7 +1332,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       // its log: a Claude Code chat in the folder, nested under this one, where every step of every turn is kept
       const log: Chat = { id: newId(), kind: 'claude', title: `Claude Code · ${base.title}`.slice(0, 80), titled: true, model: 'claude-code', cc: { folder: path, mode: 'edit' }, parentId: base.id, ...(base.projectId ? { projectId: base.projectId } : {}), messages: [], createdAt: now, updatedAt: now }
       await api.chats.save(log)
-      const next: Chat = { ...base, coder: { chatId: log.id, folder: path, joinedAt: now, on: true }, messages: [...base.messages, { id: newId(), role: 'user', text: '', at: now, event: { guest: 'claude', kind: 'joined' } }], updatedAt: now }
+      const next: Chat = { ...base, coder: { chatId: log.id, folder: path, joinedAt: now, on: true, effort: localStorage.getItem(CC_EFFORT_KEY) ?? 'xhigh' }, messages: [...base.messages, { id: newId(), role: 'user', text: '', at: now, event: { guest: 'claude', kind: 'joined' } }], updatedAt: now }
       chatRef.current = next
       setChat(next)
       await api.chats.save(next)
@@ -1895,6 +1894,15 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   }
 
   /** Changes a Claude Code chat's folder or effort (a new folder starts a new Claude Code session there). */
+  const setCoderEffort = (effort: string): void => {
+    const cur = chatRef.current
+    if (!cur?.coder) return
+    localStorage.setItem(CC_EFFORT_KEY, effort)
+    const next = { ...cur, coder: { ...cur.coder, effort } }
+    chatRef.current = next
+    setChat(next)
+    void api.chats.save(next)
+  }
   const setCc = (patch: Partial<ClaudeChatConfig>): void => {
     if (patch.effort) localStorage.setItem(CC_EFFORT_KEY, patch.effort)
     const current = chatRef.current
@@ -1959,7 +1967,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     <KitScope.Provider value={kitScope}>
     <main
       ref={paneRef}
-      className={`main pane ${isClaude ? `claude theme-${ccTheme}` : ''} ${p.split ? 'split' : ''} ${p.focused ? 'focused' : ''} ${p.bubble ? 'bubble' : ''}`}
+      className={`main pane ${isClaude ? 'claude' : ''} ${p.split ? 'split' : ''} ${p.focused ? 'focused' : ''} ${p.bubble ? 'bubble' : ''}`}
       onMouseDown={p.onFocus}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) e.preventDefault()
@@ -2104,7 +2112,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             <TerminalIcon />
           </button>
         )}
-        <ThemeButton theme={isClaude ? ccTheme : p.theme} onChange={isClaude ? setCcTheme : p.setTheme} />
+        <ThemeButton theme={p.theme} onChange={p.setTheme} />
         {p.onClose && (
           <button className="pane-close" title="Close this side" onClick={p.onClose}>
             ×
@@ -2538,6 +2546,9 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           )}
           {isClaude ? (
             <EffortMenu title="Effort" efforts={CLAUDE_EFFORTS} effort={cc?.effort ?? 'xhigh'} setEffort={(effort) => setCc({ effort })} />
+          ) : chat?.coder?.on ? (
+            // talking to Claude Code: its effort, the one its turns are sent with
+            <EffortMenu title="Claude Code’s effort" efforts={CLAUDE_EFFORTS} effort={chat.coder.effort ?? 'xhigh'} setEffort={setCoderEffort} />
           ) : (
             <EffortMenu efforts={p.model?.efforts ?? []} effort={p.effort} setEffort={p.setEffort} />
           )}

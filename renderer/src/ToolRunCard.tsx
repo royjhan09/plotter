@@ -1,8 +1,66 @@
 import { useState } from 'react'
 import type { ToolRun } from '../../shared/api'
+import { activityOf, isSolo } from '../../shared/toolRuns'
 import { Figure } from './Figure'
 import { WorkflowRunCard } from './mapper'
 import { RecipeRunCard } from './Recipe'
+
+const ICON: Partial<Record<ToolRun['kind'], string>> = {
+  // a set of books
+  skill: 'M4 19V5h3v14H4ZM8.5 19V7h3v12h-3ZM13 18.5l2.7-11.6 2.9.7-2.7 11.6-2.9-.7ZM3 21h18',
+  python: 'm8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14',
+  memory: 'M6 4h12v16l-6-4-6 4V4Z',
+  todo: 'M4 7l2 2 4-4M4 17l2 2 4-4M13 8h7M13 18h7',
+  kit: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  market: 'M9 3h6v4a2 2 0 1 1 0 4v4H9v-4a2 2 0 1 0 0-4V3Z'
+}
+const DEFAULT_ICON = 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'
+
+/**
+ * The tool runs between two pieces of a reply's text: when more than one of them is plain activity (skills followed,
+ * code run, notes kept), they fold into one Activity row with a chip per kind and its count, the latest named while
+ * the reply works; a click opens them all. Runs that open something or show pictures keep their own card.
+ */
+export function ToolRuns({ runs, live }: { runs: ToolRun[]; live: boolean }): React.JSX.Element {
+  const [open, setOpen] = useState(false)
+  const act = activityOf(runs, live)
+  if (!act) return <>{runs.map((r) => <ToolRunCard key={r.id} run={r} />)}</>
+  const { quiet, chips } = act
+  let shown = false
+  return (
+    <>
+      {runs.map((r) => {
+        if (isSolo(r)) return <ToolRunCard key={r.id} run={r} />
+        if (shown) return null
+        shown = true
+        return (
+          <div key={r.id} className={`toolrun activity ${open ? 'open' : ''}`}>
+            <button className="toolrun-head" onClick={() => setOpen((o) => !o)} title={open ? 'Hide the steps' : `Show all ${quiet.length} steps`}>
+              <span className="activity-chips">
+                {chips.map(({ kind, label }) => (
+                  <span key={kind} className={`activity-chip ${kind}`}>
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d={ICON[kind] ?? DEFAULT_ICON} />
+                    </svg>
+                    {label}
+                  </span>
+                ))}
+              </span>
+              <span className="toolrun-toggle">{open ? 'Hide' : 'Show'}</span>
+            </button>
+            {open && (
+              <div className="activity-list">
+                {quiet.map((q) => (
+                  <ToolRunCard key={q.id} run={q} />
+                ))}
+              </div>
+            )}
+          </div>
+        )
+      })}
+    </>
+  )
+}
 
 /** A Plotter tool run inside a reply: "Ran Python" (code, output, figures), "Saved to memory", "Searched Gmail"… */
 export function ToolRunCard({ run }: { run: ToolRun }): React.JSX.Element {
