@@ -21,7 +21,7 @@ import { RailIcon } from './RailIcon'
 import { COMPANY, MARKET, Company, Kits, Market, Pixel } from '@private/renderer/pages'
 import { ApprovalPrompt } from '@private/renderer/Approvals'
 import { BROWSER, queueBrowserOpen } from '@private/renderer/browserLink'
-import { TERMINAL, TERMINAL_ASK, askTerminal, type TerminalAsk } from '@private/renderer/terminalLink'
+import { TERMINAL, TERMINAL_ASK, TERMINAL_LEAVE_PAGE, askTerminal, type TerminalAsk } from '@private/renderer/terminalLink'
 import { RolesContext } from './roles'
 import { PAGE_TITLE, RAIL_PANELS, RailPanel, type PagePanel, type PanelGo } from '@private/renderer/RailPanels'
 import icon from '../../assets/sprout.svg'
@@ -434,6 +434,13 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
     }
     window.addEventListener('plotter-open-market', on)
     return () => window.removeEventListener('plotter-open-market', on)
+  })
+  // a page asks for the terminal (a tool's Install): it gives way to the chat it came from, else to the chats, where the panel is
+  useEffect(() => {
+    if (!TERMINAL) return
+    const leave = (): void => (closePages(), backChat && openChat(backChat.id))
+    window.addEventListener(TERMINAL_LEAVE_PAGE, leave)
+    return () => window.removeEventListener(TERMINAL_LEAVE_PAGE, leave)
   })
   // a chat's Recipe card asks to build: the Lab opens at that suggestion with its Build sheet
   const [labFocus, setLabFocus] = useState<{ id: string; n: number } | null>(null)
