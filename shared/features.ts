@@ -55,3 +55,9 @@ export function buildRows(items: BuildItem[], chats: ChatSummary[], here: string
     })
     .sort((a, b) => b.updatedAt - a.updatedAt)
 }
+
+/** A row's second line: where it lives (This chat, or its chat's name unless that is its own name too) and its note. */
+export function rowLine(r: FeatureRow): string {
+  const where = r.here ? 'This chat' : r.chatTitle === r.title ? '' : r.chatTitle
+  return [where, r.note].filter(Boolean).join(' · ')
+}

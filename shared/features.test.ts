@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boardRows, buildRows, workflowRows } from './features'
+import { boardRows, buildRows, rowLine, workflowRows } from './features'
 import type { BuildItem, ChatSummary } from './api'
 import type { WorkflowSummary } from './workflow'
 
@@ -32,5 +32,11 @@ describe('the top bar’s feature menus', () => {
       ['w2', false],
       ['w1', true]
     ])
+  })
+  it('names the chat under a row only when it is not the row’s own name', () => {
+    const row = { kind: 'board' as const, id: 'b', title: 'Test brainstorm', chatTitle: 'Test brainstorm', note: '3 notes', here: false, updatedAt: 1 }
+    expect(rowLine(row)).toBe('3 notes')
+    expect(rowLine({ ...row, title: 'Catnap Rooms', chatTitle: 'Level ideas' })).toBe('Level ideas · 3 notes')
+    expect(rowLine({ ...row, here: true })).toBe('This chat · 3 notes')
   })
 })

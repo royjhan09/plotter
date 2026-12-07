@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ChatSummary, PluginInfo, Project } from '../../shared/api'
-import { boardRows, buildRows, workflowRows, type FeatureKind, type FeatureRow } from '../../shared/features'
+import { boardRows, buildRows, rowLine, workflowRows, type FeatureKind, type FeatureRow } from '../../shared/features'
 import { useFeatures } from './features'
 import { askPane } from './featureOpen'
 import { HUE, HueIcon, LOOK, Tile, hueStyle, type Look } from './hue'
@@ -161,7 +161,7 @@ export function TopBar(p: {
                     <Tile look={k.look} size="sm" />
                     <span className="feature-row-text">
                       <b>{r.title}</b>
-                      <span>{[r.here ? 'This chat' : r.chatTitle, r.note].filter(Boolean).join(' · ')}</span>
+                      <span>{rowLine(r)}</span>
                     </span>
                     {r.here && <i className="feature-here" aria-label="In this chat" />}
                   </button>
