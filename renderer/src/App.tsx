@@ -366,6 +366,9 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
   )
   // the pane the diagram is drawn in (a panel opening keeps one chat: the left pane)
   const diagramSlot = usePaneSlot(split ? (focus === 'right' ? 'right' : 'left') : 'left')
+  // the browser and the terminal: under the right-hand chat's top bar (it stays there while focus moves between two
+  // chats, since moving its pages would load them again)
+  const toolsSlot = usePaneSlot(split ? 'right' : 'left', 'tools')
   const openProject = projectOpen ? projects.find((p) => p.id === projectOpen) : undefined
   // the page on screen (the one in front, as the pages are drawn), for the chat beside it
   const pageOn: PageKind | null = settingsOpen
@@ -1269,22 +1272,25 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
       >
         <ChatPane {...paneProps} chatId={leftId} onChatId={onLeftId} side="left" split={split} focused={!split || focus === 'left'} onFocus={() => setFocus('left')} newChat={leftNew} beside={split ? sideInfo('right') : undefined} incoming={leftIn} projects={projects} onOpenProject={setProjectOpen} onKind={onLeftKind} sendBeside={split ? (from) => setRightIn((prev) => ({ from, attach: true, n: (prev?.n ?? 0) + 1 })) : undefined} />
         {split && rightPane}
-        {/* the browser and the terminal share one column beside the chats, one above the other when both are open
-            (the column stays while either is, so opening the other never reloads the one showing) */}
-        {((BROWSER && browserOpen) || (TERMINAL && terminalOpen)) && (
-          <div className={`side-stack ${BROWSER && browserOpen ? '' : 'terminal-only'}`} style={keptSideWidth(BROWSER && browserOpen ? 'browser' : 'terminal')}>
-            {BROWSER && browserOpen && (
-              <Suspense fallback={<aside className="browser-pane" />}>
-                <BrowserPane onClose={() => setBrowserOpen(false)} />
-              </Suspense>
-            )}
-            {TERMINAL && terminalOpen && (
-              <Suspense fallback={<aside className="terminal-pane" />}>
-                <TerminalPane stacked={BROWSER && browserOpen} onClose={() => setTerminalOpen(false)} />
-              </Suspense>
-            )}
-          </div>
-        )}
+        {/* the browser and the terminal share one column under the chat's top bar, one above the other when both are
+            open (the column stays while either is, so opening the other never reloads the one showing) */}
+        {((BROWSER && browserOpen) || (TERMINAL && terminalOpen)) &&
+          toolsSlot &&
+          createPortal(
+            <div className={`side-stack ${BROWSER && browserOpen ? '' : 'terminal-only'}`} style={keptSideWidth(BROWSER && browserOpen ? 'browser' : 'terminal')}>
+              {BROWSER && browserOpen && (
+                <Suspense fallback={<aside className="browser-pane" />}>
+                  <BrowserPane onClose={() => setBrowserOpen(false)} />
+                </Suspense>
+              )}
+              {TERMINAL && terminalOpen && (
+                <Suspense fallback={<aside className="terminal-pane" />}>
+                  <TerminalPane stacked={BROWSER && browserOpen} onClose={() => setTerminalOpen(false)} />
+                </Suspense>
+              )}
+            </div>,
+            toolsSlot
+          )}
         {dropSide && !dropZones && dropSide !== 'side' && (
           <div className="drop-zones">
             <div className={`drop-zone ${dropSide === 'left' ? 'on' : ''}`}>{split ? 'Open on the left' : 'Open here'}</div>

@@ -3952,14 +3952,42 @@ a.recipe-by:hover {
   }
 }
 /* side by side: each half keeps to its own width */
+/* clipped, not hidden: a hidden overflow can still be scrolled (a field focused, something scrolled into view), and
+   a chat narrower than its content once slid sideways, cut off on the left */
 .pane {
-  overflow: hidden;
+  container: chatpane / inline-size;
+  overflow: clip;
+}
+/* a chat too narrow for its name and all its tools in one row (beside the browser, at its narrowest): the tools
+   wrap onto a row under the name, never cut off at the edge (wider, a top bar with more tools wraps only as it must) */
+.pane .topbar {
+  flex: none;
+  flex-wrap: wrap;
+}
+@container chatpane (max-width: 519px) {
+  .pane .topbar {
+    gap: 4px;
+    justify-content: flex-end;
+  }
+  .pane .topbar .chat-heading {
+    flex: 1 1 calc(100% - 52px);
+  }
+  /* two chats side by side: the × that closes this side stays on the name's row */
+  .pane .topbar:has(> .pane-close) .chat-heading {
+    flex-basis: calc(100% - 90px);
+  }
+  .pane .topbar > .pane-close {
+    order: -1;
+  }
+  .pane .topbar > :is(.pop-anchor, .chat-heading) {
+    order: -2;
+  }
 }
 .pane .topbar > :not(.chat-heading) {
   flex: none;
 }
 .pane .chat-heading {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 40px;
 }
 .panes.split .topbar {
@@ -8831,9 +8859,10 @@ a.recipe-by:hover {
   color: color-mix(in srgb, var(--kind, var(--ink)) 90%, var(--ink));
 }
 
-/* the column beside the chats that holds the browser and the terminal, one above the other when both are open */
+/* the column under the chat's top bar, right of the chat and its panels, that holds the browser and the terminal,
+   one above the other when both are open */
 .side-stack {
-  /* a share of the chats' room (kept by its edge), never squeezing the chat below what can be read */
+  /* a share of the chat's body (kept by its edge), never squeezing the chat below what can be read */
   flex: 0 0 clamp(320px, calc(var(--browser-frac, 0.45) * 100%), calc(100% - 360px));
   display: flex;
   flex-direction: column;
@@ -15469,12 +15498,25 @@ button.todos-group-head {
 }
 
 /* ---------------------------------------------------------------- Decided: what the chat settled, beside it */
-.pane-row {
-  container: panerow / inline-size;
-  position: relative;
+/* under a chat's top bar: the chat with its panels, then the browser and the terminal (their column, drawn into
+   .tools-slot by the app, is laid out as the body's own) */
+.pane-body {
+  container: panebody / inline-size;
   flex: 1 1 auto;
   display: flex;
   flex-wrap: wrap;
+  min-height: 0;
+}
+.tools-slot {
+  display: contents;
+}
+.pane-row {
+  container: panerow / inline-size;
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
   min-height: 0;
 }
 .pane-col {
@@ -20186,7 +20228,9 @@ input.proto-insp-label::placeholder {
 
 /* the rows wrap (for the narrow layout below), and a wrapping row's line is as tall as its content: each piece
    takes the row's full height so the chat and its panels scroll inside it */
-.panes > :is(.pane, .side-stack),
+.panes > .pane,
+.pane-body > .pane-row,
+.pane-body > .tools-slot > .side-stack,
 .pane-row > :is(.pane-col, .pane-slot, .board, .build, .decided) {
   height: 100%;
 }
@@ -20247,12 +20291,12 @@ input.proto-insp-label::placeholder {
     display: none;
   }
 }
-@container panes (max-width: 719px) {
-  .panes:has(> .side-stack) > .pane {
+@container panebody (max-width: 719px) {
+  .pane-body:has(> .tools-slot > .side-stack) > .pane-row {
     flex: 1 0 100%;
     height: 50%;
   }
-  .panes > .side-stack {
+  .pane-body > .tools-slot > .side-stack {
     flex: 1 0 100%;
     height: 50%;
     border-left: 0;

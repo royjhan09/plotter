@@ -20,7 +20,7 @@ const sideKey = (kind: SideKind): string => `plotter.sideShare.${kind}`
 const panelKey = (kind: PanelKind): string => `plotter.panelShare.${kind}`
 /** Each kind's share variable on the shell: the canvas is a grid column, the diagram sits in the chat's slot. */
 const sideVar = (kind: SideKind): string => (kind === 'workflow' ? '--slot-frac' : kind === 'browser' ? '--browser-frac' : kind === 'terminal' ? '--terminal-frac' : '--side-frac')
-/** The browser and the terminal sit in one column beside the chats (App's side-stack), which keeps their share. */
+/** The browser and the terminal sit in one column under the chat's top bar (App's side-stack), which keeps their share. */
 const inStack = (kind: SideKind): boolean => kind === 'browser' || kind === 'terminal'
 
 /** Widths kept in pixels before shares are dropped (they cannot be turned into a share without the window they were set in), and the prototype's share, which now sits in the Build panel. */
@@ -77,12 +77,13 @@ export function SplitHandle({ kind }: { kind: SideKind }): React.JSX.Element {
     const shell = e.currentTarget.closest<HTMLElement>('.shell')
     const panel = e.currentTarget.parentElement
     if (!shell || !panel) return
-    // the browser and terminal column keeps its share on itself, of the chats' room beside it
+    // the browser and terminal column keeps its share on itself, of the chat's body it sits in
     const stack = inStack(kind) ? panel.closest<HTMLElement>('.side-stack') : null
     const holder = stack ?? shell
-    // the room the share is of: the chat's area for the diagram (it sits in the chat's slot); for the canvas, the
-    // chat and the canvas together (the grid's room beside the rail and a docked list)
-    const row = kind === 'workflow' ? panel.closest('.pane-row')?.getBoundingClientRect() : null
+    // the room the share is of: the chat's area for the diagram (it sits in the chat's slot), the chat's body for the
+    // browser and terminal; for the canvas, the chat and the canvas together (the grid's room beside the rail and a
+    // docked list)
+    const row = (kind === 'workflow' ? panel.closest('.pane-row') : stack ? stack.closest('.pane-body') : null)?.getBoundingClientRect() ?? null
     const chat = shell.querySelector('.panes')?.getBoundingClientRect()
     const right = panel.getBoundingClientRect().right
     const room = row ? { left: row.left, width: row.width } : chat ? { left: chat.left, width: right - chat.left } : null

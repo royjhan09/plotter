@@ -2175,6 +2175,9 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       </header>
       )}
 
+      {/* under the top bar: the chat with its panels, and the browser and the terminal beside them (drawn here by the
+          app, in the right-hand chat), so the top bar spans everything a chat has open */}
+      <div className="pane-body">
       <div className={`pane-row ${decidedShown ? 'with-decided' : ''} ${boardShown ? 'with-board' : ''} ${buildShown ? 'with-build' : ''} ${buildShown && buildFull ? 'build-full' : ''}`}>
       <div className="pane-col">
       <div className="scroller" ref={scroller}>
@@ -2654,6 +2657,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           onJump={jumpTo}
         />
       )}
+      </div>
+      {!p.bubble && <div className="tools-slot" ref={(el) => setPaneSlot(p.side, el, 'tools')} />}
       </div>
 
       {voice && (

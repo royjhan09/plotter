@@ -1,22 +1,25 @@
 import { useSyncExternalStore } from 'react'
 
 /**
- * Where a panel that belongs to a chat (the workflow diagram) is drawn: a slot on the right of that chat's pane, under
- * its top bar, so the chat's own header buttons open and close it and it sits like the chat's other panels (the
- * brainstorm board, Decided). Each pane registers its slot; the app draws the panel into it with a portal.
+ * Where something that belongs to a chat is drawn by the app, with a portal, so it sits under that chat's top bar and
+ * the chat's own header buttons open and close it: a panel (the workflow diagram) on the right of the chat's area,
+ * like the brainstorm board and Decided; and tools (the browser and the terminal) on the right of everything the
+ * chat has open. Each pane registers its slots.
  */
-const slots: Record<'left' | 'right', HTMLElement | null> = { left: null, right: null }
+export type SlotKind = 'panel' | 'tools'
+type Side = 'left' | 'right'
+const slots: Record<`${SlotKind}:${Side}`, HTMLElement | null> = { 'panel:left': null, 'panel:right': null, 'tools:left': null, 'tools:right': null }
 const listeners = new Set<() => void>()
 
-export function setPaneSlot(side: 'left' | 'right', el: HTMLElement | null): void {
-  if (slots[side] === el) return
-  slots[side] = el
+export function setPaneSlot(side: Side, el: HTMLElement | null, kind: SlotKind = 'panel'): void {
+  if (slots[`${kind}:${side}`] === el) return
+  slots[`${kind}:${side}`] = el
   for (const l of listeners) l()
 }
 
-export function usePaneSlot(side: 'left' | 'right'): HTMLElement | null {
+export function usePaneSlot(side: Side, kind: SlotKind = 'panel'): HTMLElement | null {
   return useSyncExternalStore(
     (cb) => (listeners.add(cb), () => void listeners.delete(cb)),
-    () => slots[side]
+    () => slots[`${kind}:${side}`]
   )
 }
