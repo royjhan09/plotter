@@ -66,11 +66,24 @@ export interface Sample {
 /** The dev browser mode's page off screen: laid out at the pane's size (in points, within bounds) at full size, as an
  * ordinary browser would, and drawn at its screen's pixels per point (scale), so it is sharp on a scaled screen. */
 export interface MirrorBox { width: number; height: number; scale: number }
+/** The smallest a page is laid out at: as wide as the narrowest phones sites are made for (narrower, they spill out
+ *  sideways), and a short screen's height. */
+const MIRROR_MIN_WIDTH = 360
+const MIRROR_MIN_HEIGHT = 320
 export const mirrorBox = (width: number, height: number, scale: number): MirrorBox => ({
-  width: Math.max(320, Math.min(1600, Math.round(width) || 560)),
-  height: Math.max(320, Math.min(1600, Math.round(height) || 800)),
+  width: Math.max(MIRROR_MIN_WIDTH, Math.min(1600, Math.round(width) || 560)),
+  height: Math.max(MIRROR_MIN_HEIGHT, Math.min(1600, Math.round(height) || 800)),
   scale: Math.max(1, Math.min(3, scale || 1))
 })
+/**
+ * The size a pane asks its page to be laid out at: its own, or, when the pane is narrower or shorter than a page can
+ * be, that size grown evenly until it fits (zoom: how much bigger), so its picture shrinks to fill the pane whole,
+ * never cropped at its right or bottom.
+ */
+export function mirrorLayout(width: number, height: number): { width: number; height: number; zoom: number } {
+  const zoom = width > 0 && height > 0 ? Math.max(1, MIRROR_MIN_WIDTH / width, MIRROR_MIN_HEIGHT / height) : 1
+  return { width: Math.round(width * zoom), height: Math.round(height * zoom), zoom }
+}
 const MIRROR_PICTURE_WIDTH = 1800
 /** The size of its pictures: its pixels, at most MIRROR_PICTURE_WIDTH wide. */
 export function mirrorPicture(b: MirrorBox): { width: number; height: number } {
