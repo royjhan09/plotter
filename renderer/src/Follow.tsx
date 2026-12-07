@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { OVERSEER_IDENTITY, type RoleEntity } from '../../shared/api'
-import { copyOf, crossedOut, firstStep, lastCheck, liveCopy, placeChecked, ruleFor, runPlace, waysOut, wayLabel, YOU, type FollowRun, type MapOffer, type RouteSummary, type ProofRules, type StepCheck, type Workflow, type WorkflowCopy, type WorkflowNode } from '../../shared/workflow'
+import { copyOf, crossedOut, firstStep, lastCheck, liveCopy, placeChecked, ruleFor, runPlace, waysOut, wayLabel, CODER, YOU, type FollowRun, type MapOffer, type RouteSummary, type ProofRules, type StepCheck, type Workflow, type WorkflowCopy, type WorkflowNode } from '../../shared/workflow'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { SproutBot } from './SproutBot'
+import { ClaudeBuddy } from './ClaudeBuddy'
 import { askFollow, stepAiRoles, type FollowAction, type FollowAsk } from './followRun'
 
 /**
@@ -67,6 +68,12 @@ export function StepFaces({ n, roles, size = 18, plotter = true }: { n: Workflow
               You
             </span>
           )
+        if (id === CODER)
+          return (
+            <span key={id} className="step-face" title="Claude Code">
+              <ClaudeBuddy size={size} tile={false} />
+            </span>
+          )
         const r = roles.find((x) => x.id === id)
         return r ? (
           <span key={id} className="step-face" title={r.name}>
@@ -105,6 +112,9 @@ export function NextStep({ wf, run, roles, rules, busy, onAct }: { wf: Workflow;
   const step = detour ? { id: detour.id, label: detour.label, roles: detour.roles, kind: 'step' as const } : node
   const ai = stepAiRoles(step as WorkflowNode | undefined)
   const lead = ai.length ? roles.find((r) => r.id === ai[0]) : undefined
+  // a build step is worked by Claude Code in the chat (not one of the user's roles)
+  const coder = ai[0] === CODER
+  const leadName = coder ? 'Claude Code' : (lead?.name ?? 'Plotter')
   const byHand = !!step && (step.roles?.includes(YOU) || step.kind === 'manual') && !ai.length
   if (!step)
     return (
@@ -151,7 +161,7 @@ export function NextStep({ wf, run, roles, rules, busy, onAct }: { wf: Workflow;
     setWhy(false)
   }
   return (
-    <div className="follow-card" style={lead ? { ['--role' as string]: lead.identity.color } : undefined}>
+    <div className="follow-card" style={coder ? { ['--role' as string]: '#7048e8' } : lead ? { ['--role' as string]: lead.identity.color } : undefined}>
       <div className="follow-head">
         <StepFaces n={step as WorkflowNode} roles={roles} size={24} />
         <span className="follow-step">
@@ -208,7 +218,7 @@ export function NextStep({ wf, run, roles, rules, busy, onAct }: { wf: Workflow;
           </>
         ) : wait === 'stuck' ? (
           <>
-            <button className="follow-chip main" disabled={busy} title={`${lead?.name ?? 'Plotter'} tries again`} onClick={() => onAct({ kind: 'retry' })}>
+            <button className="follow-chip main" disabled={busy} title={`${leadName} tries again`} onClick={() => onAct({ kind: 'retry' })}>
               Try again
             </button>
             <button className="follow-chip" disabled={busy} onClick={() => onAct({ kind: 'good' })}>
@@ -229,7 +239,7 @@ export function NextStep({ wf, run, roles, rules, busy, onAct }: { wf: Workflow;
         ) : (
           <>
             {!byHand && (
-              <button className="btn small primary" disabled={busy} title={`${lead?.name ?? 'Plotter'} does this step`} onClick={() => onAct({ kind: 'do' })}>
+              <button className="btn small primary" disabled={busy} title={`${leadName} does this step`} onClick={() => onAct({ kind: 'do' })}>
                 Do it
               </button>
             )}

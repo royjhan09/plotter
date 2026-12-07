@@ -40,7 +40,7 @@ export interface BuildItem {
 
 export interface ToolRun {
   id: string
-  kind: 'python' | 'memory' | 'connector' | 'market' | 'side' | 'image' | 'kit' | 'skill' | 'page' | 'workflow' | 'todo' | 'prototype' | 'flow' | 'recipe' | 'sample' | 'research'
+  kind: 'python' | 'memory' | 'connector' | 'market' | 'side' | 'image' | 'kit' | 'skill' | 'page' | 'workflow' | 'todo' | 'prototype' | 'flow' | 'recipe' | 'sample' | 'research' | 'plan'
   /** One line, e.g. "Ran Python", "Saved to memory", "Searched Gmail". */
   title: string
   /** Python: the code; connector: the request. */
@@ -52,6 +52,8 @@ export interface ToolRun {
   figures?: string[]
   /** Workflow: the chat's mapper moved from its new, empty workflow to an existing tree (the empty one is gone). */
   switch?: { from: string; to: string }
+  /** A build plan the coding AI proposed: its workflow (one step per line) and the steps' names. */
+  plan?: { workflowId: string; steps: string[] }
 }
 
 /** A chat's playable sample: one page of HTML shown in the Build panel's Screens (main/sample.ts). */
@@ -180,6 +182,13 @@ export interface ChatMessage {
   event?: { guest: 'workflow' | 'claude'; kind: 'joined' | 'left' | 'started' | 'session'; chatId?: string; title?: string }
   /** A Claude Code reply in a Plotter chat: the chat that keeps its steps (its log). */
   log?: { chatId: string }
+  /** A Claude Code reply in a Plotter chat: what it ran and changed, and the pictures it looked at, kept small as proof
+   *  for the Overseer (its whole steps stay in the log). */
+  ranProof?: ClaudeCodeStep[]
+  /** A Claude Code reply that could not finish the step it was given: why, and what would unblock it. */
+  blocked?: string
+  /** A build step's brief Plotter wrote for Claude Code (not the user's words): shown as a line naming the step, the brief on hover. */
+  step?: { n: number; of: number; label: string; again?: boolean }
   /** A Claude Code reply in a Plotter chat with Auto effort: the effort it ran at, and why. */
   effort?: { effort: string; why: string }
   at: number
@@ -1180,6 +1189,8 @@ export interface ClaudeChatConfig {
   projectSeenAt?: number
   /** When the design kit was last sent to this session (sent again only after it changes). */
   kitSeenAt?: number
+  /** When how to build and what was settled in Build were last sent to this session (sent again only after Build changes). */
+  buildSeenAt?: number
   /** For the log of Claude Code in a Plotter chat: the time of the last message of that chat it was given. */
   sharedSeenAt?: number
 }

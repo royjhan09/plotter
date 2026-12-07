@@ -1,13 +1,11 @@
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
+import type { RectSource } from './drawing'
 
 /**
  * Public stand-in for the picture viewer and drawing tools, which live in Plotter's private folder:
  * a plain full-size view (click or Esc closes), no zoom animation and no drawing.
  */
-export const DRAWING = false
-
-export type RectSource = () => DOMRect | null
 
 export function PictureViewer({ src, onClose }: { src: string; from: RectSource; onEdit?: () => void; onClose: () => void }): React.JSX.Element {
   useEffect(() => {

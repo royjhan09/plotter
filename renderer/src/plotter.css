@@ -17767,6 +17767,120 @@ span.ts-open:hover {
   flex: none;
   font-size: var(--type-sm);
 }
+/* ── a build plan Claude Code proposed: its steps, then Start building (or where the build stands) ── */
+.plan-card {
+  margin-top: 10px;
+  border: 1px solid var(--sand);
+  border-radius: 16px;
+  background: var(--paper);
+  overflow: hidden;
+  max-width: 460px;
+}
+.plan-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 6px;
+}
+.plan-head b {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--type-body);
+  font-weight: 600;
+}
+.plan-count {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--type-sm);
+}
+.plan-open {
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--sand);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-sm);
+  cursor: pointer;
+}
+.plan-open:hover {
+  border-color: var(--sand-strong);
+}
+.plan-steps {
+  margin: 0;
+  padding: 2px 12px 8px 34px;
+  font-size: var(--type-sm);
+  line-height: 1.55;
+}
+.plan-steps li::marker {
+  color: var(--muted);
+}
+.plan-steps li.done {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--sand-strong);
+}
+.plan-steps li.now {
+  color: #7048e8;
+  font-weight: 600;
+}
+.plan-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--sand);
+}
+.plan-start {
+  height: 32px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 10px;
+  background: #7048e8;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.plan-start:hover {
+  background: #5f3dc4;
+}
+.plan-state {
+  color: #7048e8;
+  font-size: var(--type-sm);
+  font-weight: 600;
+}
+.plan-state.done {
+  color: var(--leaf);
+}
+.plan-card.replaced {
+  opacity: 0.6;
+}
+.plan-card.replaced .plan-state {
+  color: var(--muted);
+  font-weight: 400;
+}
+/* a step Claude Code could not finish: why, in amber (it counts as a try) */
+.coder-blocked {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #fff4e6;
+  color: #8a4b00;
+  font-size: var(--type-sm);
+}
+.coder-blocked b {
+  margin-right: 4px;
+}
+:root[data-theme='dark'] .coder-blocked {
+  background: #3a2a12;
+  color: #ffc078;
+}
 .coder-msg .msg-actions .coder-log {
   color: var(--muted);
 }
@@ -20612,6 +20726,9 @@ input.proto-insp-label::placeholder {
   background: var(--orange);
   border-color: var(--orange);
   color: #fff;
+}
+.follow-chip.main:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--orange) 86%, #000);
 }
 .follow-chip.quiet {
   border-color: var(--sand);

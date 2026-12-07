@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { useDraft, type DraftBox } from './draft'
 import type { Attachment, EffortLevel, MessageModes, Project, SpeechStatus } from '../../shared/api'
 import { LIBRARY, LibraryPicker } from '@private/renderer/Library'
 import { MenuIcon, PlusMenu } from './PlusMenu'
 import { ACCEPT, badgeFor, sizeLabel, toAttachment } from './attachments'
 import { startRecording, type Recording } from './audio'
-import { DRAWING, PictureViewer, SketchEditor, type RectSource } from '@private/renderer/ImageViewer'
+import { DRAWING, type RectSource } from '@private/renderer/drawing'
+import { PictureViewer, SketchEditor } from './pictures'
 
 const api = window.plotter
 
@@ -280,18 +281,20 @@ export function Composer(p: Props): React.JSX.Element {
         </div>
       )}
       {library && <LibraryPicker onPick={(a) => p.setAttachments((prev) => [...prev, a])} onClose={() => setLibrary(false)} />}
-      {sketching && (
-        <SketchEditor
-          src={blankCanvas()}
-          onClose={() => setSketching(false)}
-          onSave={(data) => {
-            const size = Math.round(((data.length - data.indexOf(',') - 1) * 3) / 4)
-            const n = p.attachments.filter((a) => a.name.startsWith('Sketch')).length
-            p.setAttachments((prev) => [...prev, { id: Math.random().toString(36).slice(2, 10), kind: 'image', name: n ? `Sketch ${n + 1}.png` : 'Sketch.png', mime: 'image/png', size, data }])
-            setSketching(false)
-          }}
-        />
-      )}
+      <Suspense fallback={null}>
+        {sketching && (
+          <SketchEditor
+            src={blankCanvas()}
+            onClose={() => setSketching(false)}
+            onSave={(data) => {
+              const size = Math.round(((data.length - data.indexOf(',') - 1) * 3) / 4)
+              const n = p.attachments.filter((a) => a.name.startsWith('Sketch')).length
+              p.setAttachments((prev) => [...prev, { id: Math.random().toString(36).slice(2, 10), kind: 'image', name: n ? `Sketch ${n + 1}.png` : 'Sketch.png', mime: 'image/png', size, data }])
+              setSketching(false)
+            }}
+          />
+        )}
+      </Suspense>
       {p.topSlot}
       {p.attachments.length > 0 && (
         <div className="attach-row">
@@ -324,32 +327,34 @@ export function Composer(p: Props): React.JSX.Element {
           ))}
         </div>
       )}
-      {viewingAttachment && (
-        <PictureViewer
-          src={viewingAttachment.data}
-          from={viewing!.from}
-          onEdit={
-            DRAWING
-              ? () => {
-                  setEditing(viewingAttachment.id)
-                  setViewing(null)
-                }
-              : undefined
-          }
-          onClose={() => setViewing(null)}
-        />
-      )}
-      {editingAttachment && (
-        <SketchEditor
-          src={editingAttachment.data}
-          onClose={() => setEditing(null)}
-          onSave={(data) => {
-            const size = Math.round(((data.length - data.indexOf(',') - 1) * 3) / 4)
-            p.setAttachments((prev) => prev.map((x) => (x.id === editingAttachment.id ? { ...x, data, mime: 'image/png', size } : x)))
-            setEditing(null)
-          }}
-        />
-      )}
+      <Suspense fallback={null}>
+        {viewingAttachment && (
+          <PictureViewer
+            src={viewingAttachment.data}
+            from={viewing!.from}
+            onEdit={
+              DRAWING
+                ? () => {
+                    setEditing(viewingAttachment.id)
+                    setViewing(null)
+                  }
+                : undefined
+            }
+            onClose={() => setViewing(null)}
+          />
+        )}
+        {editingAttachment && (
+          <SketchEditor
+            src={editingAttachment.data}
+            onClose={() => setEditing(null)}
+            onSave={(data) => {
+              const size = Math.round(((data.length - data.indexOf(',') - 1) * 3) / 4)
+              p.setAttachments((prev) => prev.map((x) => (x.id === editingAttachment.id ? { ...x, data, mime: 'image/png', size } : x)))
+              setEditing(null)
+            }}
+          />
+        )}
+      </Suspense>
 
       <div className="composer-row">
         {p.leadSlot ?? (

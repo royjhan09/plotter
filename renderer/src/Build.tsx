@@ -19,8 +19,8 @@ export const BUILD_ASK = {
   fromResearch: 'Map the flow of this project from the research and the ideas I picked.',
   prototype: (fromFlow: boolean): string => (fromFlow ? 'Make the prototype from the flow.' : 'Map the flow of this project, then make the prototype from it.'),
   update: 'Update the prototype to match the flow.',
-  /** for Claude Code, once the chat has a playable sample: the real thing, not a step back to a prototype */
-  real: 'Build what we made in this chat for real, as a project I can run and publish, starting from the playable sample and what we settled.'
+  /** for Claude Code, once the screens are up to date (or the chat has a playable sample): the real thing, planned first */
+  real: 'Build what we made in this chat for real, as a project I can run and publish, from the map, the screens and what we settled.'
 }
 
 /**
@@ -99,10 +99,11 @@ export function BuildPanel(props: {
     { id: 'prototype', name: 'Screens', tip: 'One screen at a time, to edit or play' }
   ]
 
-  // the next move, offered at the foot of a step that has enough in it
-  // (with a playable sample in the chat, the next move is the real build, never back to a prototype)
+  // the next move, offered at the foot of a step that has enough in it: with a playable sample in the chat, or screens
+  // that match the map, the next move is the real build (Claude Code plans it first), never back to a prototype
+  const realNext = (!!sample && ((step === 'prototype' && showSample) || (step === 'flow' && screens >= 2 && !protoId))) || (!!protoId && gap === 0)
   const offer: { label: string; ask: () => void } | null =
-    sample && ((step === 'prototype' && showSample) || (step === 'flow' && screens >= 2 && !protoId))
+    realNext
       ? props.onBuildReal
         ? { label: 'Build it for real', ask: props.onBuildReal }
         : null

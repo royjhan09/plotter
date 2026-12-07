@@ -102,6 +102,8 @@ export interface StepTip {
 
 /** Who works a step besides people: you yourself, or Plotter's roles (their ids); none means Plotter. */
 export const YOU = 'you'
+/** The coding AI in the chat (Claude Code) as the one who works a step: a step of a build plan. */
+export const CODER = 'claude-code'
 
 export interface WorkflowNode {
   id: string
@@ -830,6 +832,8 @@ export interface ProofMessage {
   attachments?: { kind: string; name: string; data: string }[]
   toolRuns?: { kind: string; title: string; code?: string; output?: string; error?: string; figures?: string[] }[]
   cc?: { steps: { kind: string; text: string; result?: { ok: boolean; out: string } }[] }
+  /** Claude Code's answer in a Plotter chat: its run's proof, kept small (its steps stay in its log). */
+  ranProof?: { kind: string; text: string; result?: { ok: boolean; out: string } }[]
 }
 
 export interface Proof {
@@ -852,7 +856,8 @@ export function proofOf(messages: ProofMessage[]): Proof {
   const lines: string[] = []
   const pictures: string[] = []
   for (const m of messages) {
-    const who = m.role === 'user' ? 'You' : m.speaker || 'Plotter'
+    const who = m.role === 'user' ? 'You' : m.speaker === 'claude' ? 'Claude Code' : m.speaker || 'Plotter'
+    const cc = who === 'Claude Code' ? who : `${who} (Claude Code)`
     for (const a of m.attachments ?? []) {
       lines.push(`${who} attached ${a.kind === 'image' ? 'the picture' : 'the file'} ${a.name}${a.kind === 'image' ? ' (attached below)' : ''}.`)
       if (a.kind === 'image' && a.data.startsWith('data:image/')) pictures.push(a.data)
@@ -865,13 +870,13 @@ export function proofOf(messages: ProofMessage[]): Proof {
       else if (['page', 'prototype', 'flow', 'connector', 'side'].includes(r.kind)) lines.push(`${who}: ${clip(r.title, 120)}${r.error ? ` (failed: ${clip(r.error, 160)})` : ''}`)
       for (const f of r.figures ?? []) if (f.startsWith('data:image/')) pictures.push(f)
     }
-    const steps = m.cc?.steps ?? []
+    const steps = m.cc?.steps ?? m.ranProof ?? []
     for (const st of steps) {
-      if (st.kind === 'tool' && st.result) lines.push(`${who} (Claude Code) ran ${clip(st.text, 120)}: ${st.result.ok ? 'passed' : 'failed'}${st.result.out.trim() ? `, output: ${tail(st.result.out.trim(), 500)}` : ''}`)
+      if (st.kind === 'tool' && st.result) lines.push(`${cc} ran ${clip(st.text, 120)}: ${st.result.ok ? 'passed' : 'failed'}${st.result.out.trim() ? `, output: ${tail(st.result.out.trim(), 500)}` : ''}`)
       if (st.kind === 'image' && st.text.startsWith('data:image/')) pictures.push(st.text)
     }
     const changed = [...new Set(steps.filter((st) => st.kind === 'tool' && /^(Edit|Write) /.test(st.text)).map((st) => st.text.replace(/^(Edit|Write) /, '')))]
-    if (changed.length) lines.push(`${who} (Claude Code) changed ${changed.slice(0, 12).join(', ')}${changed.length > 12 ? ` and ${changed.length - 12} more` : ''}.`)
+    if (changed.length) lines.push(`${cc} changed ${changed.slice(0, 12).join(', ')}${changed.length > 12 ? ` and ${changed.length - 12} more` : ''}.`)
   }
   return { lines: lines.slice(-PROOF_LINES), pictures: pictures.slice(-PROOF_PICTURES) }
 }

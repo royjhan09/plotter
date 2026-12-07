@@ -11,7 +11,8 @@ import { CanvasContext, useWorkflow } from './sidePanes'
 import { PDF_EXPORT, PdfBadge } from '@private/renderer/PdfPreview'
 import type { BrowserAttach } from '@private/renderer/browserLink'
 import { askTerminal } from '@private/renderer/terminalLink'
-import { Arrow, HandOffCard, Message, sideName, type HandTo, type SideAction } from './Message'
+import { Arrow, HandOffCard, Message, sideName, type HandTo, type PlanView, type SideAction } from './Message'
+import { coderExtras, stepBrief } from '../../shared/buildPlan'
 import { ClaudeBuddy, folderName } from './ClaudeBuddy'
 import { SproutBot } from './SproutBot'
 import { MascotScene } from './PageAgent'
@@ -24,7 +25,7 @@ import { guestOfferIn } from '../../shared/workflow'
 import { TAKEAWAYS_ASK, TakeawaysIcon } from './Takeaways'
 import { FOLLOW_EVENT, stepAiRoles, takePendingFollow, useFollowRun, useProofRules, type FollowAction, type FollowAsk } from './followRun'
 import { asSeen } from './Figure'
-import { aiWorked, copyOf as wfCopyOf, crossedOut, liveCopy, moveRun, noteRun, offerStateRun, placeChecked, proofOf, retryRun, ruleFor, runPlace, waysOut, wayLabel, yourWordRun, YOU, type FollowRun } from '../../shared/workflow'
+import { aiWorked, CODER, copyOf as wfCopyOf, crossedOut, liveCopy, moveRun, noteRun, offerStateRun, placeChecked, proofOf, retryRun, ruleFor, runPlace, waysOut, wayLabel, yourWordRun, YOU, type FollowRun, type WorkflowCopy } from '../../shared/workflow'
 import { applyDecided, decidedIn, routeDecided, type DecidedScope, type Decision } from '../../shared/decisions'
 import { DecidedStrip } from './Decided'
 import { applyBoard, boardIn, type Board } from '../../shared/board'
@@ -65,7 +66,8 @@ function withHandOff(m: ChatMessage): string {
  * own (when ChatGPT answers), and, for the mapper, the diagram changes that went with each message. */
 function messageText(m: ChatMessage, guestOn: boolean): string {
   if (m.event?.guest === 'claude') return m.event.kind === 'joined' ? '[Plotter] The user called Claude Code into this chat.' : '[Plotter] The user removed Claude Code from this chat.'
-  if (m.role === 'assistant' && m.speaker === 'claude') return `[Claude Code] ${m.text}`
+  if (m.role === 'assistant' && m.speaker === 'claude') return `[Claude Code] ${m.text}${coderExtras(m)}`
+  if (m.step) return `[Plotter, to Claude Code] ${m.text}`
   const t = m.event
     ? m.event.kind === 'joined'
       ? '[Plotter] The user called Workflow mapper into this chat.'
@@ -86,7 +88,7 @@ function messageText(m: ChatMessage, guestOn: boolean): string {
 
 /** A group message as the members read it: a Claude Code member's turn with the files it changed. */
 function memberView(m: ChatMessage): string {
-  const text = withHandOff(m)
+  const text = m.speaker === 'claude' ? `${m.text}${coderExtras(m)}` : withHandOff(m)
   if (!m.cc) return text
   const changed = [...new Set(m.cc.steps.filter((s) => s.kind === 'tool' && /^(Edit|Write) /.test(s.text)).map((s) => s.text.replace(/^(Edit|Write) /, '')))]
   return `${text}${changed.length ? `\n(Files changed: ${changed.slice(0, 20).join(', ')})` : ''}`
@@ -1349,24 +1351,41 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     return undefined
   }, [chat?.messages])
 
+  /** Claude Code's turn on a step of the build plan being followed (its answer, once in, is checked by the Overseer). */
+  const stepTurn = useRef<string | null>(null)
   /** Claude Code's turn: the message goes in the chat, and Claude Code works on it in its log; its answer comes back here. */
-  const coderTurn = async (text: string): Promise<void> => {
+  // a turn due while Plotter is still answering (a build step starting by itself, a rework) waits for that reply to end:
+  // a reply's words go into the chat's last message, so a turn put after it meanwhile would take them
+  const afterReply = useRef<(() => void)[]>([])
+  useEffect(() => {
+    if (pending || !afterReply.current.length) return
+    const due = afterReply.current
+    afterReply.current = []
+    for (const f of due) f()
+  }, [pending])
+  const coderTurn = async (text: string, step?: ChatMessage['step']): Promise<void> => {
     const cur = chatRef.current
     if (!cur?.coder) return
+    if (pendingRef.current) return void afterReply.current.push(() => void coderTurnRef.current(text, step))
     if (cur.messages.some((m) => m.speaker === 'claude' && m.partial)) return void toast('Claude Code is still working: wait for its answer, or stop it.')
     const now = Date.now()
-    const user: ChatMessage = { id: newId(), role: 'user', text, at: now }
+    const user: ChatMessage = { id: newId(), role: 'user', text, at: now, ...(step ? { step } : {}) }
     const reply: ChatMessage = { id: newId(), role: 'assistant', speaker: 'claude', text: '', at: now + 1, partial: true }
     const next: Chat = { ...cur, messages: [...cur.messages, user, reply], updatedAt: now }
+    if (step) stepTurn.current = reply.id
     chatRef.current = next
     setChat(next)
-    setDraft('')
-    setAttachments([])
+    // a step's turn starts by itself: what the user is typing stays
+    if (!step) {
+      setDraft('')
+      setAttachments([])
+    }
     await api.chats.save(next)
     refreshList()
     try {
       await api.claudeCode.sendShared(next.id, reply.id)
     } catch (e) {
+      if (stepTurn.current === reply.id) stepTurn.current = null
       const c = chatRef.current
       if (!c) return
       const failed: Chat = { ...c, messages: c.messages.map((m) => (m.id === reply.id ? (({ partial: _p, ...r }) => ({ ...r, error: cleanError(e) }))(m) : m)) }
@@ -1375,6 +1394,9 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       void api.chats.save(failed)
     }
   }
+
+  const coderTurnRef = useRef(coderTurn)
+  coderTurnRef.current = coderTurn
 
   // calling Claude Code in: the folder it will build in (the project's, or a new one named after the project or chat)
   const [coderJoin, setCoderJoin] = useState<{ folder: string; isNew: boolean; first?: string } | null>(null)
@@ -1669,6 +1691,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         ? `"${label}" was blocked: ${why}${missing.length ? ` It needs: ${missing.join('; ')}.` : ''} Try once more another way that still meets what done looks like (no stand-in for the real thing); show the run, then call step_finished, or step_blocked if it still cannot be done.`
         : `${by === 'you' ? 'I say' : 'The Overseer says'} "${label}" is not done yet: ${why}${missing.length ? ` Missing: ${missing.join('; ')}.` : ''} Fix it now, show what you changed (run it, show it), then call step_finished.`
     const lead = (step.roles ?? []).find((r) => r !== YOU)
+    if (lead === CODER) return void coderStepRef.current(by === 'blocked' ? `It was blocked: ${why}` : why, missing)
     if (!lead) return void sendRef.current(text).catch(() => undefined)
     setTeamBusy(true)
     stepRound.current = true
@@ -1692,6 +1715,73 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     reworked.current = latest.at
     void reworkRef.current(latest.why, latest.missing ?? [], latest.by === 'you' ? 'you' : latest.blocked ? 'blocked' : 'overseer')
   }, [latest, latestWait, pending, teamBusy])
+  /**
+   * A build plan's step worked by Claude Code: it is given the step (which, of how many, what done looks like, what the
+   * last check found missing), and its answer, once in, is checked by the Overseer at once.
+   */
+  const coderStep = async (why?: string, missing?: string[]): Promise<void> => {
+    const run = fl.runRef.current
+    const wf = fl.wfRef.current
+    const c = run && wf ? wfCopyOf(wf, run.copyId) : undefined
+    if (!run || !c || !chatRef.current?.coder) return
+    const { node, detour, from } = runPlace(run, c)
+    const steps = c.nodes.filter((n) => n.kind === 'step')
+    const on = node ?? from
+    const label = detour?.label ?? node?.label
+    if (!label) return
+    const doneWhen = detour?.doneWhen ?? node?.doneWhen
+    const n = Math.max(1, steps.findIndex((x) => x.id === on?.id) + 1)
+    await coderTurn(stepBrief({ label, n, of: steps.length, ...(doneWhen ? { doneWhen } : {}), ...(why ? { why, missing: missing ?? [] } : {}) }), { n, of: steps.length, label, ...(why ? { again: true } : {}) })
+  }
+  const coderStepRef = useRef(coderStep)
+  coderStepRef.current = coderStep
+  // Claude Code's answer on a step came in: a step it could not finish counts as a try (Blocked); otherwise the Overseer
+  // checks it (a failed or stopped turn waits for Do it again)
+  const stepAnswer = chat?.messages.find((m) => m.id === stepTurn.current && !m.partial)
+  useEffect(() => {
+    if (!stepAnswer) return
+    stepTurn.current = null
+    const cur = chatRef.current
+    const run = fl.runRef.current
+    if (!cur?.follow || !run || stepAnswer.error) return
+    if (stepAnswer.blocked) {
+      void api.workflow.follow(cur.follow.workflowId, { kind: 'judge', runId: run.id, judgement: { verdict: 'not_yet', blocked: true, why: stepAnswer.blocked } }).catch((e) => toast(cleanError(e)))
+      return
+    }
+    void checkRef.current()
+  }, [stepAnswer, fl.runRef])
+  // a build step Claude Code works starts by itself once the run is on it (Start building, or your OK on the step
+  // before): only steps started while this chat is open, each once
+  const opened = useRef(Date.now())
+  const started = useRef(new Set<string>())
+  const onStep = fl.run?.at ? fl.run.steps[fl.run.at] : undefined
+  useEffect(() => {
+    const run = fl.runRef.current
+    const wf = fl.wfRef.current
+    const c = run && wf ? wfCopyOf(wf, run.copyId) : undefined
+    if (!run?.at || !c || !onStep || coderBusy || pending || teamBusy || !chatRef.current?.coder) return
+    if (onStep.state !== 'doing' || onStep.checks?.length || onStep.wait || (onStep.startedAt ?? 0) < opened.current) return
+    const key = `${run.id}:${run.at}`
+    if (started.current.has(key) || (placeChecked(run, c)?.roles ?? []).find((r) => r !== YOU) !== CODER) return
+    started.current.add(key)
+    void coderStepRef.current()
+  }, [onStep, coderBusy, pending, teamBusy, fl.runRef, fl.wfRef])
+  /** Where a build plan's card stands: proposed, being built (its step), built, or replaced by a later plan. */
+  const planView = (m: ChatMessage, i: number): PlanView | undefined => {
+    const id = m.toolRuns?.find((r) => r.kind === 'plan')?.plan?.workflowId
+    if (!id) return undefined
+    const onOpen = (): void => workflow.open(id)
+    if (messages.slice(i + 1).some((x) => x.toolRuns?.some((r) => r.plan?.workflowId === id))) return { state: 'replaced', onOpen }
+    const run = chat?.follow?.workflowId === id ? fl.run : null
+    const c: WorkflowCopy | undefined = run && fl.wf ? wfCopyOf(fl.wf, run.copyId) : undefined
+    if (run && c) {
+      const steps = c.nodes.filter((n) => n.kind === 'step')
+      if (!run.at || run.endedAt) return { state: 'built', onOpen }
+      const { node, from } = runPlace(run, c)
+      return { state: 'building', step: Math.max(1, steps.findIndex((x) => x.id === (node ?? from)?.id) + 1), of: steps.length, onOpen }
+    }
+    return { state: 'proposed', onOpen, ...(chat?.coder ? { onStart: () => void startFollow(id) } : {}) }
+  }
   const runTagged = async (ask?: TeamAlso[]): Promise<void> => {
     if (!p.model) return
     teamStop.current = false
@@ -1868,8 +1958,10 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     const rules = proofRules
     const step = placeChecked(run, c)
     // your word: it passes (and the run moves on), or not yet with what is wrong (sent back to rework)
+    // a build step's next one starts by itself on your OK or a skip: nothing to say to anyone (no reply to race it)
+    const coderLed = (step?.roles ?? []).find((r) => r !== YOU) === CODER
     const yourWord = (ok: boolean, why?: string): void =>
-      void put(yourWordRun(run, c, ok, why, now, rules), { kind: 'yourWord', runId: run.id, ok, ...(why ? { why } : {}) }).then(() => (ok ? say(`"${label}" is good.`) : undefined))
+      void put(yourWordRun(run, c, ok, why, now, rules), { kind: 'yourWord', runId: run.id, ok, ...(why ? { why } : {}) }).then(() => (ok && !coderLed ? say(`"${label}" is good.`) : undefined))
     if (a.kind === 'claim') return step && ruleFor(step, rules).signOff === 'only' ? yourWord(true) : void checkStep(`I think "${label}" is done.`)
     if (a.kind === 'check') return void checkStep(`How is "${label}" going?`, true)
     if (a.kind === 'good') return yourWord(true)
@@ -1885,7 +1977,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       setTimeout(() => paneRef.current?.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus(), 30)
       return
     }
-    if (a.kind === 'do') return say(`Do "${label}".`)
+    if (a.kind === 'do') return coderLed ? void coderStepRef.current() : say(`Do "${label}".`)
     // crossed out (you confirmed it): the map and the run change in main, and the run waits at the fork; no reply needed
     if (a.kind === 'cross')
       return void api.workflow
@@ -1904,7 +1996,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     if (a.kind === 'way' && !way) return
     const state = a.kind === 'skip' ? 'skipped' : 'done'
     void put(moveRun(run, c, { state, ...(way ? { way: way.edge.id } : {}), now }), { kind: 'move', runId: run.id, state, ...(way ? { way: way.edge.id } : {}) }).then(() =>
-      say(state === 'skipped' ? `Skipped "${label}".` : `Going on by "${wayLabel(way!)}".`)
+      coderLed ? undefined : say(state === 'skipped' ? `Skipped "${label}".` : `Going on by "${wayLabel(way!)}".`)
     )
   }
   const ask = useCallback((text: string) => sendRef.current(text), [])
@@ -2231,6 +2323,13 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                     <b>Claude Code</b> {m.event.kind === 'joined' ? 'joined the chat' : 'left the chat'}
                   </span>
                 </div>
+              ) : m.step ? (
+                <div key={m.id} className="chat-event" title={m.text}>
+                  <ClaudeBuddy size={18} />
+                  <span>
+                    <b>Claude Code</b> {m.step.again ? 'back on' : 'on'} step {m.step.n} of {m.step.of} · {m.step.label}
+                  </span>
+                </div>
               ) : m.event ? (
                 <div key={m.id} className="chat-event">
                   {guestFace(18)}
@@ -2269,6 +2368,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                 handTo={handOffsFor(m, i)}
                 {...(m.speaker === 'claude' && chat?.coder ? { onStop: stopCoder, logId: chat.coder.chatId } : {})}
                 {...((m.speaker === 'claude' && chat?.coder) || (isClaude && m.cc) ? { onOpenApp: openApp } : {})}
+                {...(m.speaker === 'claude' && m.toolRuns?.some((r) => r.kind === 'plan') ? { plan: planView(m, i) } : {})}
                 onLog={onChatId}
                 typing={!!pending && i === messages.length - 1 && m.role === 'assistant'}
                 {...(pending && i === messages.length - 1 ? { activity, thought } : {})}

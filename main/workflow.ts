@@ -34,6 +34,7 @@ import {
   judgeRun,
   type Proof,
   type ProofKind,
+  type ProofRule,
   PROOF_KINDS,
   placeChecked,
   retryRun,
@@ -280,16 +281,58 @@ const clipStep = (t: string): string => (t.length <= 80 ? t : `${t.slice(0, 79).
  * A workflow drawn in a line with no model call, from steps already written (a study's build plan, a capability's
  * steps): a start, each step (its whole text and why in its note when the name is cut), and the end.
  */
-export function createLineWorkflow(input: { projectId?: string; chatId?: string; title: string; goal: string; start: string; end: string; steps: { step: string; why?: string }[] }): Workflow {
+/** One step of a straight-line workflow: what it is, and (a build plan's) what done looks like, its proof and who works it. */
+export type LineStep = { step: string; why?: string; doneWhen?: string; proof?: ProofKind; roles?: string[]; rule?: Partial<ProofRule> }
+
+const lineNode = (id: string, b: LineStep): WorkflowNode => ({
+  id,
+  label: clipStep(b.step),
+  kind: 'step',
+  ...(b.why || b.step.length > 80 ? { note: [b.step.length > 80 ? b.step : '', b.why ?? ''].filter(Boolean).join(' · ') } : {}),
+  ...(b.doneWhen ? { doneWhen: b.doneWhen } : {}),
+  ...(b.proof ? { proof: b.proof } : {}),
+  ...(b.roles?.length ? { roles: b.roles } : {}),
+  ...(b.rule ? { rule: b.rule } : {})
+})
+
+export function createLineWorkflow(input: { projectId?: string; chatId?: string; title: string; goal: string; start: string; end: string; steps: LineStep[] }): Workflow {
   const wf = createWorkflow({ ...(input.projectId ? { projectId: input.projectId } : {}), ...(input.chatId ? { chatId: input.chatId } : {}), title: input.title, goal: input.goal })
   const ids = ['s1', ...input.steps.map((_, i) => `s${i + 2}`), `s${input.steps.length + 2}`]
   const nodes: WorkflowEdit[] = [
     { op: 'add', copyId: 'c1', node: { id: ids[0]!, label: clipStep(input.start), kind: 'start' } },
-    ...input.steps.map((b, i): WorkflowEdit => ({ op: 'add', copyId: 'c1', node: { id: ids[i + 1]!, label: clipStep(b.step), kind: 'step', ...(b.why || b.step.length > 80 ? { note: [b.step.length > 80 ? b.step : '', b.why ?? ''].filter(Boolean).join(' · ') } : {}) } })),
+    ...input.steps.map((b, i): WorkflowEdit => ({ op: 'add', copyId: 'c1', node: lineNode(ids[i + 1]!, b) })),
     { op: 'add', copyId: 'c1', node: { id: ids.at(-1)!, label: clipStep(input.end), kind: 'end' } }
   ]
   const links: WorkflowEdit[] = ids.slice(1).map((to, i) => ({ op: 'connect', copyId: 'c1', edge: { id: `e${i + 1}`, from: ids[i]!, to } }))
   return editWorkflow(wf.id, [...nodes, ...links], 'role').workflow
+}
+
+/**
+ * A straight-line workflow's steps said again (a build plan changed before building starts): its steps between start and
+ * end are replaced by these, as one change to undo. The start and the end stay.
+ */
+export function replaceLineSteps(id: string, steps: LineStep[]): Workflow {
+  const wf = getWorkflow(id)
+  const c = wf?.copies[0]
+  if (!wf || !c) throw new Error('That workflow is gone.')
+  const start = c.nodes.find((n) => n.kind === 'start')
+  const end = c.nodes.find((n) => n.kind === 'end')
+  if (!start || !end) throw new Error('That workflow is not a straight line.')
+  const used = new Set(c.nodes.map((n) => n.id))
+  let n = 0
+  const fresh = (): string => {
+    while (used.has(`b${++n}`));
+    used.add(`b${n}`)
+    return `b${n}`
+  }
+  const ids = [start.id, ...steps.map(() => fresh()), end.id]
+  const edits: WorkflowEdit[] = [
+    ...c.nodes.filter((x) => x.kind !== 'start' && x.kind !== 'end').map((x): WorkflowEdit => ({ op: 'remove', copyId: c.id, nodeId: x.id })),
+    ...c.edges.map((e): WorkflowEdit => ({ op: 'disconnect', copyId: c.id, edgeId: e.id })),
+    ...steps.map((b, i): WorkflowEdit => ({ op: 'add', copyId: c.id, node: lineNode(ids[i + 1]!, b) })),
+    ...ids.slice(1).map((to, i): WorkflowEdit => ({ op: 'connect', copyId: c.id, edge: { id: `be${Date.now().toString(36)}${i}`, from: ids[i]!, to } }))
+  ]
+  return editWorkflow(id, edits, 'role').workflow
 }
 
 /**

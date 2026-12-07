@@ -1,10 +1,10 @@
 import { MapperAvatar, PointedChip } from './mapper'
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, Suspense, useEffect, useRef, useState } from 'react'
 import type { ChatKind, ChatMessage, ClaudeCodeStep, HandOff, RoleEntity } from '../../shared/api'
 import { onClaudeProgress, withLive } from './ccLive'
 import { Markdown } from './LazyMarkdown'
 import { badgeFor, sizeLabel } from './attachments'
-import { PictureViewer } from '@private/renderer/ImageViewer'
+import { PictureViewer } from './pictures'
 import { ClaudeBuddy } from './ClaudeBuddy'
 import { ReplyErrorLine } from './SignInAgain'
 import { dollars, tokenCount, usageTitle } from './usage'
@@ -152,6 +152,58 @@ function OpenApp({ onOpen }: { onOpen: () => void }): React.JSX.Element {
   )
 }
 
+/** A build plan's card as the chat shows it: proposed (Start building), being built (which step), or replaced. */
+export interface PlanView {
+  state: 'proposed' | 'building' | 'built' | 'replaced'
+  /** While building: the step being worked, counted from 1, of how many. */
+  step?: number
+  of?: number
+  onStart?: () => void
+  onOpen?: () => void
+}
+
+/**
+ * The plan Claude Code proposed before building: its steps in order, then the one action that fits where it stands
+ * (Start building while it is proposed; once building, which step it is on), and Open for its diagram.
+ */
+function PlanCard({ steps, title, view }: { steps: string[]; title: string; view: PlanView }): React.JSX.Element {
+  const at = view.state === 'building' ? view.step : undefined
+  return (
+    <div className={`plan-card ${view.state}`}>
+      <div className="plan-head">
+        <b>{title}</b>
+        <span className="plan-count">{steps.length} steps</span>
+        {view.onOpen && (
+          <button className="plan-open" title="Its steps as a diagram, beside the chats" onClick={view.onOpen}>
+            Open
+          </button>
+        )}
+      </div>
+      <ol className="plan-steps">
+        {steps.map((s, i) => (
+          <li key={i} className={at !== undefined ? (i + 1 < at ? 'done' : i + 1 === at ? 'now' : '') : view.state === 'built' ? 'done' : ''}>
+            {s}
+          </li>
+        ))}
+      </ol>
+      <div className="plan-foot">
+        {view.state === 'proposed' && view.onStart && (
+          <button className="plan-start" title="Claude Code builds step 1; each step is checked by the Overseer, then you" onClick={view.onStart}>
+            Start building
+          </button>
+        )}
+        {view.state === 'building' && (
+          <span className="plan-state">
+            Building · step {view.step} of {view.of}
+          </span>
+        )}
+        {view.state === 'built' && <span className="plan-state done">Built</span>}
+        {view.state === 'replaced' && <span className="plan-state">Replaced by a newer plan</span>}
+      </div>
+    </div>
+  )
+}
+
 function MessageView({
   m,
   typing,
@@ -167,7 +219,8 @@ function MessageView({
   teamFirst,
   onRetry,
   answer,
-  onOpenApp
+  onOpenApp,
+  plan
 }: {
   m: ChatMessage
   typing: boolean
@@ -196,6 +249,8 @@ function MessageView({
   answer?: string | null
   /** A coding AI's finished reply: open the app it built (its folder run as its kind runs). */
   onOpenApp?: () => void
+  /** Claude Code's reply that proposed a build plan: where the plan stands, and its actions. */
+  plan?: PlanView
 }): React.JSX.Element {
   if (m.role === 'user')
     return (
@@ -258,6 +313,12 @@ function MessageView({
           ) : (
             <>
               {m.text ? <Markdown text={m.text} streaming={false} /> : null}
+              {plan && (m.toolRuns ?? []).filter((r) => r.kind === 'plan' && r.plan).map((r) => <PlanCard key={r.id} steps={r.plan!.steps} title={r.title} view={plan} />)}
+              {m.blocked && (
+                <div className="coder-blocked">
+                  <b>Blocked</b> {m.blocked}
+                </div>
+              )}
               {m.error && m.error !== 'Stopped.' && <ReplyErrorLine error={m.error} />}
               {m.error === 'Stopped.' && <div className="stopped">Stopped</div>}
               <div className="msg-actions">
@@ -443,7 +504,11 @@ function SentPicture({ src, name }: { src: string; name: string }): React.JSX.El
       <button ref={thumb} className="msg-image" aria-label={`View ${name}`} title={name} onClick={() => setOpen(true)}>
         <img src={src} alt={name} />
       </button>
-      {open && <PictureViewer src={src} from={() => thumb.current?.getBoundingClientRect() ?? null} onClose={() => setOpen(false)} />}
+      {open && (
+        <Suspense fallback={null}>
+          <PictureViewer src={src} from={() => thumb.current?.getBoundingClientRect() ?? null} onClose={() => setOpen(false)} />
+        </Suspense>
+      )}
     </>
   )
 }
