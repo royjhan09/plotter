@@ -30,6 +30,7 @@ import type { LibraryPage } from './LibraryTitles'
 import { warmMarkdown } from './LazyMarkdown'
 // the asset library's page loads the first time it opens
 const AssetsPage = lazy(() => import('./AssetsPage').then((m) => ({ default: m.AssetsPage })))
+const ReferencesPage = lazy(() => import('./ReferencesPage').then((m) => ({ default: m.ReferencesPage })))
 const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })))
 const BrowserPane = lazy(() => import('@private/renderer/Browser').then((m) => ({ default: m.BrowserPane })))
 // the terminal panel and xterm.js: loaded the first time it opens
@@ -244,6 +245,8 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
   const [pixelStart, setPixelStart] = useState<{ path: string | null; n: number }>({ path: null, n: 0 })
   // the asset library: everything to build with, opened at a kind when one was picked in the rail's panel
   const [assetsOpen, setAssetsOpen] = useState(false)
+  // every reference a research kept (a page of the Library)
+  const [refsOpen, setRefsOpen] = useState(false)
   const [assetsStart, setAssetsStart] = useState<{ kind: AssetKind | null; n: number }>({ kind: null, n: 0 })
   // the chat beside a page: open or not, the chat it shows, and its "new chat" signal
   const [pageChatOpen, setPageChatOpen] = useState(false)
@@ -298,6 +301,7 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
     setCompanyOpen(false)
     setPixelOpen(false)
     setAssetsOpen(false)
+    setRefsOpen(false)
     setProjectOpen(null)
     setSettingsTab(tab)
     setSettingsOpen(true)
@@ -388,6 +392,7 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
     setCompanyOpen(false)
     setPixelOpen(false)
     setAssetsOpen(false)
+    setRefsOpen(false)
     setProjectOpen(null)
     setPanel(null)
   }
@@ -395,13 +400,14 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
   const feats = useFeatures()
   const lastLibrary = (): LibraryPage => {
     const kept = localStorage.getItem('plotter.library.page')
-    return (kept === 'sprites' && feats.pixel) || kept === 'kits' || kept === 'brands' || kept === 'perf' || kept === 'parts' || kept === 'studies' ? kept : 'assets'
+    return (kept === 'sprites' && feats.pixel) || kept === 'kits' || kept === 'brands' || kept === 'perf' || kept === 'parts' || kept === 'studies' || kept === 'refs' ? kept : 'assets'
   }
   const openLibrary = (page: LibraryPage): void => {
     closePages()
     localStorage.setItem('plotter.library.page', page)
     if (page === 'assets') (setAssetsStart((x) => ({ kind: null, n: x.n + 1 })), setAssetsOpen(true))
     else if (page === 'sprites') (setPixelStart((x) => ({ path: null, n: x.n + 1 })), setPixelOpen(true))
+    else if (page === 'refs') setRefsOpen(true)
     else (setKitsStart({ view: page }), setKitsOpen(true))
   }
   // where an item in a rail panel leads: its page, opened at that item
@@ -413,6 +419,7 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
     lab: () => (setPanel(null), openSettings('lab')),
     pixel: (path) => (closePages(), setPixelStart((s) => ({ path: path ?? null, n: s.n + 1 })), setPixelOpen(true)),
     assets: (kind) => (closePages(), setAssetsStart((s) => ({ kind: kind ?? null, n: s.n + 1 })), setAssetsOpen(true)),
+    refs: () => (closePages(), setRefsOpen(true)),
     role: (id) => (closePages(), setRoleStart(id ?? null), setCompanyTab('company'), setCompanyOpen(true)),
     kits: (open) => (closePages(), setKitsStart(open), setKitsOpen(true)),
     settings: (tab) => (setPanel(null), openSettings(tab))
@@ -494,6 +501,7 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
     setCompanyOpen(false)
     setPixelOpen(false)
     setAssetsOpen(false)
+    setRefsOpen(false)
     setProjectOpen(null)
     if (where === 'right') setSplit(true)
     const other = where === 'left' ? rightId : leftId
@@ -513,6 +521,7 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
     setCompanyOpen(false)
     setPixelOpen(false)
     setAssetsOpen(false)
+    setRefsOpen(false)
     setProjectOpen(null)
     setSideNew(side, 'chatgpt')
     setSideId(side, null)
@@ -526,6 +535,7 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
     setCompanyOpen(false)
     setPixelOpen(false)
     setAssetsOpen(false)
+    setRefsOpen(false)
     setProjectOpen(null)
     const where: 'left' | 'right' = beside ? (side === 'left' ? 'right' : 'left') : side
     if (where === 'right') setSplit(true)
@@ -598,6 +608,7 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
     setCompanyOpen(false)
     setPixelOpen(false)
     setAssetsOpen(false)
+    setRefsOpen(false)
     setProjectOpen(p.id)
   }
   /** A new team chat (roles working on one purpose together), on the focused side, its purpose typed in. */
@@ -609,6 +620,7 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
     setCompanyOpen(false)
     setPixelOpen(false)
     setAssetsOpen(false)
+    setRefsOpen(false)
     setSideNew(side, 'chatgpt', team.purpose, undefined, undefined, team)
     setSideId(side, null)
   }
@@ -621,6 +633,7 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
     setCompanyOpen(false)
     setPixelOpen(false)
     setAssetsOpen(false)
+    setRefsOpen(false)
     // a Claude Code role works in a Claude Code chat (in a project folder); the others in a ChatGPT chat
     const engine = roles.find((r) => r.id === roleId)?.engine === 'claude' && CLAUDE_CODE ? 'claude' : 'chatgpt'
     setSideNew(side, engine, seed, projectId, roleId)
@@ -635,6 +648,7 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
     setCompanyOpen(false)
     setPixelOpen(false)
     setAssetsOpen(false)
+    setRefsOpen(false)
     setSideNew(side, kind, seed, projectId)
     setSideId(side, null)
   }
@@ -728,6 +742,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
     setCompanyOpen(false)
     setPixelOpen(false)
     setAssetsOpen(false)
+    setRefsOpen(false)
     if (where === 'right') setSplit(true)
     setProjectOpen(null)
     setSideNew(where, kind)
@@ -761,7 +776,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
   // panel beside it (a diagram, a document), or two chats side by side. Dropped on a side, it replaces what is there.
   // A page is never beside anything: while one is open, the panel waits until the chats are back.
   type DropKey = 'left' | 'right' | 'side'
-  const pageOpen = settingsOpen || marketOpen || kitsOpen || companyOpen || pixelOpen || assetsOpen || !!openProject
+  const pageOpen = settingsOpen || marketOpen || kitsOpen || companyOpen || pixelOpen || assetsOpen || refsOpen || !!openProject
   // a plugin screen shows beside its own chat only
   const screenOn = !!pluginScreen && !workflow && !pageOpen && (!pluginScreen.chatId || pluginScreen.chatId === leftId)
   const [dropZones, setDropZones] = useState<{ key: DropKey; x1: number; x2: number; label: string }[] | null>(null)
@@ -898,6 +913,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
                 setCompanyOpen(false)
                 setPixelOpen(false)
                 setAssetsOpen(false)
+                setRefsOpen(false)
                 setMarketOpen(!marketOpen)
               }}
             >
@@ -918,6 +934,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
                 setPanel(null)
                 setPixelOpen(false)
                 setAssetsOpen(false)
+                setRefsOpen(false)
                 setCompanyTab('companies')
                 setCompanyOpen(!companyOpen)
               }}
@@ -926,11 +943,11 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
             </button>
           )}
           <button
-            className={`rail-btn ${assetsOpen || pixelOpen || kitsOpen ? 'on' : ''}`}
+            className={`rail-btn ${assetsOpen || refsOpen || pixelOpen || kitsOpen ? 'on' : ''}`}
             onMouseEnter={() => hoverIn('library')}
             onMouseLeave={hoverOut}
             title="Library: assets, sprites, design kits, brands, parts and studies, what you build with"
-            onClick={() => (assetsOpen || pixelOpen || kitsOpen ? closePages() : openLibrary(lastLibrary()))}
+            onClick={() => (assetsOpen || refsOpen || pixelOpen || kitsOpen ? closePages() : openLibrary(lastLibrary()))}
           >
             <RailIcon name="library" />
           </button>
@@ -1059,6 +1076,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
                 setCompanyOpen(false)
                 setPixelOpen(false)
                 setAssetsOpen(false)
+                setRefsOpen(false)
                 setProjectOpen(id)
                 if (!pinned) setPanel(null)
               }}
@@ -1137,6 +1155,11 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
       {pixelOpen && !settingsOpen && !marketOpen && !kitsOpen && !companyOpen && !openProject && (
         <Suspense fallback={<div className="page-loading" />}>
           <Pixel key={pixelStart.n} {...(pixelStart.n ? { start: pixelStart.path } : {})} onClose={() => setPixelOpen(false)} onLibrary={openLibrary} />
+        </Suspense>
+      )}
+      {refsOpen && !settingsOpen && !marketOpen && !kitsOpen && !companyOpen && !pixelOpen && !assetsOpen && !openProject && (
+        <Suspense fallback={<div className="page-loading" />}>
+          <ReferencesPage onLibrary={openLibrary} />
         </Suspense>
       )}
       {assetsOpen && !settingsOpen && !marketOpen && !kitsOpen && !companyOpen && !pixelOpen && !openProject && (
@@ -1237,7 +1260,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
 
       <div
         className={`panes ${split ? 'split' : ''}`}
-        hidden={settingsOpen || marketOpen || kitsOpen || companyOpen || pixelOpen || assetsOpen || !!openProject}
+        hidden={settingsOpen || marketOpen || kitsOpen || companyOpen || pixelOpen || assetsOpen || refsOpen || !!openProject}
         onDragOver={onPanesDragOver}
         onDragLeave={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropSide(null)

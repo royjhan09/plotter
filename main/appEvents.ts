@@ -41,6 +41,9 @@ export const todosChanged = (): void => emitter('todos:changed', {})
 /** A prototype changed; fromFlow when it only followed a hand edit on its flow (the panel stays on the flow then). */
 export const prototypeChanged = (id: string, fromFlow?: boolean): void => emitter('prototype:changed', { id, ...(fromFlow ? { fromFlow: true } : {}) })
 
+/** A chat's research changed (a reference kept, a section written, an idea picked). */
+export const researchChanged = (id: string, chatId: string): void => emitter('research:changed', { id, chatId })
+
 /** A chat's playable sample was made or replaced. */
 export const sampleChanged = (chatId: string): void => emitter('sample:changed', { chatId })
 

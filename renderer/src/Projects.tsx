@@ -14,7 +14,7 @@ import { addTyped, DecidedAdd, DecidedGroups } from './Decided'
 import type { Decision } from '../../shared/decisions'
 import type { WorkflowSummary } from '../../shared/workflow'
 import type { BuildItem } from '../../shared/api'
-import { FlowIcon, PrototypeIcon } from './Build'
+import { FlowIcon, PrototypeIcon, ResearchIcon } from './Build'
 import { HueTab, LOOK, Tile, type Look } from './hue'
 
 const api = window.plotter
@@ -597,13 +597,14 @@ function BuildList({ projectId, chats, onOpen, onBuild }: { projectId: string; c
     load()
     const offFlow = api.flow.onChanged(load)
     const offProto = api.prototype.onChanged(load)
-    return () => (offFlow(), offProto())
+    const offResearch = api.research.onChanged(load)
+    return () => (offFlow(), offProto(), offResearch())
   }, [projectId])
   return (
     <>
       <div className="project-section-head">
         <h3>
-          Flows and prototypes {!!items?.length && <span className="co-count">{items.length}</span>}
+          Research, flows and prototypes {!!items?.length && <span className="co-count">{items.length}</span>}
         </h3>
         {onBuild && (
           <div className="project-new">
@@ -622,12 +623,12 @@ function BuildList({ projectId, chats, onOpen, onBuild }: { projectId: string; c
             return (
               <div key={i.id} className="project-chat" onClick={() => i.chatId && onOpen(i)} title={chat ? `Opens in “${chat.title}”` : undefined}>
                 <span className={`build-row-icon k-${i.kind}`} aria-hidden="true">
-                  {i.kind === 'flow' ? <FlowIcon size={14} /> : <PrototypeIcon size={14} />}
+                  {i.kind === 'research' ? <ResearchIcon size={14} /> : i.kind === 'flow' ? <FlowIcon size={14} /> : <PrototypeIcon size={14} />}
                 </span>
                 <span className="project-chat-title">
                   {i.title}
                   <small className="build-row-meta">
-                    {i.kind === 'flow' ? 'Flow' : 'Prototype'} · {i.screens} screen{i.screens === 1 ? '' : 's'}
+                    {i.kind === 'research' ? `Research · ${i.screens} reference${i.screens === 1 ? '' : 's'}` : `${i.kind === 'flow' ? 'Flow' : 'Prototype'} · ${i.screens} screen${i.screens === 1 ? '' : 's'}`}
                     {chat ? ` · ${chat.title}` : ''}
                   </small>
                 </span>

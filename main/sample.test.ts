@@ -10,6 +10,7 @@ vi.mock('./appEvents', () => ({ sampleChanged: (chatId: string) => events.push(c
 vi.mock('./build', () => ({ joinProject: () => undefined }))
 const { getSample, saveSample, sampleFile, sampleTools, SAMPLE_MAX } = await import('./sample')
 
+const signal = new AbortController().signal
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
 describe("a chat's playable sample", () => {
@@ -32,9 +33,9 @@ describe("a chat's playable sample", () => {
 
   it('saves and reads through its tools, with a card that opens it', async () => {
     const [save, read] = sampleTools('c3')
-    const r = await save!.run({ title: 'Box Cat', html: '<main>cat</main>' })
+    const r = await save!.run({ title: 'Box Cat', html: '<main>cat</main>' }, signal)
     expect(r.run).toMatchObject({ kind: 'sample', title: 'Sample: Box Cat', code: 'c3' })
-    expect(JSON.parse((await read!.run({})).output)).toEqual({ title: 'Box Cat', html: '<main>cat</main>' })
-    expect(JSON.parse((await sampleTools('none')[1]!.run({})).output)).toHaveProperty('error')
+    expect(JSON.parse((await read!.run({}, signal)).output)).toEqual({ title: 'Box Cat', html: '<main>cat</main>' })
+    expect(JSON.parse((await sampleTools('none')[1]!.run({}, signal)).output)).toHaveProperty('error')
   })
 })

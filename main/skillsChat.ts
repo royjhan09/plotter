@@ -4,6 +4,7 @@ import { enabledSkills, getSkill, listSkills, readSkillFile, recordSkillUse } fr
 import { SKILL_PICK, SKILL_SAVE, runSkillPick, runSkillSave } from '@private/main/skillSave'
 import { IDEA_BUILT, IDEA_SAVE, MARKET_ADD, ROLE_SAVE, runIdeaBuilt, runIdeaSave, runMarketAdd, whatTheUserHas } from '@private/main/ideaTools'
 import { makeRole } from './pageChat'
+import { researchBrief, researchTools } from './research'
 import { listPlugins, savePlugin } from '@private/main/plugins'
 import { listRoles } from '@private/main/roles'
 import { listMarket } from '@private/main/market'
@@ -76,8 +77,9 @@ function studyTools(): LocalTool[] {
  * role_save; a tool: market_add; a plugin: all three and save_plugin), and idea_mark_built. A plugin with a screen
  * and a project change are built by Claude Code, which has them on its bridge.
  */
-export function buildTools(becomes: IdeaBecomes, chatId: string): LocalTool[] {
-  const roleSave: LocalTool = {
+/** Makes a role from its name and purpose (a suggestion built, or a role a research's team needs). */
+function roleSaveTool(): LocalTool {
+  return {
     name: ROLE_SAVE.name,
     description: ROLE_SAVE.description,
     parameters: ROLE_SAVE.parameters,
@@ -91,6 +93,10 @@ export function buildTools(becomes: IdeaBecomes, chatId: string): LocalTool[] {
       }
     }
   }
+}
+
+export function buildTools(becomes: IdeaBecomes, chatId: string): LocalTool[] {
+  const roleSave = roleSaveTool()
   const skill = knowHowTool(SKILL_SAVE, runSkillSave, chatId, 'Saving the skill…')
   const tool = knowHowTool(MARKET_ADD, runMarketAdd, chatId, 'Adding a tool to the Market…')
   const workflow = knowHowTool(WORKFLOW_SAVE, runWorkflowSave, chatId, 'Saving the workflow…')
@@ -217,6 +223,14 @@ export function skillSetup(only?: string[], skip: string[] = [], kit?: { project
 
 What the user has now:
 ${whatTheUserHas()}`
+        }
+        // research before building: keeping references and writing the board, with the chat's research and the user's
+        // roles handed over now (no reading round)
+        if (s.name === 'research-product' && chatId) {
+          // the team it proposes is made only on the user's yes: a role, and the skills it needs (skill_save for_role)
+          addTools.push(...researchTools(chatId), roleSaveTool(), knowHowTool(SKILL_SAVE, runSkillSave, chatId, 'Saving the skill…'))
+          const roles = listRoles().filter((r) => !r.builtin).map((r) => r.name).slice(0, 30)
+          extra = `${researchBrief(chatId)}\n\nTheir roles: ${roles.length ? roles.join(', ') : 'none yet'}.`
         }
         // a study method: the folder scan, the save that ends the reply, and the parts library for its plan (handed over now)
         if (s.name.startsWith('study-')) {

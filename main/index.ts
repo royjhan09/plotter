@@ -49,6 +49,8 @@ import { dismissAsk, findTools, forgetFoundTool, foundTools, gameTools, keepFoun
 import { createPrototype, getPrototype, paintScreen, setUpPrototype, prototypesOf, prototypeVersions, renameVersion as renameProtoVersion, restoreVersion as restoreProtoVersion, savePrototype, saveVersion as saveProtoVersion } from './prototype'
 import type { Device, Prototype } from '../shared/prototype'
 import { getSample } from './sample'
+import { allReferences, pickResearchIdea, removeReference, researchOf, researchStill } from './research'
+import type { IdeaPick } from '../shared/research'
 import type { Flow } from '../shared/flow'
 import type { AssetDraft, AssetKind } from '../shared/assets'
 import { flowsOf, flowVersions, getFlow, renameFlowVersion, restoreFlowVersion, saveFlow, saveFlowVersion } from './flow'
@@ -338,6 +340,12 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'company:unlink': (id: string) => unlinkRoles(String(id)),
   // prototypes beside a chat: screens that look like they work (painted on request with the user's image key)
   'sample:get': (chatId: string) => getSample(String(chatId ?? '')),
+  // research before building: the first step of a chat's Build panel, and the References page
+  'research:forChat': (chatId: string) => researchOf(String(chatId ?? '')),
+  'research:pick': (id: string, ideaId: string, pick: IdeaPick) => (['take', 'maybe', 'skip'].includes(pick) ? pickResearchIdea(String(id ?? ''), String(ideaId ?? ''), pick) : null),
+  'research:still': (name: string) => researchStill(String(name ?? '')),
+  'research:refs': () => allReferences(),
+  'research:removeRef': (id: string, refId: string) => removeReference(String(id ?? ''), String(refId ?? '')),
   'prototype:list': (chatId: string) => prototypesOf(String(chatId ?? '')),
   'prototype:get': (id: string) => getPrototype(String(id ?? '')),
   'prototype:save': (p: Prototype) => savePrototype({ ...p, updatedAt: Date.now() }),

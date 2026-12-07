@@ -1,6 +1,7 @@
 import type { DecidedItem, Decision } from './decisions'
 import type { Board } from './board'
 import type { Device, Prototype, ProtoVersions, SetUpResult } from './prototype'
+import type { IdeaPick, Reference, Research } from './research'
 import type { Flow, FlowVersions } from './flow'
 import type { Asset, AssetDraft, AssetKind, MakeStatus, SoundOn } from './assets'
 /** What the window and the main process say to each other. */
@@ -26,9 +27,9 @@ export interface Attachment {
 }
 
 /** Something Plotter did with one of its own tools while answering (shown in the reply as a card). */
-/** A flow or a prototype a chat made, as a project lists it. */
+/** A research, a flow or a prototype a chat made, as a project lists it (screens: a research's references). */
 export interface BuildItem {
-  kind: 'flow' | 'prototype'
+  kind: 'research' | 'flow' | 'prototype'
   id: string
   title: string
   chatId?: string
@@ -39,7 +40,7 @@ export interface BuildItem {
 
 export interface ToolRun {
   id: string
-  kind: 'python' | 'memory' | 'connector' | 'market' | 'side' | 'image' | 'kit' | 'skill' | 'page' | 'workflow' | 'todo' | 'prototype' | 'flow' | 'recipe' | 'sample'
+  kind: 'python' | 'memory' | 'connector' | 'market' | 'side' | 'image' | 'kit' | 'skill' | 'page' | 'workflow' | 'todo' | 'prototype' | 'flow' | 'recipe' | 'sample' | 'research'
   /** One line, e.g. "Ran Python", "Saved to memory", "Searched Gmail". */
   title: string
   /** Python: the code; connector: the request. */
@@ -1926,6 +1927,17 @@ export interface PlotterApi {
     save: (todo: Partial<Todo> & { title?: string }) => Promise<Todo>
     remove: (id: string) => Promise<void>
     onChanged: (listener: () => void) => () => void
+  }
+  /** Research before building (shared/research.ts): the first step of a chat's Build panel. */
+  research: {
+    forChat: (chatId: string) => Promise<Research | null>
+    pick: (id: string, ideaId: string, pick: IdeaPick) => Promise<Research | null>
+    /** A kept frame as a data URL. */
+    still: (name: string) => Promise<string | null>
+    /** Every kept reference, newest first. */
+    refs: () => Promise<{ ref: Reference; researchId: string; research: string; chatId: string }[]>
+    removeRef: (id: string, refId: string) => Promise<Research | null>
+    onChanged: (listener: (e: { id: string; chatId: string }) => void) => () => void
   }
   /** A chat's playable sample (one page), shown in the Build panel's Prototype step. */
   sample: {

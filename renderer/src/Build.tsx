@@ -4,17 +4,21 @@ import { gapSize, protoGap, type Flow } from '../../shared/flow'
 import type { Prototype } from '../../shared/prototype'
 import type { ProtoFocus } from './Prototype'
 import type { Sample } from '../../shared/api'
+import type { Research } from '../../shared/research'
 
 const FlowPanel = lazy(() => import('./Flow').then((m) => ({ default: m.FlowPanel })))
 const PrototypePanel = lazy(() => import('./Prototype').then((m) => ({ default: m.PrototypePanel })))
 const SamplePanel = lazy(() => import('./Sample').then((m) => ({ default: m.SamplePanel })))
+const ResearchPanel = lazy(() => import('./Research').then((m) => ({ default: m.ResearchPanel })))
 
 const api = window.plotter
-export type BuildStep = 'flow' | 'prototype'
+export type BuildStep = 'research' | 'flow' | 'prototype'
 
 /** What each step asks Plotter for when the user presses it (sent as their message, so the chat shows it). */
 export const BUILD_ASK = {
+  research: 'Research this before we build: references, why it works, ideas to make it ours, and what it takes to make.',
   flow: (fromBoard: boolean): string => (fromBoard ? 'Map the flow of this project from the brainstorm.' : 'Map the flow of this project from what we discussed.'),
+  fromResearch: 'Map the flow of this project from the research and the ideas I picked.',
   prototype: (fromFlow: boolean): string => (fromFlow ? 'Make the prototype from the flow.' : 'Map the flow of this project, then make the prototype from it.'),
   update: 'Update the prototype to match the flow.',
   /** for Claude Code, once the chat has a playable sample: the real thing, not a step back to a prototype */
@@ -22,7 +26,8 @@ export const BUILD_ASK = {
 }
 
 /**
- * Making something to try, beside the chat, in two steps: Flow (the screens and the ways between them) and Prototype
+ * Making something to try, beside the chat, in three steps: Research (references, why the original works, ideas to make
+ * it the user's own, what it takes to make), Flow (the screens and the ways between them) and Prototype
  * (screens that look like they work, built from the flow). The flow comes first: Plotter maps it before it makes a
  * prototype (a prototype started blank by hand needs none); both are drawn from the brainstorm when the chat has one.
  * The steps sit in one row at the top (each by its icon, filled once made, the open one marked); the flow offers the prototype at its foot, and nothing is made until the user presses it. The prototype
@@ -46,6 +51,8 @@ export function BuildPanel(props: {
   toast: (m: string) => void
   /** the chat's playable sample: with one, the next move is the real build, never a step back to a prototype */
   sample: Sample | null
+  /** the chat's research board */
+  research: Research | null
   /** hands the build to Claude Code (when it can join this chat) */
   onBuildReal?: () => void
 }): React.JSX.Element {
@@ -89,16 +96,23 @@ export function BuildPanel(props: {
   const showSample = !!sample && (!protoId || playable)
   const screens = flow?.screens.length ?? 0
   const gap = useMemo(() => (flow && proto && flow.screens.length ? gapSize(protoGap(flow, proto)) : 0), [flow, proto])
-  const has: Record<BuildStep, number> = { flow: screens, prototype: proto?.screens.length || (sample ? 1 : 0) }
+  const research = props.research
+  const has: Record<BuildStep, number> = { research: research?.refs.length ?? 0, flow: screens, prototype: proto?.screens.length || (sample ? 1 : 0) }
   const STEPS: { id: BuildStep; name: string }[] = [
+    { id: 'research', name: 'Research' },
     { id: 'flow', name: 'Flow' },
     { id: 'prototype', name: 'Prototype' }
   ]
 
   // the next move, offered at the foot of a step that has enough in it
   // (with a playable sample in the chat, the next move is the real build, never back to a prototype)
+  const picked = !!research?.ideas.some((i) => i.pick === 'take')
   const offer: { label: string; ask: () => void } | null =
-    sample && ((step === 'prototype' && showSample) || (step === 'flow' && screens >= 2 && !protoId))
+    step === 'research'
+      ? research && !flowId && (picked || Object.values(research.why).some((x) => x?.length))
+        ? { label: picked ? 'Map the flow from the ideas picked' : 'Map the flow', ask: () => props.onAsk(BUILD_ASK.fromResearch) }
+        : null
+      : sample && ((step === 'prototype' && showSample) || (step === 'flow' && screens >= 2 && !protoId))
       ? props.onBuildReal
         ? { label: 'Build it for real', ask: props.onBuildReal }
         : null
@@ -117,7 +131,7 @@ export function BuildPanel(props: {
             {i > 0 && <i className="build-sep" aria-hidden="true">›</i>}
             <button className={`build-step ${step === s.id ? 'on' : ''} ${has[s.id] ? 'done' : ''}`} aria-current={step === s.id ? 'step' : undefined} onClick={() => props.onStep(s.id)}>
               <span className="build-mark" aria-hidden="true">
-                {s.id === 'flow' ? <FlowIcon size={13} /> : <PrototypeIcon size={13} />}
+                {s.id === 'research' ? <ResearchIcon size={13} /> : s.id === 'flow' ? <FlowIcon size={13} /> : <PrototypeIcon size={13} />}
               </span>
               {s.name}
               {has[s.id] > 0 && <small>{has[s.id]}</small>}
@@ -136,6 +150,14 @@ export function BuildPanel(props: {
         )}
       </nav>
       <div className="build-body">
+        {step === 'research' &&
+          (research ? (
+            <Suspense fallback={<div className="research" />}>
+              <ResearchPanel research={research} full={props.full} onFull={props.onFull} />
+            </Suspense>
+          ) : (
+            <Empty icon={<ResearchIcon />} title="Research" action="Research it" busy={busy} onAct={() => props.onAsk(BUILD_ASK.research)} />
+          ))}
         {step === 'flow' &&
           (flowId ? (
             <Suspense fallback={<div className="flow" />}>
@@ -184,6 +206,16 @@ function Empty({ icon, title, action, onAct, busy, more }: { icon?: React.ReactN
         </button>
       )}
     </div>
+  )
+}
+
+/** Research's mark: a magnifier over lines (on its step, its Empty card and its rows on a project's page). */
+export function ResearchIcon({ size = 16 }: { size?: number }): React.JSX.Element {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="10.5" cy="10.5" r="6" />
+      <path d="m15 15 5 5M8 9h5M8 12h3.5" />
+    </svg>
   )
 }
 

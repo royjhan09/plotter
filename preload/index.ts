@@ -141,6 +141,18 @@ const api: PlotterApi = {
       return () => ipcRenderer.removeListener('todos:changed', handler)
     }
   },
+  research: {
+    forChat: (chatId) => ipcRenderer.invoke('research:forChat', chatId),
+    pick: (id, ideaId, pick) => ipcRenderer.invoke('research:pick', id, ideaId, pick),
+    still: (name) => ipcRenderer.invoke('research:still', name),
+    refs: () => ipcRenderer.invoke('research:refs'),
+    removeRef: (id, refId) => ipcRenderer.invoke('research:removeRef', id, refId),
+    onChanged: (listener) => {
+      const handler = (_e: unknown, payload: { id: string; chatId: string }): void => listener(payload)
+      ipcRenderer.on('research:changed', handler)
+      return () => ipcRenderer.removeListener('research:changed', handler)
+    }
+  },
   sample: {
     get: (chatId) => ipcRenderer.invoke('sample:get', chatId),
     onChanged: (listener) => {

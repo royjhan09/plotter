@@ -4,6 +4,7 @@ import { createProject, getProject, listProjects } from './projects'
 import { flowChanged, projectsChanged, prototypeChanged } from './appEvents'
 import { allFlows, flowsOf, saveFlow } from './flow'
 import { allPrototypes, getPrototype, prototypesOf, savePrototype } from './prototype'
+import { allResearch } from './research'
 import type { BuildItem } from '../shared/api'
 import { applyFlowOps, isScreen, type Flow, type FlowOp } from '../shared/flow'
 import { applyProtoOps, type ProtoElement, type ProtoOp, type ProtoScreen } from '../shared/prototype'
@@ -31,6 +32,7 @@ export function joinProject(chatId: string, name: string): string | undefined {
 export function buildItems(filter: { projectId?: string }): BuildItem[] {
   const projectOf = (chatId?: string, own?: string): string | undefined => (chatId ? getChat(chatId)?.projectId : undefined) ?? own
   const items: BuildItem[] = [
+    ...allResearch().map((r): BuildItem => ({ kind: 'research', id: r.id, title: r.title, chatId: r.chatId, projectId: projectOf(r.chatId, r.projectId), screens: r.refs.length, updatedAt: r.updatedAt })),
     ...allFlows().map((f): BuildItem => ({ kind: 'flow', id: f.id, title: f.title, chatId: f.chatId, projectId: projectOf(f.chatId, f.projectId), screens: f.screens.length, updatedAt: f.updatedAt })),
     ...allPrototypes().map((p): BuildItem => ({ kind: 'prototype', id: p.id, title: p.title, chatId: p.chatId, projectId: projectOf(p.chatId, p.projectId), screens: p.screens.length, updatedAt: p.updatedAt }))
   ]

@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ROLE_TOOL_INFO, type Attachment, type Chat, type ChatKind, type ChatMessage, type BesideChat, type ClaudeChatConfig, type HandOff, type MessageModes, type Model, type Project, type ReplyEvent, type RoleEntity, type TeamAlso, type TeamSetup, type HistoryItem, type PageKind, type PluginInfo, type Sample } from '../../shared/api'
+import type { Research } from '../../shared/research'
 import { useFeatures } from './features'
 import { memberKey, mentionsIn } from '../../shared/mentions'
 import { Composer, EffortMenu } from './Composer'
@@ -740,8 +741,9 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const [buildFull, setBuildFull] = useState(false)
   const [flowIds, setFlowIds] = useState<string[]>([])
   const [protoIds, setProtoIds] = useState<string[]>([])
-  // the chat's playable sample (one page), shown in the Prototype step
+  // the chat's playable sample (one page), shown in the Prototype step, and its research board (the first step)
   const [sample, setSample] = useState<Sample | null>(null)
+  const [researchBoard, setResearchBoard] = useState<Research | null>(null)
   const buildChat = chat?.id
   useEffect(() => {
     setBuildFull(false)
@@ -753,10 +755,13 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       setProtoIds([])
       setFlowIds([])
       setSample(null)
+      setResearchBoard(null)
       return
     }
     setSample(null)
+    setResearchBoard(null)
     void api.sample.get(buildChat).then((s) => setSample(s && s.chatId === buildChat ? s : null), () => undefined)
+    void api.research.forChat(buildChat).then((r) => setResearchBoard(r && r.chatId === buildChat ? r : null), () => undefined)
     void api.prototype.list(buildChat).then((l) => setProtoIds(l.map((x) => x.id)), () => setProtoIds([]))
     void api.flow.list(buildChat).then((l) => setFlowIds(l.map((x) => x.id)), () => setFlowIds([]))
   }, [buildChat, isClaude])
@@ -782,6 +787,19 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         setBuildStep('flow')
       })
     })
+    const offResearch = api.research.onChanged((e) => {
+      if (!buildChat || e.chatId !== buildChat) return
+      void api.research.forChat(buildChat).then((r) => {
+        setResearchBoard((was) => {
+          // a reply kept or wrote something: the board opens; a pick by hand only refreshes it
+          if (r && (!was || r.refs.length !== was.refs.length || JSON.stringify(r.why) !== JSON.stringify(was.why) || r.assets.length + r.team.length !== was.assets.length + was.team.length || r.ideas.length !== was.ideas.length)) {
+            setBoardOpen(false)
+            setBuildStep('research')
+          }
+          return r
+        })
+      }, () => undefined)
+    })
     const offSample = api.sample.onChanged((e) => {
       if (!buildChat || e.chatId !== buildChat) return
       void api.sample.get(buildChat).then((s) => {
@@ -793,6 +811,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     // a card in the chat (Prototype: …, Flow: …, Sample: …) opens its step
     const openProto = (): void => (setBoardOpen(false), setBuildStep('prototype'))
     const openFlow = (): void => (setBoardOpen(false), setBuildStep('flow'))
+    const openResearch = (): void => (setBoardOpen(false), setBuildStep('research'))
     // a project's page asked for a step of this chat's Build panel (the chat was already on screen)
     const openAsked = (): void => {
       const step = takeBuild(buildChat)
@@ -802,13 +821,16 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     }
     window.addEventListener('plotter-open-prototype', openProto)
     window.addEventListener('plotter-open-flow', openFlow)
+    window.addEventListener('plotter-open-research', openResearch)
     window.addEventListener('plotter-open-build', openAsked)
     return () => {
       offProto()
       offFlow()
       offSample()
+      offResearch()
       window.removeEventListener('plotter-open-prototype', openProto)
       window.removeEventListener('plotter-open-flow', openFlow)
+      window.removeEventListener('plotter-open-research', openResearch)
       window.removeEventListener('plotter-open-build', openAsked)
     }
   }, [buildChat])
@@ -818,7 +840,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const toggleBuild = (): void => {
     if (buildShown) return setBuildStep(null)
     setBoardOpen(false)
-    setBuildStep(protoIds[0] ? 'prototype' : 'flow')
+    setBuildStep(protoIds[0] || sample ? 'prototype' : flowIds[0] ? 'flow' : 'research')
   }
   /** The top bar's Brainstorm: shows or hides the board (putting Build away); with none yet, starts one. */
   const toggleBoard = (): void => {
@@ -2619,6 +2641,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           onFull={setBuildFull}
           toast={toast}
           sample={sample}
+          research={researchBoard}
           {...(!isClaude && !team && CLAUDE_CODE ? { onBuildReal: () => void callCoder(BUILD_ASK.real) } : {})}
         />
       )}
