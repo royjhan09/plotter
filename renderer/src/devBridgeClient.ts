@@ -582,6 +582,9 @@ export function installDevBridge(): void {
       },
       answer: (id, allow) => call('approvals:answer', id, allow)
     },
+    play: {
+      ready: (folder, chatId) => call('play:ready', folder, chatId)
+    },
     claudeCode: {
       available: () => call('claudeCode:available'),
       folders: () => call('claudeCode:folders'),

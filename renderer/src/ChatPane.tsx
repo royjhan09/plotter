@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ROLE_TOOL_INFO, type Attachment, type Chat, type ChatKind, type ChatMessage, type BesideChat, type ClaudeChatConfig, type HandOff, type MessageModes, type Model, type Project, type ReplyEvent, type RoleEntity, type TeamAlso, type TeamSetup, type HistoryItem, type PageKind, type Sample } from '../../shared/api'
+import { ROLE_TOOL_INFO, type Attachment, type Chat, type ChatKind, type ChatMessage, type BesideChat, type ClaudeChatConfig, type HandOff, type MessageModes, type Model, type Project, type ReplyEvent, type RoleEntity, type TeamAlso, type TeamSetup, type HistoryItem, type PageKind, type PlayReadiness, type Sample } from '../../shared/api'
 import type { Research } from '../../shared/research'
 import { useFeatures } from './features'
 import { memberKey, mentionsIn } from '../../shared/mentions'
@@ -1655,6 +1655,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     setTeamBusy(true)
     stepRound.current = true
     try {
+      if (!progress && !(await usable(!!claim))) return
       await memberTurn(ov.id, 'you', undefined, progress ? 'progress' : 'done')
     } catch (e) {
       toast(cleanError(e))
@@ -1665,6 +1666,39 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   }
   const checkRef = useRef(checkStep)
   checkRef.current = checkStep
+  // what Claude Code built is checked by using it: whether the Overseer can is found first, with no model call
+  const [opening, setOpening] = useState(false)
+  const wayInFails = useRef(new Map<string, number>())
+  /**
+   * Whether the Overseer can use what Claude Code built on this step (true: check it). Not yet: Claude Code is sent to
+   * make or fix the way in (not one of the step's tries), and after two goes the step is Blocked and waits for you;
+   * nothing on a screen shows it: the step waits for your word (your claim is that word).
+   */
+  const usable = async (claimed: boolean): Promise<boolean> => {
+    const run = fl.runRef.current
+    const wf = fl.wfRef.current
+    const c = run && wf ? wfCopyOf(wf, run.copyId) : undefined
+    const folder = chatRef.current?.coder?.folder
+    if (!run?.at || !c || !folder || (placeChecked(run, c)?.roles ?? []).find((r) => r !== YOU) !== CODER) return true
+    setOpening(true)
+    const r: PlayReadiness = await api.play.ready(folder, chatRef.current?.id).catch((e: unknown) => ({ ready: false, kind: 'broken', why: cleanError(e) }))
+    setOpening(false)
+    const at = `${run.id}:${run.at}`
+    if (r.ready) {
+      wayInFails.current.delete(at)
+      return true
+    }
+    const follow = (change: Parameters<typeof api.workflow.follow>[1]): void => void api.workflow.follow(wf!.id, change).catch((e) => toast(cleanError(e)))
+    if (r.kind === 'none') {
+      follow(claimed ? { kind: 'yourWord', runId: run.id, ok: true } : { kind: 'waitYou', runId: run.id, why: `Nothing the Overseer could use shows it: ${r.why}` })
+      return false
+    }
+    const fails = (wayInFails.current.get(at) ?? 0) + 1
+    wayInFails.current.set(at, fails)
+    if (fails <= 2) void coderStepRef.current(undefined, { why: r.why, ...(r.contract ? { contract: r.contract } : {}) })
+    else follow({ kind: 'judge', runId: run.id, judgement: { verdict: 'not_yet', blocked: true, onYou: true, why: `Claude Code could not make it usable for the Overseer: ${r.why}` } })
+    return false
+  }
   // a role (or Plotter) finished a step's work and asked for a check: once the reply is in, the Overseer checks it
   const askedAt = fl.run?.ask?.at
   // only asks made while this chat is open start a check (an ask left by a stopped turn never runs on opening)
@@ -1719,7 +1753,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
    * A build plan's step worked by Claude Code: it is given the step (which, of how many, what a player can do once it is
    * done, what the last check found and the pictures the Overseer saw), and its answer, once in, is played by the Overseer.
    */
-  const coderStep = async (again?: { why: string; missing: string[]; by: 'you' | 'blocked' | 'overseer'; shots?: string[] }): Promise<void> => {
+  const coderStep = async (again?: { why: string; missing: string[]; by: 'you' | 'blocked' | 'overseer'; shots?: string[] }, playable?: { why: string; contract?: string }): Promise<void> => {
     const run = fl.runRef.current
     const wf = fl.wfRef.current
     const c = run && wf ? wfCopyOf(wf, run.copyId) : undefined
@@ -1731,7 +1765,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     if (!label) return
     const doneWhen = detour?.doneWhen ?? node?.doneWhen
     const n = Math.max(1, steps.findIndex((x) => x.id === on?.id) + 1)
-    await coderTurn(stepBrief({ label, n, of: steps.length, ...(doneWhen ? { doneWhen } : {}), ...(again ?? {}) }), { n, of: steps.length, label, ...(again ? { again: true } : {}) })
+    // making it usable stays in the step's session, which knows what it built
+    await coderTurn(stepBrief({ label, n, of: steps.length, ...(doneWhen ? { doneWhen } : {}), ...(again ?? {}), ...(playable ? { playable } : {}) }), { n, of: steps.length, label, ...(again || playable ? { again: true } : {}), ...(playable ? { playable: true } : {}) })
   }
   const coderStepRef = useRef(coderStep)
   coderStepRef.current = coderStep
@@ -1968,6 +2003,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     if (a.kind === 'notGood') return yourWord(false, a.text)
     if (a.kind === 'retry') {
       const k = run.at ? run.steps[run.at]?.checks?.at(-1) : undefined
+      // Try again sends the work back itself: the rework effect must not send it a second time once the wait clears
+      if (k) reworked.current = Math.max(reworked.current, k.at)
       void put(retryRun(run), { kind: 'retry', runId: run.id }).then(() => reworkRef.current(k?.why ?? 'It still fails.', k?.missing ?? [], k?.by === 'you' ? 'you' : k?.blocked ? 'blocked' : 'overseer'))
       return
     }
@@ -2327,7 +2364,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                 <div key={m.id} className="chat-event" title={m.text}>
                   <ClaudeBuddy size={18} />
                   <span>
-                    <b>Claude Code</b> {m.step.again ? 'back on' : 'on'} step {m.step.n} of {m.step.of} · {m.step.label}
+                    <b>Claude Code</b> {m.step.again && !m.step.playable ? 'back on' : 'on'} step {m.step.n} of {m.step.of} · {m.step.label}
+                    {m.step.playable ? ' · making it usable for the Overseer' : ''}
                   </span>
                 </div>
               ) : m.event ? (
@@ -2414,6 +2452,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
                 <NextStep wf={fl.wf} run={fl.run} roles={roles} rules={proofRules} busy={!!pending || teamBusy} onAct={followAct} />
               </Suspense>
             )}
+            {opening && <div className="team-status working">Opening it for the Overseer…</div>}
             {team && teamBusy && !pending && !ccMember.current && <div className="team-status working">{team.mode === 'tag' ? (activity ?? 'Working out who this is for…') : 'Deciding who speaks next…'}</div>}
             {team && !teamBusy && teamDone && <div className="team-status">{teamDone}</div>}
             {team && !teamBusy && also.length > 0 && (

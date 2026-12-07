@@ -474,6 +474,9 @@ const api: PlotterApi = {
     },
     answer: (id, allow) => ipcRenderer.invoke('approvals:answer', id, allow)
   },
+  play: {
+    ready: (folder, chatId) => ipcRenderer.invoke('play:ready', folder, chatId)
+  },
   claudeCode: {
     available: () => ipcRenderer.invoke('claudeCode:available'),
     folders: () => ipcRenderer.invoke('claudeCode:folders'),

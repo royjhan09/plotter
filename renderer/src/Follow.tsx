@@ -150,6 +150,8 @@ export function NextStep({ wf, run, roles, rules, busy, onAct }: { wf: Workflow;
   const rule = checked ? ruleFor(checked, rules) : undefined
   const wait = run.at ? run.steps[run.at]?.wait : undefined
   const tries = run.at ? (run.steps[run.at]?.tries ?? 0) : 0
+  // waiting for your word with no check (nothing the Overseer could use shows it): Plotter's reason
+  const yourCall = wait === 'you' && !check && run.at ? run.steps[run.at]?.notes?.filter((n) => n.by === 'Plotter').at(-1)?.text : undefined
   // only your word passes it: no Overseer to ask
   const yoursOnly = rule?.signOff === 'only'
   const typing = noting || why
@@ -182,6 +184,12 @@ export function NextStep({ wf, run, roles, rules, busy, onAct }: { wf: Workflow;
         <div className="follow-needs">
           <b>Needs you</b>
           <span>{check?.onYou ? 'Only you can unblock it' : `Still not right after ${tries} ${tries === 1 ? 'try' : 'tries'}`}</span>
+        </div>
+      ) : null}
+      {yourCall ? (
+        <div className="follow-needs your-call">
+          <b>Your call</b>
+          <span>{yourCall}</span>
         </div>
       ) : null}
       {check && (check.verdict !== 'done' || wait === 'you') && <Verdict check={check} />}

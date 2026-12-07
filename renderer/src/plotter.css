@@ -21107,6 +21107,11 @@ input.proto-insp-label::placeholder {
 .follow-needs b {
   font-weight: 700;
 }
+/* waiting for your word with no check: amber, not the red of a step that kept failing */
+.follow-needs.your-call {
+  background: color-mix(in srgb, #e8a317 13%, var(--surface));
+  color: #8a5a00;
+}
 /* crossing out the way a step was done: proposed from what was recorded, confirmed by you */
 .follow-cross {
   display: flex;

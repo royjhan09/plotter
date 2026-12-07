@@ -94,6 +94,12 @@ Shall I start?`)
     expect(ended).toContain('Try it: it draws. The Overseer played it and says it is not done yet: The board is blank. Missing: the board drawn. Fix that.')
   })
 
+  it('sends it to make the way in first when the Overseer cannot use what it built, with the contract to open', () => {
+    const made = stepBrief({ label: 'Shop', n: 1, of: 3, doneWhen: 'tap Buy', playable: { why: 'There is no .plotter/play.json', contract: 'C:\\refs\\play-contract.md' } })
+    expect(made).toBe('Build step 1 of 3: "Shop". Plotter\'s Overseer cannot use what you built yet: There is no .plotter/play.json. Make it usable for the Overseer: Plotter\'s play contract is in C:\\refs\\play-contract.md (open it). Check it with play_check until it passes, then end your answer.')
+    expect(stepBrief({ label: 'Board', n: 1, of: 3, playable: { why: 'The game closed before it opened.' } })).toContain('yet: The game closed before it opened. Fix that so it opens. Check it with play_check')
+  })
+
   it('tells the coding AI the map, each screen with what its pieces do, and where the mockups are', () => {
     const brief = buildBrief(flow, proto, { s2: 'C:\\refs\\p1-s2-abc.png' }, 'C:\\samples\\c1.html')
     expect(brief).toContain('The map "Pocket Catnap" (it starts at Title):')

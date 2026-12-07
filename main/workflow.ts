@@ -7,7 +7,7 @@ import { listProjects } from './projects'
 import { needsYou, workflowOps, workflowRun } from './appEvents'
 import { companyIdOf } from '@private/main/company'
 import { listRoles } from '@private/main/roles'
-import { endPlay, keepShots, playTools } from '@private/main/playHook'
+import { endPlay, keepShots, playTools } from '@private/main/play'
 import type { LocalTool } from './openai'
 import {
   crossEdits,
@@ -428,6 +428,9 @@ export function followWorkflow(id: string, change: FollowChange): FollowRun {
         else run = was.at ? { ...was, ask: { at: now, by: change.by, ...(change.text ? { text: change.text.slice(0, 400) } : {}) } } : was
         break
       }
+      case 'waitYou':
+        run = was.at ? noteRun({ ...was, steps: { ...was.steps, [was.at]: { ...(was.steps[was.at] ?? { state: 'doing' }), wait: 'you' } } }, was.at, change.why, 'Plotter', now) : was
+        break
       case 'yourWord':
         run = yourWordRun(was, c, change.ok, change.why, now, readSettings().proofRules)
         break
@@ -569,14 +572,13 @@ export function followSetup(workflowId: string, runId: string, by: string, check
   )
   if (check) {
     const strs = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => str(x, 200)).filter(Boolean) : [])
-    // a step Claude Code built is checked by playing it: the Overseer gets the game, never Claude Code's commands
+    // a step Claude Code built is checked by using it: the Overseer gets the app, never Claude Code's commands
     const c0 = copyOf(wf, run.copyId)
     const coder = !!c0 && coderChecked(run, c0)
     const chat = coder ? getChat(run.chatId ?? wf.chatId ?? '') : null
     const folder = chat?.coder?.folder
     const saw: string[] = []
-    // a fresh game each check: what was open before runs the code from before this step's work
-    if (folder) endPlay(folder)
+    // the app opened fresh for this check by the window's readiness look (play:ready), else opened on first use
     const playing = folder && chat ? playTools(folder, chat.id, saw) : []
     const judge = tool(
       'judge_step',
@@ -646,7 +648,9 @@ export function followSetup(workflowId: string, runId: string, by: string, check
     if (playing.length) return { guide: OVERSEER_GUIDE, note: `${checkBrief(wf, run, roleNameOf, undefined, rules)}
 
 ${PLAY_GUIDE}`, tools: [...playing, judge, offer, note], pictures: [] }
-    return { guide: OVERSEER_GUIDE, note: checkBrief(wf, run, roleNameOf, proof ? { lines: proof.lines.slice(-12), pictures: [] } : undefined, rules), tools: [judge, offer, note], pictures: (proof?.pictures ?? []).slice(-4).map(proofPicture).filter(Boolean) }
+    // Claude Code's own record is never the proof of its step: without a way in, the Overseer has nothing to judge by
+    const shown = coder ? undefined : proof
+    return { guide: OVERSEER_GUIDE, note: checkBrief(wf, run, roleNameOf, shown ? { lines: shown.lines.slice(-12), pictures: [] } : undefined, rules), tools: [judge, offer, note], pictures: (shown?.pictures ?? []).slice(-4).map(proofPicture).filter(Boolean) }
   }
   const finished = tool(
     'step_finished',

@@ -14,7 +14,7 @@ import { addIdeas, adoptIdeas, dismissIdea, linkRole, roleKit } from '@private/m
 import { activeCompanyId, combineSuggestions, createCompany, setCompanyAbout, dismissCombo, getCompany, listCompanies, removeCompany, switchCompany, labelLine, linkRoles, mergeTradeoff, noteHandoff, placeRole, renameCompany, replaceInChart, setPrefer, unlinkRoles } from '@private/main/company'
 import { addPieceFromReply } from '@private/main/kitOps'
 import { BROWSER, captureUrl, capturePage, saveMarkup, setupBrowser } from '@private/main/browser'
-import { debugPlay, endAllPlays, endPlay } from '@private/main/playHook'
+import { debugPlay, endAllPlays, endPlay, playReady } from '@private/main/play'
 import { closeAllTerminals, closeTerminal, listTerminals, openTerminal, resizeTerminal, setTerminalEmitter, writeTerminal } from '@private/main/terminal'
 import { runIdeaSave, startProject } from '@private/main/ideaTools'
 import { debugBrowserTool, setBrowserEmitter, setBrowserState, mirrorInput, setMirrorSize, useDevPage, type BrowserTabState } from '@private/main/browserControl'
@@ -339,6 +339,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   // only: the variants to send, by name (see cacheProbe.ts)
   'debug:cacheProbe': async (only?: string[]) => (BROWSER_ONLY ? (await import('./cacheProbe')).cacheProbe(Array.isArray(only) ? only.map(String) : undefined) : null),
   // dev only: the Overseer's play on a folder's game (actions as its play tool takes them), and ending it
+  'play:ready': (folder: string, chatId?: string) => (typeof folder === 'string' && folder ? playReady(folder, typeof chatId === 'string' ? chatId : undefined) : { ready: false, kind: 'missing', why: 'No folder.' }),
   'debug:play': (folder: string, actions: unknown) => (BROWSER_ONLY ? debugPlay(String(folder ?? ''), actions) : null),
   'debug:playEnd': (folder: string) => void (BROWSER_ONLY && endPlay(String(folder ?? ''))),
   'debug:usageClear': () => {

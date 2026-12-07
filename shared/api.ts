@@ -187,7 +187,7 @@ export interface ChatMessage {
   /** It waits on something only the user can do (an install, a key): no try is spent sending it back. */
   blockedOn?: 'you'
   /** A build step's brief Plotter wrote for Claude Code (not the user's words): shown as a line naming the step, the brief on hover. */
-  step?: { n: number; of: number; label: string; again?: boolean }
+  step?: { n: number; of: number; label: string; again?: boolean; playable?: boolean }
   /** A Claude Code reply in a Plotter chat with Auto effort: the effort it ran at, and why. */
   effort?: { effort: string; why: string }
   at: number
@@ -1656,6 +1656,13 @@ export interface SendRequest {
 }
 
 /** How a built app was opened: started (Godot), or what the window does (a command in the terminal, a page in the browser, its folder), or why it could not be. */
+/**
+ * Whether the Overseer can use what a coding AI built (found with no model call): ready, with what is on screen; or not,
+ * with why (missing: no way in yet; broken: its way in fails; none: nothing on a screen shows it) and, when the way in is
+ * the builder's to make or mend, the play contract's file.
+ */
+export type PlayReadiness = { ready: true; what: string } | { ready: false; kind: 'missing' | 'broken' | 'none'; why: string; contract?: string }
+
 export type AppRun = { how: 'started'; what: string } | { how: 'terminal'; command: string } | { how: 'page'; file: string } | { how: 'folder' } | { how: 'none'; why: string }
 
 /** The pages the chat beside a page can be opened on. */
@@ -2386,6 +2393,10 @@ export interface PlotterApi {
     answer: (id: string, allow: boolean) => Promise<void>
   }
   /** Claude Code chats: each message is sent to the user's own installed Claude Code (`claude -p`) in the chat's folder. */
+  play: {
+    /** Whether the Overseer can use what was built in this folder (opened fresh, kept open for the check when it can). */
+    ready: (folder: string, chatId?: string) => Promise<PlayReadiness>
+  }
   claudeCode: {
     available: () => Promise<{ ok: boolean; version?: string; error?: string }>
     folders: () => Promise<string[]>
