@@ -13,7 +13,7 @@ import { brandFor, kitBrief, kitFor } from '@private/main/kits'
 import { KIT_GUIDE, KIT_TAGS_GUIDE, kitToolSpecs, runKitTool } from '@private/main/kitOps'
 import { getPerfKit, perfBrief, perfToolSpecs } from '@private/main/perfKit'
 import { listParts, partToolSpecs } from '@private/main/parts'
-import { BROWSER_GUIDE, browserToolSpecs, paneVideo } from '@private/main/browserControl'
+import { BROWSER_GUIDE, browserToolSpecs, frontTab, paneVideo } from '@private/main/browserControl'
 import { TERMINAL, hasTerminals, readTerminal } from '@private/main/terminal'
 import { approveCall, browserRisk, builtinApprovals } from '@private/main/approvals'
 import { buildTools, findTool, keepTool, KEEPS_SKILLS, skillSetup } from './skillsChat'
@@ -37,6 +37,7 @@ import { pagePicturesTool } from './webPictures'
 import { BRAINSTORM_NOTE, boardNote } from '../shared/board'
 import type { Attachment, BesideChat, Chat, ReplyUsage, SendRequest } from '../shared/api'
 import { markUse, openedRecently } from './keptOpen'
+import { oneNewTab } from './oneTab'
 
 /** Skills a study chat (started by the Study box) is refused: they overlap its study method. */
 const STUDY_REFUSED = ['learn-from-source', 'research-product']
@@ -56,18 +57,11 @@ const READS = ['browser_open', 'browser_read', 'browser_scroll', 'browser_video'
 /** The methods that read with them (study-website walks a site, so it brings the whole browser). */
 const READING_METHODS = ['learn-from-source', 'research-product', 'study-game', 'study-app', 'mod-game']
 
-/**
- * A page a method reads opens in a new tab, so the tab the user has open stays as it was: told to in the learning
- * skill, the model still opened the page in the user's tab (a video they had open was replaced).
- */
-function inNewTab(t: LocalTool): LocalTool {
-  return t.name === 'browser_open' ? { ...t, run: (args, signal, progress) => t.run({ new_tab: true, ...args }, signal, progress) } : t
-}
-
-/** The browser tools each method brings with it (none when the browser is off). */
+/** The browser tools each method brings with it for this reply (none when the browser is off): one new tab for its pages. */
 function lendBrowser(browserTools: LocalTool[]): Record<string, LocalTool[]> {
-  const reads = browserTools.filter((t) => READS.includes(t.name)).map(inNewTab)
-  return { ...Object.fromEntries(READING_METHODS.map((m) => [m, reads])), 'study-website': browserTools.map(inNewTab) }
+  const inTab = oneNewTab(frontTab)
+  const reads = browserTools.filter((t) => READS.includes(t.name)).map(inTab)
+  return { ...Object.fromEntries(READING_METHODS.map((m) => [m, reads])), 'study-website': browserTools.map(inTab) }
 }
 
 /** The Workflow mapper's method, sent with its ability's guide (see buildSetup). */

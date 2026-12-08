@@ -18,7 +18,7 @@ import { debugPlay, endAllPlays, endPlay, playReady } from '@private/main/play'
 import { closeAllTerminals, closeTerminal, listTerminals, openTerminal, resizeTerminal, setTerminalEmitter, writeTerminal } from '@private/main/terminal'
 import { startProject } from '@private/main/ideaTools'
 import { keepByHand, keepItems, keepWaiting, runKeep, undoJoin } from '@private/main/intake'
-import { debugBrowserTool, setBrowserEmitter, setBrowserState, mirrorInput, setMirrorSize, useDevPage, type BrowserTabState } from '@private/main/browserControl'
+import { debugBrowserTool, setBrowserEmitter, setBrowserState, mirrorInput, setMirrorSize, useDevPage, type BrowserState } from '@private/main/browserControl'
 import { compareKitChange, dropOwnKitChange, mergeKitChangeWithAI, offerKitChange, projectKit, skipKitChange, takeKitChange } from '@private/main/kits'
 import { getPerfKit, removePerfItem, savePerfBudget, savePerfPattern, savePerfRule } from '@private/main/perfKit'
 import { listParts, partFiles, partsFolder, removePart } from '@private/main/parts'
@@ -641,7 +641,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'browser:captureUrl': (url: string, width: number, height: number) => captureUrl(String(url), Number(width), Number(height)),
   'browser:saveMarkup': (dataUrl: string) => saveMarkup(String(dataUrl)),
   'browser:show': (url: string) => void (/^https?:\/\//.test(String(url)) && emit('browser:open', { url: String(url) })),
-  'browser:state': (s: { open: boolean; active: number | null; tabs: BrowserTabState[] }) => setBrowserState(s),
+  'browser:state': (s: BrowserState) => setBrowserState(s),
   'browser:mirrorSize': (w: number, h: number, scale: number) => setMirrorSize(Number(w), Number(h), Number(scale)),
   'browser:mirrorInput': (input: MirrorInput) => mirrorInput(input),
   'kits:addFromReply': (projectId: string | null, piece: KitPieceOffer, chatTitle?: string) => {
