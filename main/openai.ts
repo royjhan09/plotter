@@ -425,6 +425,9 @@ export async function runConversation(
   let runSeq = 0
   const request = (last?: boolean): RoundRequest => ({ model: opts.model, effort: opts.effort, instructions: opts.instructions, input, tools, ...(last ? { toolChoice: 'none' as const } : {}), verbosity: opts.verbosity ?? 'medium', ...(opts.tag ? { tag: opts.tag } : {}), ...(opts.cacheKey ? { cacheKey: opts.cacheKey } : {}), ...(handlers.onThought ? { summary: true } : {}) })
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+    // near the end of its tool steps, the model is told, so it saves what must be kept (a study played for three
+    // replies never reached study_save: each ended at the cap with its tools off)
+    if (round === MAX_TOOL_ROUNDS - 2) input.push({ type: 'message', role: 'developer', content: [{ type: 'input_text', text: 'This reply has two tool steps left: if the user asked you to save or record something, do it now with what you have.' }] })
     const ask = (): Promise<{ output: unknown[] }> => streamRound(request(), handlers, signal)
     let output: unknown[]
     try {

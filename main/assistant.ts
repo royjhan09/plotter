@@ -35,6 +35,9 @@ import { pagePicturesTool } from './webPictures'
 import { BRAINSTORM_NOTE, boardNote } from '../shared/board'
 import type { Attachment, BesideChat, Chat, ReplyUsage, SendRequest } from '../shared/api'
 
+/** Skills a study chat (started by the Study box) is refused: they overlap its study method. */
+const STUDY_REFUSED = ['learn-from-source', 'research-product']
+
 /**
  * Builds one reply from the user's settings: which tools the model may use (web search, memory, Python,
  * connected services) and what it is told (what was decided, deep research, the open canvas).
@@ -728,10 +731,11 @@ ${method}` : WORKFLOW_GUIDE)
   // are left out (listed, it opened skill-creator first: two rounds, about 21k input tokens), and so is get-capability,
   // whose recipe the Build is already making (listed, a capability's Build opened it first: a round of about 10.6k)
   const skip = role?.skillIds?.length ? [] : [WORKFLOW_SKILL, ...(building ? ['skill-creator', 'plugin-creator', 'get-capability'] : [])]
-  // a chat the Study box started follows a study method: the learning skill (opened beside it, about 6 KB a round) is
-  // refused rather than left out, so the list stays the same and cached
+  // a chat the Study box started follows a study method: the learning skill (opened beside it, about 6 KB a round) and
+  // research-product (opened beside study-game, it watched a video of a game that was open to play) are refused rather
+  // than left out, so the list stays the same and cached
   const study = req.history.find((h) => h.role === 'user')?.text.startsWith(STUDY_ASK)
-  const refuse: Record<string, string> = study ? { 'learn-from-source': 'This chat is a study: follow the study method that fits.' } : {}
+  const refuse: Record<string, string> = study ? Object.fromEntries(STUDY_REFUSED.map((id) => [id, 'This chat is a study: follow the study method that fits (it plays or reads the thing itself).'])) : {}
   // a plugin's skills come with the plugin (opened as one): not listed on their own; a switched-off plugin's are refused
   for (const id of pieces.offSkills) refuse[id] = 'Its plugin is switched off.'
   // in a project whose real build is Claude Code's, a "build it" opened every guideline skill and wrote the whole game into
