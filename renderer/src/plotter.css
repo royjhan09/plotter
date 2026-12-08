@@ -21710,3 +21710,73 @@ input.proto-insp-label::placeholder {
   margin: 0;
   padding-left: 18px;
 }
+/* adding an effect by hand (or a way to one): a quiet card with an example in each field */
+.effect-form {
+  display: grid;
+  gap: 10px;
+  max-width: 720px;
+  margin: 0 0 24px;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--kind) 22%, var(--sand));
+  border-radius: 18px;
+  background: var(--surface);
+}
+.effect-form-head {
+  margin-top: 4px;
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+}
+.effect-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.effect-field > span {
+  color: var(--muted);
+  font-size: var(--role-label);
+}
+.effect-field input,
+.effect-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border: 1px solid var(--sand);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--role-body);
+  resize: vertical;
+  outline: none;
+}
+.effect-field input:focus,
+.effect-field textarea:focus {
+  border-color: var(--sand-strong);
+}
+.effect-form-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.effect-form-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+.effect-form-actions > span {
+  flex: 1;
+}
+.effect-form-actions .btn {
+  white-space: nowrap;
+}
+.effect-ways-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.effect-ways-head .btn {
+  margin-left: auto;
+}
+.effect-way-seen a {
+  color: inherit;
+}

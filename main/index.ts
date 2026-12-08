@@ -24,7 +24,7 @@ import { listParts, partFiles, partsFolder, removePart } from '@private/main/par
 import { listStudies, removeStudy } from '@private/main/studies'
 import { startProjectFromStudy } from '@private/main/studyProject'
 import { interpretStudy, listWindows, startStudyPlay } from '@private/main/studyRun'
-import { frameData, listEffects, removeEffect, removeWay, setEffectsEmitter } from '@private/main/effects'
+import { frameData, listEffects, removeEffect, removeWay, saveEffect, setEffectsEmitter } from '@private/main/effects'
 import { capabilityBuild } from '@private/main/capability'
 import { addUseWhen, forgetProjectInKits, createBrand, createKit, getBrand, getKit, kitFolder, listBrands, removeBrand, removeBrandRule, saveBrandRule, setDefaultBrand, updateBrand, kitFor, listKits, listUsage, removeComponent, removeKit, removeRule, restoreVersion, saveComponent, saveRule, setDefaultKit, updateKit, versionCode } from '@private/main/kits'
 import { alsoIn, groupOf, nextSpeaker, routeIn, suggestMembers } from './team'
@@ -69,7 +69,7 @@ import { answerApproval, builtinApprovals, setBuiltinApproval } from '@private/m
 import { claudeCodeAvailable, liveReply, makeProjectFolder, recentFolders, suggestProjectFolder, sendMember, sendShared, sendToClaude, forgetGroup, settleStale, stopAllClaude, stopClaude } from '@private/main/claudeCode'
 import { keepRepoRules } from '@private/main/kitRules'
 import { planUsage, setPlanEmitter } from './planUsage'
-import { isIdeaBecomes, USAGE_URL, CLAUDE_USAGE_URL, type PlanWho, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool, type MirrorInput } from '../shared/api'
+import { isIdeaBecomes, USAGE_URL, CLAUDE_USAGE_URL, type PlanWho, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool, type MirrorInput, type EffectDraft } from '../shared/api'
 
 app.setName('Plotter')
 // Interactive previews live on their own scheme/origin (see uiFrames.ts). Must be registered before ready.
@@ -587,6 +587,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'effects:list': () => listEffects(),
   'effects:remove': (id: string) => removeEffect(String(id ?? '')),
   'effects:removeWay': (id: string, wayId: string) => removeWay(String(id ?? ''), String(wayId ?? '')),
+  'effects:save': (draft: EffectDraft) => saveEffect({ ...draft, way: { ...draft.way, source: { ...draft.way.source, by: 'you' } } }),
   'perf:get': () => getPerfKit(),
   'perf:saveRule': (rule: Partial<KitRule> & { text: string }) => savePerfRule({ ...rule, text: String(rule?.text ?? '') }),
   'perf:saveBudget': (b: Partial<PerfBudget> & { name: string; limit: string }) => savePerfBudget({ ...b, name: String(b?.name ?? ''), limit: String(b?.limit ?? '') }),

@@ -842,12 +842,27 @@ export interface Effect {
   updatedAt: number
 }
 
-/** One way a game makes an effect happen (from one moment of one study). */
+/** Where a way of making an effect came from: a played study, a video or page an AI learned from, the user's own hand, or a chat. */
+export type EffectSourceKind = 'study' | 'learned' | 'you' | 'chat'
+export interface EffectSource {
+  by: EffectSourceKind
+  /** The game it was seen in, the video or page, or what the user named. */
+  title: string
+  /** A video's or page's address. */
+  url?: string
+  /** The second a video shows it. */
+  at?: number
+  /** A played study's id and moment. */
+  studyId?: string
+  momentId?: string
+}
+
+/** One way a game makes an effect happen (a moment of a study, a strategy a video shows, or one the user knows). */
 export interface EffectWay {
   id: string
   /** What it does, without the game's art. */
   mechanism: string
-  /** What the studied game showed (its own art). */
+  /** What the game it came from showed (its own art); empty when there is none to tell. */
   seen: string
   /** What in it carries the effect. */
   carries?: string
@@ -855,10 +870,23 @@ export interface EffectWay {
   needs: string[]
   /** Pictures (names in the frames store). */
   frames: string[]
-  source: { studyId: string; game: string; momentId: string }
+  source: EffectSource
   /** The part it was built as, once it was (the next game copies the code). */
   partId?: string
   at: number
+}
+
+/**
+ * An effect or a way to keep, by hand (Library › Effects), from a chat, or from a source an AI learned from: id adds the
+ * way to that effect; else an effect of the same name gets it, or a new effect is made from name, feeling, why and situations.
+ */
+export interface EffectDraft {
+  id?: string
+  name?: string
+  feeling?: string
+  why?: string
+  situations?: string[]
+  way: { mechanism: string; carries?: string; needs: string[]; seen?: string; source: EffectSource }
 }
 
 /** Effects kept at most (the least recently changed go first), and ways per effect (the oldest go first). */
@@ -1263,6 +1291,8 @@ export interface ClaudeChatConfig {
   buildSeenAt?: number
   /** For the log of Claude Code in a Plotter chat: the time of the last message of that chat it was given. */
   sharedSeenAt?: number
+  /** A played study (the Study box's Play a window): its record goes to the Library, so no next message is suggested. */
+  study?: boolean
 }
 
 /** "Send to Claude Code": edit = may change files; plan = reads and answers only. */
@@ -1830,11 +1860,12 @@ export interface LabResult {
 }
 
 /** What a suggestion becomes when it is built. */
-export type IdeaBecomes = 'line' | 'skill' | 'role' | 'tool' | 'plugin' | 'screen' | 'change' | 'workflow' | 'project' | 'decide' | 'capability'
+export type IdeaBecomes = 'line' | 'effect' | 'skill' | 'role' | 'tool' | 'plugin' | 'screen' | 'change' | 'workflow' | 'project' | 'decide' | 'capability'
 
 /** What a suggestion can become, smallest first (the learning chat picks the smallest that does the job). */
 export const IDEA_BECOMES: Record<IdeaBecomes, { label: string; about: string }> = {
   line: { label: 'Line in a skill', about: 'a guideline added to one you have' },
+  effect: { label: 'Effect', about: 'what a moment should make a player feel, and a way to do it' },
   skill: { label: 'Skill', about: 'know-how a chat follows' },
   role: { label: 'Role', about: 'a character with a job' },
   tool: { label: 'Tool', about: 'an MCP server or web API in the Market' },
@@ -1880,7 +1911,7 @@ export const GUIDELINE_SKILLS = ['design-ui', 'design-ux', 'design-copy', 'brand
 
 /** The Build sheet's groups: how big a move each kind is. */
 export const IDEA_GROUPS: { label: string; kinds: IdeaBecomes[] }[] = [
-  { label: 'Add to what you have', kinds: ['line', 'change'] },
+  { label: 'Add to what you have', kinds: ['line', 'effect', 'change'] },
   { label: 'A new piece', kinds: ['skill', 'role', 'tool', 'plugin', 'screen'] },
   { label: 'Bigger', kinds: ['capability', 'workflow', 'project', 'decide'] }
 ]
@@ -2278,6 +2309,8 @@ export interface PlotterApi {
     list: () => Promise<Effect[]>
     remove: (id: string) => Promise<void>
     removeWay: (id: string, wayId: string) => Promise<void>
+    /** keeps an effect or a way the user added by hand */
+    save: (draft: EffectDraft) => Promise<Effect>
     /** effects or studies changed (a study's effects worked out) */
     onChanged: (cb: () => void) => () => void
   }

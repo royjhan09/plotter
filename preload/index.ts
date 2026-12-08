@@ -304,6 +304,7 @@ const api: PlotterApi = {
     list: () => ipcRenderer.invoke('effects:list'),
     remove: (id) => ipcRenderer.invoke('effects:remove', id),
     removeWay: (id, wayId) => ipcRenderer.invoke('effects:removeWay', id, wayId),
+    save: (draft) => ipcRenderer.invoke('effects:save', draft),
     onChanged: (listener) => {
       const handler = (): void => listener()
       ipcRenderer.on('effects:changed', handler)

@@ -11,6 +11,7 @@ import { listMarket } from '@private/main/market'
 import { runStudyTool, studyBrief, studyToolSpecs } from '@private/main/studies'
 import { methodTools } from '@private/main/studyMethods'
 import { capabilitySpecs, foundNote, piecesByName, runWorkflowSave, WORKFLOW_SAVE } from '@private/main/capability'
+import { EFFECT_SAVE, runEffectSave } from '@private/main/effects'
 
 /**
  * Skills in ChatGPT chats (public: it is how Plotter uses ChatGPT; the skills themselves are kept in the private
@@ -101,7 +102,8 @@ export function buildTools(becomes: IdeaBecomes, chatId: string): LocalTool[] {
   const skill = knowHowTool(SKILL_SAVE, runSkillSave, chatId, 'Saving the skill…')
   const tool = knowHowTool(MARKET_ADD, runMarketAdd, chatId, 'Adding a tool to the Market…')
   const workflow = knowHowTool(WORKFLOW_SAVE, runWorkflowSave, chatId, 'Saving the workflow…')
-  const pieces: Record<IdeaBecomes, LocalTool[]> = { line: [skill], skill: [skill], role: [roleSave], tool: [tool], plugin: [skill, roleSave, tool, savePluginTool()], screen: [], change: [], workflow: [], project: [], decide: [tool], capability: [skill, roleSave, tool, workflow, savePluginTool()] }
+  const effect: LocalTool = { name: EFFECT_SAVE.name, description: EFFECT_SAVE.description, parameters: EFFECT_SAVE.parameters, label: () => 'Keeping an effect…', run: async (a) => ({ output: runEffectSave(a) }) }
+  const pieces: Record<IdeaBecomes, LocalTool[]> = { line: [skill], effect: [effect], skill: [skill], role: [roleSave], tool: [tool], plugin: [skill, roleSave, tool, savePluginTool()], screen: [], change: [], workflow: [], project: [], decide: [tool], capability: [skill, roleSave, tool, workflow, savePluginTool()] }
   // a workflow is marked built when its mapper session starts, a project when it is made: their chats save nothing
   if (becomes === 'workflow' || becomes === 'project') return []
   return [...pieces[becomes], { ...knowHowTool(IDEA_BUILT, runIdeaBuilt, chatId, becomes === 'decide' ? 'Keeping the decision…' : 'Marking it built…'), final: true }]

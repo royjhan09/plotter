@@ -308,7 +308,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     }
     if (!wasBusy.current) return
     wasBusy.current = false
-    if (last.role !== 'assistant' || !last.text || last.error) return
+    // a played study's record goes to the Library: there is no next message to suggest
+    if (last.role !== 'assistant' || !last.text || last.error || chat.cc?.study) return
     const user = [...msgs].reverse().find((m) => m.role === 'user')
     void api.chats
       .suggest(isClaude ? 'claude' : 'chatgpt', user?.text ?? '', last.text)

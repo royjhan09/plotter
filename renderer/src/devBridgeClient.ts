@@ -421,6 +421,7 @@ export function installDevBridge(): void {
       list: () => call('effects:list'),
       remove: (id) => call('effects:remove', id),
       removeWay: (id, wayId) => call('effects:removeWay', id, wayId),
+      save: (draft) => call('effects:save', draft),
       onChanged: (listener) => {
         listeners.effects.add(listener)
         return () => listeners.effects.delete(listener)
