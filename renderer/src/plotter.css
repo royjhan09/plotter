@@ -21497,3 +21497,216 @@ input.proto-insp-label::placeholder {
   content: counter(step) '. ';
   color: var(--muted);
 }
+/* Play a window: the windows open on this PC, the Android emulator first */
+.study-play {
+  position: relative;
+}
+.study-windows {
+  max-height: 320px;
+  overflow-y: auto;
+}
+.study-windows .pop-item {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.study-window-name,
+.study-window-app {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.study-window-name {
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+}
+.study-window-app,
+.study-windows .pop-note {
+  color: var(--muted);
+  font-size: var(--role-label);
+}
+.study-windows .pop-note {
+  padding: 9px 10px;
+}
+.study-box {
+  flex-wrap: wrap;
+}
+.study-box-error {
+  flex-basis: 100%;
+}
+/* a played study's effects being worked out, or why they could not be */
+.study-effects-state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 720px;
+  padding: 10px 8px;
+  color: var(--muted);
+  font-size: var(--role-body);
+}
+.study-effects-state.is-failed {
+  color: var(--bad);
+}
+.study-effects-state .btn {
+  margin-left: auto;
+}
+
+/* Library › Effects: an effect as a card (a still of one of its ways), its page's ways, and a study's moments */
+.effect-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+}
+.effect-card {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 18px;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.15s;
+}
+.effect-card:hover {
+  border-color: color-mix(in srgb, var(--kind) 45%, var(--sand));
+  transform: translateY(-1px);
+}
+.effect-frame {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--kind, var(--sand)) 8%, var(--cream));
+}
+.effect-frame img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.effect-card-still {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  background: color-mix(in srgb, var(--kind) 8%, var(--cream));
+}
+.effect-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px 14px;
+  min-width: 0;
+}
+.effect-card-name {
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+}
+.effect-card-feeling {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--role-desc);
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.effect-card-meta {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--role-label);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.effect-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 2px 0;
+}
+.effect-chip {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--kind, var(--sand-strong)) 12%, var(--surface));
+  color: color-mix(in srgb, var(--kind, var(--ink)) 65%, var(--ink));
+  font-size: var(--role-label);
+  white-space: nowrap;
+}
+.effect-chip.is-need {
+  background: var(--cream);
+  color: var(--muted);
+}
+.effect-ways,
+.study-moments {
+  max-width: 960px;
+}
+.effect-way,
+.study-moment {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 12px 8px;
+  border-radius: 12px;
+}
+.effect-way + .effect-way,
+.study-moment + .study-moment {
+  border-top: 1px solid var(--sand);
+}
+.effect-way-stills {
+  flex: none;
+  display: flex;
+  gap: 4px;
+}
+.effect-way-stills .effect-frame {
+  width: 72px;
+  height: 128px;
+  border-radius: 8px;
+}
+.effect-way-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+  font-size: var(--role-body);
+}
+.effect-way-text b {
+  font-weight: 600;
+}
+.effect-way-carries,
+.effect-way-seen,
+.study-moment-seen {
+  color: var(--muted);
+  font-size: var(--role-desc);
+}
+.effect-way-part {
+  color: var(--leaf);
+  font-size: var(--role-label);
+}
+.effect-way-tools {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.effect-way:hover .effect-way-tools,
+.effect-way-tools:focus-within,
+.effect-way-tools:has(.btn) {
+  opacity: 1;
+}
+.study-moment-kind {
+  align-self: flex-start;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--kind) 12%, var(--surface));
+  color: color-mix(in srgb, var(--kind) 70%, var(--ink));
+  font-size: var(--role-label);
+}
+.study-moment-seen {
+  margin: 0;
+  padding-left: 18px;
+}

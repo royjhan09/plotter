@@ -4,7 +4,7 @@ vi.mock('./auth', () => ({ accessToken: async () => 'token' }))
 vi.mock('./planUsage', () => ({ chatgptLimit: vi.fn(), chatgptSpent: vi.fn() }))
 vi.mock('@private/shared/costumes', () => ({ wardrobeBrief: () => '' }))
 
-const { runConversation, SEEN_BEFORE } = await import('./openai')
+const { oneJson, runConversation, SEEN_BEFORE } = await import('./openai')
 
 /** One streamed response: its output items, as the plan's endpoint ends a stream. */
 const sse = (output: unknown[]): Response =>
@@ -32,5 +32,25 @@ describe('a reply with tool rounds', () => {
     // the third round carries the second round's pictures only, and a line where the first round's were
     expect(pictures(bodies[2]!)).toEqual(['data:image/jpeg;base64,3', 'data:image/jpeg;base64,4b'])
     expect(bodies[2]!.input.some((m) => m.content?.[0]?.text === SEEN_BEFORE)).toBe(true)
+  })
+})
+
+describe('one call for a JSON answer', () => {
+  it('sends its pictures with the text, at the effort asked for', async () => {
+    const bodies: { effort?: string; reasoning?: { effort?: string }; input: { content?: { type: string; text?: string; image_url?: string }[] }[] }[] = []
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith('/models')) return new Response(JSON.stringify({ models: [{ slug: 'm', supported_reasoning_levels: [{ effort: 'low' }, { effort: 'high' }] }] }), { status: 200 })
+      bodies.push(JSON.parse(String(init!.body)))
+      const text = '{"effects":[]}'
+      return new Response(`data: ${JSON.stringify({ type: 'response.output_text.delta', delta: text })}
+
+` + (await sse([{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text }] }]).text()), { status: 200 })
+    })
+    const j = await oneJson('i', 'the moments', 'study-interpret', false, { images: ['data:image/jpeg;base64,AA', 'data:image/jpeg;base64,BB'], effort: 'high' })
+    expect(j).toEqual({ effects: [] })
+    const parts = bodies[0]!.input[0]!.content ?? []
+    expect(parts.filter((c) => c.type === 'input_image').map((c) => c.image_url)).toEqual(['data:image/jpeg;base64,AA', 'data:image/jpeg;base64,BB'])
+    expect(parts.some((c) => c.type === 'input_text' && c.text === 'the moments')).toBe(true)
+    expect(bodies[0]!.reasoning?.effort ?? bodies[0]!.effort).toBe('high')
   })
 })

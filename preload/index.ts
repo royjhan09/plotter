@@ -294,7 +294,21 @@ const api: PlotterApi = {
   studies: {
     list: () => ipcRenderer.invoke('studies:list'),
     remove: (id) => ipcRenderer.invoke('studies:remove', id),
-    startProject: (id) => ipcRenderer.invoke('studies:startProject', id)
+    startProject: (id) => ipcRenderer.invoke('studies:startProject', id),
+    windows: () => ipcRenderer.invoke('studies:windows'),
+    play: (window) => ipcRenderer.invoke('studies:play', window),
+    interpret: (id) => ipcRenderer.invoke('studies:interpret', id),
+    frame: (name) => ipcRenderer.invoke('studies:frame', name)
+  },
+  effects: {
+    list: () => ipcRenderer.invoke('effects:list'),
+    remove: (id) => ipcRenderer.invoke('effects:remove', id),
+    removeWay: (id, wayId) => ipcRenderer.invoke('effects:removeWay', id, wayId),
+    onChanged: (listener) => {
+      const handler = (): void => listener()
+      ipcRenderer.on('effects:changed', handler)
+      return () => ipcRenderer.removeListener('effects:changed', handler)
+    }
   },
   perf: {
     get: () => ipcRenderer.invoke('perf:get'),

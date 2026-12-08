@@ -3,6 +3,7 @@ import { getChat, readFeatures } from './store'
 import { decidedFor } from './decided'
 import { chatDigest, projectContext, roleInProject } from './projects'
 import { deliverToSide } from './appEvents'
+import { EFFECT_FIND, effectIndex, listEffects, runEffectFind } from '@private/main/effects'
 import { generateWithKey, imageKeyStatus, IMAGES } from '@private/main/images'
 import { prototypeGuide, prototypeTools } from './prototype'
 import { sampleGuide, sampleTools } from './sample'
@@ -810,6 +811,16 @@ ${method}` : WORKFLOW_GUIDE)
   // in a project with Claude Code not in the chat yet: the real build is its job, so a "build it" never becomes a
   // whole game written in the reply (one such reply opened every guideline skill and ran to 382k tokens)
   else if (stack.length && !chat?.team && !role) add('build-real', BUILD_REAL_NOTE)
+  // the effects library from the user's studies: one line until a reply plans or judges how a moment should feel
+  if (listEffects().length)
+    lazy.push({
+      name: 'effects',
+      brief: "the user's effects library, from their studies: what a moment of a game or app should make its player feel (a finish that feels earned, a slip that stings but invites another go), each with the ways games make it happen. Open it when planning or judging how a moment should feel (a win, a wrong move, a reward, a first success)",
+      guide: "Each effect says what the player should feel and why it works, with ways games make it happen (what each does, without the studied game's art). Find the ones a moment needs with effect_find (a kind of moment, or a feeling); say which effect each moment of what is being made should have and which way fits it, in the user's own art. Claude Code builds it with the same library.",
+      tools: [{ name: EFFECT_FIND.name, description: EFFECT_FIND.description, parameters: EFFECT_FIND.parameters, label: () => 'Finding effects…', run: async (a) => ({ output: runEffectFind(a) }) }],
+      now: () => `The effects kept (id: name (kinds of moment)):
+${effectIndex()}`
+    })
   // the Build path beside the chat: brainstorm → flow → prototype (each one constant line until a reply needs it, so
   // the instructions stay cached); none of it when Prototypes is switched off
   if (req.chatId && f.prototypes)

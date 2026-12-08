@@ -23,6 +23,8 @@ import { getPerfKit, removePerfItem, savePerfBudget, savePerfPattern, savePerfRu
 import { listParts, partFiles, partsFolder, removePart } from '@private/main/parts'
 import { listStudies, removeStudy } from '@private/main/studies'
 import { startProjectFromStudy } from '@private/main/studyProject'
+import { interpretStudy, listWindows, startStudyPlay } from '@private/main/studyRun'
+import { frameData, listEffects, removeEffect, removeWay, setEffectsEmitter } from '@private/main/effects'
 import { capabilityBuild } from '@private/main/capability'
 import { addUseWhen, forgetProjectInKits, createBrand, createKit, getBrand, getKit, kitFolder, listBrands, removeBrand, removeBrandRule, saveBrandRule, setDefaultBrand, updateBrand, kitFor, listKits, listUsage, removeComponent, removeKit, removeRule, restoreVersion, saveComponent, saveRule, setDefaultKit, updateKit, versionCode } from '@private/main/kits'
 import { alsoIn, groupOf, nextSpeaker, routeIn, suggestMembers } from './team'
@@ -164,6 +166,7 @@ const emitters = new Set<Emit>()
 const emit: Emit = (channel, payload) => emitters.forEach((e) => e(channel, payload))
 setAppEmitter(emit)
 setPlanEmitter((u) => emit('plan:changed', u))
+setEffectsEmitter(() => emit('effects:changed', {}))
 setBrowserEmitter(emit)
 setTerminalEmitter(emit)
 if (BROWSER_ONLY) useDevPage()
@@ -340,6 +343,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   // dev only: what the ChatGPT-plan service caches, in variants (2 small paid model calls each, 12 in all: ask first);
   // only: the variants to send, by name (see cacheProbe.ts)
   'debug:cacheProbe': async (only?: string[]) => (BROWSER_ONLY ? (await import('./cacheProbe')).cacheProbe(Array.isArray(only) ? only.map(String) : undefined) : null),
+  'debug:ask': async (text: string, files: unknown, effort?: string) => (BROWSER_ONLY ? (await import('./devAsk')).devAsk(String(text ?? ''), Array.isArray(files) ? files.map(String) : [], typeof effort === 'string' ? effort : undefined) : null),
   // dev only: the Overseer's play on a folder's game (actions as its play tool takes them), and ending it
   'play:ready': (folder: string, chatId?: string) => (typeof folder === 'string' && folder ? playReady(folder, typeof chatId === 'string' ? chatId : undefined) : { ready: false, kind: 'missing', why: 'No folder.' }),
   'debug:play': (folder: string, actions: unknown) => (BROWSER_ONLY ? debugPlay(String(folder ?? ''), actions) : null),
@@ -576,6 +580,13 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'studies:list': () => listStudies(),
   'studies:remove': (id: string) => removeStudy(String(id)),
   'studies:startProject': (id: string) => startProjectFromStudy(String(id)),
+  'studies:windows': () => listWindows(),
+  'studies:play': (window: string) => startStudyPlay(String(window ?? '')),
+  'studies:interpret': (id: string) => interpretStudy(String(id ?? '')),
+  'studies:frame': (name: string) => frameData(String(name ?? '')),
+  'effects:list': () => listEffects(),
+  'effects:remove': (id: string) => removeEffect(String(id ?? '')),
+  'effects:removeWay': (id: string, wayId: string) => removeWay(String(id ?? ''), String(wayId ?? '')),
   'perf:get': () => getPerfKit(),
   'perf:saveRule': (rule: Partial<KitRule> & { text: string }) => savePerfRule({ ...rule, text: String(rule?.text ?? '') }),
   'perf:saveBudget': (b: Partial<PerfBudget> & { name: string; limit: string }) => savePerfBudget({ ...b, name: String(b?.name ?? ''), limit: String(b?.limit ?? '') }),

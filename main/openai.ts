@@ -648,14 +648,15 @@ export async function draftRole(input: { name: string; purpose: string }): Promi
 }
 
 /** One ChatGPT call that answers with JSON (low effort; no tools, unless it may search the web). */
-export async function oneJson(instructions: string, text: string, tag: string, web = false): Promise<Record<string, unknown>> {
+export async function oneJson(instructions: string, text: string, tag: string, web = false, opts: { images?: string[]; effort?: string } = {}): Promise<Record<string, unknown>> {
   const model = await primaryModel()
-  const effort = model.efforts.find((e) => e.effort === 'low')?.effort ?? model.defaultEffort
+  const effort = model.efforts.find((e) => e.effort === (opts.effort ?? 'low'))?.effort ?? model.defaultEffort
+  const attachments = (opts.images ?? []).map((data, i) => ({ kind: 'image' as const, name: `picture ${i + 1}`, data }))
   let out = ''
   await streamRound(
-    { model: model.slug, effort, instructions, input: [toInput({ role: 'user', text })], tools: web ? [{ type: 'web_search' }] : [], verbosity: 'low', tag },
+    { model: model.slug, effort, instructions, input: [toInput({ role: 'user', text, ...(attachments.length ? { attachments } : {}) } as HistoryItem)], tools: web ? [{ type: 'web_search' }] : [], verbosity: 'low', tag },
     { onDelta: (t) => (out += t), onActivity: () => undefined, onSource: () => undefined },
-    AbortSignal.timeout(120_000)
+    AbortSignal.timeout(opts.effort === 'high' ? 300_000 : 120_000)
   )
   try {
     return JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1)) as Record<string, unknown>

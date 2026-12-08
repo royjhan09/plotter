@@ -767,7 +767,7 @@ export interface PartUse {
 }
 
 /** What a study looked at: a game or app on disk, a website, a video or a store page. */
-export type StudyTargetKind = 'folder' | 'site' | 'video' | 'store'
+export type StudyTargetKind = 'folder' | 'site' | 'video' | 'store' | 'window'
 
 /**
  * A study: how a game, app or website is made and why it works, written up so the user can build their own. Made by
@@ -790,9 +790,80 @@ export interface Study {
   sources: { url?: string; title: string; at?: number }[]
   /** The project started from it. */
   projectId?: string
+  /** A played study (Claude Code played it): each moment met, as facts. */
+  moments?: StudyMoment[]
+  /** The effects its moments serve (Library › Effects), worked out by ChatGPT from the moments. */
+  effectIds?: string[]
+  /** Working out the effects: under way, or why it failed (the moments are kept either way). */
+  effectsState?: { state: 'working' | 'failed'; why?: string }
   createdAt: number
   updatedAt: number
 }
+
+/**
+ * One moment of a played study, as facts only (Claude Code records them from its own play): what the player did,
+ * what the game did back, and the same told without the game's art, so another game can do it with its own.
+ */
+export interface StudyMoment {
+  id: string
+  /** The kind of moment: first success, wrong move, level end, a reward, a nudge to pay… */
+  situation: string
+  /** What the player did, as the play log has it. */
+  did: string
+  /** What the game did back, in order, with times where measured. */
+  seen: string[]
+  /** Numbers and words it showed. */
+  shown: string[]
+  /** The moment without the game's art: what any game needs to do the same. */
+  mechanism: string
+  /** What it needs to be made (a face, particles, a sound). */
+  needs: string[]
+  /** Pictures of it (names in the effects' frames store). */
+  frames: string[]
+}
+
+/**
+ * An effect a moment aims for in the player (the why, worked out by ChatGPT), with the ways games make it happen (the
+ * what, recorded by Claude Code). Kept across studies in Library › Effects, so a builder can give any moment of the
+ * user's own game the effect it needs, by a way that fits, even where no study played that moment.
+ */
+export interface Effect {
+  id: string
+  /** A finish that feels earned. */
+  name: string
+  /** What the player should feel. */
+  feeling: string
+  /** The psychology: why that feeling works on players. */
+  why: string
+  /** The kinds of moment it fits (level end, wrong move…). */
+  situations: string[]
+  ways: EffectWay[]
+  createdAt: number
+  updatedAt: number
+}
+
+/** One way a game makes an effect happen (from one moment of one study). */
+export interface EffectWay {
+  id: string
+  /** What it does, without the game's art. */
+  mechanism: string
+  /** What the studied game showed (its own art). */
+  seen: string
+  /** What in it carries the effect. */
+  carries?: string
+  /** What it needs to be made (a face, particles, a sound). */
+  needs: string[]
+  /** Pictures (names in the frames store). */
+  frames: string[]
+  source: { studyId: string; game: string; momentId: string }
+  /** The part it was built as, once it was (the next game copies the code). */
+  partId?: string
+  at: number
+}
+
+/** Effects kept at most (the least recently changed go first), and ways per effect (the oldest go first). */
+export const EFFECT_CAP = 300
+export const EFFECT_WAYS_CAP = 12
 
 /** Studies kept at most (the oldest go first). */
 export const STUDY_CAP = 200
@@ -2194,6 +2265,21 @@ export interface PlotterApi {
     remove: (id: string) => Promise<void>
     /** a project of the user's own from a study: its folder (with STUDY.md), the plan as a workflow, the first task */
     startProject: (id: string) => Promise<{ projectId: string; folder: string; workflowId?: string; task: string }>
+    /** the windows open on this PC that a study could play (the Android emulator first) */
+    windows: () => Promise<{ title: string; app: string }[]>
+    /** a played study of a window: its folder and the task for the Claude Code chat that plays it */
+    play: (window: string) => Promise<{ folder: string; task: string }>
+    /** works out a played study's effects again (after a failure) */
+    interpret: (id: string) => Promise<void>
+    /** a frame of a moment or an effect, as a data URL */
+    frame: (name: string) => Promise<string | null>
+  }
+  effects: {
+    list: () => Promise<Effect[]>
+    remove: (id: string) => Promise<void>
+    removeWay: (id: string, wayId: string) => Promise<void>
+    /** effects or studies changed (a study's effects worked out) */
+    onChanged: (cb: () => void) => () => void
   }
   perf: {
     get: () => Promise<PerfKit>

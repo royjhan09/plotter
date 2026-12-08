@@ -48,6 +48,7 @@ const listeners = {
   company: new Set<() => void>(),
   pageActed: new Set<(e: { action: string; args: unknown[] }) => void>(),
   lab: new Set<() => void>(),
+  effects: new Set<() => void>(),
   pixel: new Set<(e: { path: string; modified: number }) => void>(),
   todos: new Set<() => void>(),
   plan: new Set<(u: PlanUsage) => void>(),
@@ -118,6 +119,7 @@ export function installDevBridge(): void {
   events.addEventListener('company:changed', () => listeners.company.forEach((l) => l()))
   events.addEventListener('page:acted', (e) => listeners.pageActed.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('lab:changed', () => listeners.lab.forEach((l) => l()))
+  events.addEventListener('effects:changed', () => listeners.effects.forEach((l) => l()))
   events.addEventListener('pixel:changed', (e) => listeners.pixel.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('todos:changed', () => listeners.todos.forEach((l) => l()))
   events.addEventListener('plan:changed', (e) => listeners.plan.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
@@ -409,7 +411,20 @@ export function installDevBridge(): void {
     studies: {
       list: () => call('studies:list'),
       remove: (id) => call('studies:remove', id),
-      startProject: (id) => call('studies:startProject', id)
+      startProject: (id) => call('studies:startProject', id),
+      windows: () => call('studies:windows'),
+      play: (window) => call('studies:play', window),
+      interpret: (id) => call('studies:interpret', id),
+      frame: (name) => call('studies:frame', name)
+    },
+    effects: {
+      list: () => call('effects:list'),
+      remove: (id) => call('effects:remove', id),
+      removeWay: (id, wayId) => call('effects:removeWay', id, wayId),
+      onChanged: (listener) => {
+        listeners.effects.add(listener)
+        return () => listeners.effects.delete(listener)
+      }
     },
     perf: {
       get: () => call('perf:get'),

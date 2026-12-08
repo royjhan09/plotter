@@ -235,7 +235,7 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
   const [marketStart, setMarketStart] = useState<{ workflowId?: string; popularId?: string; query?: string; page?: 'plugins' | 'skills' | 'abilities' | 'workflows'; pluginId?: string; toolId?: string; gameTool?: string; skill?: { id: string; kitId: string } } | null>(null)
   // a role or kit to open at, when a rail panel's item was clicked
   const [roleStart, setRoleStart] = useState<string | null>(null)
-  const [kitsStart, setKitsStart] = useState<{ kitId?: string; brandId?: string; perf?: boolean; partId?: string; studyId?: string; view?: 'kits' | 'brands' | 'perf' | 'parts' | 'studies' } | null>(null)
+  const [kitsStart, setKitsStart] = useState<{ kitId?: string; brandId?: string; perf?: boolean; partId?: string; studyId?: string; effectId?: string; view?: 'kits' | 'brands' | 'perf' | 'parts' | 'studies' | 'effects' } | null>(null)
   const [companyOpen, setCompanyOpen] = useState(false)
   // which tab the Company page opens at: the open company, or all companies
   // the Company icon opens the list of companies; a company opens from there (or from the rail's panel)
@@ -406,7 +406,7 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
   const feats = useFeatures()
   const lastLibrary = (): LibraryPage => {
     const kept = localStorage.getItem('plotter.library.page')
-    return (kept === 'sprites' && feats.pixel) || kept === 'kits' || kept === 'brands' || kept === 'perf' || kept === 'parts' || kept === 'studies' || kept === 'refs' ? kept : 'assets'
+    return (kept === 'sprites' && feats.pixel) || kept === 'kits' || kept === 'brands' || kept === 'perf' || kept === 'parts' || kept === 'studies' || kept === 'effects' || kept === 'refs' ? kept : 'assets'
   }
   const openLibrary = (page: LibraryPage): void => {
     closePages()
@@ -979,7 +979,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
             className={`rail-btn ${assetsOpen || refsOpen || pixelOpen || kitsOpen ? 'on' : ''}`}
             onMouseEnter={() => hoverIn('library')}
             onMouseLeave={hoverOut}
-            title="Library: assets, sprites, design kits, brands, parts and studies, what you build with"
+            title="Library: assets, sprites, design kits, brands, performance, parts, studies and effects: what you build with"
             onClick={() => (assetsOpen || refsOpen || pixelOpen || kitsOpen ? closePages() : openLibrary(lastLibrary()))}
           >
             <RailIcon name="library" />
