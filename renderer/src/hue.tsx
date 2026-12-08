@@ -141,6 +141,7 @@ export const BECOMES_LOOK: Record<IdeaBecomes, Look> = {
   component: LOOK.kit,
   part: LOOK.part,
   asset: LOOK.picture,
+  reference: { hue: HUE.cyan, icon: 'M10.5 4.5a6 6 0 1 1 0 12 6 6 0 0 1 0-12zM15 15l5 5M8 9.5h5M8 12.5h3.5' },
   change: { hue: HUE.grape, icon: 'M8.5 8 4.5 12l4 4M15.5 8l4 4-4 4M13.5 5.5l-3 13' },
   skill: LOOK.skill,
   role: LOOK.role,

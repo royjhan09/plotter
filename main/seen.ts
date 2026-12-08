@@ -1,6 +1,6 @@
 /**
  * The pictures the AI was last shown by the browser tools (a video's frames, a page's screenshot), each with a short id
- * (f1, f2…) named in the tool's answer, so a tool that keeps something (research_keep) can save the very frames the AI
+ * (f1, f2…) named in the tool's answer, so a tool that keeps something (library_keep) can save the very frames the AI
  * saw by naming them, without the pictures crossing back. Held in memory only, the newest few dozen.
  */
 

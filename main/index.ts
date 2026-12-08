@@ -294,10 +294,10 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   // the browser tools on a hidden page (this mode has no pane): url opens it first
   'debug:browserTool': (name: string, args: Record<string, unknown>, url?: string) => (BROWSER_ONLY ? debugBrowserTool(String(name ?? ''), args ?? {}, url ? String(url) : undefined) : null),
   // keeping as a route would (by ChatGPT, or Claude Code in a folder), without a model call
-  // found: a route's own source (tested, built…), as that route's code passes it
-  'debug:keep': async (args: Record<string, unknown>, by?: 'ChatGPT' | 'Claude Code', folder?: string, found?: ItemSourceBy) => {
+  // found: a route's own source (tested, built…), as that route's code passes it; chatId: the chat it keeps from
+  'debug:keep': async (args: Record<string, unknown>, by?: 'ChatGPT' | 'Claude Code', folder?: string, found?: ItemSourceBy, chatId?: string) => {
     if (!BROWSER_ONLY) return null
-    const ctx = { by: by === 'Claude Code' ? ('Claude Code' as const) : ('ChatGPT' as const), ...(folder ? { folder: String(folder) } : {}) }
+    const ctx = { by: by === 'Claude Code' ? ('Claude Code' as const) : ('ChatGPT' as const), ...(folder ? { folder: String(folder) } : {}), ...(chatId ? { chatId: String(chatId) } : {}) }
     return found ? JSON.stringify(await keepItems(args ?? {}, ctx, found)) : (await runKeep(args ?? {}, ctx)).output
   },
   'debug:routeTest': (times?: number) => (BROWSER_ONLY ? runRouteTests(Math.min(5, Math.max(1, Number(times) || 2))) : null),

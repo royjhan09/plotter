@@ -140,85 +140,61 @@ export function allReferences(): { ref: Reference; researchId: string; research:
     .slice(0, 400)
 }
 
+/**
+ * Keeps a reference in the chat's research (made with the first), its frames saved small; one with no frame gets its
+ * page's still after the reply moves on. The same reference again replaces it. Gives what undo needs: its id, and the
+ * version it replaced. Called by the intake (library_keep), where a reference joins its chat's research at once.
+ */
+export function keepReference(chatId: string, raw: Record<string, unknown>): { refId: string; before?: Reference } {
+  const r = ensure(chatId, '')
+  const ref = cleanRef(raw, nextId(r.refs.map((x) => x.id), 'r'), Date.now())
+  if (!ref) throw new Error('A reference needs a title and a web link.')
+  const frames = (Array.isArray(raw['frames']) ? raw['frames'] : [])
+    .slice(0, 4)
+    .map((f) => keepFrame(String(f)))
+    .filter((x): x is string => !!x)
+  const out = keepRef(r, { ...ref, frames }, Date.now())
+  const before = r.refs.find((x) => x.id === out.ref.id)
+  const saved = save(out.research)
+  if (!out.ref.frames.length) void fillStills(saved.id, [out.ref.id])
+  return { refId: out.ref.id, ...(before ? { before } : {}) }
+}
+
+/** Takes back what keepReference did: the reference goes, or the version it replaced comes back. */
+export function takeBackReference(chatId: string, refId: string, before?: Reference): void {
+  const r = researchOf(chatId)
+  if (r) save({ ...r, refs: before ? r.refs.map((x) => (x.id === refId ? before : x)) : r.refs.filter((x) => x.id !== refId), updatedAt: Date.now() })
+}
+
 /** What a research method gets when it opens: the chat's research as it stands. */
 export function researchBrief(chatId: string): string {
   const r = researchOf(chatId)
   return r ? `\n\nThis chat's research so far (add to it; the user's picks stand):\n${researchNote(r)}` : '\n\nThis chat has no research yet.'
 }
 
-const REF_ITEM = {
-  type: 'object',
-  properties: {
-    title: { type: 'string' },
-    url: { type: 'string', description: 'The source: the video, page or sound' },
-    kind: { type: 'string', enum: ['video', 'sound', 'page', 'image'] },
-    start: { type: 'number', description: 'Its moment in a video or sound, seconds' },
-    end: { type: 'number' },
-    frames: { type: 'array', items: { type: 'string' }, description: 'Ids of frames you were shown (f3) that show it' },
-    shows: { type: 'string', description: 'What it shows, in a line' },
-    why: { type: 'string', description: 'Why it is worth keeping, in a line' },
-    tags: { type: 'array', items: { type: 'string', enum: ['core', 'look', 'motion', 'sound', 'feel', 'hook'] } },
-    from: { type: 'string', description: 'The product it is from, when not the one researched' }
-  },
-  required: ['title', 'url', 'shows', 'why', 'tags']
-}
-
 const POINTS = { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, refs: { type: 'array', items: { type: 'string' } } }, required: ['text'] } }
 
-export function researchTools(chatId: string): LocalTool[] {
-  return [
-    {
-      name: 'research_keep',
-      description: 'Keep references in the chat’s research (shown as cards that play their moment when clicked): each a source with its moment, the frames you saw of it, what it shows, why and its tags. Several at once.',
-      parameters: { type: 'object', properties: { research: { type: 'string', description: 'What is researched (the product), the first time' }, refs: { type: 'array', items: REF_ITEM } }, required: ['refs'] },
-      label: (a) => `Keeping ${Array.isArray(a['refs']) && a['refs'].length > 1 ? `${a['refs'].length} references` : 'a reference'}…`,
-      run: async (args) => {
-        let r = ensure(chatId, String(args['research'] ?? ''))
-        const kept: string[] = []
-        const lost: string[] = []
-        for (const raw of (Array.isArray(args['refs']) ? args['refs'] : []).slice(0, 12) as Record<string, unknown>[]) {
-          const ref = cleanRef(raw, nextId(r.refs.map((x) => x.id), 'r'), Date.now())
-          if (!ref) continue
-          const frames: string[] = []
-          for (const f of (Array.isArray(raw['frames']) ? raw['frames'] : []).slice(0, 4)) {
-            const name = keepFrame(String(f))
-            if (name) frames.push(name)
-            else lost.push(String(f))
-          }
-          const out = keepRef(r, { ...ref, frames }, Date.now())
-          r = out.research
-          kept.push(out.ref.id)
-        }
-        if (!kept.length) return { output: JSON.stringify({ error: 'Nothing kept: each reference needs a title and a web link.' }) }
-        r = save(r)
-        const bare = r.refs.filter((x) => kept.includes(x.id) && !x.frames.length).map((x) => x.id)
-        if (bare.length) void fillStills(r.id, bare)
-        return {
-          output: JSON.stringify({ kept, total: r.refs.length, ...(lost.length ? { framesGone: lost } : {}) }),
-          run: { kind: 'research', title: `Kept ${kept.length} reference${kept.length === 1 ? '' : 's'}`, output: r.title, code: chatId }
-        }
+/** Writing the research board (references are kept with library_keep). */
+export function researchSaveTool(chatId: string): LocalTool {
+  return {
+    name: 'research_save',
+    description: "Write sections of the chat's research board: why the original works (core, feel, hooks, appeal, lacks; each point with the refs that show it), ideas to make it the user's own (each with your pick: take, maybe, skip), assets to buy, the team, and the user's picks once they chose (picks: idea id and take, maybe or skip). Send only the sections you write: the others stay as they are.",
+    parameters: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'What is researched' },
+        why: { type: 'object', properties: { core: POINTS, feel: POINTS, hooks: POINTS, appeal: POINTS, lacks: POINTS } },
+        ideas: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, text: { type: 'string' }, kind: { type: 'string', enum: ['rule', 'system', 'sound', 'look', 'other'] }, refs: { type: 'array', items: { type: 'string' } }, ai: { type: 'string', enum: ['take', 'maybe', 'skip'] } }, required: ['title', 'text'] } },
+        assets: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, store: { type: 'string' }, url: { type: 'string' }, price: { type: 'string' }, licence: { type: 'string' }, picture: { type: 'string', description: 'A picture link from its page (page_pictures)' }, why: { type: 'string' } }, required: ['title', 'store', 'url'] } },
+        team: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, why: { type: 'string' }, have: { type: 'boolean' }, skills: { type: 'array', items: { type: 'string' } }, tools: { type: 'array', items: { type: 'string' } } }, required: ['name', 'why'] } },
+        picks: { type: 'array', items: { type: 'object', properties: { id: { type: 'string', description: 'The idea id (i1)' }, pick: { type: 'string', enum: ['take', 'maybe', 'skip'] } }, required: ['id', 'pick'] } }
       }
     },
-    {
-      name: 'research_save',
-      description: "Write sections of the chat's research board: why the original works (core, feel, hooks, appeal, lacks; each point with the refs that show it), ideas to make it the user's own (each with your pick: take, maybe, skip), assets to buy, the team, and the user's picks once they chose (picks: idea id and take, maybe or skip). Send only the sections you write: the others stay as they are.",
-      parameters: {
-        type: 'object',
-        properties: {
-          title: { type: 'string', description: 'What is researched' },
-          why: { type: 'object', properties: { core: POINTS, feel: POINTS, hooks: POINTS, appeal: POINTS, lacks: POINTS } },
-          ideas: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, text: { type: 'string' }, kind: { type: 'string', enum: ['rule', 'system', 'sound', 'look', 'other'] }, refs: { type: 'array', items: { type: 'string' } }, ai: { type: 'string', enum: ['take', 'maybe', 'skip'] } }, required: ['title', 'text'] } },
-          assets: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, store: { type: 'string' }, url: { type: 'string' }, price: { type: 'string' }, licence: { type: 'string' }, picture: { type: 'string', description: 'A picture link from its page (page_pictures)' }, why: { type: 'string' } }, required: ['title', 'store', 'url'] } },
-          team: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, why: { type: 'string' }, have: { type: 'boolean' }, skills: { type: 'array', items: { type: 'string' } }, tools: { type: 'array', items: { type: 'string' } } }, required: ['name', 'why'] } },
-          picks: { type: 'array', items: { type: 'object', properties: { id: { type: 'string', description: 'The idea id (i1)' }, pick: { type: 'string', enum: ['take', 'maybe', 'skip'] } }, required: ['id', 'pick'] } }
-        }
-      },
-      label: () => 'Writing the research…',
-      run: async (args) => {
-        const r = save(applyResearch(ensure(chatId, String(args['title'] ?? '')), args, Date.now()))
-        const parts = ['why', 'ideas', 'assets', 'team', 'picks'].filter((k) => k in args)
-        return { output: JSON.stringify({ saved: parts, shown: 'on the Research tab of the chat’s brainstorm; talk it through, do not repeat it' }), run: { kind: 'research', title: `Research: ${r.title}`, output: parts.map((p) => (p === 'why' ? 'why it works' : p)).join(', '), code: chatId } }
-      }
+    label: () => 'Writing the research…',
+    run: async (args) => {
+      const r = save(applyResearch(ensure(chatId, String(args['title'] ?? '')), args, Date.now()))
+      const parts = ['why', 'ideas', 'assets', 'team', 'picks'].filter((k) => k in args)
+      return { output: JSON.stringify({ saved: parts, shown: 'on the Research tab of the chat’s brainstorm; talk it through, do not repeat it' }), run: { kind: 'research', title: `Research: ${r.title}`, output: parts.map((p) => (p === 'why' ? 'why it works' : p)).join(', '), code: chatId } }
     }
-  ]
+  }
 }

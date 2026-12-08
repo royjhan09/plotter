@@ -5,7 +5,7 @@ import { enabledSkills, getSkill, listSkills, readSkillFile, recordSkillUse } fr
 import { SKILL_PICK, runSkillPick } from '@private/main/skillSave'
 import { IDEA_BUILT, runIdeaBuilt, whatTheUserHas } from '@private/main/ideaTools'
 import { keepSpec, LIBRARY_FIND, runFind, runKeep } from '@private/main/intake'
-import { researchBrief, researchTools } from './research'
+import { researchBrief, researchSaveTool } from './research'
 import { listPlugins, savePlugin } from '@private/main/plugins'
 import { listRoles } from '@private/main/roles'
 import { listMarket } from '@private/main/market'
@@ -241,11 +241,11 @@ export function skillSetup(only?: string[], skip: string[] = [], kit?: { project
 What the user has now:
 ${whatTheUserHas()}`
         }
-        // research before building: keeping references and writing the board, with the chat's research and the user's
+        // research before building: keeping references (they join the chat's research at once) and writing the board, with the chat's research and the user's
         // roles handed over now (no reading round)
         if (s.name === 'research-product' && chatId) {
           // the team it proposes is made only on the user's yes: a role, and the skills it needs (for_role)
-          addTools.push(...researchTools(chatId), keepTool(['role', 'skill'], chatId))
+          addTools.push(researchSaveTool(chatId), keepTool(['reference', 'role', 'skill'], chatId))
           const roles = listRoles().filter((r) => !r.builtin).map((r) => r.name).slice(0, 30)
           extra = `${researchBrief(chatId)}\n\nTheir roles: ${roles.length ? roles.join(', ') : 'none yet'}.`
         }

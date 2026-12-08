@@ -6,7 +6,7 @@
  */
 
 /** Kinds a library keeps as they are (filed, not built). */
-export type KeepKind = 'line' | 'effect' | 'perf-budget' | 'perf-pattern' | 'component' | 'part' | 'asset' | 'skill' | 'role' | 'tool'
+export type KeepKind = 'line' | 'effect' | 'perf-budget' | 'perf-pattern' | 'component' | 'part' | 'asset' | 'reference' | 'skill' | 'role' | 'tool'
 /** Kinds a suggestion becomes only through a build (a chat or Claude Code makes it with the user). */
 export type BuildKind = 'plugin' | 'screen' | 'change' | 'workflow' | 'project' | 'decide' | 'capability'
 export type IdeaBecomes = KeepKind | BuildKind
@@ -16,6 +16,8 @@ export interface KindInfo {
   about: string
   /** Only a coding AI can give it (its files are in a project folder). */
   folder?: boolean
+  /** Kept in a chat's research, as its evidence: only a research method gives it, and it goes in at once (with an undo). */
+  research?: boolean
   /** On the Build sheet's choice of what a suggestion becomes, and in which group. */
   group?: 'add' | 'piece'
 }
@@ -56,6 +58,11 @@ export const KEEP_KINDS: Record<KeepKind, KindInfo> = {
     label: 'Asset',
     about: 'a picture, sound, music or voice to build with',
     folder: true,
+  },
+  reference: {
+    label: 'Reference',
+    about: 'a clip, sound or page that shows something worth borrowing',
+    research: true,
   },
   skill: {
     label: 'Skill',

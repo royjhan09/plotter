@@ -32,6 +32,7 @@ export const KIND_WHERE: Record<KeepKind, string> = {
   component: 'Library › Design kits',
   part: 'Library › Parts',
   asset: 'Library › Assets',
+  reference: "the chat's research and Library › References",
   skill: 'your Skills',
   role: 'your team (Company › Roles)',
   tool: 'your Market, switched off until you check it'
@@ -46,6 +47,7 @@ export const KIND_MAKER: Record<IdeaBecomes, string> = {
   component: 'ChatGPT adds it after you agree to it',
   part: 'Claude Code keeps it after you agree to it',
   asset: 'Claude Code keeps it after you agree to it',
+  reference: 'ChatGPT keeps it while researching',
   skill: 'ChatGPT builds it after you agree to its plan',
   role: 'ChatGPT builds it after you agree to its plan',
   tool: 'ChatGPT builds it after you agree to its plan',
@@ -114,6 +116,18 @@ export const KIND_FIELDS: Record<KeepKind, KindField[]> = {
     { key: 'file', label: 'File', type: 'text', required: true, hint: 'Its path in the project' },
     { key: 'tags', label: 'Tags', type: 'list', hint: 'Words to find it by' },
     { key: 'license', label: 'Licence', type: 'text', hint: 'Its licence, when it is not your own' }
+  ],
+  reference: [
+    { example: 'Meowdoku: the 82% passed popup', key: 'title', label: 'Title', type: 'text', required: true, hint: 'What it is, a few words' },
+    { example: 'https://www.youtube.com/watch?v=…', key: 'url', label: 'Link', type: 'text', required: true, hint: 'The source: the video, page or sound' },
+    { key: 'kind', label: 'Kind', type: 'choice', options: ['video', 'sound', 'page', 'image'], hint: 'video, sound, page or image' },
+    { key: 'start', label: 'Starts', type: 'number', hint: 'Its moment in a video or sound, seconds' },
+    { key: 'end', label: 'Ends', type: 'number', hint: 'Where the moment ends, seconds' },
+    { key: 'frames', label: 'Frames', type: 'list', model: true, hint: 'Ids of frames you were shown (f3) that show it' },
+    { key: 'shows', label: 'Shows', type: 'text', required: true, hint: 'What it shows, in a line' },
+    { key: 'why', label: 'Why', type: 'text', required: true, hint: 'Why it is worth keeping, in a line' },
+    { key: 'tags', label: 'Tags', type: 'list', hint: 'core, look, motion, sound, feel or hook' },
+    { key: 'from', label: 'Product', type: 'text', hint: 'The product it is from, when not the one researched' }
   ],
   skill: [
     { key: 'name', label: 'Skill', type: 'text', required: true, hint: 'lowercase-words-with-hyphens; the name of one they have updates it' },
