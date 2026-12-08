@@ -8451,6 +8451,12 @@ a.recipe-by:hover {
 .lab-card:hover .lab-x {
   opacity: 1;
 }
+/* deleting a card asks in its corner: Cancel, then Delete in red, kept on one line */
+.lab-ask {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+}
 /* every card leads with a tile in its hue (--kind): what a suggestion becomes, a test's verdict, or an idea to test;
    the pill by its name says the same in words */
 .lab-done {
