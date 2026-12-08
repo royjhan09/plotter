@@ -37,6 +37,8 @@ import type { Attachment, BesideChat, Chat, ReplyUsage, SendRequest } from '../s
 
 /** Skills a study chat (started by the Study box) is refused: they overlap its study method. */
 const STUDY_REFUSED = ['learn-from-source', 'research-product']
+/** A study chat lists only the study methods: it plays or reads one thing and saves what it found. */
+const STUDY_SKILLS = ['study-game', 'study-website', 'study-app']
 
 /**
  * Builds one reply from the user's settings: which tools the model may use (web search, memory, Python,
@@ -645,7 +647,7 @@ ${method}` : WORKFLOW_GUIDE)
   }
   // a chat the Study box started plays the thing as its people do: with Python it solved a puzzle game's boards in code
   // and entered each answer at once, so the moves where the game answers (a cat landing, a wrong tap) went unwatched
-  const study = req.history.find((h) => h.role === 'user')?.text.startsWith(STUDY_ASK)
+  const study = (req.history.length ? req.history : (chat?.messages ?? [])).find((h) => h.role === 'user')?.text.startsWith(STUDY_ASK) ?? false
   if (can('python', f.python) && !study) {
     add('python', PYTHON_INSTRUCTIONS)
     use('python', [pythonTool(() => chatFiles(req))])
@@ -746,7 +748,9 @@ ${method}` : WORKFLOW_GUIDE)
   const project = chat ? projectContext(chat) : null
   const stack = project && can('project', true) ? stackChatTools(req.chatId) : []
   if (stack.length && !chat?.team && !role) for (const id of GUIDELINE_SKILLS) refuse[id] = BUILD_REAL_REFUSED
-  const skills = skillSetup(role?.skillIds?.length ? (roleSkills ?? []) : can('skills', true) ? undefined : [], role?.skillIds?.length ? skip : [...skip, ...pieces.skills], kitSkills, req.chatId, refuse)
+  // a study carries only what a study uses (its methods; no design kit, pictures, canvas, Lab, guests, Decided or
+  // connected apps): each part was sent again on every one of a study reply's ~13 rounds
+  const skills = skillSetup(study ? STUDY_SKILLS : role?.skillIds?.length ? (roleSkills ?? []) : can('skills', true) ? undefined : [], role?.skillIds?.length ? skip : [...skip, ...pieces.skills], study ? undefined : kitSkills, req.chatId, refuse)
   if (skills) {
     add('skills-always', skills.always)
     add('skills', skills.instructions)
@@ -883,7 +887,7 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
       if (!uses.length) return
       return runKitTool(kit.id, 'kit_record_use', { uses }, { by: 'ChatGPT', chatId: req.chatId, chatTitle: title }).card
     })
-  if (lazy.length) {
+  if (lazy.length && !study) {
     add('capabilities', CAPABILITIES_PROMPT(lazy))
     use('capabilities', [openCapability(lazy)])
   }
@@ -897,19 +901,19 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
     use('side', sideTools(req.beside, title))
   }
   const imageModel = IMAGES && imageKeyStatus().on
-  if (can('pictures', true) || req.modes?.image) {
+  if ((can('pictures', true) && !study) || req.modes?.image) {
     add('pictures', IMAGE_INSTRUCTIONS(imageModel))
     use('pictures', imageTools(imageModel, () => chatPictures(req)))
   }
   const picked = modeInstructions(req, imageModel)
   add('picked', picked)
   // (not for a guest called in for its own job: the Workflow mapper draws diagrams, not documents)
-  if ((f.canvas || req.canvas) && !req.guest) add('canvas', CANVAS_INSTRUCTIONS)
-  if (!lab && f.lab && labCapture()) add('lab', LAB_NOTE)
+  if ((f.canvas || req.canvas) && !req.guest && !study) add('canvas', CANVAS_INSTRUCTIONS)
+  if (!lab && !study && f.lab && labCapture()) add('lab', LAB_NOTE)
   // a plain chat may offer to call in the Workflow mapper (one stable line, cached with the rest)
-  if (!lab && !role && !chat?.team && !req.page && f.mapper) add('guests', GUEST_OFFER)
+  if (!lab && !study && !role && !chat?.team && !req.page && f.mapper) add('guests', GUEST_OFFER)
   // what the chat settles is noted for the Decided panel (a stable line, cached); the list so far goes near the end
-  if (!lab && !req.page) {
+  if (!lab && !req.page && !study) {
     add('decide', DECIDE_NOTE)
     add('decided-now', decidedFor(chat, can('memory', f.memory)))
   } else if (req.page && can('memory', f.memory)) add('decided-now', decidedFor(null, true))
