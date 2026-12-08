@@ -82,11 +82,14 @@ function studyTools(): LocalTool[] {
     description: t.description,
     parameters: t.parameters,
     ...(t.final ? { final: true } : {}),
+    ...(t.ends ? { ends: true } : {}),
     label: () => t.label,
     run: async (args: Record<string, unknown>) => {
       const output = runStudyTool(t.name, args)
       const saved = t.final && !output.includes('"error"')
-      return { output, ...(saved ? { run: { kind: 'skill' as const, title: 'Kept a study in Library › Studies', output: String(args['name'] ?? '') } } : {}) }
+      // the save carries the reply and ends it: writing those few lines was a round of its own (about 14k input tokens)
+      const say = saved && t.ends ? String(args['reply'] ?? '').slice(0, 1500) : ''
+      return { output, ...(say ? { say } : {}), ...(saved ? { run: { kind: 'skill' as const, title: 'Kept a study in Library › Studies', output: String(args['name'] ?? '') } } : {}) }
     }
   }))
 }

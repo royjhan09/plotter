@@ -35,6 +35,31 @@ describe('a reply with tool rounds', () => {
   })
 })
 
+describe('a tool that ends the reply', () => {
+  const save = (fails: number): { name: string; description: string; parameters: Record<string, unknown>; final: boolean; ends: boolean; label: () => string; run: () => Promise<{ output: string; say?: string }> } => ({
+    name: 'look', description: '', parameters: {}, final: true, ends: true, label: () => 'Saving',
+    run: async () => (fails-- > 0 ? { output: '{"error":"no name"}' } : { output: '{"ok":true}', say: 'Saved it.' })
+  })
+  const run = async (fails: number): Promise<{ calls: number; said: string }> => {
+    let calls = 0
+    const answers = [sse([call('a')]), sse([call('b')]), sse([{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'late' }] }])]
+    vi.stubGlobal('fetch', async () => (calls++, answers.shift()!))
+    let said = ''
+    await runConversation(
+      { model: 'm', effort: 'low', instructions: 'i', history: [{ role: 'user', text: 'save' }], webSearch: false, tools: [save(fails)] },
+      { onDelta: (t: string) => void (said += t), onActivity: () => undefined, onSource: () => undefined, onToolRun: () => undefined },
+      new AbortController().signal
+    )
+    return { calls, said }
+  }
+  it('ends in the round it was called, with its reply', async () => {
+    expect(await run(0)).toEqual({ calls: 1, said: 'Saved it.' })
+  })
+  it('goes one more round when it failed, rather than end with nothing said', async () => {
+    expect(await run(1)).toEqual({ calls: 2, said: 'Saved it.' })
+  })
+})
+
 describe('one call for a JSON answer', () => {
   it('sends its pictures with the text, at the effort asked for', async () => {
     const bodies: { effort?: string; reasoning?: { effort?: string }; input: { content?: { type: string; text?: string; image_url?: string }[] }[] }[] = []
