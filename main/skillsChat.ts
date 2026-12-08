@@ -274,6 +274,10 @@ ${whatTheUserHas()}${plugins.length ? `
             .map((x) => x.name)
             .join(', ')}\n- Plugins: ${plugins.map((p) => `${p.name}${p.source === 'chat' || p.source === 'you' ? pageGaps(p) : ''}`).join(', ') || 'none'}`
         }
+        // the library tools it hands over: said, or the reply still opened the libraries capability for the same two tools
+        // (a round of its own, about 13–17k input tokens, in each reply of a learn chat)
+        const lib = addTools.map((t) => t.name).filter((n) => n === 'library_keep' || n === 'library_find')
+        if (lib.length) extra += `\n\n${lib.join(' and ')} came with this skill: use ${lib.length > 1 ? 'them' : 'it'}, not the libraries capability.`
         return {
           output: `# Skill: ${s.name}\n${s.body}${files.length ? `\n\nIts files (read with read_skill_file when a step needs one): ${files.join(', ')}` : ''}${extra}`,
           run: { kind: 'skill', title: 'Followed a skill', output: s.name },
