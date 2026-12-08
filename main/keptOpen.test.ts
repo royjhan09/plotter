@@ -1,19 +1,41 @@
 import { describe, expect, it } from 'vitest'
-import { keepSearching, markUse, openedRecently } from './keptOpen'
+import { keepOpen, keepSearching, markUse, tokensOf, usedBefore, usedIt } from './keptOpen'
 import type { LocalTool } from './openai'
 
 const card = { kind: 'skill' as const, title: 'Followed a skill', output: 'learn-from-source' }
-const reply = (used = false) => ({ role: 'assistant', toolRuns: used ? [card] : [] })
 const user = { role: 'user' }
 
 describe('kept-open skills', () => {
-  it('stay open for 4 replies after the last one that opened or used them', () => {
-    const opened = [user, reply(true), user, reply(), user, reply(), user, reply()]
-    expect(openedRecently(opened)).toEqual(['learn-from-source'])
-    expect(openedRecently([...opened, user, reply()])).toEqual([])
-    // used again in the 4th reply: open for 4 more from there
-    const used = [user, reply(true), user, reply(), user, reply(), user, reply(true), user, reply(), user, reply(), user, reply()]
-    expect(openedRecently(used)).toEqual(['learn-from-source'])
+  /** A reply of one call of this many input tokens, which opened or used the skill or not. */
+  const reply = (input: number, used = false) => ({ role: 'assistant', toolRuns: used ? [card] : [], usage: { calls: 1, input } })
+  const keeps = (messages: ReturnType<typeof reply>[], cost: number): boolean => keepOpen(messages.flatMap((m) => [user, m]), usedIt('learn-from-source'), cost)
+
+  it('lists every skill the chat used, newest first, each once', () => {
+    const run = (output: string) => ({ ...card, output })
+    const msgs = [user, { role: 'assistant', toolRuns: [run('a')] }, user, { role: 'assistant', toolRuns: [run('b'), run('a')] }, user, { role: 'assistant', toolRuns: [run('c')] }]
+    expect(usedBefore(msgs)).toEqual(['c', 'b', 'a'])
+  })
+
+  it('keep a big skill only while opening it again would cost more: soon let go in a short chat, kept in a long one', () => {
+    // about 1.5k tokens a round (a study method's text and its tools)
+    expect(keeps([reply(5000, true)], 1500)).toBe(true)
+    expect(keeps([reply(5000, true), reply(5000), reply(5000)], 1500)).toBe(false)
+    expect(keeps([reply(30000, true), reply(30000), reply(30000)], 1500)).toBe(true)
+  })
+
+  it('keep a small skill cheaply, until its use fades', () => {
+    expect(keeps([reply(5000, true), reply(5000), reply(5000)], 200)).toBe(true)
+    expect(keeps([reply(5000, true), ...Array.from({ length: 6 }, () => reply(5000))], 200)).toBe(false)
+  })
+
+  it('stay open while in steady use, however long ago they were opened', () => {
+    const steady = [reply(5000, true), ...Array.from({ length: 8 }, (_, i) => reply(5000, i % 2 === 1))]
+    expect(keeps(steady, 1500)).toBe(true)
+  })
+
+  it('cost their text and their tools', () => {
+    const tool: LocalTool = { name: 'look', description: 'Looks.', parameters: { type: 'object' }, label: () => '', run: async () => ({ output: '' }) }
+    expect(tokensOf('x'.repeat(400), [tool])).toBe((400 + 4 + 6 + 17) / 4)
   })
 
   it("show the skill's card again on the first call of its own tools in a reply, once", async () => {

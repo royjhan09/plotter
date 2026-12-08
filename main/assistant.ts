@@ -36,7 +36,7 @@ import { compactWorkflow } from '../shared/workflow'
 import { pagePicturesTool } from './webPictures'
 import { BRAINSTORM_NOTE, boardNote } from '../shared/board'
 import type { Attachment, BesideChat, Chat, ReplyUsage, SendRequest } from '../shared/api'
-import { keepSearching, markUse, openedRecently } from './keptOpen'
+import { keepOpen, keepSearching, markUse, tokensOf, usedBefore, usedIt } from './keptOpen'
 import { oneNewTab } from './oneTab'
 
 /** Skills a study chat (started by the Study box) is refused: they overlap its study method. */
@@ -790,38 +790,38 @@ ${method}` : WORKFLOW_GUIDE)
     add('skills-always', skills.always)
     add('skills', skills.instructions)
     use('skills', skills.tools)
-    // a skill a recent reply opened stays open: sent already open (after the history: it changes as the talk does)
-    // with its tools, rather than opened again with a round of its own each reply
+    // a skill the chat used stays open while keeping it costs less than opening it again (keepOpen: its size against
+    // a round of this chat, and how often it is used): sent already open (after the history: it changes as the talk
+    // does) with its tools, rather than opened again with a round of its own each reply
     const open = skills.tools.find((t) => t.name === 'open_skill')
     // (not one this chat leaves out: a Build chat that opened get-capability before it was left out would keep it open)
     // (a skill that keeps skills itself opens first, so skill-creator kept open beside it is refused: it is not needed)
-    const recent = openedRecently(chat?.messages ?? [])
+    const recent = usedBefore(chat?.messages ?? [])
       .filter((name) => !skip.includes(name))
       .sort((a, b) => Number(KEEPS_SKILLS.includes(b)) - Number(KEEPS_SKILLS.includes(a)))
     if (open && recent.length) {
       const opened: string[] = []
       for (const name of recent) {
         const r = await open.run({ name }, new AbortController().signal)
-        if (!r.run) continue
+        if (!r.run || !keepOpen(chat?.messages ?? [], usedIt(name), tokensOf(r.output, r.addTools))) continue
         opened.push(r.output)
         if (r.addTools) use('skills', markUse(r.addTools, r.run))
       }
       if (opened.length) add('skills-open', `Already open from your last replies (follow them; do not open them again):\n\n${opened.join('\n\n')}`)
     }
   }
-  // a plugin a recent reply opened stays open: sent already open (after the history) with its tools, saving a round
-  const keptPlugins = openedRecently(chat?.messages ?? [], 'market', PLUGIN_OPENED)
+  // a plugin the chat used stays open the same way: sent already open (after the history) with its tools, saving a round
+  const keptPlugins = usedBefore(chat?.messages ?? [], 'market', PLUGIN_OPENED)
     .map((n) => plugins.find((c) => c.card === n))
     .filter((c) => !!c)
-  if (keptPlugins.length) {
-    const open: string[] = []
-    for (const c of keptPlugins) {
-      const got = await c.load!()
-      open.push(got.guide)
-      use('plugins-open', markUse(got.tools, { kind: 'market', title: PLUGIN_OPENED, output: c.card! }))
-    }
-    add('plugins-open', `Plugins already open from your last replies (use them; do not open them again):\n\n${open.join('\n\n')}`)
+  const openPlugins: string[] = []
+  for (const c of keptPlugins) {
+    const got = await c.load!()
+    if (!keepOpen(chat?.messages ?? [], usedIt(c.card!, 'market', PLUGIN_OPENED), tokensOf(got.guide, got.tools))) continue
+    openPlugins.push(got.guide)
+    use('plugins-open', markUse(got.tools, { kind: 'market', title: PLUGIN_OPENED, output: c.card! }))
   }
+  if (openPlugins.length) add('plugins-open', `Plugins already open from your last replies (use them; do not open them again):\n\n${openPlugins.join('\n\n')}`)
   const title = chat?.title || 'ChatGPT chat'
   if (project && can('project', true)) add('project', project.text)
   // the project's to-dos: one line until a reply needs them (adding steps, re-dating, ticking off)
