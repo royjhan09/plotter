@@ -300,6 +300,7 @@ export async function streamRound(req: RoundRequest, handlers: StreamHandlers, s
       }
       code?: string
       message?: string
+      error?: { code?: string; message?: string }
     }
     try {
       ev = JSON.parse(data)
@@ -358,8 +359,11 @@ export async function streamRound(req: RoundRequest, handlers: StreamHandlers, s
       }
       case 'response.incomplete':
         throw new ReplyError('incomplete', `The reply stopped early (${ev.response?.incomplete_details?.reason ?? 'incomplete'}).`)
-      case 'error':
-        throw new ReplyError(ev.code ?? 'error', ev.message ?? 'The reply failed.')
+      case 'error': {
+        // The plan endpoint nests the reason (a usage limit, a bad request) under error.
+        const e = ev.error ?? ev
+        throw new ReplyError(e.code ?? 'error', e.message ?? 'The reply failed.')
+      }
     }
   }
 
