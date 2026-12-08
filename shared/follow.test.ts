@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyEdit, checkBrief, CODER, coderChecked, followNote, judgeRun, lastCheck, moveRun, newRun, noteRun, offerRun, offerStateRun, offMapRun, proofKindOf, proofOf, retryRun, ruleFor, runStepId, yourWordRun, YOU, type Workflow, type WorkflowCopy } from './workflow'
+import { applyEdit, checkBrief, CODER, coderChecked, followNote, judgeRun, lastCheck, lessonLine, moveRun, newRun, noteRun, offerRun, offerStateRun, offMapRun, proofKindOf, proofOf, retryRun, ruleFor, runStepId, yourWordRun, YOU, type Workflow, type WorkflowCopy } from './workflow'
 
 const copy = (): WorkflowCopy => ({
   id: 'c1',
@@ -234,5 +234,16 @@ describe('following a workflow', () => {
     expect(b).toContain('Strictness: light')
     expect(b).toContain('- Artist made a picture')
     expect(checkBrief(w, r, () => 'Artist', { lines: [], pictures: [] })).toContain('nothing was recorded')
+  })
+})
+
+describe('a lesson found testing', () => {
+  it('becomes a guideline line, only with a known skill and some text', () => {
+    expect(lessonLine({ skill: 'design-ui', text: ' Text on a phone is at least 16 px. ', area: 'Type' })).toEqual({ kind: 'line', skill: 'design-ui', text: 'Text on a phone is at least 16 px.', area: 'Type' })
+    expect(lessonLine({ skill: 'design-ux', text: 'A save says it saved.' })).toEqual({ kind: 'line', skill: 'design-ux', text: 'A save says it saved.' })
+    expect(lessonLine({ skill: 'tone', text: 'Be nice.' })).toBeUndefined()
+    expect(lessonLine({ skill: 'design-ui', text: '  ' })).toBeUndefined()
+    expect(lessonLine('design-ui')).toBeUndefined()
+    expect(lessonLine(undefined)).toBeUndefined()
   })
 })

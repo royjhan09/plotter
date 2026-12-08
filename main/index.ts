@@ -17,7 +17,7 @@ import { BROWSER, captureUrl, capturePage, saveMarkup, setupBrowser } from '@pri
 import { debugPlay, endAllPlays, endPlay, playReady } from '@private/main/play'
 import { closeAllTerminals, closeTerminal, listTerminals, openTerminal, resizeTerminal, setTerminalEmitter, writeTerminal } from '@private/main/terminal'
 import { startProject } from '@private/main/ideaTools'
-import { keepByHand, keepWaiting, runKeep, undoJoin } from '@private/main/intake'
+import { keepByHand, keepItems, keepWaiting, runKeep, undoJoin } from '@private/main/intake'
 import { debugBrowserTool, setBrowserEmitter, setBrowserState, mirrorInput, setMirrorSize, useDevPage, type BrowserTabState } from '@private/main/browserControl'
 import { compareKitChange, dropOwnKitChange, mergeKitChangeWithAI, offerKitChange, projectKit, skipKitChange, takeKitChange } from '@private/main/kits'
 import { getPerfKit, removePerfItem, savePerfBudget, savePerfPattern, savePerfRule } from '@private/main/perfKit'
@@ -71,7 +71,7 @@ import { claudeCodeAvailable, liveReply, makeProjectFolder, recentFolders, sugge
 import { keepRepoRules } from '@private/main/kitRules'
 import { planUsage, setPlanEmitter } from './planUsage'
 import { isIdeaBecomes, USAGE_URL, CLAUDE_USAGE_URL, type PlanWho, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool, type MirrorInput } from '../shared/api'
-import type { KeepKind } from '../shared/kinds'
+import type { ItemSourceBy, KeepKind } from '../shared/kinds'
 
 app.setName('Plotter')
 // Interactive previews live on their own scheme/origin (see uiFrames.ts). Must be registered before ready.
@@ -294,7 +294,12 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   // the browser tools on a hidden page (this mode has no pane): url opens it first
   'debug:browserTool': (name: string, args: Record<string, unknown>, url?: string) => (BROWSER_ONLY ? debugBrowserTool(String(name ?? ''), args ?? {}, url ? String(url) : undefined) : null),
   // keeping as a route would (by ChatGPT, or Claude Code in a folder), without a model call
-  'debug:keep': async (args: Record<string, unknown>, by?: 'ChatGPT' | 'Claude Code', folder?: string) => (BROWSER_ONLY ? (await runKeep(args ?? {}, { by: by === 'Claude Code' ? 'Claude Code' : 'ChatGPT', ...(folder ? { folder: String(folder) } : {}) })).output : null),
+  // found: a route's own source (tested, built…), as that route's code passes it
+  'debug:keep': async (args: Record<string, unknown>, by?: 'ChatGPT' | 'Claude Code', folder?: string, found?: ItemSourceBy) => {
+    if (!BROWSER_ONLY) return null
+    const ctx = { by: by === 'Claude Code' ? ('Claude Code' as const) : ('ChatGPT' as const), ...(folder ? { folder: String(folder) } : {}) }
+    return found ? JSON.stringify(await keepItems(args ?? {}, ctx, found)) : (await runKeep(args ?? {}, ctx)).output
+  },
   'debug:routeTest': (times?: number) => (BROWSER_ONLY ? runRouteTests(Math.min(5, Math.max(1, Number(times) || 2))) : null),
   // dev only (also the desktop window): every page Plotter holds (its window, the browser's tabs, hidden pages), to
   // check a closed tab is gone and a hidden one is not still playing

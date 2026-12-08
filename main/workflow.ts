@@ -8,6 +8,8 @@ import { needsYou, workflowOps, workflowRun } from './appEvents'
 import { companyIdOf } from '@private/main/company'
 import { listRoles } from '@private/main/roles'
 import { endPlay, keepShots, playTools } from '@private/main/play'
+import { keepItems } from '@private/main/intake'
+import { GUIDELINES } from '../shared/kindFields'
 import type { LocalTool } from './openai'
 import {
   crossEdits,
@@ -42,6 +44,7 @@ import {
   ruleFor,
   yourWordRun,
   OVERSEER_GUIDE,
+  lessonLine,
   PLAY_GUIDE,
   CODER,
   coderChecked,
@@ -591,7 +594,13 @@ export function followSetup(workflowId: string, runId: string, by: string, check
         before_next: { type: 'array', items: { type: 'string' }, description: 'What to sort out before the next step.' },
         way: { type: 'string', description: 'The id of the way to go on by (at a decision, or to reroute).' },
         to: { type: 'string', description: 'change: the id of a step to skip ahead to.' },
-        detour: { type: 'object', description: 'change: a fix step for this run only.', properties: { label: { type: 'string' }, roles: { type: 'array', items: { type: 'string' }, description: 'Role names, or "you".' }, done_when: { type: 'string' } }, required: ['label'] }
+        detour: { type: 'object', description: 'change: a fix step for this run only.', properties: { label: { type: 'string' }, roles: { type: 'array', items: { type: 'string' }, description: 'Role names, or "you".' }, done_when: { type: 'string' } }, required: ['label'] },
+        lesson: {
+          type: 'object',
+          description: "Only when a flaw you found shows a rule every app should keep from now on (not this step's own fix): one line for a guideline skill. It waits in Library › Inbox for the user's yes.",
+          properties: { skill: { type: 'string', enum: GUIDELINES }, text: { type: 'string', description: 'What to do and when, one or two sentences.' }, area: { type: 'string', description: 'What it is about (Forms, Chat…).' } },
+          required: ['skill', 'text']
+        }
       },
       ['reply', 'verdict', 'why'],
       'Recording the verdict…',
@@ -625,6 +634,14 @@ export function followSetup(workflowId: string, runId: string, by: string, check
             ...(d && str(d['label']) ? { detour: { label: str(d['label'], 80), ...(roleIds.length ? { roles: roleIds } : {}), ...(str(d['done_when']) ? { doneWhen: str(d['done_when'], 300) } : {}) } } : {})
           }
         })
+        // testing's route into the libraries: a lasting rule a flaw showed waits in the inbox, found testing this project
+        const lesson = lessonLine(args['lesson'])
+        if (lesson)
+          void keepItems(
+            { items: [lesson], source: { title: wf.title } },
+            { by: 'ChatGPT', ...(r.chatId ?? wf.chatId ? { chatId: r.chatId ?? wf.chatId } : {}), ...(wf.projectId ? { projectId: wf.projectId } : {}) },
+            'tested'
+          ).catch(() => undefined)
         const place = runPlace(next, c)
         return { now: place.detour ? `Fix step "${place.detour.label}"` : place.node ? `"${place.node.label}"` : 'finished', say: str(args['reply'], 1500) }
       }

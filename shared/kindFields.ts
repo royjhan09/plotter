@@ -20,7 +20,7 @@ export interface KindField {
   model?: boolean
 }
 
-const GUIDELINES = ['design-ui', 'design-ux', 'design-copy', 'brand', 'performance']
+export const GUIDELINES = ['design-ui', 'design-ux', 'design-copy', 'brand', 'performance']
 const PROJECT_KINDS = 'app, desktop, ai, canvas, game, game2d, game3d, mobile, site'
 
 /** Where an item of each kind lands. */

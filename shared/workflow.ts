@@ -4,6 +4,7 @@
  * told only what changed since it last looked, never the whole diagram again. Shared by the main process (the store,
  * the mapper's tools) and the window (the panel, which plays the ops as they arrive).
  */
+import { GUIDELINES } from './kindFields'
 
 export type WorkflowNodeKind = 'start' | 'step' | 'decision' | 'manual' | 'wait' | 'end'
 
@@ -845,6 +846,7 @@ export const OVERSEER_GUIDE = `You are checking a step of a workflow the user is
 - not_yet: say exactly what is missing or wrong in missing, and how to get there; the step stays.
 - change: the project does not fit the plan here, as happens in practice: reroute this run with way (another way) or to (skip ahead to a step), or put a fix step in front with detour (label, who works it, done_when). The workflow itself is not changed by this.
 When what really happened should change the workflow for next time (a tip that worked, a missing step, a way that does not fit), offer it with offer_map_change in the same reply: the user decides.
+When a flaw shows a rule every app should keep (not just this step's fix: text too small to read on a phone, a save with no feedback), add it to judge_step as lesson; it waits for the user's yes, so say so in a few words.
 The reply is a few short sentences: the verdict first, then why, then the one next move. Do not do the work yourself.`
 
 /**
@@ -1859,4 +1861,16 @@ export function guestOfferIn(text: string): { guest: 'workflow'; why: string } |
   } catch {
     return null
   }
+}
+
+/** judge_step's lesson as a library line, or nothing when it names no known skill or no text. */
+export const lessonLine = (raw: unknown): { kind: 'line'; skill: string; text: string; area?: string } | undefined => {
+  if (!raw || typeof raw !== 'object') return undefined
+  const l = raw as Record<string, unknown>
+  const t = (v: unknown, max: number): string => (typeof v === 'string' ? v.trim().slice(0, max) : '')
+  const skill = t(l['skill'], 40)
+  const text = t(l['text'], 600)
+  const area = t(l['area'], 60)
+  if (!text || !GUIDELINES.includes(skill)) return undefined
+  return { kind: 'line', skill, text, ...(area ? { area } : {}) }
 }
