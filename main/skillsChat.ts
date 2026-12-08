@@ -181,7 +181,7 @@ function savePluginTool(): LocalTool {
 export const KEEPS_SKILLS = ['learn-from-source', 'research-product']
 const SKILL_CREATOR_NOT_NEEDED = 'Not needed here: library_keep takes a skill as it is (its name, a description saying when to use it, and its instructions). Write it straight there.'
 
-export function skillSetup(only?: string[], skip: string[] = [], kit?: { projectId?: string }, chatId?: string, refuse: Record<string, string> = {}): { instructions: string; always: string; tools: LocalTool[] } | null {
+export function skillSetup(only?: string[], skip: string[] = [], kit?: { projectId?: string }, chatId?: string, refuse: Record<string, string> = {}, lend: Record<string, LocalTool[]> = {}): { instructions: string; always: string; tools: LocalTool[] } | null {
   let skills: SkillInfo[]
   try {
     const all = listSkills(kit?.projectId)
@@ -274,10 +274,14 @@ ${whatTheUserHas()}${plugins.length ? `
             .map((x) => x.name)
             .join(', ')}\n- Plugins: ${plugins.map((p) => `${p.name}${p.source === 'chat' || p.source === 'you' ? pageGaps(p) : ''}`).join(', ') || 'none'}`
         }
-        // the library tools it hands over: said, or the reply still opened the libraries capability for the same two tools
-        // (a round of its own, about 13–17k input tokens, in each reply of a learn chat)
-        const lib = addTools.map((t) => t.name).filter((n) => n === 'library_keep' || n === 'library_find')
-        if (lib.length) extra += `\n\n${lib.join(' and ')} came with this skill: use ${lib.length > 1 ? 'them' : 'it'}, not the libraries capability.`
+        // tools of a capability it uses, lent by the reply (learning from a source reads with the browser's: opening the
+        // browser was a round of its own before the page was read, about 13k input tokens)
+        addTools.push(...(lend[s.name] ?? []))
+        // the capability tools it hands over: said, or the reply still opened the libraries capability for the same two
+        // tools (a round of its own, about 13–17k input tokens, in each reply of a learn chat)
+        const came = addTools.map((t) => t.name).filter((n) => n.startsWith('library_') || n.startsWith('browser_'))
+        const caps = [...new Set(came.map((n) => (n.startsWith('library_') ? 'libraries' : 'browser')))]
+        if (came.length) extra += `\n\n${came.join(', ')} came with this skill: use ${came.length > 1 ? 'them' : 'it'}, not the ${caps.join(' or ')} capability.`
         return {
           output: `# Skill: ${s.name}\n${s.body}${files.length ? `\n\nIts files (read with read_skill_file when a step needs one): ${files.join(', ')}` : ''}${extra}`,
           run: { kind: 'skill', title: 'Followed a skill', output: s.name },

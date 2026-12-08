@@ -54,3 +54,16 @@ describe('a skill that keeps what it makes needs no how-to beside it', () => {
     expect(await r.read('skill-creator', 'references/patterns.md')).toBe('file references/patterns.md')
   })
 })
+
+describe('a skill brings the capability tools it reads with', () => {
+  it('hands the learning skill the browser tools the reply lends it, and says they came with it', async () => {
+    const lent = ['browser_open', 'browser_scroll', 'browser_video'].map((name) => ({ name, description: '', parameters: {}, label: () => '', run: async () => ({ output: '' }) }))
+    const tools = skillSetup(undefined, [], undefined, 'chat1', {}, { 'learn-from-source': lent })!.tools
+    const learn = await tools.find((t) => t.name === 'open_skill')!.run({ name: 'learn-from-source' }, signal)
+    expect(learn.addTools?.map((t) => t.name)).toEqual(['library_keep', 'library_find', 'browser_open', 'browser_scroll', 'browser_video'])
+    expect(learn.output).toContain('library_keep, library_find, browser_open, browser_scroll, browser_video came with this skill: use them, not the libraries or browser capability.')
+    // another skill gets none of them
+    const other = await tools.find((t) => t.name === 'open_skill')!.run({ name: 'research-product' }, signal)
+    expect(other.addTools?.map((t) => t.name) ?? []).not.toContain('browser_open')
+  })
+})

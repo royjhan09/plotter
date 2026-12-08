@@ -48,6 +48,9 @@ const STUDY_SKILLS = ['study-game', 'study-website', 'study-app']
  * connected services) and what it is told (what was decided, deep research, the open canvas).
  */
 
+/** The browser tools learning from a source reads with: they come with its skill, not with a round opening the browser. */
+const LEARN_READS = ['browser_open', 'browser_scroll', 'browser_video']
+
 /** The Workflow mapper's method, sent with its ability's guide (see buildSetup). */
 const WORKFLOW_SKILL = 'workflow-mapping'
 /** A skill's instructions, to send already open ('' when it is missing or switched off in the Market). */
@@ -675,6 +678,19 @@ ${method}` : WORKFLOW_GUIDE)
   lazy.push(...plugins)
   // the browser pane beside the chat: opened when a reply needs it (its tools act on the user's own browser)
   const browser = can('browser', true) ? browserToolSpecs() : []
+  const browserTools: LocalTool[] = browser.map((t) => ({
+    name: t.name,
+    description: t.description,
+    parameters: t.parameters,
+    label: t.label,
+    run: async (args: Record<string, unknown>, signal: AbortSignal, progress?: (label: string) => void) => {
+      // clicking and typing ask first when the browser's approval level says so (Market › Plugins › Browser)
+      const ok = await approveCall(builtinApprovals()['browser'], browserRisk(t.name), { who: role?.name ?? 'ChatGPT', tool: 'Browser', what: t.label(args), args: JSON.stringify(args, null, 2).slice(0, 2000) }, signal)
+      if (!ok) return { output: 'The user did not allow this.' }
+      const out = await t.run(args, 'ChatGPT', progress)
+      return { output: out.text, ...(out.images?.length ? { images: out.images } : {}) }
+    }
+  }))
   if (browser.length)
     lazy.push({
       name: 'browser',
@@ -686,19 +702,7 @@ ${method}` : WORKFLOW_GUIDE)
         const seen = await paneVideo(role?.name ?? 'ChatGPT')
         return seen ? { text: `The video open in the pane, read now (browser_video gave this; read another one only if the user means it):\n${seen.text}`, ...(seen.images?.length ? { images: seen.images } : {}) } : ''
       },
-      tools: browser.map((t) => ({
-        name: t.name,
-        description: t.description,
-        parameters: t.parameters,
-        label: t.label,
-        run: async (args: Record<string, unknown>, signal: AbortSignal, progress?: (label: string) => void) => {
-          // clicking and typing ask first when the browser's approval level says so (Market › Plugins › Browser)
-          const ok = await approveCall(builtinApprovals()['browser'], browserRisk(t.name), { who: role?.name ?? 'ChatGPT', tool: 'Browser', what: t.label(args), args: JSON.stringify(args, null, 2).slice(0, 2000) }, signal)
-          if (!ok) return { output: 'The user did not allow this.' }
-          const out = await t.run(args, 'ChatGPT', progress)
-          return { output: out.text, ...(out.images?.length ? { images: out.images } : {}) }
-        }
-      }))
+      tools: browserTools
     })
   // the terminal panel beside the chat: one line while it has tabs; what is on screen comes only when a reply opens it
   if (TERMINAL && hasTerminals())
@@ -742,7 +746,7 @@ ${method}` : WORKFLOW_GUIDE)
   if (stack.length && !chat?.team && !role) for (const id of GUIDELINE_SKILLS) refuse[id] = BUILD_REAL_REFUSED
   // a study carries only what a study uses (its methods; no design kit, pictures, canvas, Lab, guests, Decided or
   // connected apps): each part was sent again on every one of a study reply's ~13 rounds
-  const skills = skillSetup(study ? STUDY_SKILLS : role?.skillIds?.length ? (roleSkills ?? []) : can('skills', true) ? undefined : [], role?.skillIds?.length ? skip : [...skip, ...pieces.skills], study ? undefined : kitSkills, req.chatId, refuse)
+  const skills = skillSetup(study ? STUDY_SKILLS : role?.skillIds?.length ? (roleSkills ?? []) : can('skills', true) ? undefined : [], role?.skillIds?.length ? skip : [...skip, ...pieces.skills], study ? undefined : kitSkills, req.chatId, refuse, { 'learn-from-source': browserTools.filter((t) => LEARN_READS.includes(t.name)) })
   if (skills) {
     add('skills-always', skills.always)
     add('skills', skills.instructions)
