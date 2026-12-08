@@ -5,6 +5,8 @@
  * the mapper's tools) and the window (the panel, which plays the ops as they arrive).
  */
 import { GUIDELINES } from './kindFields'
+import { YOU, CODER, proofKindOf, ruleFor, placeChecked, CHECKS_PER_STEP, waysOut, reach, roots, liveCopy, crossedOut, runPlace, moveRun, tryAgain, wayLabel, clone, copyOf, minutesLabel, costLabel } from './workflowRun'
+export { YOU, CODER, PROOF_DEFAULTS, proofKindOf, ruleFor, placeChecked, waysOut, liveCopy, crossedOut, runPlace, moveRun, yourWordRun, retryRun, noteRun, offerStateRun, wayLabel, proofOf, copyOf, minutesLabel, costLabel } from './workflowRun'
 
 export type WorkflowNodeKind = 'start' | 'step' | 'decision' | 'manual' | 'wait' | 'end'
 
@@ -100,11 +102,6 @@ export interface StepTip {
   when?: string
   source?: { title: string; url: string; at?: number }
 }
-
-/** Who works a step besides people: you yourself, or Plotter's roles (their ids); none means Plotter. */
-export const YOU = 'you'
-/** The coding AI in the chat (Claude Code) as the one who works a step: a step of a build plan. */
-export const CODER = 'claude-code'
 
 export interface WorkflowNode {
   id: string
@@ -292,44 +289,11 @@ export interface ProofRule {
   strict: 'light' | 'normal' | 'strict'
 }
 
-export const PROOF_DEFAULTS: Record<ProofKind, ProofRule> = {
-  decision: { signOff: 'only', tries: 0, strict: 'normal' },
-  text: { signOff: 'none', tries: 2, strict: 'normal' },
-  picture: { signOff: 'none', tries: 2, strict: 'normal' },
-  motion: { signOff: 'after', tries: 2, strict: 'strict' },
-  tests: { signOff: 'none', tries: 3, strict: 'strict' },
-  file: { signOff: 'none', tries: 2, strict: 'normal' },
-  play: { signOff: 'after', tries: 3, strict: 'normal' },
-  user: { signOff: 'only', tries: 0, strict: 'normal' }
-}
-
 /** Your rules per type of proof (Settings), over the defaults. */
 export type ProofRules = Partial<Record<ProofKind, Partial<ProofRule>>>
 
-type Checked = { kind?: WorkflowNodeKind; roles?: string[]; proof?: ProofKind; rule?: Partial<ProofRule> }
-
-/** A step's type of proof: its own, else from its kind (a decision: yours; by hand: your check; else writing). */
-export const proofKindOf = (n: Checked): ProofKind =>
-  n.proof ?? (n.kind === 'decision' ? 'decision' : n.kind === 'manual' || (n.roles?.length && n.roles.every((r) => r === YOU)) ? 'user' : 'text')
-
-/** The rule a step is checked by: the default for its type of proof, your rules over it, the step's own over those. */
-export function ruleFor(n: Checked, rules?: ProofRules): ProofRule {
-  const kind = proofKindOf(n)
-  const r = { ...PROOF_DEFAULTS[kind], ...(rules?.[kind] ?? {}), ...(n.rule ?? {}) }
-  return { signOff: r.signOff, tries: Math.max(0, Math.min(9, Math.round(r.tries))), strict: r.strict }
-}
-
-/** AI roles (or Plotter) work it, so a not yet can be reworked without you. */
-export const aiWorked = (n: Checked): boolean => !n.roles?.length || n.roles.some((r) => r !== YOU)
-
-/** The step or fix step the run is on, as something with a rule. */
 /** Whether the step being checked is a coding AI's (its lead is Claude Code): then the Overseer plays what it built. */
 export const coderChecked = (run: FollowRun, c: WorkflowCopy): boolean => (placeChecked(run, c)?.roles ?? []).find((r) => r !== YOU) === CODER
-
-export function placeChecked(run: FollowRun, c: WorkflowCopy): Checked | undefined {
-  const { node, detour } = runPlace(run, c)
-  return node ?? (detour ? { roles: detour.roles } : undefined)
-}
 
 /** The Overseer's verdict on a step: done, not yet (what is missing), or done but the plan should change. */
 export type Verdict = 'done' | 'not_yet' | 'change'
@@ -452,37 +416,9 @@ export type FollowChange =
   | { kind: 'end'; runId: string }
 
 export const RUN_CAP = 20
-const NOTES_PER_STEP = 30
 const OFF_MAP_CAP = 60
-const CHECKS_PER_STEP = 12
 const DETOUR_CAP = 20
 const OFFER_CAP = 30
-
-/** The ways out of a step, with where each goes. */
-export function waysOut(c: WorkflowCopy, nodeId: string): { edge: WorkflowEdge; to: WorkflowNode }[] {
-  return c.edges.filter((e) => e.from === nodeId).flatMap((edge) => {
-    const to = c.nodes.find((n) => n.id === edge.to)
-    return to ? [{ edge, to }] : []
-  })
-}
-
-// ---------------------------------------------------------------- a tree: forks and the ways crossed out of them
-
-/** Steps reached from these, forward only (never along a way back), not through the ways left out. */
-function reach(c: WorkflowCopy, from: string[], skip: (e: WorkflowEdge) => boolean): Set<string> {
-  const seen = new Set(from)
-  const todo = [...from]
-  while (todo.length) {
-    const id = todo.pop()!
-    for (const e of c.edges) if (e.from === id && !e.loop && !skip(e) && !seen.has(e.to)) (seen.add(e.to), todo.push(e.to))
-  }
-  return seen
-}
-/** Where the tree begins: Start, and any step no way leads into. */
-function roots(c: WorkflowCopy): string[] {
-  const into = new Set(c.edges.filter((e) => !e.loop).map((e) => e.to))
-  return c.nodes.filter((n) => n.kind === 'start' || !into.has(n.id)).map((n) => n.id)
-}
 
 /** The steps reached only through a way (hidden with it when it is crossed out). */
 export function branchOf(c: WorkflowCopy, edgeId: string): Set<string> {
@@ -491,23 +427,6 @@ export function branchOf(c: WorkflowCopy, edgeId: string): Set<string> {
   const other = reach(c, roots(c), (x) => x.id === edgeId)
   return new Set([...reach(c, [e.to], () => false)].filter((id) => !other.has(id)))
 }
-
-/**
- * The tree as you see it: without the ways crossed out and the steps reached only through them. The same copy when
- * nothing is crossed out.
- */
-export function liveCopy(c: WorkflowCopy): WorkflowCopy {
-  if (!c.edges.some((e) => e.crossed)) return c
-  const live = reach(c, roots(c), (e) => !!e.crossed)
-  // the goal always stays: with every way to it crossed out, it waits for a new one
-  const goals = new Set(c.nodes.filter((n) => n.kind === 'end').map((n) => n.id))
-  const hidden = new Set([...reach(c, c.edges.filter((e) => e.crossed).map((e) => e.to), () => false)].filter((id) => !live.has(id) && !goals.has(id)))
-  return { ...c, nodes: c.nodes.filter((n) => !hidden.has(n.id)), edges: c.edges.filter((e) => !e.crossed && !hidden.has(e.from) && !hidden.has(e.to)) }
-}
-
-/** The ways crossed out of a step. */
-export const crossedOut = (c: WorkflowCopy, nodeId: string): { edge: WorkflowEdge; to?: WorkflowNode }[] =>
-  c.edges.filter((e) => e.from === nodeId && e.crossed).map((edge) => ({ edge, to: c.nodes.find((n) => n.id === edge.to) }))
 
 /** A reason without its closing full stop, to sit inside a line. */
 const bare = (t: string): string => t.trim().replace(/[.\s]+$/, '')
@@ -673,56 +592,11 @@ export function newRun(id: string, c: WorkflowCopy, now: number, chatId?: string
   return { id, copyId: c.id, ...(chatId ? { chatId } : {}), startedAt: now, at: first?.id ?? null, steps: first ? { [first.id]: { state: 'doing', startedAt: now } } : {}, offMap: [], ...(route ? { route: { id: route.id, name: route.name, picks: { ...route.picks } } } : {}) }
 }
 
-/** What the run is on: a step of the map, or a detour (with the step it came from). */
-export function runPlace(run: FollowRun, c: WorkflowCopy): { node?: WorkflowNode; detour?: Detour; from?: WorkflowNode } {
-  if (!run.at) return {}
-  const detour = run.detours?.find((d) => d.id === run.at)
-  if (detour) return { detour, from: c.nodes.find((n) => n.id === detour.from) }
-  return { node: c.nodes.find((n) => n.id === run.at) }
-}
-
 /** The map step the run is on or came from (a detour's own step), for the diagram's ring. */
 export const runStepId = (run: FollowRun): string | null => run.detours?.find((d) => d.id === run.at)?.from ?? run.at
 
 /** The latest check of what the run is on. */
 export const lastCheck = (run: FollowRun): StepCheck | undefined => (run.at ? run.steps[run.at]?.checks?.at(-1) : undefined)
-
-/**
- * Moves a run on: the step it is on is done or skipped (by a way out when given), and it goes to that way's step, the
- * only way out, or a step picked (to: go there freely). Reaching End (or nowhere left) finishes it. On a detour, done
- * or skipped goes back to the step it came from.
- */
-export function moveRun(run: FollowRun, c: WorkflowCopy, m: { state?: 'done' | 'skipped'; way?: string; to?: string; now: number }): FollowRun {
-  const next: FollowRun = clone(run)
-  delete next.ask
-  const cur = next.at
-  if (cur && m.state) {
-    next.steps[cur] = { ...(next.steps[cur] ?? { state: 'doing' }), state: m.state, doneAt: m.now, ...(m.way ? { way: m.way } : {}) }
-    delete next.steps[cur]!.wait
-  }
-  const detour = next.detours?.find((d) => d.id === cur)
-  let to: string | undefined = m.to && c.nodes.some((n) => n.id === m.to) ? m.to : undefined
-  if (!to && detour && m.state) to = detour.from
-  else if (!to && cur && m.state) {
-    const ways = waysOut(liveCopy(c), cur)
-    const pick = m.way ?? next.route?.picks[cur]
-    to = (pick ? ways.find((w) => w.edge.id === pick) : ways.length === 1 ? ways[0] : undefined)?.to.id
-    if (to && !m.way && pick) next.steps[cur]!.way = pick
-  }
-  if (!to) return next
-  const node = c.nodes.find((n) => n.id === to)!
-  if (node.kind === 'end') {
-    next.steps[to] = { state: 'done', doneAt: m.now }
-    next.at = null
-    next.endedAt = m.now
-    return next
-  }
-  next.at = to
-  const was = next.steps[to]
-  next.steps[to] = { ...(was ?? {}), state: 'doing', startedAt: was?.startedAt ?? m.now }
-  delete next.endedAt
-  return next
-}
 
 /**
  * The Overseer's judgement on what the run is on: kept with it, and the run follows it. Done moves on (by its way at a
@@ -767,52 +641,6 @@ export function judgeRun(run: FollowRun, c: WorkflowCopy, j: Judgement, now: num
   return next
 }
 
-/**
- * A not yet on a step AI roles work counts a try; past its tries it is stuck and waits for you. Blocked on you (an
- * install, a key) it waits at once: sending it back only had the builder say it was still blocked, twice.
- */
-function tryAgain(run: FollowRun, at: string, step: Checked, rule: ProofRule, onYou = false): FollowRun {
-  if (!aiWorked(step)) return run
-  const st = run.steps[at]!
-  st.tries = (st.tries ?? 0) + 1
-  if (onYou || st.tries > rule.tries) st.wait = 'stuck'
-  return run
-}
-
-/** Your own word on what the run is on: good moves on; not yet (with why) is kept as your check and sends it back. */
-export function yourWordRun(run: FollowRun, c: WorkflowCopy, ok: boolean, why: string | undefined, now: number, rules?: ProofRules): FollowRun {
-  const at = run.at
-  if (!at) return run
-  if (ok) return moveRun(run, c, { state: 'done', now })
-  const next: FollowRun = clone(run)
-  delete next.ask
-  const st = next.steps[at] ?? { state: 'doing' as const }
-  const text = (why ?? '').trim().slice(0, 600) || 'Not right yet.'
-  st.checks = [...(st.checks ?? []), { verdict: 'not_yet' as const, why: text, missing: [text.slice(0, 200)], by: 'you' as const, at: now }].slice(-CHECKS_PER_STEP)
-  delete st.wait
-  next.steps[at] = st
-  const step = placeChecked(next, c)
-  return step ? tryAgain(next, at, step, ruleFor(step, rules)) : next
-}
-
-/** Try again after it got stuck: its tries start over. */
-export function retryRun(run: FollowRun): FollowRun {
-  if (!run.at || !run.steps[run.at]) return run
-  const next: FollowRun = clone(run)
-  const st = next.steps[run.at]!
-  delete st.wait
-  delete st.tries
-  return next
-}
-
-export function noteRun(run: FollowRun, nodeId: string, text: string, by: string, now: number): FollowRun {
-  const next: FollowRun = clone(run)
-  const st = next.steps[nodeId] ?? { state: 'doing' as const }
-  st.notes = [...(st.notes ?? []), { text: text.trim().slice(0, 600), at: now, by }].slice(-NOTES_PER_STEP)
-  next.steps[nodeId] = st
-  return next
-}
-
 export function offMapRun(run: FollowRun, text: string, now: number): FollowRun {
   const next: FollowRun = clone(run)
   next.offMap = [...next.offMap, { text: text.trim().slice(0, 400), at: now, ...(run.at ? { after: run.at } : {}) }].slice(-OFF_MAP_CAP)
@@ -827,15 +655,6 @@ export function offerRun(run: FollowRun, o: { text: string; kind: MapOffer['kind
   next.offers = [...(next.offers ?? []), { id, text, kind: o.kind, ...(o.nodeId ? { nodeId: o.nodeId } : {}), state: 'open' as const }].slice(-OFFER_CAP)
   return next
 }
-
-export function offerStateRun(run: FollowRun, offerId: string, state: 'taken' | 'dropped'): FollowRun {
-  const next: FollowRun = clone(run)
-  next.offers = (next.offers ?? []).map((o) => (o.id === offerId ? { ...o, state } : o))
-  return next
-}
-
-/** A way's words as a choice: its situation, or the step it goes to. */
-export const wayLabel = (w: { edge: WorkflowEdge; to: WorkflowNode }): string => w.edge.label || w.to.label
 
 /** How a role works a step of a followed workflow: fixed, so it is sent with the cached instructions (followNote says where it is). */
 export const FOLLOW_GUIDE = 'Guide the user through this step in a short reply that ends with the choice in front of them. When the step is yours or another AI role\'s, offer to do it and do it once they say yes. You never decide a step is done: that is the Overseer\'s call, made against what done looks like and what really happened. When you have finished the work of a step, show what you made and call step_finished (with any doubt you have); the Overseer then checks it. When you tried and cannot finish it (a run keeps failing, something you need cannot be had), say so and call step_blocked with why: never pass off a stand-in as the real thing. Keep something worth remembering about this step with follow_note, and record with follow_off what the user does that the map does not have: that is fine, never steer them back. A way crossed out here was tried and failed, and the user does not see it: never suggest it; if what would make it worth trying again now holds (a key saved, a tool set up, the user says so), say so once and let them decide.'
@@ -869,44 +688,6 @@ export interface Proof {
   lines: string[]
   /** Pictures made or attached (data URLs), newest last: the Overseer sees them. */
   pictures: string[]
-}
-
-const PROOF_LINES = 12
-const PROOF_PICTURES = 4
-const clip = (t: string, n: number): string => (t.length > n ? `${t.slice(0, n)}…` : t)
-const tail = (t: string, n: number): string => (t.length > n ? `…${t.slice(-n)}` : t)
-
-/**
- * What Plotter itself recorded in a step's span of the chat: runs with their output, Claude Code's commands with
- * whether they passed, pictures and files made or attached. A role's words are not here: they are claims.
- */
-export function proofOf(messages: ProofMessage[]): Proof {
-  const lines: string[] = []
-  const pictures: string[] = []
-  for (const m of messages) {
-    const who = m.role === 'user' ? 'You' : m.speaker === 'claude' ? 'Claude Code' : m.speaker || 'Plotter'
-    const cc = who === 'Claude Code' ? who : `${who} (Claude Code)`
-    for (const a of m.attachments ?? []) {
-      lines.push(`${who} attached ${a.kind === 'image' ? 'the picture' : 'the file'} ${a.name}${a.kind === 'image' ? ' (attached below)' : ''}.`)
-      if (a.kind === 'image' && a.data.startsWith('data:image/')) pictures.push(a.data)
-    }
-    for (const r of m.toolRuns ?? []) {
-      if (r.kind === 'python') {
-        const head = (r.code ?? '').split('\n').find((l) => l.trim() && !l.trim().startsWith('#'))?.trim() ?? ''
-        lines.push(`${who} ran Python${head ? ` (${clip(head, 80)})` : ''}: ${r.error ? `failed: ${tail(r.error, 400)}` : `output: ${tail((r.output ?? '').trim() || '(none)', 400)}`}${r.figures?.length ? ` (${r.figures.length} figure${r.figures.length > 1 ? 's' : ''} below)` : ''}`)
-      } else if (r.kind === 'image') lines.push(r.error ? `${who} tried to make a picture and it failed: ${clip(r.error, 200)}` : `${who} made a picture${r.code ? ` from "${clip(r.code, 160)}"` : ''} (attached below).`)
-      else if (['page', 'prototype', 'flow', 'connector', 'side'].includes(r.kind)) lines.push(`${who}: ${clip(r.title, 120)}${r.error ? ` (failed: ${clip(r.error, 160)})` : ''}`)
-      for (const f of r.figures ?? []) if (f.startsWith('data:image/')) pictures.push(f)
-    }
-    const steps = m.cc?.steps ?? []
-    for (const st of steps) {
-      if (st.kind === 'tool' && st.result) lines.push(`${cc} ran ${clip(st.text, 120)}: ${st.result.ok ? 'passed' : 'failed'}${st.result.out.trim() ? `, output: ${tail(st.result.out.trim(), 500)}` : ''}`)
-      if (st.kind === 'image' && st.text.startsWith('data:image/')) pictures.push(st.text)
-    }
-    const changed = [...new Set(steps.filter((st) => st.kind === 'tool' && /^(Edit|Write) /.test(st.text)).map((st) => st.text.replace(/^(Edit|Write) /, '')))]
-    if (changed.length) lines.push(`${cc} changed ${changed.slice(0, 12).join(', ')}${changed.length > 12 ? ` and ${changed.length - 12} more` : ''}.`)
-  }
-  return { lines: lines.slice(-PROOF_LINES), pictures: pictures.slice(-PROOF_PICTURES) }
 }
 
 const STRICT: Record<ProofRule['strict'], string> = {
@@ -1011,12 +792,6 @@ export function checkBrief(wf: Workflow, run: FollowRun, roleName: (id: string) 
 }
 
 // ---------------------------------------------------------------- applying changes
-
-const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T
-
-export function copyOf(wf: Workflow, copyId?: string): WorkflowCopy | undefined {
-  return wf.copies.find((c) => c.id === copyId) ?? (copyId ? undefined : wf.copies[0])
-}
 
 /** Applies one change to a workflow (in place). Returns what it replaced, or null when it does not apply. */
 export function applyEdit(wf: Workflow, e: WorkflowEdit): WorkflowOp['before'] | null {
@@ -1155,22 +930,6 @@ export function totals(c: WorkflowCopy): WorkflowTotals {
   return { steps: c.nodes.filter((n) => n.kind !== 'start' && n.kind !== 'end').length, minutes, cost, quality: qn ? Math.round((q / qn) * 10) / 10 : 0, weakest, measured }
 }
 
-export function minutesLabel(m: number): string {
-  if (!m) return '0m'
-  // under a minute in seconds (20s), short times with their seconds (2m 30s)
-  if (m < 1) return `${Math.max(1, Math.round(m * 60))}s`
-  if (m < 10) {
-    const whole = Math.floor(m)
-    const sec = Math.round((m - whole) * 60)
-    return sec === 0 ? `${whole}m` : sec === 60 ? `${whole + 1}m` : `${whole}m ${sec}s`
-  }
-  if (m < 60) return `${Math.round(m)}m`
-  if (m < 60 * 24) return `${Math.round((m / 60) * 10) / 10}h`
-  return `${Math.round((m / 60 / 8) * 10) / 10} work days`
-}
-
-export const costLabel = (c: number): string => `$${c >= 100 ? Math.round(c).toLocaleString() : Math.round(c * 100) / 100}`
-
 /** A link's label as a tone: a yes-way (green), a no-way (orange), or plain. */
 export function edgeTone(label?: string): '' | 'yes' | 'no' {
   if (!label) return ''
@@ -1249,20 +1008,6 @@ export function runSummary(id: string, before: Workflow, after: Workflow, ops: W
     ...(tb?.measured ? { after: { minutes: tb.minutes, cost: tb.cost } } : {})
   }
 }
-
-/** A mapper tool card's output: its summary, or (cards from before) just the workflow's id. */
-export function readRunSummary(output?: string): WorkflowRunSummary | { id: string } {
-  if (output?.startsWith('{')) {
-    try {
-      return JSON.parse(output) as WorkflowRunSummary
-    } catch {
-      /* an old card */
-    }
-  }
-  return { id: output ?? '' }
-}
-
-// ---------------------------------------------------------------- what the mapper reads
 
 function measureText(m?: WorkflowMeasures): string {
   if (!m) return ''
@@ -1849,18 +1594,6 @@ export function parseWorkflowFile(text: string): Omit<Workflow, 'id' | 'createdA
     ...(c.tried ? { tried: c.tried } : {})
   }))
   return { title: String(j.title ?? 'Workflow'), goal: String(j.goal ?? ''), copies, log: [], version: 0, seq: Math.max(Number(j.seq) || 0, 1000) }
-}
-
-/** The mapper a reply offered, from its guest-offer block. */
-export function guestOfferIn(text: string): { guest: 'workflow'; why: string } | null {
-  const m = /```[ \t]*guest-offer[ \t]*\n([\s\S]*?)(```|$)/i.exec(text)
-  if (!m) return null
-  try {
-    const j = JSON.parse(m[1]!.trim()) as Record<string, unknown>
-    return j['guest'] === 'workflow' ? { guest: 'workflow', why: String(j['why'] ?? '').trim().slice(0, 200) } : null
-  } catch {
-    return null
-  }
 }
 
 /** judge_step's lesson as a library line, or nothing when it names no known skill or no text. */

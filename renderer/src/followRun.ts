@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { YOU, type FollowRun, type ProofRules, type Workflow, type WorkflowNode } from '../../shared/workflow'
+import { YOU } from '../../shared/workflowRun'
+import type { FollowRun, ProofRules, Workflow, WorkflowNode } from '../../shared/workflow'
 
 const api = window.plotter
 

@@ -1,6 +1,7 @@
 import { useContext, useEffect, useSyncExternalStore } from 'react'
 import { MAPPER_IDENTITY, type ToolRun } from '../../shared/api'
-import { costLabel, minutesLabel, readRunSummary, type WorkflowRunSummary } from '../../shared/workflow'
+import { costLabel, minutesLabel, readRunSummary } from '../../shared/workflowRun'
+import type { WorkflowRunSummary } from '../../shared/workflow'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { RolesContext } from './roles'
 import { useWorkflow } from './sidePanes'
