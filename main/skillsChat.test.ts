@@ -1,0 +1,56 @@
+import { describe, expect, it, vi } from 'vitest'
+
+// two skills that keep what they make with library_keep, and skill-creator, the how-to for writing a skill
+const skill = (name: string) => ({ id: name, name, description: `${name} skill`, source: 'plotter', enabled: true, loads: 'needed', files: ['SKILL.md', 'references/patterns.md'], body: `How to ${name}.` })
+const skills = ['learn-from-source', 'skill-creator', 'research-product'].map(skill)
+const read: string[] = []
+vi.mock('@private/main/skills', () => ({
+  listSkills: () => skills,
+  enabledSkills: () => skills,
+  getSkill: (n: string) => skills.find((s) => s.name === n || s.id === n)!,
+  readSkillFile: (n: string, p: string) => (read.push(`${n}/${p}`), `file ${p}`),
+  recordSkillUse: () => undefined
+}))
+vi.mock('@private/main/ideaTools', () => ({ IDEA_BUILT: { name: 'idea_mark_built' }, runIdeaBuilt: () => '', whatTheUserHas: () => '- Skills: none' }))
+vi.mock('@private/main/intake', () => ({
+  keepSpec: () => ({ name: 'library_keep', description: '', parameters: {} }),
+  runKeep: async () => ({ output: 'kept' }),
+  LIBRARY_FIND: { name: 'library_find', description: '', parameters: {} },
+  runFind: () => 'found'
+}))
+vi.mock('@private/main/skillSave', () => ({ SKILL_PICK: { name: 'skill_pick' }, runSkillPick: () => '' }))
+vi.mock('./research', () => ({ researchBrief: () => '', researchTools: () => [] }))
+vi.mock('@private/main/plugins', () => ({ listPlugins: () => [], savePlugin: () => undefined }))
+vi.mock('@private/main/roles', () => ({ listRoles: () => [] }))
+vi.mock('@private/main/market', () => ({ listMarket: () => [] }))
+vi.mock('@private/main/studies', () => ({ runStudyTool: () => '', studyBrief: () => '', studyToolSpecs: [] }))
+vi.mock('@private/main/studyMethods', () => ({ methodTools: () => [] }))
+vi.mock('@private/main/capability', () => ({ capabilitySpecs: [], foundNote: () => '', piecesByName: () => [], runWorkflowSave: () => '', WORKFLOW_SAVE: { name: 'workflow_save' } }))
+
+const { skillSetup } = await import('./skillsChat')
+const signal = new AbortController().signal
+
+/** A reply's skill tools: open_skill and read_skill_file, sharing what this reply has opened. */
+function reply(): { open: (name: string) => Promise<{ output: string; addTools?: { name: string }[] }>; read: (name: string, path: string) => Promise<string> } {
+  const tools = skillSetup(undefined, [], undefined, 'chat1')!.tools
+  const run = (n: string, a: Record<string, unknown>) => tools.find((t) => t.name === n)!.run(a, signal)
+  return { open: (name) => run('open_skill', { name }), read: async (name, path) => (await run('read_skill_file', { name, path })).output }
+}
+
+describe('a skill that keeps what it makes needs no how-to beside it', () => {
+  it('refuses skill-creator and its files once the learning skill is open, and hands the learning skill both library tools', async () => {
+    const r = reply()
+    const learn = await r.open('learn-from-source')
+    expect(learn.addTools?.map((t) => t.name)).toEqual(['library_keep', 'library_find'])
+    expect(JSON.parse((await r.open('skill-creator')).output).error).toMatch(/library_keep takes a skill/)
+    read.length = 0
+    expect(JSON.parse(await r.read('skill-creator', 'references/patterns.md')).error).toMatch(/library_keep takes a skill/)
+    expect(read).toEqual([])
+  })
+
+  it('opens skill-creator as usual where nothing else keeps skills', async () => {
+    const r = reply()
+    expect((await r.open('skill-creator')).output).toContain('# Skill: skill-creator')
+    expect(await r.read('skill-creator', 'references/patterns.md')).toBe('file references/patterns.md')
+  })
+})

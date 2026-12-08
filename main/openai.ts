@@ -235,7 +235,7 @@ export interface UsageEntry {
   instructionsChars: number
   inputItems: number
   tools: number
-  /** The tools this call asked for (filled in by runConversation). */
+  /** The tools this call asked for, each with the start of its arguments (filled in by runConversation). */
   calls?: string[]
 }
 export const usageLog: UsageEntry[] = []
@@ -463,7 +463,8 @@ export async function runConversation(
     }
     const calls = output.filter((o): o is { type: 'function_call'; name: string; arguments: string; call_id: string } => (o as { type?: string }).type === 'function_call')
     const logged = usageLog[usageLog.length - 1]
-    if (logged && calls.length) logged.calls = calls.map((c) => c.name)
+    // each call with the start of its arguments, so a readout shows what it looked up or read, not only which tool
+    if (logged && calls.length) logged.calls = calls.map((c) => `${c.name}${c.arguments && c.arguments !== '{}' ? ` ${c.arguments.slice(0, 80)}` : ''}`)
     if (calls.length === 0) return
     // the answer is written and the only calls left need no answer back: run them and finish here
     const wrote = output.some((o) => (o as { type?: string }).type === 'message')

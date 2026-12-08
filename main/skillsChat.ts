@@ -4,7 +4,7 @@ import type { LocalTool } from './openai'
 import { enabledSkills, getSkill, listSkills, readSkillFile, recordSkillUse } from '@private/main/skills'
 import { SKILL_PICK, runSkillPick } from '@private/main/skillSave'
 import { IDEA_BUILT, runIdeaBuilt, whatTheUserHas } from '@private/main/ideaTools'
-import { keepSpec, runKeep } from '@private/main/intake'
+import { keepSpec, LIBRARY_FIND, runFind, runKeep } from '@private/main/intake'
 import { researchBrief, researchTools } from './research'
 import { listPlugins, savePlugin } from '@private/main/plugins'
 import { listRoles } from '@private/main/roles'
@@ -47,6 +47,9 @@ export const knowHowTool = (spec: { name: string; description: string; parameter
  * library_keep, as a chat gets it: only the kinds this chat may keep (a kit skill: lines; the learning skill: every kind
  * a chat can keep, and suggestions to build), so the tool stays small. Its answer ends the reply when it was written.
  */
+/** library_find: what the user's libraries hold that fits (the libraries capability, and skills that keep things). */
+export const findTool = (): LocalTool => ({ ...LIBRARY_FIND, label: () => 'Looking through your libraries…', run: async (a) => ({ output: runFind(a) }) })
+
 export const keepTool = (kinds: KeepKind[], chatId: string | undefined, build: BuildKind[] = []): LocalTool => ({
   ...keepSpec(kinds, build),
   final: true,
@@ -174,6 +177,10 @@ function savePluginTool(): LocalTool {
  * kit, the guidelines of the project's kits too, fitted to the project (its kinds and picks) when opened. refuse: skills
  * this chat may not open, with why (they stay listed, so the list stays cached).
  */
+/** Skills that keep skills themselves with library_keep: beside them, skill-creator is refused (SKILL_CREATOR_NOT_NEEDED). */
+export const KEEPS_SKILLS = ['learn-from-source', 'research-product']
+const SKILL_CREATOR_NOT_NEEDED = 'Not needed here: library_keep takes a skill as it is (its name, a description saying when to use it, and its instructions). Write it straight there.'
+
 export function skillSetup(only?: string[], skip: string[] = [], kit?: { projectId?: string }, chatId?: string, refuse: Record<string, string> = {}): { instructions: string; always: string; tools: LocalTool[] } | null {
   let skills: SkillInfo[]
   try {
@@ -196,6 +203,12 @@ export function skillSetup(only?: string[], skip: string[] = [], kit?: { project
     .filter(Boolean)
     .join('\n\n')
   const listed = skills.filter((s) => s.loads !== 'always')
+  // skills opened in this reply (kept open ones too): one that keeps what it makes with library_keep (a takeaway, a
+  // research team's skills) needs no how-to for writing a skill. Opened beside learn-from-source, skill-creator and two
+  // of its files rode along on the reply's last rounds (about 11k input tokens each) to keep one skill.
+  const opened = new Set<string>()
+  const refused = (s: { name: string; id: string }): string | undefined =>
+    refuse[s.name] ?? refuse[s.id] ?? (s.name === 'skill-creator' && KEEPS_SKILLS.some((k) => opened.has(k)) ? SKILL_CREATOR_NOT_NEEDED : undefined)
   const openSkill: LocalTool = {
     name: 'open_skill',
     description: 'Open a skill: its instructions and file list.',
@@ -206,8 +219,9 @@ export function skillSetup(only?: string[], skip: string[] = [], kit?: { project
         const s = getSkill(String(args['name'] ?? ''), kit?.projectId)
         if (s.source === 'kit' && !kit) return { output: JSON.stringify({ error: `${s.name} is not for this chat.` }) }
         if (!s.enabled) return { output: JSON.stringify({ error: `${s.name} is switched off in the Market.` }) }
-        const no = refuse[s.name] ?? refuse[s.id]
+        const no = refused(s)
         if (no) return { output: JSON.stringify({ error: no }) }
+        opened.add(s.name)
         recordSkillUse(s.id)
         const files = s.files.filter((f) => f.toLowerCase() !== 'skill.md')
         let extra = ''
@@ -219,7 +233,9 @@ export function skillSetup(only?: string[], skip: string[] = [], kit?: { project
         // learning from a source: what a takeaway can be, kept on the user's yes (what needs building waits in the inbox),
         // compared with what the user has (handed over now: no listing round); only those kinds, so the tool stays small
         if (s.name === 'learn-from-source') {
-          addTools.push(keepTool(['line', 'effect', 'skill', 'role', 'tool'], chatId, Object.keys(BUILD_KINDS) as BuildKind[]))
+          // with the finding tool: told what the user has, it still opened the libraries to look before keeping, a round
+          // of its own (about 12k input tokens)
+          addTools.push(keepTool(['line', 'effect', 'skill', 'role', 'tool'], chatId, Object.keys(BUILD_KINDS) as BuildKind[]), findTool())
           extra = `
 
 What the user has now:
@@ -275,6 +291,8 @@ ${whatTheUserHas()}${plugins.length ? `
     label: (a) => `Reading ${String(a['path'] ?? '')}…`,
     run: async (args) => {
       try {
+        const no = refused(getSkill(String(args['name'] ?? ''), kit?.projectId))
+        if (no) return { output: JSON.stringify({ error: no }) }
         return { output: readSkillFile(String(args['name'] ?? ''), String(args['path'] ?? '')) }
       } catch (e) {
         return { output: JSON.stringify({ error: e instanceof Error ? e.message : String(e) }) }

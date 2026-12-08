@@ -4,7 +4,7 @@ import { decidedFor } from './decided'
 import { chatDigest, projectContext, roleInProject } from './projects'
 import { deliverToSide } from './appEvents'
 import { effectIndex, listEffects } from '@private/main/effects'
-import { CHAT_KINDS, LIBRARY_FIND, librariesLine, runFind } from '@private/main/intake'
+import { CHAT_KINDS, librariesLine } from '@private/main/intake'
 import { generateWithKey, imageKeyStatus, IMAGES } from '@private/main/images'
 import { prototypeGuide, prototypeTools } from './prototype'
 import { sampleGuide, sampleTools } from './sample'
@@ -16,7 +16,7 @@ import { listParts, partToolSpecs } from '@private/main/parts'
 import { BROWSER_GUIDE, browserToolSpecs, paneVideo } from '@private/main/browserControl'
 import { TERMINAL, hasTerminals, readTerminal } from '@private/main/terminal'
 import { approveCall, browserRisk, builtinApprovals } from '@private/main/approvals'
-import { buildTools, keepTool, skillSetup } from './skillsChat'
+import { buildTools, findTool, keepTool, KEEPS_SKILLS, skillSetup } from './skillsChat'
 import { pluginPieces } from '@private/main/plugins'
 import { buildBrief } from '@private/main/ideaTools'
 import { getSkill } from '@private/main/skills'
@@ -761,7 +761,10 @@ ${method}` : WORKFLOW_GUIDE)
     // with its tools, rather than opened again with a round of its own each reply
     const open = skills.tools.find((t) => t.name === 'open_skill')
     // (not one this chat leaves out: a Build chat that opened get-capability before it was left out would keep it open)
-    const recent = openedRecently(chat?.messages ?? []).filter((name) => !skip.includes(name))
+    // (a skill that keeps skills itself opens first, so skill-creator kept open beside it is refused: it is not needed)
+    const recent = openedRecently(chat?.messages ?? [])
+      .filter((name) => !skip.includes(name))
+      .sort((a, b) => Number(KEEPS_SKILLS.includes(b)) - Number(KEEPS_SKILLS.includes(a)))
     if (open && recent.length) {
       const opened: string[] = []
       for (const name of recent) {
@@ -819,7 +822,7 @@ ${method}` : WORKFLOW_GUIDE)
     brief: "the user's libraries: what every route kept to reuse (effects: what a moment should make a player feel and ways to do it; lines in their guideline skills; speed budgets and patterns; design kit pieces; parts; skills; roles; tools). Open it to find what they already have before planning or making something, or to keep something worth reusing that came up (a way to an effect, a line, a pattern)",
     guide: `Find with library_find before planning or making something they may have (a moment's effect, a module, a pattern): say which effect each moment should have and which way fits it, in the user's own art. Keep with library_keep what is worth reusing: talk it through first; what adds to an item they have (a way to an effect, by its id) joins it, anything new waits in their inbox, or is kept at once with agreed when they said yes here. Never keep a second item for one they have.`,
     tools: [
-      { name: LIBRARY_FIND.name, description: LIBRARY_FIND.description, parameters: LIBRARY_FIND.parameters, label: () => 'Looking through your libraries…', run: async (a) => ({ output: runFind(a) }) },
+      findTool(),
       keepTool(CHAT_KINDS, req.chatId)
     ],
     now: () => [librariesLine() || 'Nothing is kept yet.', listEffects().length ? `The effects kept (id: name (kinds of moment)):
