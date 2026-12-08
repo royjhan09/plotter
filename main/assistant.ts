@@ -242,6 +242,10 @@ const IMAGE_INSTRUCTIONS = (model: boolean): string =>
     ? `Pictures: when the user asks you to make an image, picture, photo, illustration, logo, icon, poster, artwork or a mockup of a screen or page, call generate_image with a detailed prompt (subject, style, composition, colours, any exact text in quotes). It uses the image model the user chose and each picture is billed to the user's own API key, so make one picture per request unless they ask for more, and pick quality "low" for quick drafts. Use draw_picture instead when they ask for a vector/SVG or a simple flat graphic. A mockup is a picture: do not open the design kit for it. When the user attached pictures for it to follow (screenshots, the current design), set use_attached_pictures. Keep using chart and mermaid blocks for charts and diagrams. The picture is shown to the user automatically: do not describe it at length or paste links.`
     : `Pictures: when the user asks you to make an image, picture, illustration, logo, icon, poster or artwork, call draw_picture with a complete, polished SVG (viewBox set, no external images or fonts, text in the user's language). Aim for good design: clear shapes, a pleasing palette, balanced layout. You cannot make photos or photorealistic art; if they want that, say so briefly and mention that adding an API key in the Market (Image generation) lets Plotter use an image model (OpenAI or Google). Keep using chart, mermaid and ui blocks for charts, diagrams and UI mockups. The picture is shown to the user automatically.`
 
+/** The pictures capability's line, with an image model and without one. */
+const PICTURES_BRIEF = "make a picture (a photo, illustration, logo, icon, poster, artwork or an image of a screen) with the user's image model, or draw one as SVG: open it when they ask for one"
+const PICTURES_BRIEF_SVG = 'draw a picture (an illustration, logo, icon, poster or artwork) as SVG: open it when they ask for one'
+
 function imageTools(model: boolean, attached: () => string[] = () => []): LocalTool[] {
   const tools: LocalTool[] = [
     {
@@ -543,8 +547,6 @@ export interface Capability {
   label?: string
   /** Opening it is kept as a card (a plugin used), so it stays open for the next few replies. */
   card?: string
-  /** Items to hand over with the guide when opening (the design kit: the components to reuse), saving a round. */
-  prefetch?: (names: string[]) => string
   /** What it holds now, read when it is opened (not with every message) and handed over with the guide, saving a round
    * (the browser: the video the pane shows, read, with its pictures). */
   now?: () => string | Promise<string | { text: string; images?: string[] }>
@@ -583,8 +585,7 @@ function openCapability(caps: Capability[]): LocalTool {
     parameters: {
       type: 'object',
       properties: {
-        name: { type: 'string', enum: caps.map((c) => c.name) },
-        components: { type: 'array', items: { type: 'string' }, description: 'design_kit: the components you will reuse, so their code comes with it.' }
+        name: { type: 'string', enum: caps.map((c) => c.name) }
       },
       required: ['name']
     },
@@ -594,13 +595,11 @@ function openCapability(caps: Capability[]): LocalTool {
       if (!found) return { output: JSON.stringify({ error: `Open one of: ${caps.map((x) => x.name).join(', ')}` }) }
       const c = found.load ? { ...found, ...(await found.load()) } : found
       const tools = c.tools ?? []
-      const names = Array.isArray(args['components']) ? (args['components'] as unknown[]).map(String).filter(Boolean) : []
-      const items = c.prefetch && names.length ? `\n\nThe components you asked for:\n${c.prefetch(names)}` : ''
       const held = c.now ? await c.now() : ''
       const now = typeof held === 'string' ? held : held.text
       const images = typeof held === 'string' ? [] : (held.images ?? [])
       return {
-        output: `${c.guide ?? ''}${items}${now ? `\n\n${now}` : ''}${tools.length ? `\n\nIts tools are now available: ${tools.map((t) => t.name).join(', ')}${c.web ? ', and web search' : ''}.` : ''}`,
+        output: `${c.guide ?? ''}${now ? `\n\n${now}` : ''}${tools.length ? `\n\nIts tools are now available: ${tools.map((t) => t.name).join(', ')}${c.web ? ', and web search' : ''}.` : ''}`,
         ...(tools.length ? { addTools: tools } : {}),
         ...(c.web ? { addWebSearch: true } : {}),
         ...(images.length ? { images } : {}),
@@ -852,7 +851,7 @@ ${method}` : WORKFLOW_GUIDE)
   // reply needs what they hold, or has something worth keeping; then one tool finds across them and one keeps in any
   lazy.push({
     name: 'libraries',
-    brief: "the user's libraries: what every route kept to reuse (effects: what a moment should make a player feel and ways to do it; lines in their guideline skills; speed budgets and patterns; design kit pieces; parts; skills; roles; tools). Open it to find what they already have before planning or making something, or to keep something worth reusing that came up (a way to an effect, a line, a pattern)",
+    brief: "the user's libraries of what they kept to reuse (effects, guideline lines, speed budgets and patterns, kit pieces, parts, skills, roles, tools): open it to find what they have before planning or making something, or to keep something worth reusing",
     guide: `Find with library_find before planning or making something they may have (a moment's effect, a module, a pattern): say which effect each moment should have and which way fits it, in the user's own art. Keep with library_keep what is worth reusing: talk it through first; what adds to an item they have (a way to an effect, by its id) joins it, anything new waits in their inbox, or is kept at once with agreed when they said yes here. Never keep a second item for one they have.`,
     tools: [
       findTool(),
@@ -866,14 +865,14 @@ ${effectIndex()}` : ''].filter(Boolean).join('\n')
   if (req.chatId && f.prototypes)
     lazy.push({
       name: 'flow',
-      brief: "the project's flow beside this chat: its screens, the steps between them and what moves the user on (title → click Play → level 1), drawn from the brainstorm; the prototype is built from it, so it comes first. Open it to draw it when the user asks to map the flow, the screens or how the game or app goes, or to make a prototype when there is no flow yet, and to read or change the one already there",
+      brief: "the project's flow beside this chat (its screens and what moves the user from one to the next), drawn from the brainstorm; a prototype is built from it. Open it to map the flow or the screens, before a prototype when there is no flow yet, or to read or change it",
       guide: flowGuide(req.chatId),
       tools: flowTools(req.chatId)
     })
   if (req.chatId && f.prototypes)
     lazy.push({
       name: 'prototype',
-      brief: 'a prototype beside this chat, built from the brainstorm and the flow: screens that look like they work (buttons that click through, counters that tick), and game screens played for real (run, jump, coins, a goal). Open it to make one when the user asks for a prototype, a clickable mockup or to see roughly how something would look and work (describing what they want to make is not asking: talk it through), to update it to the flow, and to read or change the one already there; open it too for any playable sample or screen of what is being made, which goes beside the chat, never into a reply',
+      brief: 'a clickable prototype beside this chat, built from the brainstorm and the flow (game screens played for real). Open it when the user asks for a prototype, a clickable mockup or a playable sample (describing what they want to make is not asking), or to update, read or change it; samples go beside the chat, never into a reply',
       guide: `${prototypeGuide(req.chatId)}
 
 ${sampleGuide(req.chatId)}`,
@@ -897,10 +896,9 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
     lazy.push({
       name: 'design_kit',
       label: 'Opening your design kit…',
-      brief: `the user's design kit "${kit.name}"${brand ? ` with the brand "${brand.name}"` : ''} (tokens and components: ${kit.components.map((c) => c.name).slice(0, 60).join(', ')}): open it before you build anything visual in code (ui blocks, HTML or CSS, app screens), not for pictures or mockup images, naming in components the ones you will reuse so their code comes with it; then reuse its components without being reminded`,
+      brief: `the user's design kit "${kit.name}"${brand ? ` with the brand "${brand.name}"` : ''} (its tokens and ${kit.components.length} components): open it before you build anything visual in code (ui blocks, HTML or CSS, app screens), not for pictures or mockup images; its guide lists the components, and kit_component gets the code of those you reuse, without being reminded`,
       guide: KIT_INSTRUCTIONS(kitBrief(kit, brand)),
-      tools: kitTools(kit, brand?.id, req.chatId, title, afterReply),
-      prefetch: (names) => runKitTool(kit.id, 'kit_component', { names, ...(KIT_TAGS_GUIDE ? { markup_only: true } : {}) }, { by: 'ChatGPT', chatId: req.chatId, chatTitle: title }).output
+      tools: kitTools(kit, brand?.id, req.chatId, title, afterReply)
     })
   // the performance kit: one line until a reply builds or changes app code, then its patterns (its budgets and rules are the performance skill)
   const perf = can('kit', true) ? getPerfKit() : null
@@ -938,6 +936,18 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
       if (!uses.length) return
       return runKitTool(kit.id, 'kit_record_use', { uses }, { by: 'ChatGPT', chatId: req.chatId, chatTitle: title }).card
     })
+  // pictures: on for the Image mode, or while this chat's pictures make keeping them cheaper than opening them again
+  // (keepOpen); otherwise one line a reply opens when asked for one (its guide and tools were about 2k characters on
+  // every round of every chat, and none of 73 saved replies had made a picture)
+  const imageModel = IMAGES && imageKeyStatus().on
+  if (req.modes?.image || (can('pictures', true) && !study)) {
+    const guide = IMAGE_INSTRUCTIONS(imageModel)
+    const list = imageTools(imageModel, () => chatPictures(req))
+    if (req.modes?.image || keepOpen(chat?.messages ?? [], (m) => !!m.toolRuns?.some((r) => r.kind === 'image'), tokensOf(guide, list))) {
+      add('pictures', guide)
+      use('pictures', list)
+    } else lazy.push({ name: 'pictures', label: 'Opening pictures…', brief: imageModel ? PICTURES_BRIEF : PICTURES_BRIEF_SVG, guide, tools: list })
+  }
   if (lazy.length && !study) {
     add('capabilities', CAPABILITIES_PROMPT(lazy))
     use('capabilities', [openCapability(lazy)])
@@ -950,11 +960,6 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
         `The user switched on "send to the ${sideName(req.beside)}" for their latest message: it is meant for that chat, not for you. Call side_chat_context, then send_to_side_chat once with a message that carries out what the user wrote: their words plus only the context from this chat that the other chat needs and does not have. Then reply to the user in one short line saying what you sent. Do not answer the message yourself.`
       )
     use('side', sideTools(req.beside, title))
-  }
-  const imageModel = IMAGES && imageKeyStatus().on
-  if ((can('pictures', true) && !study) || req.modes?.image) {
-    add('pictures', IMAGE_INSTRUCTIONS(imageModel))
-    use('pictures', imageTools(imageModel, () => chatPictures(req)))
   }
   const picked = modeInstructions(req, imageModel)
   add('picked', picked)

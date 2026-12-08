@@ -23,12 +23,40 @@ import { capabilitySpecs, foundNote, piecesByName, runWorkflowSave, WORKFLOW_SAV
 
 const MAX_LISTED = 40
 
+/**
+ * Methods that do one job for different kinds of thing, listed as one line, each by the kind it is for: a line each
+ * was about 230 characters on every round of every chat, and a chat opens at most one of them.
+ */
+const SKILL_FAMILIES: { job: string; members: Record<string, string> }[] = [
+  { job: 'Making something faster, measured before and after (when it runs slow, or before a release)', members: { 'game-speed': 'a game', 'web-speed': 'a website or web app', 'mobile-speed': 'a phone app', 'service-speed': 'a server, API or AI feature' } },
+  { job: 'Studying something as a plan for the user’s own', members: { 'study-game': 'a game', 'study-website': 'a site or web app', 'study-app': 'an installed or phone app' } },
+  {
+    job: 'Taking apart a build the user may change (their own, open-source, or with mod support; a plugin of theirs for that kind of build comes first)',
+    members: { 'study-own-build': 'recover the project behind it', 'decompile-build': 'a native program back to source that compiles the same', 'mod-game': 'change a game, with Claude Code making each change' }
+  }
+]
+
+/** The skills list: one line a skill, a family of methods on one line where two or more of it are listed. */
+function skillLines(skills: SkillInfo[]): string[] {
+  const names = new Set(skills.map((s) => s.name))
+  const grouped = SKILL_FAMILIES.filter((f) => Object.keys(f.members).filter((n) => names.has(n)).length > 1)
+  const done = new Set<(typeof SKILL_FAMILIES)[number]>()
+  const out: string[] = []
+  for (const s of skills) {
+    const family = grouped.find((f) => s.name in f.members)
+    if (!family) out.push(`- ${s.name}: ${s.description.replace(/\s+/g, ' ').slice(0, 260)}`)
+    else if (!done.has(family)) {
+      done.add(family)
+      const members = Object.entries(family.members).filter(([n]) => names.has(n))
+      out.push(`- ${family.job}: ${members.map(([n, what]) => `${n} (${what})`).join(', ')}. Open the one that fits.`)
+    }
+  }
+  return out
+}
+
 export const SKILLS_INTRO = (skills: SkillInfo[]): string =>
   `Skills (the user's know-how: guidelines to follow and methods for specific jobs): before work that one is for, open it with open_skill and follow it without being reminded; read a method's other files with read_skill_file when a step needs them (scripts: run with run_python).
-${skills
-  .slice(0, MAX_LISTED)
-  .map((s) => `- ${s.name}: ${s.description.replace(/\s+/g, ' ').slice(0, 260)}`)
-  .join('\n')}${skills.length > MAX_LISTED ? `\n(and ${skills.length - MAX_LISTED} more: open_skill works with any skill name)` : ''}`
+${skillLines(skills.slice(0, MAX_LISTED)).join('\n')}${skills.length > MAX_LISTED ? `\n(and ${skills.length - MAX_LISTED} more: open_skill works with any skill name)` : ''}`
 
 /** A tool that comes with a skill (skill_pick, idea_mark_built), as a chat gets it when it opens the skill. */
 export const knowHowTool = (spec: { name: string; description: string; parameters: Record<string, unknown> }, run: (args: Record<string, unknown>, chatId?: string) => { output: string; card?: { title: string; output: string } }, chatId: string | undefined, label: string): LocalTool => ({

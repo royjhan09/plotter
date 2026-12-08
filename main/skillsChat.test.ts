@@ -77,3 +77,17 @@ describe('every tool a method names comes with it', () => {
     expect((await open('learn-from-source')).addTools?.map((t) => t.name)).toEqual(['library_keep', 'library_find'])
   })
 })
+
+describe('the skills list', () => {
+  it('lists methods for one job as one line, each by the kind it is for', async () => {
+    const { SKILLS_INTRO } = await import('./skillsChat')
+    const list = ['learn-from-source', 'game-speed', 'web-speed', 'study-website', 'mod-game'].map(skill) as unknown as Parameters<typeof SKILLS_INTRO>[0]
+    const lines = SKILLS_INTRO(list).split('\n').slice(1)
+    expect(lines).toEqual([
+      '- learn-from-source: learn-from-source skill',
+      '- Making something faster, measured before and after (when it runs slow, or before a release): game-speed (a game), web-speed (a website or web app). Open the one that fits.',
+      '- study-website: study-website skill',
+      '- mod-game: mod-game skill'
+    ])
+  })
+})
