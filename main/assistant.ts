@@ -622,7 +622,12 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
   const can = (t: RoleTool, otherwise: boolean): boolean => (role ? role.tools.includes(t) : otherwise)
   // a chat started from a Lab suggestion's Build (its brief and tools come below); a buy or build looks up prices
   const building = !lab && chat?.build ? getIdea(chat.build) : undefined
-  const webSearch = can('web', f.webSearch) || !!req.research || !!req.modes?.search || (building?.plan?.becomes ?? building?.becomes) === 'decide'
+  // a chat the Study box started plays the thing as its people do: with Python it solved a puzzle game's boards in code
+  // and entered each answer at once, so the moves where the game answers (a cat landing, a wrong tap) went unwatched
+  const study = (req.history.length ? req.history : (chat?.messages ?? [])).find((h) => h.role === 'user')?.text.startsWith(STUDY_ASK) ?? false
+  // a study reads through the browser its method brings; web search would add the service's search preamble (about
+  // 3.6k tokens) to every round of it unused
+  const webSearch = !study && (can('web', f.webSearch) || !!req.research || !!req.modes?.search || (building?.plan?.becomes ?? building?.becomes) === 'decide')
   const tools: (LocalTool & { pack: string })[] = []
   const parts: SetupPart[] = []
   // things to do once the reply is finished, with its text (e.g. a kit component saved from the reply's ui block)
@@ -653,9 +658,6 @@ ${method}` : WORKFLOW_GUIDE)
     use('workflow', workflowTools(req.guest.workflowId, req.guest.copyId))
     add('trees', treesFor(req, chat ?? undefined))
   }
-  // a chat the Study box started plays the thing as its people do: with Python it solved a puzzle game's boards in code
-  // and entered each answer at once, so the moves where the game answers (a cat landing, a wrong tap) went unwatched
-  const study = (req.history.length ? req.history : (chat?.messages ?? [])).find((h) => h.role === 'user')?.text.startsWith(STUDY_ASK) ?? false
   if (can('python', f.python) && !study) {
     add('python', PYTHON_INSTRUCTIONS)
     use('python', [pythonTool(() => chatFiles(req))])
