@@ -643,7 +643,10 @@ ${method}` : WORKFLOW_GUIDE)
     use('workflow', workflowTools(req.guest.workflowId, req.guest.copyId))
     add('trees', treesFor(req, chat ?? undefined))
   }
-  if (can('python', f.python)) {
+  // a chat the Study box started plays the thing as its people do: with Python it solved a puzzle game's boards in code
+  // and entered each answer at once, so the moves where the game answers (a cat landing, a wrong tap) went unwatched
+  const study = req.history.find((h) => h.role === 'user')?.text.startsWith(STUDY_ASK)
+  if (can('python', f.python) && !study) {
     add('python', PYTHON_INSTRUCTIONS)
     use('python', [pythonTool(() => chatFiles(req))])
   }
@@ -734,7 +737,6 @@ ${method}` : WORKFLOW_GUIDE)
   // a chat the Study box started follows a study method: the learning skill (opened beside it, about 6 KB a round) and
   // research-product (opened beside study-game, it watched a video of a game that was open to play) are refused rather
   // than left out, so the list stays the same and cached
-  const study = req.history.find((h) => h.role === 'user')?.text.startsWith(STUDY_ASK)
   const refuse: Record<string, string> = study ? Object.fromEntries(STUDY_REFUSED.map((id) => [id, 'This chat is a study: follow the study method that fits (it plays or reads the thing itself).'])) : {}
   // a plugin's skills come with the plugin (opened as one): not listed on their own; a switched-off plugin's are refused
   for (const id of pieces.offSkills) refuse[id] = 'Its plugin is switched off.'
