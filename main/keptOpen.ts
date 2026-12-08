@@ -30,3 +30,9 @@ export function openedRecently(messages: { role: string; toolRuns?: { kind: stri
     for (const r of m.toolRuns ?? []) if (r.kind === kind && r.title === title && r.output && !out.includes(r.output)) out.push(r.output)
   return out.slice(0, 3)
 }
+
+/** Whether one of the latest replies searched the web (it cited sources): web search is then on from the next reply's
+ * first round, as a kept-open skill is, rather than opened again with a round of its own. */
+export function searchedRecently(messages: { role: string; sources?: unknown[] }[]): boolean {
+  return messages.filter((x) => x.role === 'assistant').slice(-SKILL_KEEP_REPLIES).some((m) => !!m.sources?.length)
+}

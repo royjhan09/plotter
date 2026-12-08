@@ -159,11 +159,12 @@ export interface LocalTool {
    * output goes back to the model; images (optional, data URLs) go back with it, as a picture the model sees (a
    * function's output is text only, so they follow the round's outputs as one message); run (optional) is shown to the
    * user; addTools (optional) become available for the rest of this reply (a capability loaded on demand: see
-   * open_capability in assistant.ts). alsoRun (optional) is a second card beside it (a kept-open skill used again: see
+   * open_capability in assistant.ts); addWebSearch (optional) adds the service's web search the same way (it costs
+   * about 4.4k input tokens on every round it is offered, so most replies go without it). alsoRun (optional) is a second card beside it (a kept-open skill used again: see
    * markUse in assistant.ts). progress (optional) replaces the label while a long run goes on (watching a
    * video: which one and how far).
    */
-  run: (args: Record<string, unknown>, signal: AbortSignal, progress?: (label: string) => void) => Promise<{ output: string; say?: string; images?: string[]; run?: Omit<ToolRun, 'id'>; alsoRun?: Omit<ToolRun, 'id'>; addTools?: LocalTool[] }>
+  run: (args: Record<string, unknown>, signal: AbortSignal, progress?: (label: string) => void) => Promise<{ output: string; say?: string; images?: string[]; run?: Omit<ToolRun, 'id'>; alsoRun?: Omit<ToolRun, 'id'>; addTools?: LocalTool[]; addWebSearch?: boolean }>
 }
 
 type SearchAction = { type?: string; query?: string; url?: string; queries?: string[] }
@@ -493,6 +494,7 @@ export async function runConversation(
           if (lastRound && !wrote && r.say?.trim()) handlers.onDelta(r.say.trim()), (said = true)
           seen.push(...(r.images ?? []))
           // a capability opened mid-reply: its tools can be called from the next round on
+          if (r.addWebSearch && !tools.some((x) => (x as { type?: string }).type === 'web_search')) tools.unshift({ type: 'web_search' })
           for (const t of r.addTools ?? []) {
             if (byName.has(t.name)) continue
             byName.set(t.name, t)

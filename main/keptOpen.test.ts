@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { markUse, openedRecently } from './keptOpen'
+import { markUse, openedRecently, searchedRecently } from './keptOpen'
 import type { LocalTool } from './openai'
 
 const card = { kind: 'skill' as const, title: 'Followed a skill', output: 'learn-from-source' }
@@ -22,5 +22,15 @@ describe('kept-open skills', () => {
     const signal = new AbortController().signal
     expect(await t!.run({}, signal)).toEqual({ output: 'ok', run: { kind: 'kit', title: 'Kept' }, alsoRun: card })
     expect(await t!.run({}, signal)).toEqual({ output: 'ok', run: { kind: 'kit', title: 'Kept' } })
+  })
+})
+
+describe('web search kept on', () => {
+  it('while one of the last 4 replies searched (cited sources)', () => {
+    const searched = { role: 'assistant', sources: [{ url: 'https://example.com', title: 'example.com' }] }
+    const plain = { role: 'assistant' }
+    expect(searchedRecently([user, plain, user, plain])).toBe(false)
+    expect(searchedRecently([user, searched, user, plain, user, plain, user, plain])).toBe(true)
+    expect(searchedRecently([user, searched, user, plain, user, plain, user, plain, user, plain])).toBe(false)
   })
 })

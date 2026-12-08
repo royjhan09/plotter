@@ -36,7 +36,7 @@ import { compactWorkflow } from '../shared/workflow'
 import { pagePicturesTool } from './webPictures'
 import { BRAINSTORM_NOTE, boardNote } from '../shared/board'
 import type { Attachment, BesideChat, Chat, ReplyUsage, SendRequest } from '../shared/api'
-import { markUse, openedRecently } from './keptOpen'
+import { markUse, openedRecently, searchedRecently } from './keptOpen'
 import { oneNewTab } from './oneTab'
 
 /** Skills a study chat (started by the Study box) is refused: they overlap its study method. */
@@ -548,7 +548,28 @@ export interface Capability {
   /** What it holds now, read when it is opened (not with every message) and handed over with the guide, saving a round
    * (the browser: the video the pane shows, read, with its pictures). */
   now?: () => string | Promise<string | { text: string; images?: string[] }>
+  /** Opening it adds the service's web search for the rest of the reply. */
+  web?: boolean
 }
+
+/**
+ * Web search on demand: the service's search tool costs about 4.4k input tokens on every round it is offered, used or
+ * not (debug:cacheProbe: 7.0k a round without it, 11.5k with it), and few replies search, so a reply opens it when
+ * it needs it.
+ */
+const webCapability = (): Capability => ({
+  name: 'web_search',
+  label: 'Opening web search…',
+  brief: 'search the web and open web pages: open it when the user gives a link, asks about anything current or recent (news, prices, versions, releases, people), or a fact needs checking',
+  guide: WEB_INSTRUCTIONS,
+  tools: [pagePicturesTool()],
+  web: true
+})
+
+/** Web search for a reply: on from its first round, offered as a capability, or not at all. */
+type WebMode = 'on' | 'open' | 'off'
+const webMode = (allowed: boolean, wanted: boolean, messages: Chat['messages']): WebMode =>
+  wanted || (allowed && searchedRecently(messages)) ? 'on' : allowed ? 'open' : 'off'
 
 const CAPABILITIES_PROMPT = (caps: Capability[]): string =>
   `More of Plotter is available when needed. Open one with open_capability (once per reply, before you need it):
@@ -579,8 +600,9 @@ function openCapability(caps: Capability[]): LocalTool {
       const now = typeof held === 'string' ? held : held.text
       const images = typeof held === 'string' ? [] : (held.images ?? [])
       return {
-        output: `${c.guide ?? ''}${items}${now ? `\n\n${now}` : ''}${tools.length ? `\n\nIts tools are now available: ${tools.map((t) => t.name).join(', ')}.` : ''}`,
+        output: `${c.guide ?? ''}${items}${now ? `\n\n${now}` : ''}${tools.length ? `\n\nIts tools are now available: ${tools.map((t) => t.name).join(', ')}${c.web ? ', and web search' : ''}.` : ''}`,
         ...(tools.length ? { addTools: tools } : {}),
+        ...(c.web ? { addWebSearch: true } : {}),
         ...(images.length ? { images } : {}),
         ...(c.card ? { run: { kind: 'market' as const, title: PLUGIN_OPENED, output: c.card } } : {})
       }
@@ -625,9 +647,11 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
   // a chat the Study box started plays the thing as its people do: with Python it solved a puzzle game's boards in code
   // and entered each answer at once, so the moves where the game answers (a cat landing, a wrong tap) went unwatched
   const study = (req.history.length ? req.history : (chat?.messages ?? [])).find((h) => h.role === 'user')?.text.startsWith(STUDY_ASK) ?? false
-  // a study reads through the browser its method brings; web search would add the service's search preamble (about
-  // 3.6k tokens) to every round of it unused
-  const webSearch = !study && (can('web', f.webSearch) || !!req.research || !!req.modes?.search || (building?.plan?.becomes ?? building?.becomes) === 'decide')
+  // a study reads through the browser its method brings, so it gets no web search; elsewhere it is on from the first
+  // round where it is clearly wanted (the Search mode, research, a decide build, a search in the last few replies)
+  // and otherwise offered as a capability a reply opens when it needs it
+  const web = study ? 'off' : webMode(can('web', f.webSearch), !!req.research || !!req.modes?.search || (building?.plan?.becomes ?? building?.becomes) === 'decide', chat?.messages ?? [])
+  const webSearch = web === 'on'
   const tools: (LocalTool & { pack: string })[] = []
   const parts: SetupPart[] = []
   // things to do once the reply is finished, with its text (e.g. a kit component saved from the reply's ui block)
@@ -636,7 +660,7 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
   const use = (pack: string, list: LocalTool[]): void => void tools.push(...list.map((t) => ({ ...t, pack })))
   add('base', INSTRUCTIONS)
   // a build without roles: the Workflow mapper's own set-up in one
-  if (req.guest?.id === 'workflow' && !lab && !guestRole) return guestSetup(req, chat ?? undefined, f.webSearch || !!req.modes?.search)
+  if (req.guest?.id === 'workflow' && !lab && !guestRole) return guestSetup(req, chat ?? undefined, webMode(f.webSearch, !!req.modes?.search, chat?.messages ?? []))
   if (role) add('role', ROLE_PROMPT(role, companyIdOf(chat)))
   const team = req.asRole && role && chat?.team ? TEAM_PROMPT(role, chat, req) : ''
   add('team', team)
@@ -664,7 +688,7 @@ ${method}` : WORKFLOW_GUIDE)
   }
   // large or only-sometimes-needed capabilities are not sent with every message: the model sees one line about
   // each and opens it (open_capability) the first time a reply needs it
-  const lazy: Capability[] = []
+  const lazy: Capability[] = web === 'open' ? [webCapability()] : []
   const connected = can('connectors', true) ? await connectorTools() : { tools: [], instructions: '' }
   if (connected.tools.length)
     lazy.push({
@@ -977,20 +1001,20 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
 }
 
 /**
- * The Workflow mapper's set-up: Plotter's base, its own fixed job (cached across chats), web search, the market's
+ * The Workflow mapper's set-up: Plotter's base, its own fixed job (cached across chats), web search (on demand), the market's
  * tools on demand, what was decided, and its workflow tools. What changed in the diagram is not here:
  * it goes with the user's message (see ChatMessage.context), so everything before it stays cached.
  */
-async function guestSetup(req: SendRequest, chat: Chat | undefined, web: boolean): Promise<Awaited<ReturnType<typeof buildSetup>>> {
+async function guestSetup(req: SendRequest, chat: Chat | undefined, web: WebMode): Promise<Awaited<ReturnType<typeof buildSetup>>> {
   const parts: SetupPart[] = [{ name: 'base', text: INSTRUCTIONS }]
   const tools: (LocalTool & { pack: string })[] = []
-  if (web) {
+  if (web === 'on') {
     parts.push({ name: 'web', text: WEB_INSTRUCTIONS })
     tools.push({ ...pagePicturesTool(), pack: 'web' })
   }
   parts.push({ name: 'workflow-role', text: WORKFLOW_ROLE })
   parts.push({ name: 'decide', text: DECIDE_NOTE })
-  const lazy: Capability[] = [marketCapability(undefined, pluginPieces().tools), ...pluginCapabilities()].filter((c) => !!c)
+  const lazy: Capability[] = [web === 'open' ? webCapability() : null, marketCapability(undefined, pluginPieces().tools), ...pluginCapabilities()].filter((c) => !!c)
   if (lazy.length) {
     parts.push({ name: 'capabilities', text: CAPABILITIES_PROMPT(lazy) })
     tools.push({ ...openCapability(lazy), pack: 'capabilities' })
@@ -1007,7 +1031,7 @@ async function guestSetup(req: SendRequest, chat: Chat | undefined, web: boolean
   const decided = decidedFor(chat, readFeatures().memory)
   if (decided) parts.push({ name: 'decided-now', text: decided })
   if (req.coder) parts.push({ name: 'coder', text: `Claude Code is in this chat too and builds in ${req.coder.folder}; its replies are marked [Claude Code]. You change only the diagram, never files.` })
-  return { parts, tools, webSearch: web, afterReply: [], team: '', ...(chat ? { chat } : {}) }
+  return { parts, tools, webSearch: web === 'on', afterReply: [], team: '', ...(chat ? { chat } : {}) }
 }
 
 /**

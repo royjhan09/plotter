@@ -35,6 +35,24 @@ describe('a reply with tool rounds', () => {
   })
 })
 
+describe('web search opened mid-reply', () => {
+  it('is offered from the round after the tool that opens it, not before', async () => {
+    const bodies: { tools: { type: string }[] }[] = []
+    const answers = [sse([call('a')]), sse([{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Found it' }] }])]
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)))
+      return answers.shift()!
+    })
+    const open = { name: 'look', description: '', parameters: {}, label: () => 'Opening', run: async () => ({ output: 'open', addWebSearch: true }) }
+    await runConversation(
+      { model: 'm', effort: 'low', instructions: 'i', history: [{ role: 'user', text: 'latest news?' }], webSearch: false, tools: [open] },
+      { onDelta: () => undefined, onActivity: () => undefined, onSource: () => undefined, onToolRun: () => undefined },
+      new AbortController().signal
+    )
+    expect(bodies.map((b) => b.tools.filter((t) => t.type === 'web_search').length)).toEqual([0, 1])
+  })
+})
+
 describe('a tool that ends the reply', () => {
   const save = (fails: number): { name: string; description: string; parameters: Record<string, unknown>; final: boolean; ends: boolean; label: () => string; run: () => Promise<{ output: string; say?: string }> } => ({
     name: 'look', description: '', parameters: {}, final: true, ends: true, label: () => 'Saving',
