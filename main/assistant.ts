@@ -51,6 +51,14 @@ const STUDY_SKILLS = ['study-game', 'study-website', 'study-app']
 /** The browser tools learning from a source reads with: they come with its skill, not with a round opening the browser. */
 const LEARN_READS = ['browser_open', 'browser_scroll', 'browser_video']
 
+/**
+ * A page a method reads opens in a new tab, so the tab the user has open stays as it was: told to in the learning
+ * skill, the model still opened the page in the user's tab (a video they had open was replaced).
+ */
+function inNewTab(t: LocalTool): LocalTool {
+  return t.name === 'browser_open' ? { ...t, run: (args, signal, progress) => t.run({ new_tab: true, ...args }, signal, progress) } : t
+}
+
 /** The Workflow mapper's method, sent with its ability's guide (see buildSetup). */
 const WORKFLOW_SKILL = 'workflow-mapping'
 /** A skill's instructions, to send already open ('' when it is missing or switched off in the Market). */
@@ -746,7 +754,7 @@ ${method}` : WORKFLOW_GUIDE)
   if (stack.length && !chat?.team && !role) for (const id of GUIDELINE_SKILLS) refuse[id] = BUILD_REAL_REFUSED
   // a study carries only what a study uses (its methods; no design kit, pictures, canvas, Lab, guests, Decided or
   // connected apps): each part was sent again on every one of a study reply's ~13 rounds
-  const skills = skillSetup(study ? STUDY_SKILLS : role?.skillIds?.length ? (roleSkills ?? []) : can('skills', true) ? undefined : [], role?.skillIds?.length ? skip : [...skip, ...pieces.skills], study ? undefined : kitSkills, req.chatId, refuse, { 'learn-from-source': browserTools.filter((t) => LEARN_READS.includes(t.name)) })
+  const skills = skillSetup(study ? STUDY_SKILLS : role?.skillIds?.length ? (roleSkills ?? []) : can('skills', true) ? undefined : [], role?.skillIds?.length ? skip : [...skip, ...pieces.skills], study ? undefined : kitSkills, req.chatId, refuse, { 'learn-from-source': browserTools.filter((t) => LEARN_READS.includes(t.name)).map(inNewTab) })
   if (skills) {
     add('skills-always', skills.always)
     add('skills', skills.instructions)
