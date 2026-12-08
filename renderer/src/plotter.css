@@ -9149,6 +9149,15 @@ a.recipe-by:hover {
     margin-inline: auto;
     translate: -2px;
   }
+  /* the open one turns its icon into its × while pointed at, so a tab can always be closed */
+  .bp-tab.on:hover > :first-child {
+    display: none;
+  }
+  .bp-tab.on:hover .bp-x {
+    display: grid;
+    margin-inline: auto;
+    translate: -2px;
+  }
 }
 .bp-tab.on {
   color: var(--ink);
