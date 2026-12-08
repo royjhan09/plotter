@@ -36,6 +36,7 @@ import { compactWorkflow } from '../shared/workflow'
 import { pagePicturesTool } from './webPictures'
 import { BRAINSTORM_NOTE, boardNote } from '../shared/board'
 import type { Attachment, BesideChat, Chat, ReplyUsage, SendRequest } from '../shared/api'
+import { markUse, openedRecently } from './keptOpen'
 
 /** Skills a study chat (started by the Study box) is refused: they overlap its study method. */
 const STUDY_REFUSED = ['learn-from-source', 'research-product']
@@ -46,17 +47,6 @@ const STUDY_SKILLS = ['study-game', 'study-website', 'study-app']
  * Builds one reply from the user's settings: which tools the model may use (web search, memory, Python,
  * connected services) and what it is told (what was decided, deep research, the open canvas).
  */
-
-/** How many of the latest replies a skill they opened stays open for. */
-const SKILL_KEEP_REPLIES = 4
-
-/** The skills the latest replies opened (their Followed a skill cards), newest first, each once. */
-export function openedRecently(messages: { role: string; toolRuns?: { kind: string; title: string; output?: string }[] }[], kind = 'skill', title = 'Followed a skill'): string[] {
-  const out: string[] = []
-  for (const m of messages.filter((x) => x.role === 'assistant').slice(-SKILL_KEEP_REPLIES).reverse())
-    for (const r of m.toolRuns ?? []) if (r.kind === kind && r.title === title && r.output && !out.includes(r.output)) out.push(r.output)
-  return out.slice(0, 3)
-}
 
 /** The Workflow mapper's method, sent with its ability's guide (see buildSetup). */
 const WORKFLOW_SKILL = 'workflow-mapping'
@@ -771,7 +761,7 @@ ${method}` : WORKFLOW_GUIDE)
         const r = await open.run({ name }, new AbortController().signal)
         if (!r.run) continue
         opened.push(r.output)
-        if (r.addTools) use('skills', r.addTools)
+        if (r.addTools) use('skills', markUse(r.addTools, r.run))
       }
       if (opened.length) add('skills-open', `Already open from your last replies (follow them; do not open them again):\n\n${opened.join('\n\n')}`)
     }
@@ -785,7 +775,7 @@ ${method}` : WORKFLOW_GUIDE)
     for (const c of keptPlugins) {
       const got = await c.load!()
       open.push(got.guide)
-      use('plugins-open', got.tools)
+      use('plugins-open', markUse(got.tools, { kind: 'market', title: PLUGIN_OPENED, output: c.card! }))
     }
     add('plugins-open', `Plugins already open from your last replies (use them; do not open them again):\n\n${open.join('\n\n')}`)
   }
