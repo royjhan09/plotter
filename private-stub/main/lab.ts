@@ -4,7 +4,7 @@ import type { LabIdea, LabResult, LabState } from '../../shared/api'
 
 const MOVED = 'The Lab is part of the private add-ons.'
 
-export const readLab = (): LabState => ({ ideas: [], capture: false })
+export const readLab = (): LabState => ({ ideas: [], capture: false, joined: [] })
 export const labCapture = (): boolean => false
 export const setLabCapture = (_on: boolean): LabState => readLab()
 export type IdeaNote = { title: string; claim: string } & Partial<Pick<LabIdea, 'consider' | 'source' | 'becomes' | 'how' | 'into'>>

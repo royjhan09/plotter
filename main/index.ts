@@ -16,7 +16,8 @@ import { addPieceFromReply } from '@private/main/kitOps'
 import { BROWSER, captureUrl, capturePage, saveMarkup, setupBrowser } from '@private/main/browser'
 import { debugPlay, endAllPlays, endPlay, playReady } from '@private/main/play'
 import { closeAllTerminals, closeTerminal, listTerminals, openTerminal, resizeTerminal, setTerminalEmitter, writeTerminal } from '@private/main/terminal'
-import { runIdeaSave, startProject } from '@private/main/ideaTools'
+import { startProject } from '@private/main/ideaTools'
+import { keepByHand, keepWaiting, runKeep, undoJoin } from '@private/main/intake'
 import { debugBrowserTool, setBrowserEmitter, setBrowserState, mirrorInput, setMirrorSize, useDevPage, type BrowserTabState } from '@private/main/browserControl'
 import { compareKitChange, dropOwnKitChange, mergeKitChangeWithAI, offerKitChange, projectKit, skipKitChange, takeKitChange } from '@private/main/kits'
 import { getPerfKit, removePerfItem, savePerfBudget, savePerfPattern, savePerfRule } from '@private/main/perfKit'
@@ -24,7 +25,7 @@ import { listParts, partFiles, partsFolder, removePart } from '@private/main/par
 import { listStudies, removeStudy } from '@private/main/studies'
 import { startProjectFromStudy } from '@private/main/studyProject'
 import { interpretStudy, listWindows, startStudyPlay } from '@private/main/studyRun'
-import { frameData, listEffects, removeEffect, removeWay, saveEffect, setEffectsEmitter } from '@private/main/effects'
+import { frameData, listEffects, removeEffect, removeWay, setEffectsEmitter } from '@private/main/effects'
 import { capabilityBuild } from '@private/main/capability'
 import { addUseWhen, forgetProjectInKits, createBrand, createKit, getBrand, getKit, kitFolder, listBrands, removeBrand, removeBrandRule, saveBrandRule, setDefaultBrand, updateBrand, kitFor, listKits, listUsage, removeComponent, removeKit, removeRule, restoreVersion, saveComponent, saveRule, setDefaultKit, updateKit, versionCode } from '@private/main/kits'
 import { alsoIn, groupOf, nextSpeaker, routeIn, suggestMembers } from './team'
@@ -69,7 +70,8 @@ import { answerApproval, builtinApprovals, setBuiltinApproval } from '@private/m
 import { claudeCodeAvailable, liveReply, makeProjectFolder, recentFolders, suggestProjectFolder, sendMember, sendShared, sendToClaude, forgetGroup, settleStale, stopAllClaude, stopClaude } from '@private/main/claudeCode'
 import { keepRepoRules } from '@private/main/kitRules'
 import { planUsage, setPlanEmitter } from './planUsage'
-import { isIdeaBecomes, USAGE_URL, CLAUDE_USAGE_URL, type PlanWho, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool, type MirrorInput, type EffectDraft } from '../shared/api'
+import { isIdeaBecomes, USAGE_URL, CLAUDE_USAGE_URL, type PlanWho, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool, type MirrorInput } from '../shared/api'
+import type { KeepKind } from '../shared/kinds'
 
 app.setName('Plotter')
 // Interactive previews live on their own scheme/origin (see uiFrames.ts). Must be registered before ready.
@@ -291,8 +293,8 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'debug:libraryTool': (name: string, args: Record<string, unknown>, folder?: string) => (BROWSER_ONLY ? runLibraryTool(String(name ?? ''), args ?? {}, folder ? String(folder) : undefined) : null),
   // the browser tools on a hidden page (this mode has no pane): url opens it first
   'debug:browserTool': (name: string, args: Record<string, unknown>, url?: string) => (BROWSER_ONLY ? debugBrowserTool(String(name ?? ''), args ?? {}, url ? String(url) : undefined) : null),
-  // keeps suggestions in the Lab as a chat's idea_save would (to check the Lab and Build without a model call)
-  'debug:ideaSave': (args: Record<string, unknown>) => (BROWSER_ONLY ? runIdeaSave(args ?? {}, undefined, 'debug').output : null),
+  // keeping as a route would (by ChatGPT, or Claude Code in a folder), without a model call
+  'debug:keep': async (args: Record<string, unknown>, by?: 'ChatGPT' | 'Claude Code', folder?: string) => (BROWSER_ONLY ? (await runKeep(args ?? {}, { by: by === 'Claude Code' ? 'Claude Code' : 'ChatGPT', ...(folder ? { folder: String(folder) } : {}) })).output : null),
   'debug:routeTest': (times?: number) => (BROWSER_ONLY ? runRouteTests(Math.min(5, Math.max(1, Number(times) || 2))) : null),
   // dev only (also the desktop window): every page Plotter holds (its window, the browser's tabs, hidden pages), to
   // check a closed tab is gone and a hidden one is not still playing
@@ -480,6 +482,12 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'lab:estimate': (test: LabTest) => estimateLab(test),
   'lab:run': (id: string, test: LabTest) => startLab(String(id), test),
   'lab:stop': (id: string) => stopLab(String(id)),
+  'lab:keep': (id: string, draft?: Record<string, unknown>) => keepWaiting(String(id), draft && typeof draft === 'object' ? draft : undefined),
+  'lab:keepNew': (kind: KeepKind, draft: Record<string, unknown>) => keepByHand(kind, draft ?? {}),
+  'lab:undo': (joinId: string) => {
+    undoJoin(String(joinId))
+    return readLab()
+  },
   'roles:interview': async (messages: { role: 'user' | 'assistant'; text: string }[]) => {
     const r = await roleInterview(Array.isArray(messages) ? messages.map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', text: String(m.text ?? '') })) : [])
     return { reply: r.reply, ...(r.role && String(r.role.name ?? '').trim() ? { draft: cleanDraft({ purpose: String(r.role.tagline ?? r.role.name), ...r.role }) } : {}) }
@@ -587,7 +595,6 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'effects:list': () => listEffects(),
   'effects:remove': (id: string) => removeEffect(String(id ?? '')),
   'effects:removeWay': (id: string, wayId: string) => removeWay(String(id ?? ''), String(wayId ?? '')),
-  'effects:save': (draft: EffectDraft) => saveEffect({ ...draft, way: { ...draft.way, source: { ...draft.way.source, by: 'you' } } }),
   'perf:get': () => getPerfKit(),
   'perf:saveRule': (rule: Partial<KitRule> & { text: string }) => savePerfRule({ ...rule, text: String(rule?.text ?? '') }),
   'perf:saveBudget': (b: Partial<PerfBudget> & { name: string; limit: string }) => savePerfBudget({ ...b, name: String(b?.name ?? ''), limit: String(b?.limit ?? '') }),

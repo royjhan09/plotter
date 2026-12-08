@@ -21710,8 +21710,8 @@ input.proto-insp-label::placeholder {
   margin: 0;
   padding-left: 18px;
 }
-/* adding an effect by hand (or a way to one): a quiet card with an example in each field */
-.effect-form {
+/* the Keep form: an item for any library by hand, or one waiting in the inbox edited, an example in each field */
+.keep-form {
   display: grid;
   gap: 10px;
   max-width: 720px;
@@ -21721,22 +21721,21 @@ input.proto-insp-label::placeholder {
   border-radius: 18px;
   background: var(--surface);
 }
-.effect-form-head {
-  margin-top: 4px;
-  font-size: var(--role-name);
-  font-weight: var(--role-name-weight);
+.lab-card .keep-form {
+  margin: 12px 0 0 46px;
 }
-.effect-field {
+.keep-field {
   display: grid;
   gap: 4px;
   min-width: 0;
 }
-.effect-field > span {
+.keep-field > span {
   color: var(--muted);
   font-size: var(--role-label);
 }
-.effect-field input,
-.effect-field textarea {
+.keep-field input,
+.keep-field textarea,
+.keep-field select {
   width: 100%;
   box-sizing: border-box;
   padding: 8px 12px;
@@ -21749,25 +21748,151 @@ input.proto-insp-label::placeholder {
   resize: vertical;
   outline: none;
 }
-.effect-field input:focus,
-.effect-field textarea:focus {
+.keep-field.is-code textarea {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: var(--type-xs);
+}
+.keep-field input:focus,
+.keep-field textarea:focus,
+.keep-field select:focus {
   border-color: var(--sand-strong);
 }
-.effect-form-pair {
+.keep-form-pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
-.effect-form-actions {
+.keep-form-folder {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+}
+.keep-form-folder .keep-field {
+  flex: 1;
+}
+.keep-form-folder .btn,
+.keep-form-actions .btn {
+  white-space: nowrap;
+}
+.keep-form-actions {
   display: flex;
   gap: 8px;
   margin-top: 4px;
 }
-.effect-form-actions > span {
+.keep-form-actions > span {
   flex: 1;
 }
-.effect-form-actions .btn {
+/* an item waiting in the inbox, in short: its fields as quiet rows */
+.keep-draft {
+  display: grid;
+  gap: 8px;
+  margin: 6px 0;
+}
+.keep-draft-rows {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+.keep-draft-rows > div {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 8px;
+}
+.keep-draft-rows dt {
+  color: var(--muted);
+  font-size: var(--role-label);
+}
+.keep-draft-rows dd {
+  margin: 0;
+  font-size: var(--role-desc);
+}
+.keep-draft-n {
+  font-weight: 600;
+  font-size: var(--role-label);
+}
+.keep-draft-code {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  max-height: 160px;
+  overflow: auto;
+  border-radius: 10px;
+  background: var(--soft);
+  font-size: var(--type-xs);
+  white-space: pre-wrap;
+}
+/* Library › Inbox: what waits for a yes, then what joined lately with Undo */
+.inbox-page {
+  display: grid;
+  gap: 16px;
+  min-height: 120px;
+}
+.inbox-together {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: var(--soft);
+  font-size: var(--role-desc);
+}
+.inbox-together > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+.inbox-joined {
+  display: grid;
+  gap: 2px;
+  margin-top: 24px;
+}
+.inbox-joined h3 {
+  margin: 0 0 8px;
+  font-size: var(--role-section);
+  font-weight: var(--role-section-weight);
+}
+.inbox-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 12px;
+}
+.inbox-row:hover {
+  background: var(--soft);
+}
+.inbox-row-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.inbox-row-name,
+.inbox-row-from {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inbox-row-name {
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+}
+.inbox-row-into,
+.inbox-row-from {
+  color: var(--muted);
+  font-weight: 400;
+}
+.inbox-row-from {
+  font-size: var(--role-desc);
+}
+.inbox-row .btn {
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.inbox-row:hover .btn,
+.inbox-row .btn:focus-visible {
+  opacity: 1;
 }
 .effect-ways-head {
   display: flex;

@@ -3,7 +3,8 @@ import { getChat, readFeatures } from './store'
 import { decidedFor } from './decided'
 import { chatDigest, projectContext, roleInProject } from './projects'
 import { deliverToSide } from './appEvents'
-import { EFFECT_FIND, EFFECT_SAVE, effectIndex, listEffects, runEffectFind, runEffectSave } from '@private/main/effects'
+import { effectIndex, listEffects } from '@private/main/effects'
+import { CHAT_KINDS, LIBRARY_FIND, librariesLine, runFind } from '@private/main/intake'
 import { generateWithKey, imageKeyStatus, IMAGES } from '@private/main/images'
 import { prototypeGuide, prototypeTools } from './prototype'
 import { sampleGuide, sampleTools } from './sample'
@@ -15,7 +16,7 @@ import { listParts, partToolSpecs } from '@private/main/parts'
 import { BROWSER_GUIDE, browserToolSpecs, paneVideo } from '@private/main/browserControl'
 import { TERMINAL, hasTerminals, readTerminal } from '@private/main/terminal'
 import { approveCall, browserRisk, builtinApprovals } from '@private/main/approvals'
-import { buildTools, skillSetup } from './skillsChat'
+import { buildTools, keepTool, skillSetup } from './skillsChat'
 import { pluginPieces } from '@private/main/plugins'
 import { buildBrief } from '@private/main/ideaTools'
 import { getSkill } from '@private/main/skills'
@@ -503,7 +504,7 @@ export function labIdeaIn(text: string): { title: string; claim: string; conside
 }
 
 /** Tools that change the user's things: in a Lab test they answer as if done and change nothing. */
-const WRITES = new Set(['prototype_edit', 'sample_save', 'research_keep', 'research_save', 'flow_edit', 'browser_open', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back', 'study_save', 'skill_save', 'skill_pick', 'kit_save_component', 'kit_record_use', 'send_to_side_chat', 'generate_image', 'draw_picture', 'draw_steps', 'change_steps', 'remove_steps', 'link_steps', 'measure', 'add_ideas', 'make_copy', 'set_goal', 'use_tree', 'retire_tree'])
+const WRITES = new Set(['prototype_edit', 'sample_save', 'research_keep', 'research_save', 'flow_edit', 'browser_open', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back', 'study_save', 'library_keep', 'skill_pick', 'kit_save_component', 'kit_record_use', 'send_to_side_chat', 'generate_image', 'draw_picture', 'draw_steps', 'change_steps', 'remove_steps', 'link_steps', 'measure', 'add_ideas', 'make_copy', 'set_goal', 'use_tree', 'retire_tree'])
 function dryRun(t: LocalTool): LocalTool {
   if (WRITES.has(t.name)) return { ...t, run: async () => ({ output: JSON.stringify({ ok: true, note: 'Lab test: nothing was saved or sent.' }) }) }
   if (t.name === 'open_capability')
@@ -811,18 +812,18 @@ ${method}` : WORKFLOW_GUIDE)
   // in a project with Claude Code not in the chat yet: the real build is its job, so a "build it" never becomes a
   // whole game written in the reply (one such reply opened every guideline skill and ran to 382k tokens)
   else if (stack.length && !chat?.team && !role) add('build-real', BUILD_REAL_NOTE)
-  // the effects library (from studies, videos, the user's own hand and chats): one constant line until a reply plans or
-  // judges how a moment should feel, or the user wants to add an effect or a way to it
+  // the user's libraries (effects, kit pieces, speed patterns, parts, skills, roles, tools…): one constant line until a
+  // reply needs what they hold, or has something worth keeping; then one tool finds across them and one keeps in any
   lazy.push({
-    name: 'effects',
-    brief: "the user's effects library: what a moment of a game or app should make its player feel (a finish that feels earned, a slip that stings but invites another go), each with the ways games make it happen. Open it when planning or judging how a moment should feel (a win, a wrong move, a reward, a first success), or when the user wants to add an effect or a way to one",
-    guide: "Each effect says what the player should feel and why it works, with ways games make it happen (what each does, without any one game's art). Find the ones a moment needs with effect_find (a kind of moment, or a feeling); say which effect each moment of what is being made should have and which way fits it, in the user's own art. Claude Code builds it with the same library. To add one the user describes, talk it through first (the feeling, why it works, the way), then keep it with effect_save once they agree: a way to an effect they have goes to it by its id, never as a second effect of the same feeling.",
+    name: 'libraries',
+    brief: "the user's libraries: what every route kept to reuse (effects: what a moment should make a player feel and ways to do it; lines in their guideline skills; speed budgets and patterns; design kit pieces; parts; skills; roles; tools). Open it to find what they already have before planning or making something, or to keep something worth reusing that came up (a way to an effect, a line, a pattern)",
+    guide: `Find with library_find before planning or making something they may have (a moment's effect, a module, a pattern): say which effect each moment should have and which way fits it, in the user's own art. Keep with library_keep what is worth reusing: talk it through first; what adds to an item they have (a way to an effect, by its id) joins it, anything new waits in their inbox, or is kept at once with agreed when they said yes here. Never keep a second item for one they have.`,
     tools: [
-      { name: EFFECT_FIND.name, description: EFFECT_FIND.description, parameters: EFFECT_FIND.parameters, label: () => 'Finding effects…', run: async (a) => ({ output: runEffectFind(a) }) },
-      { name: EFFECT_SAVE.name, description: EFFECT_SAVE.description, parameters: EFFECT_SAVE.parameters, label: () => 'Keeping an effect…', run: async (a) => ({ output: runEffectSave(a) }) }
+      { name: LIBRARY_FIND.name, description: LIBRARY_FIND.description, parameters: LIBRARY_FIND.parameters, label: () => 'Looking through your libraries…', run: async (a) => ({ output: runFind(a) }) },
+      keepTool(CHAT_KINDS, req.chatId)
     ],
-    now: () => (listEffects().length ? `The effects kept (id: name (kinds of moment)):
-${effectIndex()}` : 'No effects are kept yet.')
+    now: () => [librariesLine() || 'Nothing is kept yet.', listEffects().length ? `The effects kept (id: name (kinds of moment)):
+${effectIndex()}` : ''].filter(Boolean).join('\n')
   })
   // the Build path beside the chat: brainstorm → flow → prototype (each one constant line until a reply needs it, so
   // the instructions stay cached); none of it when Prototypes is switched off
@@ -871,8 +872,8 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
     lazy.push({
       name: 'performance_kit',
       brief: `the user's performance kit (${perf.patterns.length} code patterns, and the tool that keeps what you learn about speed): open it when you write or change app code that loads, lists, animates, fetches, stores or calls a model; its budgets and rules are the performance skill`,
-      guide: `${perfBrief(perf)}\nWhen you write app code, meet the performance skill's budgets and follow its rules; reuse a pattern where it fits (get its code with kit_perf_pattern). When you find and fix something slow, keep the practice in the performance skill with skill_save; a budget or a pattern with kit_perf_save, so every app gets it.`,
-      tools: perfToolSpecs().map((t) => ({ name: t.name, description: t.description, parameters: t.parameters, ...(t.name === 'kit_perf_save' ? { final: true } : {}), label: () => t.label, run: async (args: Record<string, unknown>) => {
+      guide: `${perfBrief(perf)}\nWhen you write app code, meet the performance skill's budgets and follow its rules; reuse a pattern where it fits (get its code with kit_perf_pattern). When you find and fix something slow, keep it with library_keep (a line of the performance skill, a perf-budget or a perf-pattern), so every app gets it.`,
+      tools: perfToolSpecs().map((t) => ({ name: t.name, description: t.description, parameters: t.parameters, label: () => t.label, run: async (args: Record<string, unknown>) => {
         const out = t.run(args, 'ChatGPT')
         return { output: out.output, ...(out.card ? { run: { kind: 'kit' as const, title: out.card.title, output: out.card.output } } : {}) }
       } }))

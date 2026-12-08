@@ -1,10 +1,9 @@
-import { copyAssets, libraryFiles } from './assets'
-import { ASSET_KINDS, type AssetKind } from '../shared/assets'
+import { copyAssets } from './assets'
 
 /**
- * The asset library's tools for an AI builder (Claude Code): find the user's pictures, sounds, music and voice by what
- * they are, and copy the ones it uses into the project it builds, each with its licence. Given to a run only when the
- * library holds files.
+ * The asset library's copy tool for an AI builder (Claude Code): the pictures, sounds, music and voice it found with
+ * library_find, copied into the project it builds, each with its licence. Given to a run only when the library holds
+ * files.
  */
 
 export interface LibraryToolSpec {
@@ -14,31 +13,8 @@ export interface LibraryToolSpec {
   run: (args: Record<string, unknown>, folder: string | undefined) => string
 }
 
-const kindOf = (v: unknown): AssetKind | undefined => (ASSET_KINDS.some((k) => k.id === v) ? (v as AssetKind) : undefined)
-
 export function libraryToolSpecs(): LibraryToolSpec[] {
   return [
-    {
-      name: 'library_find',
-      description:
-        "Search the user's asset library (pictures, sound effects, music and voice they bought, imported or kept from the AI) by what an asset is: name, area, tags, words. Use it before drawing or making an asset, or looking for one elsewhere. An empty query lists the newest.",
-      parameters: {
-        type: 'object',
-        properties: {
-          query: { type: 'string', description: 'What you need, in a few words (coin, forest background, jump sound).' },
-          kind: { type: 'string', enum: ASSET_KINDS.filter((k) => k.id !== 'piece').map((k) => k.id) }
-        },
-        required: ['query']
-      },
-      run: (args) => {
-        const query = String(args['query'] ?? '')
-        const kind = kindOf(args['kind'])
-        const hits = libraryFiles(query, kind)
-        if (hits.length || !query.trim()) return JSON.stringify({ assets: hits })
-        // nothing matched the words: the newest of that kind, for the builder to judge itself
-        return JSON.stringify({ note: 'Nothing matched those words; these are the newest, to judge by what they are.', assets: libraryFiles('', kind) })
-      }
-    },
     {
       name: 'library_copy',
       description:

@@ -235,7 +235,7 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
   const [marketStart, setMarketStart] = useState<{ workflowId?: string; popularId?: string; query?: string; page?: 'plugins' | 'skills' | 'abilities' | 'workflows'; pluginId?: string; toolId?: string; gameTool?: string; skill?: { id: string; kitId: string } } | null>(null)
   // a role or kit to open at, when a rail panel's item was clicked
   const [roleStart, setRoleStart] = useState<string | null>(null)
-  const [kitsStart, setKitsStart] = useState<{ kitId?: string; brandId?: string; perf?: boolean; partId?: string; studyId?: string; effectId?: string; view?: 'kits' | 'brands' | 'perf' | 'parts' | 'studies' | 'effects' } | null>(null)
+  const [kitsStart, setKitsStart] = useState<{ kitId?: string; brandId?: string; perf?: boolean; partId?: string; studyId?: string; effectId?: string; ideaId?: string; view?: 'kits' | 'brands' | 'perf' | 'parts' | 'studies' | 'effects' | 'inbox' } | null>(null)
   const [companyOpen, setCompanyOpen] = useState(false)
   // which tab the Company page opens at: the open company, or all companies
   // the Company icon opens the list of companies; a company opens from there (or from the rail's panel)
@@ -406,7 +406,7 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
   const feats = useFeatures()
   const lastLibrary = (): LibraryPage => {
     const kept = localStorage.getItem('plotter.library.page')
-    return (kept === 'sprites' && feats.pixel) || kept === 'kits' || kept === 'brands' || kept === 'perf' || kept === 'parts' || kept === 'studies' || kept === 'effects' || kept === 'refs' ? kept : 'assets'
+    return (kept === 'sprites' && feats.pixel) || kept === 'kits' || kept === 'brands' || kept === 'perf' || kept === 'parts' || kept === 'studies' || kept === 'effects' || kept === 'inbox' || kept === 'refs' ? kept : 'assets'
   }
   const openLibrary = (page: LibraryPage): void => {
     closePages()
@@ -455,17 +455,14 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
     window.addEventListener(TERMINAL_LEAVE_PAGE, leave)
     return () => window.removeEventListener(TERMINAL_LEAVE_PAGE, leave)
   })
-  // a chat's Recipe card asks to build: the Lab opens at that suggestion with its Build sheet
-  const [labFocus, setLabFocus] = useState<{ id: string; n: number } | null>(null)
+  // a chat's Recipe card asks to build: Library › Inbox opens at that suggestion with its Build sheet
   useEffect(() => {
     const on = (e: Event): void => {
       const id = String((e as CustomEvent<string>).detail ?? '')
-      if (!id) return
-      setLabFocus((f) => ({ id, n: (f?.n ?? 0) + 1 }))
-      openSettings('lab')
+      if (id) panelGo.kits({ view: 'inbox', ideaId: id })
     }
-    window.addEventListener('plotter-open-lab', on)
-    return () => window.removeEventListener('plotter-open-lab', on)
+    window.addEventListener('plotter-open-inbox', on)
+    return () => window.removeEventListener('plotter-open-inbox', on)
   })
 
   const loadModel = useCallback(() => {
@@ -979,7 +976,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
             className={`rail-btn ${assetsOpen || refsOpen || pixelOpen || kitsOpen ? 'on' : ''}`}
             onMouseEnter={() => hoverIn('library')}
             onMouseLeave={hoverOut}
-            title="Library: assets, sprites, design kits, brands, performance, parts, studies and effects: what you build with"
+            title="Library: assets, sprites, design kits, brands, performance, parts, studies, effects and the inbox: what you build with"
             onClick={() => (assetsOpen || refsOpen || pixelOpen || kitsOpen ? closePages() : openLibrary(lastLibrary()))}
           >
             <RailIcon name="library" />
@@ -1140,7 +1137,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
       <ApprovalPrompt />
       {kitsOpen && !settingsOpen && !marketOpen && (
         <Suspense fallback={<div className="page-loading" />}>
-          <Kits key={JSON.stringify(kitsStart ?? {})} {...(kitsStart ? { start: kitsStart } : {})} onClose={() => (setKitsOpen(false), setKitsStart(null))} onLibrary={openLibrary} onSkill={(skill) => (closePages(), setMarketStart({ page: 'skills', skill }), setMarketOpen(true))} onChat={(go) => ('chatId' in go ? openChat(go.chatId) : (setKitsOpen(false), setSideNew(side, 'chatgpt', go.text, undefined, undefined, undefined, { send: !go.draft }), setSideId(side, null)))} />
+          <Kits key={JSON.stringify(kitsStart ?? {})} {...(kitsStart ? { start: kitsStart } : {})} onClose={() => (setKitsOpen(false), setKitsStart(null))} onLibrary={openLibrary} onBuild={buildIdea} onSkill={(skill) => (closePages(), setMarketStart({ page: 'skills', skill }), setMarketOpen(true))} onChat={(go) => ('chatId' in go ? openChat(go.chatId) : (setKitsOpen(false), setSideNew(side, 'chatgpt', go.text, undefined, undefined, undefined, { send: !go.draft }), setSideId(side, null)))} />
         </Suspense>
       )}
       {companyOpen && !settingsOpen && !marketOpen && !kitsOpen && !openProject && (
@@ -1246,7 +1243,6 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
           onUpdateChat={updateChat}
           onDeleteChat={(c) => setDeleting({ id: c.id, title: c.title })}
           onBuild={buildIdea}
-          labFocus={labFocus}
           onOpenMarket={
             MARKET
               ? () => {

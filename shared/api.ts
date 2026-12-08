@@ -1,4 +1,5 @@
 import type { DecidedItem, Decision } from './decisions'
+import type { IdeaBecomes, ItemSource, JoinRecord, KeepKind } from './kinds'
 import type { Board } from './board'
 import type { Device, Prototype, ProtoVersions, SetUpResult } from './prototype'
 import type { IdeaPick, Reference, Research } from './research'
@@ -792,8 +793,6 @@ export interface Study {
   projectId?: string
   /** A played study (Claude Code played it): each moment met, as facts. */
   moments?: StudyMoment[]
-  /** The effects its moments serve (Library › Effects), worked out by ChatGPT from the moments. */
-  effectIds?: string[]
   /** Working out the effects: under way, or why it failed (the moments are kept either way). */
   effectsState?: { state: 'working' | 'failed'; why?: string }
   createdAt: number
@@ -842,21 +841,6 @@ export interface Effect {
   updatedAt: number
 }
 
-/** Where a way of making an effect came from: a played study, a video or page an AI learned from, the user's own hand, or a chat. */
-export type EffectSourceKind = 'study' | 'learned' | 'you' | 'chat'
-export interface EffectSource {
-  by: EffectSourceKind
-  /** The game it was seen in, the video or page, or what the user named. */
-  title: string
-  /** A video's or page's address. */
-  url?: string
-  /** The second a video shows it. */
-  at?: number
-  /** A played study's id and moment. */
-  studyId?: string
-  momentId?: string
-}
-
 /** One way a game makes an effect happen (a moment of a study, a strategy a video shows, or one the user knows). */
 export interface EffectWay {
   id: string
@@ -870,7 +854,7 @@ export interface EffectWay {
   needs: string[]
   /** Pictures (names in the frames store). */
   frames: string[]
-  source: EffectSource
+  source: ItemSource
   /** The part it was built as, once it was (the next game copies the code). */
   partId?: string
   at: number
@@ -886,7 +870,7 @@ export interface EffectDraft {
   feeling?: string
   why?: string
   situations?: string[]
-  way: { mechanism: string; carries?: string; needs: string[]; seen?: string; source: EffectSource }
+  way: { mechanism: string; carries?: string; needs: string[]; seen?: string; frames?: string[]; source: ItemSource }
 }
 
 /** Effects kept at most (the least recently changed go first), and ways per effect (the oldest go first). */
@@ -1860,23 +1844,7 @@ export interface LabResult {
 }
 
 /** What a suggestion becomes when it is built. */
-export type IdeaBecomes = 'line' | 'effect' | 'skill' | 'role' | 'tool' | 'plugin' | 'screen' | 'change' | 'workflow' | 'project' | 'decide' | 'capability'
-
-/** What a suggestion can become, smallest first (the learning chat picks the smallest that does the job). */
-export const IDEA_BECOMES: Record<IdeaBecomes, { label: string; about: string }> = {
-  line: { label: 'Line in a skill', about: 'a guideline added to one you have' },
-  effect: { label: 'Effect', about: 'what a moment should make a player feel, and a way to do it' },
-  skill: { label: 'Skill', about: 'know-how a chat follows' },
-  role: { label: 'Role', about: 'a character with a job' },
-  tool: { label: 'Tool', about: 'an MCP server or web API in the Market' },
-  plugin: { label: 'Plugin', about: 'tools and skills bundled' },
-  screen: { label: 'Plugin with a screen', about: 'a feature with its own panel' },
-  change: { label: 'Project change', about: "a change to a project's code" },
-  workflow: { label: 'Workflow', about: 'a process mapped step by step' },
-  project: { label: 'Project', about: 'something new to make' },
-  decide: { label: 'Buy or build', about: 'compare, then choose' },
-  capability: { label: 'Capability', about: 'pieces put together as one plugin' }
-}
+export { IDEA_BECOMES, IDEA_GROUPS, isIdeaBecomes, type IdeaBecomes } from './kinds'
 
 /** What a capability's recipe is made of: each piece and who makes it (a found tool, ChatGPT, Claude Code). */
 export type RecipeKind = 'tool' | 'skill' | 'role' | 'workflow' | 'code' | 'screen'
@@ -1910,14 +1878,6 @@ export const recipeNeedsCode = (recipe: RecipePiece[] | undefined): boolean => (
 export const GUIDELINE_SKILLS = ['design-ui', 'design-ux', 'design-copy', 'brand', 'performance'] as const
 
 /** The Build sheet's groups: how big a move each kind is. */
-export const IDEA_GROUPS: { label: string; kinds: IdeaBecomes[] }[] = [
-  { label: 'Add to what you have', kinds: ['line', 'effect', 'change'] },
-  { label: 'A new piece', kinds: ['skill', 'role', 'tool', 'plugin', 'screen'] },
-  { label: 'Bigger', kinds: ['capability', 'workflow', 'project', 'decide'] }
-]
-
-export const isIdeaBecomes = (v: unknown): v is IdeaBecomes => typeof v === 'string' && v in IDEA_BECOMES
-
 /** How the user chose to build a suggestion (the Build sheet). */
 export interface IdeaPlan {
   becomes: IdeaBecomes
@@ -1941,8 +1901,10 @@ export interface LabIdea {
   from: { by: string; chatId?: string; chatTitle?: string }
   /** How many times it came up. */
   seen: number
-  /** A suggestion learned from a source (a video, a page): where it came from, at which second. */
-  source?: { url: string; title: string; at?: number }
+  /** Where it came from (a video or page at its second, a project, a chat). */
+  source?: ItemSource
+  /** Waiting to be kept: the item itself, as each route gave it (an effect seen again adds a way). */
+  drafts?: Record<string, unknown>[]
   /** A suggestion: what it would become, and how it would be built. */
   becomes?: IdeaBecomes
   how?: string
@@ -1986,6 +1948,8 @@ export interface PixelExport {
 export interface LabState {
   ideas: LabIdea[]
   capture: boolean
+  /** Items that joined ones already kept (a way to an effect), newest first, each with its undo. */
+  joined: JoinRecord[]
 }
 
 export interface LabEstimate {
@@ -2219,6 +2183,12 @@ export interface PlotterApi {
     /** Starts the test; progress and the result arrive through onChanged. */
     run: (id: string, test: LabTest) => Promise<void>
     stop: (id: string) => Promise<void>
+    /** Keeps an item waiting in the inbox (as it was given, or as edited in the Keep form); gives where it went. */
+    keep: (id: string, draft?: Record<string, unknown>) => Promise<{ kept: string; where: string }>
+    /** Keeps an item added by hand (the Keep form on a library's page). */
+    keepNew: (kind: KeepKind, draft: Record<string, unknown>) => Promise<{ kept: string; where: string }>
+    /** Takes back an item that joined one already kept. */
+    undo: (joinId: string) => Promise<LabState>
     onChanged: (listener: () => void) => () => void
   }
   page: {
@@ -2309,8 +2279,6 @@ export interface PlotterApi {
     list: () => Promise<Effect[]>
     remove: (id: string) => Promise<void>
     removeWay: (id: string, wayId: string) => Promise<void>
-    /** keeps an effect or a way the user added by hand */
-    save: (draft: EffectDraft) => Promise<Effect>
     /** effects or studies changed (a study's effects worked out) */
     onChanged: (cb: () => void) => () => void
   }

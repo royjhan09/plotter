@@ -256,6 +256,9 @@ const api: PlotterApi = {
     estimate: (test) => ipcRenderer.invoke('lab:estimate', test),
     run: (id, test) => ipcRenderer.invoke('lab:run', id, test),
     stop: (id) => ipcRenderer.invoke('lab:stop', id),
+    keep: (id, draft) => ipcRenderer.invoke('lab:keep', id, draft),
+    keepNew: (kind, draft) => ipcRenderer.invoke('lab:keepNew', kind, draft),
+    undo: (joinId) => ipcRenderer.invoke('lab:undo', joinId),
     onChanged: (listener) => {
       const handler = (): void => listener()
       ipcRenderer.on('lab:changed', handler)
@@ -304,7 +307,6 @@ const api: PlotterApi = {
     list: () => ipcRenderer.invoke('effects:list'),
     remove: (id) => ipcRenderer.invoke('effects:remove', id),
     removeWay: (id, wayId) => ipcRenderer.invoke('effects:removeWay', id, wayId),
-    save: (draft) => ipcRenderer.invoke('effects:save', draft),
     onChanged: (listener) => {
       const handler = (): void => listener()
       ipcRenderer.on('effects:changed', handler)

@@ -136,6 +136,11 @@ export const ASSET_LOOK: Record<AssetKind, Look> = { piece: LOOK.sprite, picture
 export const BECOMES_LOOK: Record<IdeaBecomes, Look> = {
   line: { hue: HUE.purple, icon: 'M4 7h16M4 12h10M4 17h6M17.5 14.5v6M14.5 17.5h6' },
   effect: LOOK.effect,
+  'perf-budget': LOOK.performance,
+  'perf-pattern': { hue: HUE.gold, icon: ICON.pattern },
+  component: LOOK.kit,
+  part: LOOK.part,
+  asset: LOOK.picture,
   change: { hue: HUE.grape, icon: 'M8.5 8 4.5 12l4 4M15.5 8l4 4-4 4M13.5 5.5l-3 13' },
   skill: LOOK.skill,
   role: LOOK.role,

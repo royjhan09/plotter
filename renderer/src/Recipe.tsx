@@ -63,7 +63,7 @@ export function RecipeRunCard({ run }: { run: ToolRun }): React.JSX.Element {
         {built ? (
           <span className="hue-pill">Built as {idea.built?.name}</span>
         ) : (
-          <button className="btn small primary" onClick={() => window.dispatchEvent(new CustomEvent('plotter-open-lab', { detail: idea.id }))}>
+          <button className="btn small primary" onClick={() => window.dispatchEvent(new CustomEvent('plotter-open-inbox', { detail: idea.id }))}>
             Build
           </button>
         )}

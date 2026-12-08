@@ -375,6 +375,9 @@ export function installDevBridge(): void {
       estimate: (test) => call('lab:estimate', test),
       run: (id, test) => call('lab:run', id, test),
       stop: (id) => call('lab:stop', id),
+      keep: (id, draft) => call('lab:keep', id, draft),
+      keepNew: (kind, draft) => call('lab:keepNew', kind, draft),
+      undo: (joinId) => call('lab:undo', joinId),
       onChanged: (l) => {
         listeners.lab.add(l)
         return () => listeners.lab.delete(l)
@@ -421,7 +424,6 @@ export function installDevBridge(): void {
       list: () => call('effects:list'),
       remove: (id) => call('effects:remove', id),
       removeWay: (id, wayId) => call('effects:removeWay', id, wayId),
-      save: (draft) => call('effects:save', draft),
       onChanged: (listener) => {
         listeners.effects.add(listener)
         return () => listeners.effects.delete(listener)

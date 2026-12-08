@@ -4,11 +4,11 @@ import { useFeatures } from './features'
 import type { Features } from '../../shared/api'
 
 /**
- * The Library's pages share one title row (what you build with): Assets, Sprites, References, Design kits, Brands, Performance, Parts, Studies and Effects,
+ * The Library's pages share one title row (what you build with): Assets, Sprites, References, Design kits, Brands, Performance, Parts, Studies, Effects and Inbox,
  * at the page-title size, the open one in ink and the others grey; a click opens that page in place.
  */
 
-export type LibraryPage = 'assets' | 'sprites' | 'refs' | 'kits' | 'brands' | 'perf' | 'parts' | 'studies' | 'effects'
+export type LibraryPage = 'assets' | 'sprites' | 'refs' | 'kits' | 'brands' | 'perf' | 'parts' | 'studies' | 'effects' | 'inbox'
 
 const PAGES: { id: LibraryPage; label: string; title: string; on: (f: Features) => boolean }[] = [
   { id: 'assets', label: 'Assets', title: 'Art, sounds, music and voice to build with', on: () => true },
@@ -19,7 +19,8 @@ const PAGES: { id: LibraryPage; label: string; title: string; on: (f: Features) 
   { id: 'perf', label: 'Performance', title: 'How fast every app must be, and how', on: () => KITS },
   { id: 'parts', label: 'Parts', title: 'Starters and proven code for every new app', on: () => KITS },
   { id: 'studies', label: 'Studies', title: 'How games, apps and sites are made, to build your own', on: () => KITS },
-  { id: 'effects', label: 'Effects', title: 'What a moment should make the player feel, and ways games do it', on: () => KITS }
+  { id: 'effects', label: 'Effects', title: 'What a moment should make the player feel, and ways games do it', on: () => KITS },
+  { id: 'inbox', label: 'Inbox', title: 'What waits for your yes before it joins a library', on: () => KITS }
 ]
 
 export function LibraryTitles({ on, onGo }: { on: LibraryPage; onGo: (page: LibraryPage) => void }): React.JSX.Element {

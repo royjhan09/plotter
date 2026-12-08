@@ -1,9 +1,10 @@
-import type { IdeaBecomes, PluginInfo, SkillInfo } from '../shared/api'
+import type { PluginInfo, SkillInfo } from '../shared/api'
+import { BUILD_KINDS, isKeepKind, type BuildKind, type IdeaBecomes, type KeepKind } from '../shared/kinds'
 import type { LocalTool } from './openai'
 import { enabledSkills, getSkill, listSkills, readSkillFile, recordSkillUse } from '@private/main/skills'
-import { SKILL_PICK, SKILL_SAVE, runSkillPick, runSkillSave } from '@private/main/skillSave'
-import { IDEA_BUILT, IDEA_SAVE, MARKET_ADD, ROLE_SAVE, runIdeaBuilt, runIdeaSave, runMarketAdd, whatTheUserHas } from '@private/main/ideaTools'
-import { makeRole } from './pageChat'
+import { SKILL_PICK, runSkillPick } from '@private/main/skillSave'
+import { IDEA_BUILT, runIdeaBuilt, whatTheUserHas } from '@private/main/ideaTools'
+import { keepSpec, runKeep } from '@private/main/intake'
 import { researchBrief, researchTools } from './research'
 import { listPlugins, savePlugin } from '@private/main/plugins'
 import { listRoles } from '@private/main/roles'
@@ -11,7 +12,6 @@ import { listMarket } from '@private/main/market'
 import { runStudyTool, studyBrief, studyToolSpecs } from '@private/main/studies'
 import { methodTools } from '@private/main/studyMethods'
 import { capabilitySpecs, foundNote, piecesByName, runWorkflowSave, WORKFLOW_SAVE } from '@private/main/capability'
-import { EFFECT_SAVE, runEffectSave } from '@private/main/effects'
 
 /**
  * Skills in ChatGPT chats (public: it is how Plotter uses ChatGPT; the skills themselves are kept in the private
@@ -30,7 +30,7 @@ ${skills
   .map((s) => `- ${s.name}: ${s.description.replace(/\s+/g, ' ').slice(0, 260)}`)
   .join('\n')}${skills.length > MAX_LISTED ? `\n(and ${skills.length - MAX_LISTED} more: open_skill works with any skill name)` : ''}`
 
-/** A tool that comes with a skill (skill_save, skill_pick, idea_save, market_add), as a chat gets it when it opens the skill. */
+/** A tool that comes with a skill (skill_pick, idea_mark_built), as a chat gets it when it opens the skill. */
 export const knowHowTool = (spec: { name: string; description: string; parameters: Record<string, unknown> }, run: (args: Record<string, unknown>, chatId?: string) => { output: string; card?: { title: string; output: string } }, chatId: string | undefined, label: string): LocalTool => ({
   name: spec.name,
   description: spec.description,
@@ -39,6 +39,20 @@ export const knowHowTool = (spec: { name: string; description: string; parameter
   label: () => label,
   run: async (args) => {
     const out = run(args, chatId)
+    return { output: out.output, ...(out.card ? { run: { kind: 'skill' as const, title: out.card.title, output: out.card.output } } : {}) }
+  }
+})
+
+/**
+ * library_keep, as a chat gets it: only the kinds this chat may keep (a kit skill: lines; the learning skill: every kind
+ * a chat can keep, and suggestions to build), so the tool stays small. Its answer ends the reply when it was written.
+ */
+export const keepTool = (kinds: KeepKind[], chatId: string | undefined, build: BuildKind[] = []): LocalTool => ({
+  ...keepSpec(kinds, build),
+  final: true,
+  label: () => 'Keeping it in your libraries…',
+  run: async (args) => {
+    const out = await runKeep(args, { by: 'ChatGPT', ...(chatId ? { chatId } : {}) })
     return { output: out.output, ...(out.card ? { run: { kind: 'skill' as const, title: out.card.title, output: out.card.output } } : {}) }
   }
 })
@@ -75,38 +89,20 @@ function studyTools(): LocalTool[] {
 }
 
 /**
- * A chat started from a Lab suggestion's Build gets only the tools what it becomes needs (a skill: skill_save; a role:
- * role_save; a tool: market_add; a plugin: all three and save_plugin), and idea_mark_built. A plugin with a screen
- * and a project change are built by Claude Code, which has them on its bridge.
+ * A chat started from a Lab suggestion's Build gets only the tools what it becomes needs (library_keep for that kind; a
+ * plugin or capability: the kinds its pieces are, and save_plugin), and idea_mark_built. A plugin with a screen and a
+ * project change are built by Claude Code, which has them on its bridge.
  */
-/** Makes a role from its name and purpose (a suggestion built, or a role a research's team needs). */
-function roleSaveTool(): LocalTool {
-  return {
-    name: ROLE_SAVE.name,
-    description: ROLE_SAVE.description,
-    parameters: ROLE_SAVE.parameters,
-    label: () => 'Making the role…',
-    run: async (args) => {
-      try {
-        const r = await makeRole(String(args['name'] ?? '').slice(0, 60), String(args['purpose'] ?? '').slice(0, 600))
-        return { output: JSON.stringify({ made: r.name, tagline: r.tagline, responsibilities: r.responsibilities }), run: { kind: 'skill', title: `Made the role ${r.name}`, output: r.tagline ?? '' } }
-      } catch (e) {
-        return { output: JSON.stringify({ error: e instanceof Error ? e.message : String(e) }) }
-      }
-    }
-  }
-}
-
 export function buildTools(becomes: IdeaBecomes, chatId: string): LocalTool[] {
-  const roleSave = roleSaveTool()
-  const skill = knowHowTool(SKILL_SAVE, runSkillSave, chatId, 'Saving the skill…')
-  const tool = knowHowTool(MARKET_ADD, runMarketAdd, chatId, 'Adding a tool to the Market…')
-  const workflow = knowHowTool(WORKFLOW_SAVE, runWorkflowSave, chatId, 'Saving the workflow…')
-  const effect: LocalTool = { name: EFFECT_SAVE.name, description: EFFECT_SAVE.description, parameters: EFFECT_SAVE.parameters, label: () => 'Keeping an effect…', run: async (a) => ({ output: runEffectSave(a) }) }
-  const pieces: Record<IdeaBecomes, LocalTool[]> = { line: [skill], effect: [effect], skill: [skill], role: [roleSave], tool: [tool], plugin: [skill, roleSave, tool, savePluginTool()], screen: [], change: [], workflow: [], project: [], decide: [tool], capability: [skill, roleSave, tool, workflow, savePluginTool()] }
   // a workflow is marked built when its mapper session starts, a project when it is made: their chats save nothing
   if (becomes === 'workflow' || becomes === 'project') return []
-  return [...pieces[becomes], { ...knowHowTool(IDEA_BUILT, runIdeaBuilt, chatId, becomes === 'decide' ? 'Keeping the decision…' : 'Marking it built…'), final: true }]
+  const pieces: Partial<Record<BuildKind, LocalTool[]>> = {
+    plugin: [keepTool(['skill', 'role', 'tool'], chatId), savePluginTool()],
+    decide: [keepTool(['tool'], chatId)],
+    capability: [keepTool(['skill', 'role', 'tool'], chatId), knowHowTool(WORKFLOW_SAVE, runWorkflowSave, chatId, 'Saving the workflow…'), savePluginTool()]
+  }
+  const tools = isKeepKind(becomes) ? [keepTool([becomes], chatId)] : (pieces[becomes] ?? [])
+  return [...tools, { ...knowHowTool(IDEA_BUILT, runIdeaBuilt, chatId, becomes === 'decide' ? 'Keeping the decision…' : 'Marking it built…'), final: true }]
 }
 
 /** What a plugin's page still lacks, for the plugin-creator to offer (never to insist on). */
@@ -127,7 +123,7 @@ function savePluginTool(): LocalTool {
         examples: { type: 'array', items: { type: 'string' }, description: 'Two or three prompts to try it, in the user\'s words.' },
         tools: { type: 'array', items: { type: 'string' }, description: 'Names of Market tools to include.' },
         skills: { type: 'array', items: { type: 'string' }, description: 'Names of skills to include.' },
-        roles: { type: 'array', items: { type: 'string' }, description: 'Names of roles to include (made first with role_save when new).' },
+        roles: { type: 'array', items: { type: 'string' }, description: 'Names of roles to include (made first with library_keep when new).' },
         workflows: { type: 'array', items: { type: 'string' }, description: 'Titles of workflows to include.' },
         guide: { type: 'string', description: 'How and when an AI uses it: which piece does what, in what order, what the user gives it. What an AI reads when it opens the plugin.' },
         about: { type: 'string', description: 'Optional page detail: a short paragraph on what it does and for whom.' },
@@ -216,12 +212,14 @@ export function skillSetup(only?: string[], skip: string[] = [], kit?: { project
         const files = s.files.filter((f) => f.toLowerCase() !== 'skill.md')
         let extra = ''
         const addTools: LocalTool[] = []
-        // saving know-how comes with the skill it goes in: a line into a guideline skill (or a version picked), a method from skill-creator
-        if (s.source === 'kit' || s.name === 'skill-creator') addTools.push(knowHowTool(SKILL_SAVE, runSkillSave, chatId, 'Saving to a skill…'))
+        // keeping know-how comes with the skill it goes in: a line into a guideline skill (or a version picked), a method from skill-creator
+        if (s.source === 'kit') addTools.push(keepTool(['line'], chatId))
+        if (s.name === 'skill-creator') addTools.push(keepTool(['skill'], chatId))
         if (s.source === 'kit' && s.id !== 'kit-performance' && s.id !== 'kit-brand') addTools.push(knowHowTool(SKILL_PICK, runSkillPick, chatId, 'Keeping a version…'))
-        // learning from a source: suggestions go to the Lab, compared with what the user has (handed over now: no listing round)
+        // learning from a source: what a takeaway can be, kept on the user's yes (what needs building waits in the inbox),
+        // compared with what the user has (handed over now: no listing round); only those kinds, so the tool stays small
         if (s.name === 'learn-from-source') {
-          addTools.push(knowHowTool(IDEA_SAVE, runIdeaSave, chatId, 'Keeping suggestions in the Lab…'))
+          addTools.push(keepTool(['line', 'effect', 'skill', 'role', 'tool'], chatId, Object.keys(BUILD_KINDS) as BuildKind[]))
           extra = `
 
 What the user has now:
@@ -230,8 +228,8 @@ ${whatTheUserHas()}`
         // research before building: keeping references and writing the board, with the chat's research and the user's
         // roles handed over now (no reading round)
         if (s.name === 'research-product' && chatId) {
-          // the team it proposes is made only on the user's yes: a role, and the skills it needs (skill_save for_role)
-          addTools.push(...researchTools(chatId), roleSaveTool(), knowHowTool(SKILL_SAVE, runSkillSave, chatId, 'Saving the skill…'))
+          // the team it proposes is made only on the user's yes: a role, and the skills it needs (for_role)
+          addTools.push(...researchTools(chatId), keepTool(['role', 'skill'], chatId))
           const roles = listRoles().filter((r) => !r.builtin).map((r) => r.name).slice(0, 30)
           extra = `${researchBrief(chatId)}\n\nTheir roles: ${roles.length ? roles.join(', ') : 'none yet'}.`
         }
@@ -253,7 +251,7 @@ ${whatTheUserHas()}${plugins.length ? `
 - What their plugins do: ${plugins.map((p) => `${p.name} (${p.description.slice(0, 100) || 'no description'})`).join('; ')}` : ''}${foundNote(chatId)}`
         }
         if (s.name === 'plugin-creator') {
-          addTools.push(savePluginTool(), knowHowTool(MARKET_ADD, runMarketAdd, chatId, 'Adding a tool to the Market…'))
+          addTools.push(savePluginTool(), keepTool(['tool'], chatId))
           const tools = listMarket()
           const plugins = listPlugins()
           extra = `\n\nWhat the user has now:\n- Market tools: ${tools.map((t) => `${t.name} (${t.description.slice(0, 100)})`).join('; ') || 'none'}\n- Skills: ${enabledSkills()
