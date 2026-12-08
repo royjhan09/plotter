@@ -154,7 +154,9 @@ export interface JoinRecord {
   name: string
   into: string
   itemId: string
-  /** What undo removes (a way's id). */
+  /** What undo removes (a way's id), or the version it brings back. */
   added: string
+  /** It made a new version of `into`, not an addition. */
+  version?: boolean
   source: ItemSource
 }

@@ -703,6 +703,8 @@ export interface PerfBudget {
   limit: string
   measure?: string
   why?: string
+  /** Who saved it last (You, Plotter, ChatGPT, Claude Code): an AI's newer version joins one you did not change. */
+  by?: string
 }
 
 /** A reusable piece of code that keeps an app fast (a lazy page, a virtual list), with when to use it. */
