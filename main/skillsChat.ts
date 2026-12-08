@@ -53,10 +53,11 @@ export const findTool = (): LocalTool => ({ ...LIBRARY_FIND, label: () => 'Looki
 export const keepTool = (kinds: KeepKind[], chatId: string | undefined, build: BuildKind[] = []): LocalTool => ({
   ...keepSpec(kinds, build),
   final: true,
+  ends: true,
   label: () => 'Keeping it in your libraries…',
   run: async (args) => {
     const out = await runKeep(args, { by: 'ChatGPT', ...(chatId ? { chatId } : {}) })
-    return { output: out.output, ...(out.card ? { run: { kind: 'skill' as const, title: out.card.title, output: out.card.output } } : {}) }
+    return { output: out.output, ...(out.say ? { say: out.say } : {}), ...(out.card ? { run: { kind: 'skill' as const, title: out.card.title, output: out.card.output } } : {}) }
   }
 })
 
