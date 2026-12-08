@@ -1,4 +1,5 @@
 import { accessToken } from './auth'
+import { chatgptLimit, chatgptSpent } from './planUsage'
 import { ROLE_TOOL_INFO, type HistoryItem, type Model, type RoleDraft, type RoleIdea, type ToolRun } from '../shared/api'
 import { wardrobeBrief } from '@private/shared/costumes'
 
@@ -181,16 +182,26 @@ function activityLabel(action: SearchAction | undefined): string {
   return q ? `Searching the web for “${q}”…` : 'Searching the web…'
 }
 
+const LIMIT_CODE = 'subscription_sharing_usage_limit_exceeded'
+/** The service's own words for these are written for app makers ("Ask the user to…"), so the user gets plain ones. */
+const PLAN_WORDS: Record<string, string> = {
+  [LIMIT_CODE]: 'Your ChatGPT plan’s usage limit is reached. Replies start again when it resets.',
+  subscription_sharing_usage_unavailable: 'ChatGPT could not check your plan’s usage just now. Try again in a moment.'
+}
+
 export class ReplyError extends Error {
   constructor(
     public code: string,
     message: string
   ) {
-    super(message)
+    super(PLAN_WORDS[code] ?? message)
   }
-  get usageLimit(): boolean {
-    return this.code === 'subscription_sharing_usage_limit_exceeded' || this.code === 'subscription_sharing_usage_unavailable'
-  }
+}
+
+/** A reply refused by the service; a refusal for the plan's limit is kept, so every view shows it (planUsage). */
+function refused(code: string, message: string): ReplyError {
+  if (code === LIMIT_CODE) chatgptLimit()
+  return new ReplyError(code, message)
 }
 
 interface RoundRequest {
@@ -269,7 +280,7 @@ export async function streamRound(req: RoundRequest, handlers: StreamHandlers, s
     } catch {
       // not JSON
     }
-    throw new ReplyError(code, message)
+    throw refused(code, message)
   }
 
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
@@ -350,19 +361,20 @@ export async function streamRound(req: RoundRequest, handlers: StreamHandlers, s
             tools: req.tools.length
           })
           if (usageLog.length > 500) usageLog.splice(0, usageLog.length - 500)
+          chatgptSpent((u.input_tokens ?? 0) + (u.output_tokens ?? 0))
         }
         break
       }
       case 'response.failed': {
         const e = ev.response?.error
-        throw new ReplyError(e?.code ?? 'failed', e?.message ?? 'The reply failed.')
+        throw refused(e?.code ?? 'failed', e?.message ?? 'The reply failed.')
       }
       case 'response.incomplete':
         throw new ReplyError('incomplete', `The reply stopped early (${ev.response?.incomplete_details?.reason ?? 'incomplete'}).`)
       case 'error': {
         // The plan endpoint nests the reason (a usage limit, a bad request) under error.
         const e = ev.error ?? ev
-        throw new ReplyError(e.code ?? 'error', e.message ?? 'The reply failed.')
+        throw refused(e.code ?? 'error', e.message ?? 'The reply failed.')
       }
     }
   }

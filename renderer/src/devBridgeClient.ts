@@ -1,5 +1,5 @@
 import type { FollowRun, WorkflowOp } from '../../shared/workflow'
-import { MIRROR_BRIDGE_BACK, type ApprovalAsk, type AuthState, type BrowserMirror, type ChatMessage, type ClaudeCodeUpdate, type PlotterApi, type PythonStatus, type ReplyEvent, type SideDelivery, type SpeechStatus, type TerminalSession } from '../../shared/api'
+import { MIRROR_BRIDGE_BACK, type ApprovalAsk, type AuthState, type BrowserMirror, type ChatMessage, type ClaudeCodeUpdate, type PlanUsage, type PlotterApi, type PythonStatus, type ReplyEvent, type SideDelivery, type SpeechStatus, type TerminalSession } from '../../shared/api'
 
 /**
  * Development only: when the UI is opened in an ordinary browser (no Electron preload), stand in for
@@ -50,6 +50,7 @@ const listeners = {
   lab: new Set<() => void>(),
   pixel: new Set<(e: { path: string; modified: number }) => void>(),
   todos: new Set<() => void>(),
+  plan: new Set<(u: PlanUsage) => void>(),
   terminalData: new Set<(d: { id: string; data: string }) => void>(),
   terminalExit: new Set<(d: { id: string }) => void>(),
   browserOpen: new Set<(url: string) => void>(),
@@ -71,7 +72,7 @@ const shells = new Set<string>()
 const RESTARTED = 'Cut off: Plotter’s back end restarted.'
 
 function endLost(): void {
-  for (const requestId of liveReplies) listeners.reply.forEach((l) => l({ requestId, type: 'error', code: 'restarted', message: RESTARTED, usageLimit: false }))
+  for (const requestId of liveReplies) listeners.reply.forEach((l) => l({ requestId, type: 'error', code: 'restarted', message: RESTARTED }))
   liveReplies.clear()
   void call<{ id: string }[]>('terminal:list')
     .then((list) => {
@@ -119,6 +120,7 @@ export function installDevBridge(): void {
   events.addEventListener('lab:changed', () => listeners.lab.forEach((l) => l()))
   events.addEventListener('pixel:changed', (e) => listeners.pixel.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('todos:changed', () => listeners.todos.forEach((l) => l()))
+  events.addEventListener('plan:changed', (e) => listeners.plan.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('terminal:data', (e) => listeners.terminalData.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('terminal:exit', (e) => {
     const ev = JSON.parse((e as MessageEvent).data) as { id: string }
@@ -625,7 +627,14 @@ export function installDevBridge(): void {
       sandbox: 'allow-scripts allow-same-origin'
     },
     setTheme: (choice) => call('theme:set', choice),
-    openUsage: () => call('openUsage'),
+    plan: {
+      usage: () => call('plan:usage'),
+      open: (who) => call('plan:open', who),
+      onChanged: (listener) => {
+        listeners.plan.add(listener)
+        return () => listeners.plan.delete(listener)
+      }
+    },
     pdf: {
       make: async (chatId, messageId) => Uint8Array.from(atob(await call<string>('pdf:make', chatId, messageId)), (c) => c.charCodeAt(0)),
       ready: () => undefined,

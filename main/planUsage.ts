@@ -1,0 +1,144 @@
+import { app, BrowserWindow, Notification } from 'electron'
+import { readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { writeAtomic } from './files'
+import { getChat, listChats } from './store'
+import type { PlanUsage, PlanWho, PlanWindow } from '../shared/api'
+
+/**
+ * How much of the user's plans is used, as far as Plotter can know it.
+ * - Claude: Claude Code reports each limit window (used, resets at) with every run (stream-json `rate_limit_event`).
+ * - ChatGPT: plan sharing reports no usage (developers.openai.com/siwc), only an error when the limit is hit; so
+ *   Plotter keeps when that happened and what it sent itself in the last 5 hours and 7 days.
+ * Kept in one small file both copies of Plotter (the desktop app and the dev view) share.
+ */
+
+const HOUR = 3_600_000
+const WEEK = 7 * 24 * HOUR
+/** A call Plotter made on the ChatGPT plan: when, and its tokens (input with output). */
+type Call = [at: number, tokens: number]
+interface Stored {
+  chatgpt: { limitAt?: number; calls: Call[] }
+  claude: PlanUsage['claude']
+}
+
+let emitter: (u: PlanUsage) => void = () => undefined
+export const setPlanEmitter = (fn: (u: PlanUsage) => void): void => {
+  emitter = fn
+}
+
+const file = (): string => join(app.getPath('userData'), 'plan-usage.json')
+let state: Stored = { chatgpt: { calls: [] }, claude: { windows: {} } }
+let stamp = ''
+
+/** The file as the other copy may have left it (read again only when its time or size changed). */
+function load(): Stored {
+  try {
+    const st = statSync(file())
+    const now = `${st.mtimeMs}:${st.size}`
+    if (now !== stamp) {
+      const read = JSON.parse(readFileSync(file(), 'utf8')) as Partial<Stored>
+      state = { chatgpt: { calls: [], ...read.chatgpt }, claude: { windows: {}, ...read.claude } }
+      stamp = now
+    }
+  } catch {
+    // none yet: the week so far comes from the replies saved in chats, once
+    if (!stamp) seedFromChats()
+  }
+  return state
+}
+
+/** The ChatGPT replies saved in this week's chats (Claude Code's carry a cost estimate), a minute to an entry. */
+function seedFromChats(): void {
+  stamp = 'seeded'
+  const since = Date.now() - WEEK
+  const byMinute = new Map<number, number>()
+  for (const c of listChats()) {
+    if (c.updatedAt < since) continue
+    for (const m of getChat(c.id)?.messages ?? []) {
+      if (m.role !== 'assistant' || !m.usage || m.usage.costUsd !== undefined || m.at < since) continue
+      const minute = Math.floor(m.at / 60_000) * 60_000
+      byMinute.set(minute, (byMinute.get(minute) ?? 0) + m.usage.input + m.usage.output)
+    }
+  }
+  state = { ...state, chatgpt: { ...state.chatgpt, calls: [...byMinute].sort(([a], [b]) => a - b) } }
+}
+
+function save(next: Stored): void {
+  state = next
+  writeAtomic(file(), JSON.stringify(next))
+  try {
+    const st = statSync(file())
+    stamp = `${st.mtimeMs}:${st.size}`
+  } catch {
+    // written next time
+  }
+  emitter(planUsage())
+}
+
+export function planUsage(): PlanUsage {
+  const s = load()
+  const now = Date.now()
+  let spent5h = 0
+  let spentWeek = 0
+  for (const [at, tokens] of s.chatgpt.calls) {
+    if (at > now - WEEK) spentWeek += tokens
+    if (at > now - 5 * HOUR) spent5h += tokens
+  }
+  return { chatgpt: { ...(s.chatgpt.limitAt ? { limitAt: s.chatgpt.limitAt } : {}), spent5h, spentWeek }, claude: s.claude }
+}
+
+/** Shown on the desktop when the window is not in front, so a limit hit in a chat nobody watches is still seen. */
+function tell(who: PlanWho): void {
+  if (!Notification.isSupported()) return
+  const win = BrowserWindow.getAllWindows()[0]
+  if (win?.isFocused()) return
+  const name = who === 'chatgpt' ? 'ChatGPT' : 'Claude'
+  const note = new Notification({ title: `${name} plan limit reached`, body: `${who === 'chatgpt' ? 'Replies' : 'Claude Code'} in Plotter stop until it resets.` })
+  note.on('click', () => {
+    if (!win) return
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+  })
+  note.show()
+}
+
+/** A call on the ChatGPT plan went through: its tokens count, and the limit is not hit (any more). */
+export function chatgptSpent(tokens: number): void {
+  const s = load()
+  const now = Date.now()
+  const calls = s.chatgpt.calls.filter(([at]) => at > now - WEEK)
+  // calls within a minute share one entry, so a week stays a few kB
+  const last = calls.at(-1)
+  if (last && now - last[0] < 60_000) calls[calls.length - 1] = [last[0], last[1] + tokens]
+  else calls.push([now, tokens])
+  save({ ...s, chatgpt: { calls } })
+}
+
+/** The ChatGPT plan refused a call for its usage limit. */
+export function chatgptLimit(): void {
+  const s = load()
+  if (s.chatgpt.limitAt) return
+  save({ ...s, chatgpt: { ...s.chatgpt, limitAt: Date.now() } })
+  tell('chatgpt')
+}
+
+/** Claude Code's `rate_limit_event` (its rate_limit_info): each window it reported, and the plan's status. */
+export function claudeLimits(info: unknown): void {
+  if (!info || typeof info !== 'object') return
+  const i = info as { status?: string; rateLimitType?: string; resetsAt?: number; utilization?: number; unifiedWindows?: Record<string, { utilization?: number; resetsAt?: number; status?: string }> }
+  const s = load()
+  const windows: Record<string, PlanWindow> = {}
+  // a window it did not report this time keeps what it last said, until that window resets
+  for (const [k, w] of Object.entries(s.claude.windows)) if (!w.resetsAt || w.resetsAt > Date.now()) windows[k] = w
+  const put = (k: string, w: { utilization?: number; resetsAt?: number; status?: string }): void => {
+    if (typeof w.utilization !== 'number') return
+    windows[k] = { used: w.utilization, ...(w.resetsAt ? { resetsAt: w.resetsAt * 1000 } : {}), ...(w.status ? { status: w.status } : {}) }
+  }
+  for (const [k, w] of Object.entries(i.unifiedWindows ?? {})) put(k, w)
+  if (i.rateLimitType && !i.unifiedWindows?.[i.rateLimitType]) put(i.rateLimitType, i)
+  const was = s.claude.status
+  save({ ...s, claude: { at: Date.now(), ...(i.status ? { status: i.status } : {}), windows } })
+  if (i.status === 'rejected' && was !== 'rejected') tell('claude')
+}

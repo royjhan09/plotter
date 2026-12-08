@@ -4851,6 +4851,111 @@ a.recipe-by:hover {
   color: var(--bad);
 }
 
+/* Plan meter: how much of the plan this chat's AI answers on is used, a ring under the message box; a click opens it */
+.plan-meter {
+  --plan-warn: #f08c00;
+}
+.plan-ring {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.plan-ring:hover,
+.plan-ring.open {
+  background: var(--cream);
+}
+.plan-ring.warn {
+  color: var(--plan-warn);
+}
+.plan-ring.out {
+  color: var(--bad);
+}
+.plan-track,
+.plan-fill {
+  fill: none;
+  stroke-width: 2.2;
+}
+.plan-track {
+  stroke: var(--sand-strong);
+}
+.plan-fill {
+  stroke: currentColor;
+  stroke-linecap: round;
+}
+.pane.claude .plan-ring:hover,
+.pane.claude .plan-ring.open {
+  background: rgba(169, 139, 255, 0.14);
+}
+.plan-meter .plan-pop {
+  bottom: calc(100% + 6px);
+  width: 270px;
+}
+.plan-row {
+  padding: 6px 10px;
+}
+.plan-row-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--type-sm);
+  white-space: nowrap;
+}
+.plan-row-head + .plan-row-head {
+  margin-top: 4px;
+}
+.plan-row-head.out {
+  color: var(--bad);
+  font-weight: 600;
+}
+.plan-num {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.plan-bar {
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 3px;
+  background: var(--cream);
+  overflow: hidden;
+}
+.plan-bar i {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  transform-origin: left;
+}
+.plan-bar.warn i {
+  background: var(--plan-warn);
+}
+.plan-bar.out i {
+  background: var(--bad);
+}
+.plan-sub {
+  margin-top: 4px;
+  font-size: var(--type-xs);
+  color: var(--muted);
+}
+.plan-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+  padding: 8px 10px 2px;
+  border-top: 1px solid var(--sand);
+  font-size: var(--type-sm);
+}
+.plan-foot .plan-sub {
+  margin: 0;
+}
+
 /* the send button: the same button in both chats, only the colour differs */
 .pane.claude .round-btn {
   color: #fff;

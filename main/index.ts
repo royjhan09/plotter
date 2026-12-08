@@ -66,7 +66,8 @@ import { addFromCatalog, addPopular, callPlugin, catalog, listPlugins, pluginFil
 import { answerApproval, builtinApprovals, setBuiltinApproval } from '@private/main/approvals'
 import { claudeCodeAvailable, liveReply, makeProjectFolder, recentFolders, suggestProjectFolder, sendMember, sendShared, sendToClaude, forgetGroup, settleStale, stopAllClaude, stopClaude } from '@private/main/claudeCode'
 import { keepRepoRules } from '@private/main/kitRules'
-import { isIdeaBecomes, USAGE_URL, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool, type MirrorInput } from '../shared/api'
+import { planUsage, setPlanEmitter } from './planUsage'
+import { isIdeaBecomes, USAGE_URL, CLAUDE_USAGE_URL, type PlanWho, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool, type MirrorInput } from '../shared/api'
 
 app.setName('Plotter')
 // Interactive previews live on their own scheme/origin (see uiFrames.ts). Must be registered before ready.
@@ -162,6 +163,7 @@ type Emit = (channel: string, payload: unknown) => void
 const emitters = new Set<Emit>()
 const emit: Emit = (channel, payload) => emitters.forEach((e) => e(channel, payload))
 setAppEmitter(emit)
+setPlanEmitter((u) => emit('plan:changed', u))
 setBrowserEmitter(emit)
 setTerminalEmitter(emit)
 if (BROWSER_ONLY) useDevPage()
@@ -790,7 +792,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
       .then((usage) => sendReply({ requestId: req.requestId, type: 'done', ...(usage?.calls ? { usage } : {}) }))
       .catch((err: unknown) => {
         if (ctrl.signal.aborted) {
-          sendReply({ requestId: req.requestId, type: 'error', code: 'stopped', message: 'Stopped.', usageLimit: false })
+          sendReply({ requestId: req.requestId, type: 'error', code: 'stopped', message: 'Stopped.' })
           return
         }
         const re = err instanceof ReplyError ? err : null
@@ -798,8 +800,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
           requestId: req.requestId,
           type: 'error',
           code: re?.code ?? 'error',
-          message: err instanceof Error ? err.message : String(err),
-          usageLimit: re?.usageLimit ?? false
+          message: err instanceof Error ? err.message : String(err)
         })
       })
       .finally(() => running.delete(req.requestId))
@@ -813,7 +814,8 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     win?.setBackgroundColor(windowBackground())
   },
 
-  openUsage: () => shell.openExternal(USAGE_URL),
+  'plan:usage': () => planUsage(),
+  'plan:open': (who: PlanWho) => shell.openExternal(who === 'claude' ? CLAUDE_USAGE_URL : USAGE_URL),
   // PDF export (private: see @private/main/pdf)
   ...pdfHandlers(() => win, BROWSER_ONLY)
 }

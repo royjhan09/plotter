@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { AuthState, BrowserMirror, ChatMessage, ClaudeCodeUpdate, PlotterApi, PythonStatus, ReplyEvent, SideDelivery, SpeechStatus } from '../shared/api'
+import type { AuthState, BrowserMirror, ChatMessage, ClaudeCodeUpdate, PlanUsage, PlotterApi, PythonStatus, ReplyEvent, SideDelivery, SpeechStatus } from '../shared/api'
 
 const fromBase64 = (b64: string): Uint8Array => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
 
@@ -526,7 +526,15 @@ const api: PlotterApi = {
     sandbox: 'allow-scripts'
   },
   setTheme: (choice) => ipcRenderer.invoke('theme:set', choice),
-  openUsage: () => ipcRenderer.invoke('openUsage'),
+  plan: {
+    usage: () => ipcRenderer.invoke('plan:usage'),
+    open: (who) => ipcRenderer.invoke('plan:open', who),
+    onChanged: (listener) => {
+      const handler = (_e: unknown, u: PlanUsage): void => listener(u)
+      ipcRenderer.on('plan:changed', handler)
+      return () => ipcRenderer.removeListener('plan:changed', handler)
+    }
+  },
   pdf: {
     make: async (chatId, messageId) => fromBase64(await ipcRenderer.invoke('pdf:make', chatId, messageId)),
     ready: () => ipcRenderer.send('pdf:ready'),

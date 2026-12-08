@@ -1604,7 +1604,7 @@ export type ReplyEvent =
   | { requestId: string; type: 'source'; url: string; title: string }
   | { requestId: string; type: 'tool'; run: ToolRun }
   | { requestId: string; type: 'done'; usage?: ReplyUsage }
-  | { requestId: string; type: 'error'; code: string; message: string; usageLimit: boolean }
+  | { requestId: string; type: 'error'; code: string; message: string }
 
 export interface HistoryItem {
   role: Role
@@ -2490,7 +2490,12 @@ export interface PlotterApi {
   }
   /** Window frame and Windows title bar follow the chosen theme. */
   setTheme: (theme: 'light' | 'dark') => Promise<void>
-  openUsage: () => Promise<void>
+  /** How much of each plan is used, as far as Plotter knows (planUsage in the main process); its usage page opens with open. */
+  plan: {
+    usage: () => Promise<PlanUsage>
+    open: (who: PlanWho) => Promise<void>
+    onChanged: (listener: (u: PlanUsage) => void) => () => void
+  }
   /** PDF export: make() draws the chat (or one reply and its question) in a hidden window and prints it,
    *  for a preview; save() asks where to put it. */
   pdf: {
@@ -2506,3 +2511,22 @@ export interface PlotterApi {
 }
 
 export const USAGE_URL = 'https://chatgpt.com/settings/usage'
+export const CLAUDE_USAGE_URL = 'https://claude.ai/settings/usage'
+
+export type PlanWho = 'chatgpt' | 'claude'
+/** One window of a plan's limit (Claude's five_hour, seven_day…) as its service last reported it. */
+export interface PlanWindow {
+  /** 0 to 1 */
+  used: number
+  /** ms epoch */
+  resetsAt?: number
+  /** allowed, allowed_warning or rejected */
+  status?: string
+}
+export interface PlanUsage {
+  /** Plan sharing reports no usage: only when the limit was hit (cleared by the next call that goes through), and
+   *  the tokens Plotter itself sent in the last 5 hours and 7 days. */
+  chatgpt: { limitAt?: number; spent5h: number; spentWeek: number }
+  /** What Claude Code last reported with a run (at: when), each window by its name. */
+  claude: { at?: number; status?: string; windows: Record<string, PlanWindow> }
+}

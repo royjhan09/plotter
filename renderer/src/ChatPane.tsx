@@ -1,10 +1,11 @@
 import { Suspense, lazy, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ROLE_TOOL_INFO, type Attachment, type Chat, type ChatKind, type ChatMessage, type BesideChat, type ClaudeChatConfig, type HandOff, type MessageModes, type Model, type Project, type ReplyEvent, type RoleEntity, type TeamAlso, type TeamSetup, type HistoryItem, type PageKind, type PlayReadiness, type Sample } from '../../shared/api'
+import { ROLE_TOOL_INFO, type Attachment, type Chat, type ChatKind, type ChatMessage, type BesideChat, type ClaudeChatConfig, type HandOff, type MessageModes, type Model, type Project, type ReplyEvent, type RoleEntity, type TeamAlso, type TeamSetup, type HistoryItem, type PageKind, type PlanWho, type PlayReadiness, type Sample } from '../../shared/api'
 import type { Research } from '../../shared/research'
 import { useFeatures } from './features'
 import { memberKey, mentionsIn } from '../../shared/mentions'
 import { Composer, EffortMenu } from './Composer'
+import { PlanMeter, planOut, usePlanUsage } from './PlanMeter'
 import { VoiceMode } from './VoiceMode'
 import { toAttachment } from './attachments'
 import { CanvasContext, useWorkflow } from './sidePanes'
@@ -200,7 +201,6 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const [activity, setActivity] = useState<string | null>(null)
   // what the model is thinking about now (the heading of its latest thinking summary), while a reply works
   const [thought, setThought] = useState<string | null>(null)
-  const [limitHit, setLimitHit] = useState(false)
   const [research, setResearch] = useState(false)
   // the + menu's choices for the next message: image generation, web search, $tools
   const [modes, setModes] = useState<MessageModes>({})
@@ -280,6 +280,9 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   const roles = useContext(RolesContext)
   handOffRef.current = handOff
   const isClaude = chat ? chat.kind === 'claude' : newKind === 'claude'
+  // the plan the next message is answered on: Claude's when Claude Code answers it, else ChatGPT's
+  const planWho: PlanWho = isClaude || chat?.coder?.on ? 'claude' : 'chatgpt'
+  const plan = usePlanUsage()
   const { onKind } = p
   useEffect(() => onKind(isClaude ? 'claude' : 'chatgpt'), [isClaude, onKind])
   const cc = chat ? chat.cc : ccNew
@@ -346,7 +349,6 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       const c = withLive(read)
       chatRef.current = c
       setChat(c)
-      setLimitHit(false)
       // what was guessed for the chat before is not for this one
       setSuggestion('')
       // the mapper is in this chat: its diagram opens with it (a diagram whose chat left the screen is put away by the app)
@@ -689,7 +691,6 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
         if (ev.type === 'done' && ev.usage) msgs[msgs.length - 1] = { ...msgs[msgs.length - 1]!, usage: ev.usage }
         if (ev.type === 'error') {
           msgs[msgs.length - 1] = { ...msgs[msgs.length - 1]!, error: ev.message }
-          if (ev.usageLimit) setLimitHit(true)
         }
         const done = { ...current, messages: msgs, ...(decisions ? { decisions } : {}), ...(board ? { board } : {}), updatedAt: Date.now() }
         chatRef.current = done
@@ -1200,7 +1201,6 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       setResearch(false)
       setModes({})
     }
-    setLimitHit(false)
     const requestId = newId()
     pendingRef.current = { requestId, chatId: next.id }
     setPending(pendingRef.current)
@@ -2518,10 +2518,10 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       </div>
 
       <div className={`composer-wrap ${toSide ? 'to-side' : ''}`}>
-        {limitHit && (
+        {planOut(plan, planWho) && (
           <div className="limit">
-            <span>You’ve reached your ChatGPT plan’s usage limit for now.</span>
-            <button className="btn primary" onClick={() => void api.openUsage()}>
+            <span>{planWho === 'chatgpt' ? 'You’ve reached your ChatGPT plan’s usage limit for now.' : 'You’ve reached your Claude plan’s usage limit for now.'}</span>
+            <button className="btn primary" onClick={() => void api.plan.open(planWho)}>
               Manage usage
             </button>
           </div>
@@ -2685,7 +2685,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           {isClaude ? (
             <FolderPicker folder={cc?.folder ?? ''} onPick={(folder) => setCc({ folder })} autoOpen={!chat && !!cc && !cc.folder} />
           ) : !p.planUsage ? (
-            <button className="link plan-warn" onClick={() => void api.openUsage()} title="Plotter can’t use your ChatGPT plan until you allow it at sign-in">
+            <button className="link plan-warn" onClick={() => void api.plan.open('chatgpt')} title="Plotter can’t use your ChatGPT plan until you allow it at sign-in">
               Plan usage not granted
             </button>
           ) : (
@@ -2711,6 +2711,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
           ) : (
             <EffortMenu efforts={p.model?.efforts ?? []} effort={p.effort} setEffort={p.setEffort} />
           )}
+          <PlanMeter who={planWho} />
         </div>
       </div>
       {boardShown && chat && featureSlot && createPortal(

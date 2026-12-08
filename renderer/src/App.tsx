@@ -1012,7 +1012,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
               name={auth.account.name}
               email={auth.account.email}
               onClose={() => setAccountMenu(false)}
-              onUsage={() => void api.openUsage()}
+              onUsage={() => void api.plan.open('chatgpt')}
               onSettings={() => openSettings('account')}
               onSignOut={() => void signOut()}
             />
@@ -1239,7 +1239,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
           planUsage={auth.planUsage}
           theme={theme}
           setTheme={setTheme}
-          onUsage={() => void api.openUsage()}
+          onUsage={() => void api.plan.open('chatgpt')}
           onSignOut={() => void signOut()}
           chats={chats}
           onOpenChat={(id) => openChat(id)}
