@@ -36,7 +36,7 @@ import { compactWorkflow } from '../shared/workflow'
 import { pagePicturesTool } from './webPictures'
 import { BRAINSTORM_NOTE, boardNote } from '../shared/board'
 import type { Attachment, BesideChat, Chat, ReplyUsage, SendRequest } from '../shared/api'
-import { markUse, openedRecently, searchedRecently } from './keptOpen'
+import { keepSearching, markUse, openedRecently } from './keptOpen'
 import { oneNewTab } from './oneTab'
 
 /** Skills a study chat (started by the Study box) is refused: they overlap its study method. */
@@ -569,7 +569,7 @@ const webCapability = (): Capability => ({
 /** Web search for a reply: on from its first round, offered as a capability, or not at all. */
 type WebMode = 'on' | 'open' | 'off'
 const webMode = (allowed: boolean, wanted: boolean, messages: Chat['messages']): WebMode =>
-  wanted || (allowed && searchedRecently(messages)) ? 'on' : allowed ? 'open' : 'off'
+  wanted || (allowed && keepSearching(messages)) ? 'on' : allowed ? 'open' : 'off'
 
 const CAPABILITIES_PROMPT = (caps: Capability[]): string =>
   `More of Plotter is available when needed. Open one with open_capability (once per reply, before you need it):
@@ -648,8 +648,8 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
   // and entered each answer at once, so the moves where the game answers (a cat landing, a wrong tap) went unwatched
   const study = (req.history.length ? req.history : (chat?.messages ?? [])).find((h) => h.role === 'user')?.text.startsWith(STUDY_ASK) ?? false
   // a study reads through the browser its method brings, so it gets no web search; elsewhere it is on from the first
-  // round where it is clearly wanted (the Search mode, research, a decide build, a search in the last few replies)
-  // and otherwise offered as a capability a reply opens when it needs it
+  // round where it is clearly wanted (the Search mode, research, a decide build) or where this chat's searches make
+  // keeping it cheaper than opening it again (keepSearching), and otherwise offered as a capability a reply opens
   const web = study ? 'off' : webMode(can('web', f.webSearch), !!req.research || !!req.modes?.search || (building?.plan?.becomes ?? building?.becomes) === 'decide', chat?.messages ?? [])
   const webSearch = web === 'on'
   const tools: (LocalTool & { pack: string })[] = []
