@@ -19,7 +19,7 @@ vi.mock('@private/main/intake', () => ({
   runFind: () => 'found'
 }))
 vi.mock('@private/main/skillSave', () => ({ SKILL_PICK: { name: 'skill_pick' }, runSkillPick: () => '' }))
-vi.mock('./research', () => ({ researchBrief: () => '', researchTools: () => [] }))
+vi.mock('./research', () => ({ researchBrief: () => '', researchSaveTool: () => ({ name: 'research_save', description: '', parameters: {}, label: () => '', run: async () => ({ output: '' }) }) }))
 vi.mock('@private/main/plugins', () => ({ listPlugins: () => [], savePlugin: () => undefined }))
 vi.mock('@private/main/roles', () => ({ listRoles: () => [] }))
 vi.mock('@private/main/market', () => ({ listMarket: () => [] }))
@@ -65,5 +65,15 @@ describe('a skill brings the capability tools it reads with', () => {
     // another skill gets none of them
     const other = await tools.find((t) => t.name === 'open_skill')!.run({ name: 'research-product' }, signal)
     expect(other.addTools?.map((t) => t.name) ?? []).not.toContain('browser_open')
+  })
+})
+
+describe('every tool a method names comes with it', () => {
+  it('lends a reading method only the tools it was lent, and none to a method lent nothing', async () => {
+    const lent = (names: string[]) => names.map((name) => ({ name, description: '', parameters: {}, label: () => '', run: async () => ({ output: '' }) }))
+    const tools = skillSetup(undefined, [], undefined, 'chat1', {}, { 'research-product': lent(['browser_open', 'browser_read', 'browser_scroll', 'browser_video']) })!.tools
+    const open = (name: string) => tools.find((t) => t.name === 'open_skill')!.run({ name }, signal)
+    expect((await open('research-product')).addTools?.map((t) => t.name)).toEqual(['research_save', 'library_keep', 'browser_open', 'browser_read', 'browser_scroll', 'browser_video'])
+    expect((await open('learn-from-source')).addTools?.map((t) => t.name)).toEqual(['library_keep', 'library_find'])
   })
 })

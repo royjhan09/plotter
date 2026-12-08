@@ -48,8 +48,13 @@ const STUDY_SKILLS = ['study-game', 'study-website', 'study-app']
  * connected services) and what it is told (what was decided, deep research, the open canvas).
  */
 
-/** The browser tools learning from a source reads with: they come with its skill, not with a round opening the browser. */
-const LEARN_READS = ['browser_open', 'browser_scroll', 'browser_video']
+/**
+ * The browser tools a method reads pages and videos with: they come with its skill, not with a round opening the
+ * browser; and in a study chat, which is offered no capabilities, they are its only way to the web.
+ */
+const READS = ['browser_open', 'browser_read', 'browser_scroll', 'browser_video']
+/** The methods that read with them (study-website walks a site, so it brings the whole browser). */
+const READING_METHODS = ['learn-from-source', 'research-product', 'study-game', 'study-app', 'mod-game']
 
 /**
  * A page a method reads opens in a new tab, so the tab the user has open stays as it was: told to in the learning
@@ -57,6 +62,12 @@ const LEARN_READS = ['browser_open', 'browser_scroll', 'browser_video']
  */
 function inNewTab(t: LocalTool): LocalTool {
   return t.name === 'browser_open' ? { ...t, run: (args, signal, progress) => t.run({ new_tab: true, ...args }, signal, progress) } : t
+}
+
+/** The browser tools each method brings with it (none when the browser is off). */
+function lendBrowser(browserTools: LocalTool[]): Record<string, LocalTool[]> {
+  const reads = browserTools.filter((t) => READS.includes(t.name)).map(inNewTab)
+  return { ...Object.fromEntries(READING_METHODS.map((m) => [m, reads])), 'study-website': browserTools.map(inNewTab) }
 }
 
 /** The Workflow mapper's method, sent with its ability's guide (see buildSetup). */
@@ -754,7 +765,7 @@ ${method}` : WORKFLOW_GUIDE)
   if (stack.length && !chat?.team && !role) for (const id of GUIDELINE_SKILLS) refuse[id] = BUILD_REAL_REFUSED
   // a study carries only what a study uses (its methods; no design kit, pictures, canvas, Lab, guests, Decided or
   // connected apps): each part was sent again on every one of a study reply's ~13 rounds
-  const skills = skillSetup(study ? STUDY_SKILLS : role?.skillIds?.length ? (roleSkills ?? []) : can('skills', true) ? undefined : [], role?.skillIds?.length ? skip : [...skip, ...pieces.skills], study ? undefined : kitSkills, req.chatId, refuse, { 'learn-from-source': browserTools.filter((t) => LEARN_READS.includes(t.name)).map(inNewTab) })
+  const skills = skillSetup(study ? STUDY_SKILLS : role?.skillIds?.length ? (roleSkills ?? []) : can('skills', true) ? undefined : [], role?.skillIds?.length ? skip : [...skip, ...pieces.skills], study ? undefined : kitSkills, req.chatId, refuse, lendBrowser(browserTools))
   if (skills) {
     add('skills-always', skills.always)
     add('skills', skills.instructions)

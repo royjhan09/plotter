@@ -251,10 +251,12 @@ ${whatTheUserHas()}`
         }
         // a study method: the folder scan, the save that ends the reply, the method's own tools (playing a game through its
         // window) and the parts library for its plan (handed over now)
-        if (s.name.startsWith('study-')) {
+        if (s.name.startsWith('study-') || s.name === 'decompile-build') {
           addTools.push(...studyTools(), ...methodTools(s.name))
           extra = studyBrief()
         }
+        // modding a game unpacks its build first (the study's unpack tool, without the rest of a study)
+        if (s.name === 'mod-game') addTools.push(...methodTools(s.name))
         // asking for a capability: what the user has, with each plugin's line, and what this chat's searches found
         // (tool outputs leave the history after a reply), handed over now: no listing round, no search done twice
         if (s.name === 'get-capability') {
