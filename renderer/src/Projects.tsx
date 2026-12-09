@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from 'react'
+import { lazy, Suspense, useContext, useEffect, useState } from 'react'
 import { TodoList } from './Todos'
 import { PROJECT_KINDS, ROLE_TOOL_INFO, type ProjectKind, type ChatKind, type ChatSummary, type KitSummary, type BrandSummary, type Project, type RecruitPick, type RoleDeployment, type RoleEntity, type RoleKit, type RoleTool } from '../../shared/api'
 import { RoleBot } from '@private/renderer/RoleBot'
@@ -17,6 +17,9 @@ import type { BuildItem } from '../../shared/api'
 import { FlowIcon, PrototypeIcon } from './Build'
 import { ResearchIcon } from './boardIcons'
 import { HueTab, LOOK, Tile, type Look } from './hue'
+
+// the Analysis tab loads the first time it is opened
+const Analysis = lazy(() => import('./Analysis').then((m) => ({ default: m.Analysis })))
 
 const api = window.plotter
 
@@ -106,7 +109,7 @@ export function ProjectPage({
   const fail = (e: unknown): void => toast((e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
 
   // the page is in tabs (one kind of thing at a time, not one long page); the last one picked stays
-  type Tab = 'chats' | 'build' | 'todo' | 'workflows' | 'team' | 'decided' | 'stack' | 'design'
+  type Tab = 'chats' | 'build' | 'todo' | 'workflows' | 'team' | 'decided' | 'stack' | 'design' | 'analysis'
   const [tab, setTabState] = useState<Tab>(() => (localStorage.getItem('plotter.project.tab') as Tab | null) ?? 'chats')
   const setTab = (t: Tab): void => (localStorage.setItem('plotter.project.tab', t), setTabState(t))
   const TABS: [Tab, string, number | null, Look][] = [
@@ -117,7 +120,8 @@ export function ProjectPage({
     ...(ROLES ? ([['team', 'Team', project.roles?.length ?? 0, LOOK.team]] as [Tab, string, number, Look][]) : []),
     ['decided', 'Decided', project.decisions?.length ?? 0, LOOK.decided],
     ['stack', 'Tech stack', null, LOOK.stack],
-    ...(kits.length || brands.length ? ([['design', 'Design', null, LOOK.design]] as [Tab, string, null, Look][]) : [])
+    ...(kits.length || brands.length ? ([['design', 'Design', null, LOOK.design]] as [Tab, string, null, Look][]) : []),
+    ['analysis', 'Analysis', null, LOOK.analysis]
   ]
   const shown: Tab = TABS.some(([t]) => t === tab) ? tab : 'chats'
 
@@ -324,6 +328,13 @@ export function ProjectPage({
           </section>
         )}
 
+        {shown === 'analysis' && (
+          <section className="project-section">
+            <Suspense fallback={<div className="page-loading" />}>
+              <Analysis project={project.id} onNewChat={(seed) => onNewChat('chatgpt', seed)} />
+            </Suspense>
+          </section>
+        )}
       </div>
       </div>
     </div>

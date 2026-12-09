@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { SpeedSummary } from '../../shared/api'
+import type { BudgetCheck, ProjectAnalysisState, SpeedSummary } from '../../shared/api'
 import type { AtRest } from './atRest'
 import { Steps } from './Analysis'
 import type { Look } from './AnalysisWarnings'
@@ -14,16 +14,22 @@ const REST_MS = 3000
  * by the page they happened on, how long replies and Claude Code turns took, and Check at rest: what the window does
  * over 3 s untouched (frames asked for, animations running, long frames) with Plotter's CPU over the same span.
  */
-export function AnalysisSpeed({ days, look }: { days: number; look: (l: Look) => void }): React.JSX.Element {
+export function AnalysisSpeed({ days, look, project, budget: startBudget = null }: { days: number; look: (l: Look) => void; project?: string; budget?: ProjectAnalysisState['budget'] }): React.JSX.Element {
   const [s, setS] = useState<SpeedSummary | null>(null)
   const [rest, setRest] = useState<(AtRest & { cpu: number }) | 'checking' | null>(null)
+  const [budget, setBudget] = useState<BudgetCheck | 'checking' | null>(startBudget?.last ?? null)
   useEffect(() => {
     let live = true
-    void api.analysis.speed(days).then((r) => live && setS(r))
+    void (project ? api.analysis.project.speed(project, days) : api.analysis.speed(days)).then((r) => live && setS(r))
     return () => {
       live = false
     }
-  }, [days])
+  }, [days, project])
+  const checkBudget = async (): Promise<void> => {
+    if (!project) return
+    setBudget('checking')
+    setBudget(await api.analysis.project.budget(project))
+  }
   const check = async (): Promise<void> => {
     setRest('checking')
     const { measureAtRest } = await import('./atRest')
@@ -36,14 +42,20 @@ export function AnalysisSpeed({ days, look }: { days: number; look: (l: Look) =>
   const worst = s.slow.reduce((w, x) => (x.worst > (w?.worst ?? 0) ? x : w), s.slow[0])
   const maxFrames = Math.max(1, ...s.slow.map((x) => x.frames))
   const busy = rest && rest !== 'checking' && (rest.askedFrames > 0 || rest.running > 0)
+  // a web app has no window of its own: its start-up is its first paint
+  const start = s.window.n ? s.window : s.paint
+  const app = project ? 'the app’s' : 'Plotter’s'
+  const over = budget && budget !== 'checking' && 'kb' in budget && budget.kb > budget.budget
+  // a reply, or where only Claude Code worked (a project built by it), its turn
+  const reply = s.replies.chatgpt.n || !s.replies.claude.n ? { label: 'A reply', t: s.replies.chatgpt } : { label: 'A Claude Code turn', t: s.replies.claude }
 
   return (
     <>
       <div className="usage-tiles">
         <div className="usage-card usage-tile">
           <div className="usage-label">Start-up</div>
-          <div className="usage-big">{s.window.n ? dur(s.window.usual) : '—'}</div>
-          <div className="usage-sub">{s.window.n ? [s.paint.n ? `first paint ${dur(s.paint.usual)}` : '', s.window.n > 1 ? `slowest ${dur(s.window.slowest)}` : ''].filter(Boolean).join(' · ') : 'Timed from the next start'}</div>
+          <div className="usage-big">{start.n ? dur(start.usual) : '—'}</div>
+          <div className="usage-sub">{start.n ? [s.window.n && s.paint.n ? `first paint ${dur(s.paint.usual)}` : '', start.n > 1 ? `slowest ${dur(start.slowest)}` : ''].filter(Boolean).join(' · ') : 'Timed from the next start'}</div>
         </div>
         <div className="usage-card usage-tile">
           <div className="usage-label">Slow frames</div>
@@ -51,12 +63,33 @@ export function AnalysisSpeed({ days, look }: { days: number; look: (l: Look) =>
           <div className="usage-sub">{worst ? `worst ${Math.round(worst.worst)} ms, on ${pageLabel(worst.name)}` : ''}</div>
         </div>
         <div className="usage-card usage-tile">
-          <div className="usage-label">A reply</div>
-          <div className="usage-big">{s.replies.chatgpt.n ? dur(s.replies.chatgpt.usual) : '—'}</div>
+          <div className="usage-label">{reply.label}</div>
+          <div className="usage-big">{reply.t.n ? dur(reply.t.usual) : '—'}</div>
           <div className="usage-sub">
-            {[s.replies.chatgpt.n > 1 ? `slowest ${dur(s.replies.chatgpt.slowest)}` : '', s.replies.claude.n ? `a Claude Code turn ${dur(s.replies.claude.usual)}` : ''].filter(Boolean).join(' · ')}
+            {[reply.t.n > 1 ? `slowest ${dur(reply.t.slowest)}` : '', reply.t === s.replies.chatgpt && s.replies.claude.n ? `a Claude Code turn ${dur(s.replies.claude.usual)}` : ''].filter(Boolean).join(' · ')}
           </div>
         </div>
+        {project ? (
+          startBudget && (
+          <div className="usage-card usage-tile">
+            <div className="usage-label">Start code</div>
+            {budget && budget !== 'checking' && 'kb' in budget ? (
+              <>
+                <div className={`usage-big ${over ? 'an-warn' : ''}`}>{budget.kb} kB</div>
+                <div className="usage-sub">budget {budget.budget} kB</div>
+              </>
+            ) : (
+              <>
+                <div className="usage-big">—</div>
+                <div className="usage-sub">{budget && budget !== 'checking' && 'error' in budget ? budget.error : ''}</div>
+              </>
+            )}
+            <button className="btn small an-check" disabled={budget === 'checking'} onClick={() => void checkBudget()}>
+              {budget === 'checking' ? 'Checking…' : 'Check now'}
+            </button>
+          </div>
+          )
+        ) : (
         <div className="usage-card usage-tile">
           <div className="usage-label">At rest</div>
           {rest && rest !== 'checking' ? (
@@ -73,6 +106,7 @@ export function AnalysisSpeed({ days, look }: { days: number; look: (l: Look) =>
             {rest === 'checking' ? 'Checking…' : 'Check at rest'}
           </button>
         </div>
+        )}
       </div>
 
       <div className="usage-card">
@@ -95,7 +129,7 @@ export function AnalysisSpeed({ days, look }: { days: number; look: (l: Look) =>
                         title: `No slow frames on ${pageLabel(x.name)}`,
                         claim: `${pageLabel(x.name)} had ${x.frames} frames over 50 ms in ${days === 1 ? 'a day' : `${days} days`}, the worst ${Math.round(x.worst)} ms.`,
                         predicted: { metric: { kind: 'slow', page: x.name }, to: 0, days, basis: 'The budget: no long task over 50 ms while it is used' },
-                        ask: `Look into the slow frames on Plotter’s ${pageLabel(x.name)}: ${x.frames} frames over 50 ms in ${days === 1 ? 'a day' : `the last ${days} days`}, the worst ${Math.round(x.worst)} ms. What makes them slow, and how would you fix it?`
+                        ask: `Look into the slow frames on ${app} ${pageLabel(x.name)}: ${x.frames} frames over 50 ms in ${days === 1 ? 'a day' : `the last ${days} days`}, the worst ${Math.round(x.worst)} ms. What makes them slow, and how would you fix it?`
                       })
                     }
                   >

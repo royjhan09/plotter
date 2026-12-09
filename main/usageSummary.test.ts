@@ -106,6 +106,8 @@ describe('usage summary', () => {
     expect(s.plans[0]).toMatchObject({ tokens: 1100, lost: { stopped: { tokens: 1100, replies: 1 } } })
     expect(s.plans[1]).toMatchObject({ tokens: 50_500, cached: 40_000, calls: 4, costUsd: 0.5, slowest: 9000 })
     expect(s.plans[0]!.steps.at(-1)!.tokens).toBe(1100)
+    // with no earlier day left out, there is nothing to say
+    expect(projectDays([{ day: today, r }], new Set(['a'])).countedFrom).toBeUndefined()
     // a chat moved into the project brings its cost
     expect(fromDays(projectDays([{ day: today, r }], new Set(['a', 'b', 'c'])).days, 7, NOW).plans[0]!.tokens).toBe(8200)
   })

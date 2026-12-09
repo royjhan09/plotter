@@ -1,13 +1,15 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import type { AnalysisWarning, PlanForecast, PlanWho, UsageGroup, UsageOutcome, UsagePart, UsagePlan, UsageSummary } from '../../shared/api'
+import type { AnalysisWarning, PlanForecast, PlanWho, ProjectAnalysisState, UsageGroup, UsageOutcome, UsagePart, UsagePlan, UsageSummary } from '../../shared/api'
 import { when, windowName } from './PlanMeter'
 import { useLook, Warnings, WARNING_SECTION, type Look } from './AnalysisWarnings'
-import { fmt, money, pct } from './analysisFormat'
+import { dayLabel, fmt, money, pct } from './analysisFormat'
 
 const Features = lazy(() => import('./AnalysisFeatures').then((m) => ({ default: m.AnalysisFeatures })))
 const Costs = lazy(() => import('./AnalysisCosts').then((m) => ({ default: m.AnalysisCosts })))
 const Speed = lazy(() => import('./AnalysisSpeed').then((m) => ({ default: m.AnalysisSpeed })))
 const Disk = lazy(() => import('./AnalysisDisk').then((m) => ({ default: m.AnalysisDisk })))
+const AppFeatures = lazy(() => import('./AnalysisApp').then((m) => ({ default: m.AppFeatures })))
+const AppDisk = lazy(() => import('./AnalysisApp').then((m) => ({ default: m.AppDisk })))
 
 const api = window.plotter
 
@@ -17,7 +19,8 @@ const api = window.plotter
  * fill at the recent rate), the share of work lost to stopped, failed or reworked replies, each plan's ring by what its
  * calls were for on its own scale, and what the picked slice's calls carried. Warnings (worked out in main from the
  * records) head their section; Look into this saves the finding in the Lab with the figure it should move, and puts
- * its question in a new chat; nothing asks a model by itself.
+ * its question in a new chat; nothing asks a model by itself. With a project, the same sections show what building it
+ * cost (its chats) and what its app recorded in its folder (its pages and features, paid calls, speed, the folder).
  */
 
 type Section = 'tokens' | 'features' | 'costs' | 'speed' | 'disk'
@@ -42,19 +45,31 @@ const SLICES = 4
 const WARN = 0.8
 
 
-export function Analysis({ onNewChat, warnings = [], onDismiss, onRefresh }: { onNewChat?: (seed?: string) => void; warnings?: AnalysisWarning[]; onDismiss?: (w: AnalysisWarning) => void; onRefresh?: () => void }): React.JSX.Element {
-  const [section, setSection] = useState<Section>('tokens')
+export function Analysis({ project, onNewChat, warnings = [], onDismiss, onRefresh }: { project?: string; onNewChat?: (seed?: string) => void; warnings?: AnalysisWarning[]; onDismiss?: (w: AnalysisWarning) => void; onRefresh?: () => void }): React.JSX.Element {
+  const [picked, setSection] = useState<Section>('tokens')
   const [days, setDays] = useState(7)
   const [measure, setMeasure] = useState<Measure>('tokens')
+  const [state, setState] = useState<ProjectAnalysisState | null>(null)
+  useEffect(() => {
+    let live = true
+    if (project) void api.analysis.project.state(project).then((r) => live && setState(r))
+    return () => {
+      live = false
+    }
+  }, [project])
   const look = useLook(onNewChat)
   const warned = new Set(warnings.map((w) => WARNING_SECTION[w.kind]))
+  // a project with no folder yet has only what building it cost
+  const sections = project && !state?.folder ? SECTIONS.slice(0, 1) : SECTIONS
+  const section = sections.some(([k]) => k === picked) ? picked : 'tokens'
+  const silent = !!project && !!state?.folder && !state.recording && section !== 'tokens' && section !== 'disk'
   return (
     <div className="analysis">
       <div className="usage-head">
-        <h3>Analysis</h3>
-        {SECTIONS.length > 1 && (
+        {!project && <h3>Analysis</h3>}
+        {sections.length > 1 && (
           <div className="segmented">
-            {SECTIONS.map(([k, label]) => (
+            {sections.map(([k, label]) => (
               <button key={k} className={section === k ? 'on' : ''} onClick={() => setSection(k)}>
                 {label}
                 {warned.has(k as never) && <span className="an-warn-dot" />}
@@ -81,41 +96,38 @@ export function Analysis({ onNewChat, warnings = [], onDismiss, onRefresh }: { o
         )}
       </div>
       <Warnings list={warnings.filter((w) => WARNING_SECTION[w.kind] === section)} days={days} onDismiss={(w) => onDismiss?.(w)} look={look} />
-      {section === 'tokens' && <Tokens days={days} measure={measure} look={look} />}
-      {section === 'features' && (
-        <Suspense fallback={<div className="page-loading" />}>
-          <Features days={days} />
-        </Suspense>
+      {silent && <div className="usage-card usage-empty">This app keeps no record yet</div>}
+      {section === 'tokens' && <Tokens project={project} days={days} measure={measure} look={look} />}
+      {section === 'features' && !silent && (
+        <Suspense fallback={<div className="page-loading" />}>{project ? <AppFeatures projectId={project} days={days} /> : <Features days={days} />}</Suspense>
       )}
-      {section === 'costs' && (
+      {section === 'costs' && !silent && (
         <Suspense fallback={<div className="page-loading" />}>
-          <Costs days={days} />
+          <Costs days={days} project={project} />
         </Suspense>
       )}
       {section === 'speed' && (
         <Suspense fallback={<div className="page-loading" />}>
-          <Speed days={days} look={look} />
+          <Speed days={days} look={look} project={project} budget={state?.budget ?? null} />
         </Suspense>
       )}
       {section === 'disk' && (
-        <Suspense fallback={<div className="page-loading" />}>
-          <Disk days={days} onCleared={onRefresh} />
-        </Suspense>
+        <Suspense fallback={<div className="page-loading" />}>{project ? <AppDisk projectId={project} days={days} /> : <Disk days={days} onCleared={onRefresh} />}</Suspense>
       )}
     </div>
   )
 }
 
-function Tokens({ days, measure, look: lookInto }: { days: number; measure: Measure; look: (l: Look) => void }): React.JSX.Element {
+function Tokens({ project, days, measure, look: lookInto }: { project?: string; days: number; measure: Measure; look: (l: Look) => void }): React.JSX.Element {
   const [focus, setFocus] = useState<{ who: PlanWho; group: string } | undefined>()
-  const [s, setS] = useState<UsageSummary | null>(null)
+  const [s, setS] = useState<(UsageSummary & { countedFrom?: string }) | null>(null)
   useEffect(() => {
     let live = true
-    void api.plan.summary(days, focus).then((r) => live && setS(r))
+    void (project ? api.analysis.project.tokens(project, days, focus) : api.plan.summary(days, focus)).then((r) => live && setS(r))
     return () => {
       live = false
     }
-  }, [days, focus])
+  }, [project, days, focus])
 
   const value = (x: { tokens: number; calls: number }): number => (measure === 'tokens' ? x.tokens : x.calls)
   const gpt = s?.plans.find((p) => p.who === 'chatgpt')
@@ -139,9 +151,11 @@ function Tokens({ days, measure, look: lookInto }: { days: number; measure: Meas
   return (
     <>
       <div className="usage-tiles">
-        {(['chatgpt', 'claude'] as const).map((who) => (
-          <Limits key={who} who={who} list={s?.forecast?.filter((f) => f.who === who) ?? []} />
-        ))}
+        {project ? (
+          <Building plans={s?.plans ?? []} countedFrom={s?.countedFrom} />
+        ) : (
+          (['chatgpt', 'claude'] as const).map((who) => <Limits key={who} who={who} list={s?.forecast?.filter((f) => f.who === who) ?? []} />)
+        )}
         <div className="usage-card usage-tile">
           <div className="usage-label">Where it went</div>
           {both ? (
@@ -185,7 +199,7 @@ function Tokens({ days, measure, look: lookInto }: { days: number; measure: Meas
         </div>
       )}
 
-      {s && (s.focus ? <Parts focus={s.focus} onLook={look} /> : <div className="usage-card usage-empty">No calls with their parts recorded in this range</div>)}
+      {s && !project && (s.focus ? <Parts focus={s.focus} onLook={look} /> : <div className="usage-card usage-empty">No calls with their parts recorded in this range</div>)}
     </>
   )
 }
@@ -232,6 +246,19 @@ function Limits({ who, list }: { who: PlanWho; list: PlanForecast[] }): React.JS
           <div className="usage-sub">Shown after Claude Code’s next run</div>
         </>
       )}
+    </div>
+  )
+}
+
+/** What building a project cost: its chats' tokens on both plans, Claude Code's at API prices, and since when it counts. */
+function Building({ plans, countedFrom }: { plans: UsagePlan[]; countedFrom?: string }): React.JSX.Element {
+  const tokens = plans.reduce((n, p) => n + p.tokens, 0)
+  const usd = plans.reduce((n, p) => n + (p.costUsd ?? 0), 0)
+  return (
+    <div className="usage-card usage-tile">
+      <div className="usage-label">Building it</div>
+      <div className="usage-big">{tokens ? fmt(tokens) : '—'}</div>
+      <div className="usage-sub">{[tokens ? 'tokens' : '', usd ? `${money(usd)} at API prices` : '', countedFrom ? `counted from ${dayLabel(countedFrom)}` : ''].filter(Boolean).join(' · ')}</div>
     </div>
   )
 }

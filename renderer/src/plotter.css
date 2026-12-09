@@ -22034,7 +22034,8 @@ input.proto-insp-label::placeholder {
 }
 .usage-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  /* four tiles side by side down to a project tab's width, so a row never breaks as three and one */
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 12px;
   margin-bottom: 12px;
 }

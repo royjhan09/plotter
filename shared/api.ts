@@ -2671,6 +2671,17 @@ export interface PlotterApi {
     dismiss: (id: string, mark: string) => Promise<void>
     /** A Lab idea's figure measured again over the whole days since `since` (null: no whole day yet). */
     measured: (p: LabPrediction, since: number) => Promise<LabMeasured | null>
+    /** A project's Analysis tab: what building it cost (its chats) and what its app recorded in its folder. */
+    project: {
+      state: (projectId: string) => Promise<ProjectAnalysisState>
+      tokens: (projectId: string, days: number, focus?: { who: PlanWho; group: string }) => Promise<UsageSummary & { countedFrom?: string }>
+      features: (projectId: string, days: number) => Promise<AppFeatures>
+      costs: (projectId: string, days: number) => Promise<CostsSummary>
+      speed: (projectId: string, days: number) => Promise<SpeedSummary>
+      disk: (projectId: string, days: number) => Promise<AppDisk>
+      /** Runs the project's start-code budget (npm run budget) and notes it in its record. */
+      budget: (projectId: string) => Promise<BudgetCheck>
+    }
   }
   /** PDF export: make() draws the chat (or one reply and its question) in a hidden window and prints it,
    *  for a preview; save() asks where to put it. */
@@ -2848,6 +2859,25 @@ export interface DiskSummary {
   groups: DiskGroup[]
   perDay: { day: string; bytes: number }[]
 }
+/** A project's Analysis: its folder (its newest Claude Code chat's), and whether its app keeps a record there. */
+export interface ProjectAnalysisState {
+  folder: string | null
+  recording: boolean
+  /** Its start-code budget (npm run budget; null: it has none), with the last check its record kept. */
+  budget: { last?: { kb: number; budget: number; at: number } } | null
+}
+/** What a project's app recorded opening (pages) and using (features), most first, with when last. */
+export interface AppFeatures {
+  pages: { name: string; n: number; lastAt: number }[]
+  features: { name: string; n: number; lastAt: number }[]
+}
+/** A project's folder by its top entries (rebuildable: git ignores it, its tools make it again), and the app's data per day. */
+export interface AppDisk {
+  parts: { name: string; bytes: number; rebuildable: boolean }[]
+  perDay: { day: string; bytes: number }[]
+}
+/** The start-code budget's answer: the first screen's script against its limit (kB), or why it could not run. */
+export type BudgetCheck = { kb: number; budget: number; at: number } | { error: string }
 /** Times summed from the records: how many, the usual (mean) and the slowest, in ms. */
 export interface Timing {
   n: number

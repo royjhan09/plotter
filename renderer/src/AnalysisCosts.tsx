@@ -10,15 +10,15 @@ const api = window.plotter
  * only where the service's answer gave them, so no price list is kept in the app), each with its own page for the
  * bill, the calls per day, and Claude Code's estimate at API prices beside them (on a plan it is not billed).
  */
-export function AnalysisCosts({ days }: { days: number }): React.JSX.Element {
+export function AnalysisCosts({ days, project }: { days: number; project?: string }): React.JSX.Element {
   const [s, setS] = useState<CostsSummary | null>(null)
   useEffect(() => {
     let live = true
-    void api.analysis.costs(days).then((r) => live && setS(r))
+    void (project ? api.analysis.project.costs(project, days) : api.analysis.costs(days)).then((r) => live && setS(r))
     return () => {
       live = false
     }
-  }, [days])
+  }, [days, project])
   if (!s) return <div className="page-loading" />
 
   const calls = s.services.reduce((n, x) => n + x.calls, 0)

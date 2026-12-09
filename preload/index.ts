@@ -567,7 +567,16 @@ const api: PlotterApi = {
     clearCaches: (days) => ipcRenderer.invoke('analysis:clearCaches', days),
     warnings: () => ipcRenderer.invoke('analysis:warnings'),
     dismiss: (id, mark) => ipcRenderer.invoke('analysis:dismiss', id, mark),
-    measured: (p, since) => ipcRenderer.invoke('analysis:measured', p, since)
+    measured: (p, since) => ipcRenderer.invoke('analysis:measured', p, since),
+    project: {
+      state: (id) => ipcRenderer.invoke('analysis:projectState', id),
+      tokens: (id, days, focus) => ipcRenderer.invoke('analysis:projectTokens', id, days, focus),
+      features: (id, days) => ipcRenderer.invoke('analysis:projectFeatures', id, days),
+      costs: (id, days) => ipcRenderer.invoke('analysis:projectCosts', id, days),
+      speed: (id, days) => ipcRenderer.invoke('analysis:projectSpeed', id, days),
+      disk: (id, days) => ipcRenderer.invoke('analysis:projectDisk', id, days),
+      budget: (id) => ipcRenderer.invoke('analysis:projectBudget', id)
+    }
   },
   pdf: {
     make: async (chatId, messageId) => fromBase64(await ipcRenderer.invoke('pdf:make', chatId, messageId)),

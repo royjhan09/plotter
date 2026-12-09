@@ -9,7 +9,7 @@ import { projectsChanged, setAppEmitter } from './appEvents'
 import { getLibraryItem, listLibrary } from '@private/main/library'
 import { addCustomImageProvider, clearImageKey, imageKeyStatus, imageProviderIcons, refreshImageModels, removeCustomImageProvider, setImageKey, setImageOn, setImageOptions } from '@private/main/images'
 import { createProject, listProjects, removeProject, setProjectDecisions, removeProjectRole, renameProject, setProjectBrand, setProjectKinds, setRulePick, setProjectKit, setProjectRole } from './projects'
-import { kindsOf } from './projectKinds'
+import { kindsOf, projectFolder } from './projectKinds'
 import { addWishes, cleanDraft, getRole, grantWish, listRoles, removeRole, saveCombined, saveRole, setRetired } from '@private/main/roles'
 import { addIdeas, adoptIdeas, dismissIdea, linkRole, roleKit } from '@private/main/roleKit'
 import { activeCompanyId, combineSuggestions, createCompany, setCompanyAbout, dismissCombo, getCompany, listCompanies, removeCompany, switchCompany, labelLine, linkRoles, mergeTradeoff, noteHandoff, placeRole, renameCompany, replaceInChart, setPrefer, unlinkRoles } from '@private/main/company'
@@ -35,13 +35,14 @@ import { usageLog } from './openai'
 import { seedClaudeTurns, usageRecord } from './usageRecord'
 import { eventRecord, note } from './eventRecord'
 import { windowEvent } from './appRecord'
-import { addDays } from './eventSummary'
+import { appFeaturesOf, budgetState, checkBudget, dataPerDay, folderParts, recordsOf } from './projectAnalysis'
+import { addDays, type EventDay } from './eventSummary'
 import { featureUse } from './featureUse'
 import { costsOf } from './costs'
 import { speedOf } from './speed'
 import { diskPerDay, measureDisk, snapshotOf, type DiskPlaces } from './disk'
 import { budgetMs, measureOver, rangeDaysOf, warningsOf, wholeDaysSince } from './analysisWatch'
-import { partsOfPlan, rangeStart, summarize } from './usageSummary'
+import { partsOfPlan, projectDays, rangeStart, summarize } from './usageSummary'
 import { dayOf, daysFrom } from './callRecord'
 import { draftCombinedRole, draftRole, forgetModel, roleInterview, suggestRoleKit, suggestRoleTools, generateSuggestion, generateTitle, primaryModel, ReplyError } from './openai'
 import { buildSetup, reply } from './assistant'
@@ -82,7 +83,7 @@ import { answerApproval, builtinApprovals, setBuiltinApproval } from '@private/m
 import { ccSetupSizes, claudeCodeAvailable, liveReply, makeProjectFolder, recentFolders, suggestProjectFolder, sendMember, sendShared, sendToClaude, forgetGroup, settleStale, stopAllClaude, stopClaude } from '@private/main/claudeCode'
 import { keepRepoRules } from '@private/main/kitRules'
 import { planForecast, planUsage, setPlanEmitter } from './planUsage'
-import { isIdeaBecomes, USAGE_URL, CLAUDE_USAGE_URL, type PlanWho, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type RulePatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool, type MirrorInput, type DiskSummary, type AnalysisMetric, type AnalysisWarning, type FeaturesSummary, type LabMeasured, type LabPrediction, type AppEvent } from '../shared/api'
+import { isIdeaBecomes, USAGE_URL, CLAUDE_USAGE_URL, type PlanWho, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type RulePatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool, type MirrorInput, type DiskSummary, type AnalysisMetric, type AnalysisWarning, type FeaturesSummary, type LabMeasured, type LabPrediction, type AppEvent, type AppDisk, type BudgetCheck, type ProjectAnalysisState, type UsagePlan } from '../shared/api'
 import type { ItemSourceBy, KeepKind } from '../shared/kinds'
 
 app.setName('Plotter')
@@ -99,6 +100,25 @@ if (process.platform === 'win32') app.setAppUserModelId('com.plotter.app')
 const BROWSER_ONLY = process.env['PLOTTER_BROWSER_ONLY'] === '1' && !!process.env['ELECTRON_RENDERER_URL']
 /** Analysis' ranges: today, a week or four weeks (a week when asked for anything else). */
 const rangeDays = (days: unknown): number => ([1, 7, 28].includes(Number(days)) ? Number(days) : 7)
+/** The chats in a project and the Claude Code logs under them: what building it cost is theirs. */
+function chatsOf(projectId: string): Set<string> {
+  const all = listChats()
+  const mine = new Set(all.filter((c) => c.projectId === projectId).map((c) => c.id))
+  for (const c of all) if (c.parentId && mine.has(c.parentId)) mine.add(c.id)
+  return mine
+}
+/** A project's plans over d days: what its chats cost. */
+const projectPlans = (projectId: string, d: number): UsagePlan[] => {
+  const now = Date.now()
+  return summarize(projectDays(usageRecord.rollups(dayOf(rangeStart(d, now))), chatsOf(projectId)).days, d, now).plans
+}
+/** What a project's app recorded over d days (none when it keeps no record), with every day of the range. */
+function appDays(projectId: string, d: number): { days: { day: string; r: EventDay }[]; range: string[] } {
+  const now = Date.now()
+  const from = dayOf(rangeStart(d, now))
+  const folder = projectFolder(projectId)
+  return { days: (folder && recordsOf(folder)?.record.rollups(from)) || [], range: daysFrom(from, dayOf(now)) }
+}
 /** The first window's start-up is noted once (later windows open long after the start). */
 let startNoted = false
 /** The dev copy's browser profile, a folder in Plotter's data folder (two processes cannot share one). */
@@ -940,6 +960,37 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     return diskNow(days)
   },
   'analysis:features': (days: number) => featuresOver(rangeDays(days)),
+  // a project's Analysis tab: what building it cost (its chats' sums) and what its app recorded in its folder
+  'analysis:projectState': (id: string): ProjectAnalysisState => {
+    const folder = projectFolder(String(id))
+    return { folder, recording: !!folder && !!recordsOf(folder), budget: folder ? budgetState(folder, appDays(String(id), 28).days) : null }
+  },
+  'analysis:projectTokens': (id: string, days: number, focus?: { who?: unknown; group?: unknown }) => {
+    const d = rangeDays(days)
+    const now = Date.now()
+    const pick = focus && (focus.who === 'chatgpt' || focus.who === 'claude') && typeof focus.group === 'string' ? { who: focus.who as PlanWho, group: focus.group } : undefined
+    const p = projectDays(usageRecord.rollups(dayOf(rangeStart(d, now))), chatsOf(String(id)))
+    return { ...summarize(p.days, d, now, pick), ...(p.countedFrom ? { countedFrom: p.countedFrom } : {}) }
+  },
+  'analysis:projectFeatures': (id: string, days: number) => appFeaturesOf(appDays(String(id), rangeDays(days)).days),
+  'analysis:projectCosts': (id: string, days: number) => {
+    const a = appDays(String(id), rangeDays(days))
+    const claude = projectPlans(String(id), rangeDays(days)).find((p) => p.who === 'claude')
+    return costsOf(a.days, a.range, paidService, { usd: claude?.costUsd ?? 0, tokens: claude?.tokens ?? 0 })
+  },
+  'analysis:projectSpeed': (id: string, days: number) => {
+    const a = appDays(String(id), rangeDays(days))
+    return speedOf(a.days, a.range, projectPlans(String(id), rangeDays(days)))
+  },
+  'analysis:projectDisk': async (id: string, days: number): Promise<AppDisk> => {
+    const folder = projectFolder(String(id))
+    const a = appDays(String(id), rangeDays(days))
+    return { parts: folder ? await folderParts(folder) : [], perDay: dataPerDay(a.days, a.range) }
+  },
+  'analysis:projectBudget': (id: string): Promise<BudgetCheck> | BudgetCheck => {
+    const folder = projectFolder(String(id))
+    return folder ? checkBudget(folder) : { error: 'No folder yet' }
+  },
   'analysis:warnings': (): AnalysisWarning[] => {
     const now = Date.now()
     const week = eventRecord.rollups(dayOf(rangeStart(7, now)))

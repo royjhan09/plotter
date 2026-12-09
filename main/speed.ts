@@ -12,6 +12,8 @@ const fromPlan = (p?: UsagePlan): Timing => (p?.timed ? { n: p.timed, usual: Mat
 export function speedOf(days: { day: string; r: EventDay }[], range: string[], plans: UsagePlan[]): SpeedSummary {
   const all = addDays(days.map((d) => d.r))
   const byDay = new Map(days.map((d) => [d.day, d.r]))
+  // a web app has no window of its own: its start-up is its first paint
+  const start = all['start|window']?.timed ? 'start|window' : 'start|paint'
   const slow = Object.entries(all)
     .filter(([k]) => k.startsWith('slow|'))
     .map(([k, r]) => ({ name: k.slice(5), frames: r.sum, worst: r.slowest }))
@@ -19,7 +21,7 @@ export function speedOf(days: { day: string; r: EventDay }[], range: string[], p
   return {
     window: timing(all['start|window']),
     paint: timing(all['start|paint']),
-    perDay: range.map((day) => ({ day, ms: timing(byDay.get(day)?.['start|window']).usual })),
+    perDay: range.map((day) => ({ day, ms: timing(byDay.get(day)?.[start]).usual })),
     slow,
     replies: { chatgpt: fromPlan(plans.find((p) => p.who === 'chatgpt')), claude: fromPlan(plans.find((p) => p.who === 'claude')) }
   }

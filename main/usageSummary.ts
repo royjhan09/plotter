@@ -115,13 +115,13 @@ export function rollUp(entries: UsageCall[]): UsageDay {
 /**
  * A project's days: each day the sums of the chats in it (read now, so a chat moved to another project takes its cost
  * with it), shaped as the whole record's days so the same summaries read them. Days rolled up before the record kept
- * chats are left out: countedFrom says where it starts.
+ * chats are left out, and then countedFrom says where it starts.
  */
 export function projectDays(rolls: { day: string; r: UsageDay }[], chats: Set<string>): { days: { day: string; r: UsageDay }[]; countedFrom?: string } {
   const kept = rolls.filter(({ r }) => r.chats)
   return {
     days: kept.map(({ day, r }) => ({ day, r: mergeDays(Object.entries(r.chats ?? {}).filter(([c]) => chats.has(c)).map(([, d]) => d)) })),
-    ...(kept[0] ? { countedFrom: kept[0].day } : {})
+    ...(kept[0] && kept.length < rolls.length ? { countedFrom: kept[0].day } : {})
   }
 }
 

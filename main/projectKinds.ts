@@ -100,6 +100,18 @@ export function projectText(projectId?: string): string {
   return [p.name, ...(p.decisions ?? []).map((d) => d.text), ...firsts].join('\n')
 }
 
+/** The project's folder: its Claude Code chats' (the most recent first), if it is still there. */
+export function projectFolder(projectId: string): string | null {
+  const chats = listChats()
+    .filter((c) => c.projectId === projectId && c.kind === 'claude')
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+  for (const c of chats) {
+    const f = getChat(c.id)?.cc?.folder
+    if (f && existsSync(f)) return f
+  }
+  return null
+}
+
 /** What a project (or a lone Claude Code folder) is: the user's choice, else the guess. */
 export function kindsOf(projectId?: string, folder?: string): { kinds: ProjectKind[]; guessed: boolean } {
   const p = getProject(projectId)
