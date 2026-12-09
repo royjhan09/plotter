@@ -1780,7 +1780,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     if (!label) return
     const doneWhen = detour?.doneWhen ?? node?.doneWhen
     const n = Math.max(1, steps.findIndex((x) => x.id === on?.id) + 1)
-    // making it usable stays in the step's session, which knows what it built
+    // a try again (making it usable too) goes on in the step's session while that costs less a call (reworkFresh)
     await coderTurn(stepBrief({ label, n, of: steps.length, ...(doneWhen ? { doneWhen } : {}), ...(again ?? {}), ...(playable ? { playable } : {}) }), { n, of: steps.length, label, ...(again || playable ? { again: true } : {}), ...(playable ? { playable: true } : {}) })
   }
   const coderStepRef = useRef(coderStep)
@@ -2018,9 +2018,19 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     if (a.kind === 'notGood') return yourWord(false, a.text)
     if (a.kind === 'retry') {
       const k = run.at ? run.steps[run.at]?.checks?.at(-1) : undefined
-      // Try again sends the work back itself: the rework effect must not send it a second time once the wait clears
-      if (k) reworked.current = Math.max(reworked.current, k.at)
-      void put(retryRun(run), { kind: 'retry', runId: run.id }).then(() => reworkRef.current(k?.why ?? 'It still fails.', k?.missing ?? [], k?.by === 'you' ? 'you' : k?.blocked ? 'blocked' : 'overseer'))
+      const retry = (): void => {
+        // Try again sends the work back itself: the rework effect must not send it a second time once the wait clears
+        if (k) reworked.current = Math.max(reworked.current, k.at)
+        void put(retryRun(run), { kind: 'retry', runId: run.id }).then(() => reworkRef.current(k?.why ?? 'It still fails.', k?.missing ?? [], k?.by === 'you' ? 'you' : k?.blocked ? 'blocked' : 'overseer'))
+      }
+      // blocked: the tools it asked for are looked for first, with no model call (a retry while they were still missing
+      // only had the builder say so, on calls carrying its whole session)
+      const projectId = chatRef.current?.projectId
+      if (!k?.blocked || !projectId) return retry()
+      void api.stack
+        .waitingOn(projectId)
+        .then((left) => (left.length ? toast(`Still not set up: ${left.join(', ')}`) : retry()))
+        .catch(retry)
       return
     }
     if (a.kind === 'note') return void put(noteRun(run, run.at!, a.text, 'you', now), { kind: 'note', runId: run.id, text: a.text, by: 'you' })

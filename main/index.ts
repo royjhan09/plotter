@@ -52,7 +52,7 @@ import { getUiFrame, pluginScreenCsp, putUiFrame, UI_FRAME_CSP } from './uiFrame
 import { showInExplorer } from './frontExplorer'
 import { pdfHandlers } from '@private/main/pdf'
 import { addIdea, getIdea, markBuilt, readLab, removeIdea, setLabCapture, updateIdea } from '@private/main/lab'
-import { dismissAsk, findTools, forgetFoundTool, foundTools, gameTools, godotPath, keepFoundTool, saveToolKey, toolIcons, toolSet, useTool } from '@private/main/gameStack'
+import { dismissAsk, waitingOn, findTools, forgetFoundTool, foundTools, gameTools, godotPath, keepFoundTool, saveToolKey, toolIcons, toolSet, useTool } from '@private/main/gameStack'
 import { runApp } from './runApp'
 import { createPrototype, getPrototype, paintScreen, setUpPrototype, prototypesOf, prototypeVersions, renameVersion as renameProtoVersion, restoreVersion as restoreProtoVersion, savePrototype, saveVersion as saveProtoVersion } from './prototype'
 import type { Device, Prototype } from '../shared/prototype'
@@ -437,6 +437,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'stack:tools': () => gameTools(),
   'stack:icons': () => toolIcons(),
   'stack:dismiss': (projectId: string, toolId: string) => dismissAsk(String(projectId ?? ''), String(toolId ?? '')),
+  'stack:waitingOn': (projectId: string) => waitingOn(String(projectId ?? '')),
   'stack:saveKey': (partId: string, key: string | null) => saveToolKey(String(partId ?? ''), typeof key === 'string' ? key : null),
   // tools found on the web for this user, beyond Plotter's own
   'stack:found': () => foundTools(),

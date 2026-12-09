@@ -204,6 +204,18 @@ describe('following a workflow', () => {
     r = judgeRun(newRun('r2', c, 1), c, { verdict: 'not_yet', onYou: true, why: 'Missing a test.' }, 2, () => '9')
     expect(r.steps['s2']?.wait).toBeUndefined()
   })
+  it('a step blocked twice in a row waits for you, with tries left', () => {
+    const c = copy()
+    let r = newRun('r1', c, 1)
+    r = judgeRun(r, c, { verdict: 'not_yet', blocked: true, why: 'Java 17 is missing.' }, 2, () => '9')
+    expect(r.steps['s2']?.wait).toBeUndefined()
+    r = judgeRun(r, c, { verdict: 'not_yet', blocked: true, why: 'Java 17 is still missing.' }, 3, () => '9')
+    expect(r.steps['s2']).toMatchObject({ tries: 2, wait: 'stuck' })
+    // a block after a not yet of the Overseer's is its first: it goes back
+    r = judgeRun(newRun('r2', c, 1), c, { verdict: 'not_yet', why: 'Tapping Play does nothing.' }, 2, () => '9')
+    r = judgeRun(r, c, { verdict: 'not_yet', blocked: true, why: 'Java 17 is missing.' }, 3, () => '9')
+    expect(r.steps['s2']?.wait).toBeUndefined()
+  })
   it('a step Claude Code built is played: its proof is Played, its pictures stay on its latest check only', () => {
     const c = copy()
     c.nodes[1] = { ...c.nodes[1]!, roles: [CODER], proof: 'play', doneWhen: 'tap Play, the room opens' }

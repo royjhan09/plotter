@@ -1322,6 +1322,8 @@ export interface ReplyUsage {
   costUsd?: number
   /** Claude Code's estimate for its whole session so far (what it reports): the next turn's cost is counted from it. */
   sessionCostUsd?: number
+  /** The input of its last call: what its session carries now, on every call of its next turn (Claude Code). */
+  context?: number
 }
 
 export interface ClaudeCodeTurn {
@@ -2158,6 +2160,8 @@ export interface PlotterApi {
     icons: () => Promise<Record<string, string>>
     /** Puts away the card for a tool Claude Code asked for. */
     dismiss: (projectId: string, toolId: string) => Promise<ProjectTool[]>
+    /** The tools Claude Code asked for in this project that are still not set up (names). */
+    waitingOn: (projectId: string) => Promise<string[]>
     /** Saves (or with null removes) a game tool's API key, from its Market page (kept encrypted on this PC). */
     saveKey: (partId: string, key: string | null) => Promise<void>
     /** The tools this user found on the web (beyond Plotter's own), as the window adds them to its list. */

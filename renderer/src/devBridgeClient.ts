@@ -343,6 +343,7 @@ export function installDevBridge(): void {
       tools: () => call('stack:tools'),
       icons: () => call('stack:icons'),
       dismiss: (projectId, toolId) => call('stack:dismiss', projectId, toolId),
+      waitingOn: (projectId) => call('stack:waitingOn', projectId),
       saveKey: (partId, key) => call('stack:saveKey', partId, key),
       found: () => call('stack:found'),
       find: (ask, group) => call('stack:find', ask, group),

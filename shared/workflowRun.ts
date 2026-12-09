@@ -141,13 +141,16 @@ export function moveRun(run: FollowRun, c: WorkflowCopy, m: { state?: 'done' | '
 
 /**
  * A not yet on a step AI roles work counts a try; past its tries it is stuck and waits for you. Blocked on you (an
- * install, a key) it waits at once: sending it back only had the builder say it was still blocked, twice.
+ * install, a key), or blocked twice in a row, it waits at once: sent back, the builder only said it was still blocked
+ * (twice, each a call carrying the step's whole session).
  */
 export function tryAgain(run: FollowRun, at: string, step: Checked, rule: ProofRule, onYou = false): FollowRun {
   if (!aiWorked(step)) return run
   const st = run.steps[at]!
   st.tries = (st.tries ?? 0) + 1
-  if (onYou || st.tries > rule.tries) st.wait = 'stuck'
+  const [before, now] = (st.checks ?? []).slice(-2)
+  const blockedAgain = !!(before?.blocked && now?.blocked)
+  if (onYou || blockedAgain || st.tries > rule.tries) st.wait = 'stuck'
   return run
 }
 
