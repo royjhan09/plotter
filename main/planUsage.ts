@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { writeAtomic } from './files'
 import { getChat, listChats } from './store'
 import { usageRecord } from './usageRecord'
+import { dayOf } from './callRecord'
 import type { PlanUsage, PlanWho, PlanWindow } from '../shared/api'
 
 /**
@@ -86,11 +87,14 @@ export function planUsage(): PlanUsage {
   const s = load()
   const now = Date.now()
   let spent5h = 0
+  for (const e of usageRecord.since(now - 5 * HOUR)) if (e.who === 'chatgpt') spent5h += e.input + e.output
+  // the week by the hour from each day's rollup (the hour it began in counts whole), so no week of lines is read
   let spentWeek = 0
-  for (const e of usageRecord.since(now - WEEK)) {
-    if (e.who !== 'chatgpt') continue
-    spentWeek += e.input + e.output
-    if (e.at > now - 5 * HOUR) spent5h += e.input + e.output
+  for (const { day, r } of usageRecord.rollups(dayOf(now - WEEK))) {
+    const [y, m, d] = day.split('-').map(Number)
+    r.hours.chatgpt?.tokens.forEach((t, h) => {
+      if (new Date(y!, m! - 1, d!, h + 1).getTime() > now - WEEK) spentWeek += t
+    })
   }
   return { chatgpt: { ...(s.chatgpt.limitAt ? { limitAt: s.chatgpt.limitAt } : {}), spent5h, spentWeek }, claude: s.claude }
 }

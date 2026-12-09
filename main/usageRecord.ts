@@ -2,19 +2,18 @@ import { app } from 'electron'
 import { existsSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { callRecord } from './callRecord'
+import { rollUp, USAGE_DAY_VERSION, type UsageDay } from './usageSummary'
 import { getChat, listChats } from './store'
 import type { UsageCall } from '../shared/api'
 
 /**
  * Plotter's usage record: every ChatGPT call and Claude Code turn, with what it sent by part and what it used,
- * kept 28 days in detail (then daily totals by what it was for). Both copies of Plotter (the desktop app and the dev
- * view) write to it. The plan meter counts from it, and Settings › Usage reads it; no model is asked.
+ * kept 28 days in detail, and each finished day summed once into a rollup that stays. Both copies of Plotter (the
+ * desktop app and the dev view) write to it. The plan meter and Settings › Usage read the rollups and today's lines;
+ * no model is asked.
  */
 const dir = (): string => join(app.getPath('userData'), 'usage')
-export const usageRecord = callRecord<UsageCall>(dir, {
-  key: (e) => `${e.who}:${e.tag}`,
-  numbers: (e) => ({ calls: e.calls ?? 1, input: e.input, cached: e.cached, output: e.output, ...(e.costUsd ? { costUsd: e.costUsd } : {}) })
-})
+export const usageRecord = callRecord<UsageCall, UsageDay>(dir, { rollup: { version: USAGE_DAY_VERSION, make: rollUp } })
 
 /**
  * Claude Code turns saved in chats before the record began (the last four weeks) go into it, once. A turn saved

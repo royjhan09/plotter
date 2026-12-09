@@ -1,36 +1,35 @@
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 /**
  * A record of calls (model calls, runs, anything with a time and numbers), kept on disk as one line each in a file
  * per day: written by appending (nothing is rewritten), now and then rather than per call, and read back by day.
- * Days past keepDays are folded into daily totals by key (one small file) and their detail is deleted, so the
- * record never grows without limit. Several processes may append to the same folder: a day is read again only when
- * its file's time or size changed, and what this process appended itself is added to its copy without a re-read.
+ *
+ * Each finished day is also summed once into a rollup (what the caller's make() returns: a few kB whatever the day
+ * held), so a chart over weeks reads a few small files rather than every line: the rollup is stamped with its day
+ * file's time and size and its shape's version, and made again only when either changed (a late line from another
+ * process, a new shape). Today is summed from its lines on each ask. Days past keepDays lose their detail and keep
+ * their rollup. Several processes may append to the same folder: a day is read again only when its file changed, and
+ * what this process appended itself joins its copy without a re-read.
  */
 
-export interface CallRecordOptions<E extends { at: number }> {
+export interface CallRecordOptions<E extends { at: number }, R> {
   /** Days of detail kept (default 28). */
   keepDays?: number
   /** How long a new entry may wait before it is written (default 3 s). */
   flushMs?: number
-  /** What an entry's daily total is kept under once its detail is gone (e.g. what the call was for). */
-  key: (e: E) => string
-  /** The numbers summed into that total. */
-  numbers: (e: E) => Record<string, number>
+  /** A day's sums; version names its shape, so a new shape makes the kept days again. */
+  rollup: { version: number; make: (entries: E[]) => R }
 }
 
-/** A day's totals: key → summed numbers (with n, how many entries). */
-export type DayTotals = Record<string, Record<string, number>>
-
-export interface CallRecord<E extends { at: number }> {
+export interface CallRecord<E extends { at: number }, R> {
   add(e: E): void
   /** Writes what waits now (call before the process ends). */
   flush(): void
   /** Entries from a time on, oldest first (only days still kept in detail). */
   since(at: number): E[]
-  /** Daily totals of the days folded away, by day (YYYY-MM-DD). */
-  totals(): Record<string, DayTotals>
+  /** Each day's rollup from a day (YYYY-MM-DD) to today, oldest first; today's from its lines, now. */
+  rollups(from: string): { day: string; r: R }[]
 }
 
 const pad = (n: number): string => String(n).padStart(2, '0')
@@ -40,8 +39,19 @@ export const dayOf = (at: number): string => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 const DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/
+/** The days from one to another (YYYY-MM-DD), both included, oldest first. */
+export function daysFrom(from: string, to: string): string[] {
+  const [y, m, d] = from.split('-').map(Number)
+  const out: string[] = []
+  for (let i = 0; out.length < 4000; i++) {
+    const day = dayOf(new Date(y!, m! - 1, d! + i, 12).getTime())
+    if (day > to) break
+    out.push(day)
+  }
+  return out
+}
 
-export function callRecord<E extends { at: number }>(dir: () => string, o: CallRecordOptions<E>): CallRecord<E> {
+export function callRecord<E extends { at: number }, R>(dir: () => string, o: CallRecordOptions<E, R>): CallRecord<E, R> {
   const keepDays = o.keepDays ?? 28
   const flushMs = o.flushMs ?? 3000
   let pending: E[] = []
@@ -85,15 +95,35 @@ export function callRecord<E extends { at: number }>(dir: () => string, o: CallR
     return entries
   }
 
-  const totalsPath = (): string => join(dir(), 'totals.json')
-  const readTotals = (): Record<string, DayTotals> => {
+  const rolled = new Map<string, { stamp: string; r: R }>()
+  const rollPath = (day: string): string => join(dir(), 'rollups', `${day}.json`)
+  /** A finished day's rollup: kept while its day file is as it was summed, else made again and kept. */
+  const rollDay = (day: string): R | undefined => {
+    const stamp = stampOf(fileOf(day))
+    const late = pending.some((e) => dayOf(e.at) === day)
+    if (late) return o.rollup.make([...readDay(day), ...pending.filter((e) => dayOf(e.at) === day)])
+    const had = rolled.get(day)
+    if (had && had.stamp === stamp) return had.r
     try {
-      return JSON.parse(readFileSync(totalsPath(), 'utf8')) as Record<string, DayTotals>
+      const kept = JSON.parse(readFileSync(rollPath(day), 'utf8')) as { v: number; stamp: string; r: R }
+      // with no detail left it cannot be made again, so it stands as it was kept
+      if (kept.v === o.rollup.version && (kept.stamp === stamp || !stamp)) {
+        rolled.set(day, { stamp, r: kept.r })
+        return kept.r
+      }
     } catch {
-      return {}
+      // none kept yet
     }
+    if (!stamp) return undefined
+    const r = o.rollup.make(readDay(day))
+    mkdirSync(join(dir(), 'rollups'), { recursive: true })
+    writeFileSync(rollPath(day), JSON.stringify({ v: o.rollup.version, stamp, r }))
+    rolled.set(day, { stamp, r })
+    // summed: its lines need not stay in memory
+    days.delete(day)
+    return r
   }
-  /** Days past keepDays: summed into the totals, then deleted (once a day). */
+  /** Days past keepDays: rolled up if they are not yet, then their detail deleted (once a day). */
   const prune = (now: number): void => {
     const today = dayOf(now)
     if (prunedOn === today) return
@@ -107,19 +137,8 @@ export function callRecord<E extends { at: number }>(dir: () => string, o: CallR
     }
     const old = names.map((n) => DAY_FILE.exec(n)?.[1]).filter((d): d is string => !!d && d < oldest)
     if (!old.length) return
-    const totals = readTotals()
     for (const day of old) {
-      const t: DayTotals = totals[day] ?? {}
-      for (const e of readDay(day)) {
-        const k = o.key(e)
-        const sum = (t[k] ??= { n: 0 })
-        sum['n'] = (sum['n'] ?? 0) + 1
-        for (const [name, v] of Object.entries(o.numbers(e))) if (Number.isFinite(v)) sum[name] = (sum[name] ?? 0) + v
-      }
-      totals[day] = t
-    }
-    writeFileSync(totalsPath(), JSON.stringify(totals))
-    for (const day of old) {
+      rollDay(day)
       rmSync(fileOf(day), { force: true })
       days.delete(day)
     }
@@ -169,6 +188,14 @@ export function callRecord<E extends { at: number }>(dir: () => string, o: CallR
       for (const e of pending) if (e.at >= at) out.push(e)
       return out.sort((a, b) => a.at - b.at)
     },
-    totals: () => (existsSync(totalsPath()) ? readTotals() : {})
+    rollups(from) {
+      const today = dayOf(Date.now())
+      const out: { day: string; r: R }[] = []
+      for (const day of daysFrom(from, today)) {
+        const r = day === today ? o.rollup.make([...readDay(day), ...pending.filter((e) => dayOf(e.at) === day)]) : rollDay(day)
+        if (r !== undefined) out.push({ day, r })
+      }
+      return out
+    }
   }
 }

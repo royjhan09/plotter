@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { groupOf, summarize } from './usageSummary'
+import { groupOf, rangeStart, rollUp, summarize as fromDays } from './usageSummary'
+import { dayOf } from './callRecord'
 import type { UsageCall } from '../shared/api'
 
 const NOW = new Date(2026, 11, 9, 15, 0).getTime()
 const H = 3_600_000
 const call = (over: Partial<UsageCall>): UsageCall => ({ at: NOW - H, who: 'chatgpt', tag: 'chat', input: 1000, cached: 0, output: 100, ...over })
+/** As the record hands them over: the range's days, each rolled up, oldest first. */
+const summarize = (entries: UsageCall[], days: number, now: number, focus?: Parameters<typeof fromDays>[3]) => {
+  const byDay = new Map<string, UsageCall[]>()
+  for (const e of entries) if (e.at >= rangeStart(days, now)) byDay.set(dayOf(e.at), [...(byDay.get(dayOf(e.at)) ?? []), e])
+  return fromDays([...byDay].sort(([a], [b]) => a.localeCompare(b)).map(([day, list]) => ({ day, r: rollUp(list) })), days, now, focus)
+}
 
 describe('usage summary', () => {
   it('groups each plan by what its calls were for, biggest first, per day', () => {
@@ -12,7 +19,7 @@ describe('usage summary', () => {
       [
         call({ tag: 'study', input: 5000 }),
         call({ tag: 'chat' }),
-        call({ tag: 'check', at: NOW - 30 * H }),
+        call({ tag: 'check', at: NOW - 30 * H, input: 900 }),
         call({ who: 'claude', tag: 'claude-code:build', calls: 40, input: 900_000, cached: 880_000, costUsd: 3 }),
         call({ tag: 'chat', at: NOW - 9 * 24 * H })
       ],
@@ -20,10 +27,10 @@ describe('usage summary', () => {
       NOW
     )
     const gpt = s.plans[0]!
-    expect(gpt.groups.map((g) => [g.label, g.tokens])).toEqual([['Studies', 5100], ['Chats', 1100], ['Overseer checks', 1100]])
+    expect(gpt.groups.map((g) => [g.label, g.tokens])).toEqual([['Studies', 5100], ['Chats', 1100], ['Overseer checks', 1000]])
     expect(gpt.steps).toHaveLength(7)
     expect(gpt.steps.at(-1)!.tokens).toBe(6200)
-    expect(gpt.steps.at(-2)!.tokens).toBe(1100)
+    expect(gpt.steps.at(-2)!.tokens).toBe(1000)
     const claude = s.plans[1]!
     expect(claude).toMatchObject({ tokens: 900_100, cached: 880_000, calls: 40, costUsd: 3 })
     expect(claude.groups[0]!.label).toBe('Build steps')
@@ -46,6 +53,16 @@ describe('usage summary', () => {
     expect(row('decide')).toMatchObject({ used: 0, idle: true })
     expect(row('decide').saving).toBeGreaterThan(0)
     expect(row('python').idle).toBeUndefined()
+  })
+
+  it('shows one day by the hour, and a rollup survives a trip through JSON', () => {
+    const s = summarize([call({ at: NOW - 2 * H, input: 400 }), call({ at: NOW - 20 * H, input: 9000 })], 1, NOW)
+    expect(s.plans[0]!.steps).toHaveLength(24)
+    expect(s.plans[0]!.steps[13]!.tokens).toBe(500)
+    // yesterday is not today
+    expect(s.plans[0]!.tokens).toBe(500)
+    const r = rollUp([call({ reply: 'a', parts: { base: 100 }, tools: { python: 50 }, used: ['python.run'] })])
+    expect(JSON.parse(JSON.stringify(r))).toEqual(r)
   })
 
   it('names every kind of call', () => {

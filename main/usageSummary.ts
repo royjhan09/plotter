@@ -1,13 +1,12 @@
 import type { PlanWho, UsageCall, UsageGroup, UsagePart, UsagePlan, UsageSummary } from '../shared/api'
+import { dayOf } from './callRecord'
 
 /**
  * Where the plans' tokens went, from the usage record (Settings › Usage): each plan's total, what its calls were for,
  * per day, and for one group what its calls carried, how often a reply used each part and what opening it only when
- * needed would change. Plain sums: no model is asked.
+ * needed would change. Plain sums over each day's rollup (rollUp: a few kB a day, whatever the day held), so a month
+ * costs the same to show as a quiet week; no model is asked.
  */
-
-const HOUR = 3_600_000
-const DAY = 24 * HOUR
 
 /** What a call was for, as the page groups it. */
 export function groupOf(who: PlanWho, tag: string): { key: string; label: string } {
@@ -61,68 +60,165 @@ const CHARS_PER_TOKEN = 4
 
 const tokensOf = (e: UsageCall): number => e.input + e.output
 const callsOf = (e: UsageCall): number => e.calls ?? 1
+const sum = (r?: Record<string, number>): number => Object.values(r ?? {}).reduce((n, v) => n + v, 0)
+const TEXT_PARTS = new Set(['canvas', 'decide', 'lab', 'guests'])
 
-export function summarize(entries: UsageCall[], days: number, now: number, focus?: { who: PlanWho; group: string }): UsageSummary {
-  const from = now - days * DAY
-  const inRange = entries.filter((e) => e.at >= from && e.at <= now)
+/** One part's sums for a day: what it carried and in how many replies, and how many of those used it. */
+interface PartRoll {
+  /** Characters, summed over the rounds that carried it (n of them). */
+  chars: number
+  n: number
+  /** Characters times calls (a Claude Code turn's brief rides on each of its calls). */
+  size: number
+  replies: number
+  used: number
+  /** It brings tools, so its use shows. */
+  tool?: 1
+}
+/** A day's sums for one kind of call (who|tag). */
+interface KeyRoll {
+  tokens: number
+  cached: number
+  calls: number
+  costUsd: number
+  replies: number
+  /** Rounds that say what they carried, and their input per call summed (an average round). */
+  rounds: number
+  roundSum: number
+  /** First rounds' characters and input tokens (the characters-to-tokens rate). */
+  rateChars: number
+  rateTokens: number
+  parts: Record<string, PartRoll>
+}
+/** A day of the usage record, summed: per hour per plan, and per kind of call. */
+export interface UsageDay {
+  hours: Partial<Record<PlanWho, { tokens: number[]; calls: number[] }>>
+  keys: Record<string, KeyRoll>
+}
+/** Bumped when UsageDay changes shape: the kept days are summed again. */
+export const USAGE_DAY_VERSION = 1
+
+export function rollUp(entries: UsageCall[]): UsageDay {
+  const day: UsageDay = { hours: {}, keys: {} }
+  const byKey = new Map<string, UsageCall[]>()
+  for (const e of entries) {
+    const h = (day.hours[e.who] ??= { tokens: Array<number>(24).fill(0), calls: Array<number>(24).fill(0) })
+    const at = new Date(e.at).getHours()
+    h.tokens[at]! += tokensOf(e)
+    h.calls[at]! += callsOf(e)
+    const k = `${e.who}|${e.tag}`
+    byKey.set(k, [...(byKey.get(k) ?? []), e])
+  }
+  for (const [k, list] of byKey) {
+    const byReply = new Map<string, UsageCall[]>()
+    for (const e of list) {
+      const r = e.reply ?? `${e.at}`
+      byReply.set(r, [...(byReply.get(r) ?? []), e])
+    }
+    const rounds = list.filter((e) => callsOf(e) > 0 && (e.parts || e.tools))
+    const roll: KeyRoll = { tokens: 0, cached: 0, calls: 0, costUsd: 0, replies: byReply.size, rounds: rounds.length, roundSum: 0, rateChars: 0, rateTokens: 0, parts: {} }
+    for (const e of list) {
+      roll.tokens += tokensOf(e)
+      roll.cached += e.cached
+      roll.calls += callsOf(e)
+      roll.costUsd += e.costUsd ?? 0
+    }
+    for (const e of rounds) roll.roundSum += e.input / callsOf(e)
+    // characters per token from first rounds (only what Plotter sent); Claude Code's turns carry its own on top
+    for (const rl of byReply.values()) {
+      const first = rl.filter((e) => callsOf(e) > 0 && e.parts).sort((a, b) => a.at - b.at)[0]
+      if (!first || first.who !== 'chatgpt' || !first.input) continue
+      roll.rateChars += sum(first.parts) + sum(first.tools)
+      roll.rateTokens += first.input
+    }
+    const names = new Set<string>()
+    for (const e of rounds) for (const n of [...Object.keys(e.parts ?? {}), ...Object.keys(e.tools ?? {})]) names.add(n)
+    for (const name of names) {
+      const p: PartRoll = { chars: 0, n: 0, size: 0, replies: 0, used: 0 }
+      const replies = new Set<string>()
+      for (const e of rounds) {
+        const c = (e.parts?.[name] ?? 0) + (e.tools?.[name] ?? 0)
+        if (!c) continue
+        p.chars += c
+        p.n += 1
+        p.size += c * callsOf(e)
+        if (e.tools?.[name]) p.tool = 1
+        replies.add(e.reply ?? `${e.at}`)
+      }
+      p.replies = replies.size
+      p.used = [...replies].filter((r) => (byReply.get(r) ?? []).some((e) => (e.used ?? []).some((u) => u.startsWith(`${name}.`)))).length
+      roll.parts[name] = p
+    }
+    day.keys[k] = roll
+  }
+  return day
+}
+
+/** The days a range covers: today and the days before it, whole local days. */
+export function rangeStart(days: number, now: number): number {
+  const d = new Date(now)
+  d.setHours(0, 0, 0, 0)
+  d.setDate(d.getDate() - (days - 1))
+  return d.getTime()
+}
+
+const whoOf = (key: string): PlanWho => key.slice(0, key.indexOf('|')) as PlanWho
+const tagOf = (key: string): string => key.slice(key.indexOf('|') + 1)
+
+/** The page's sums from the range's days (oldest first, today last); one day shows by the hour. */
+export function summarize(rolls: { day: string; r: UsageDay }[], days: number, now: number, focus?: { who: PlanWho; group: string }): UsageSummary {
   const plans: UsagePlan[] = (['chatgpt', 'claude'] as const).map((who) => {
-    const mine = inRange.filter((e) => e.who === who)
     const groups = new Map<string, UsageGroup>()
-    for (const e of mine) {
-      const g = groupOf(who, e.tag)
-      const had = groups.get(g.key) ?? { ...g, tokens: 0, calls: 0 }
-      had.tokens += tokensOf(e)
-      had.calls += callsOf(e)
-      if (e.costUsd) had.costUsd = (had.costUsd ?? 0) + e.costUsd
-      groups.set(g.key, had)
-    }
-    const cost = mine.reduce((n, e) => n + (e.costUsd ?? 0), 0)
-    return {
-      who,
-      tokens: mine.reduce((n, e) => n + tokensOf(e), 0),
-      cached: mine.reduce((n, e) => n + e.cached, 0),
-      calls: mine.reduce((n, e) => n + callsOf(e), 0),
-      ...(cost ? { costUsd: cost } : {}),
-      groups: [...groups.values()].sort((a, b) => b.tokens - a.tokens),
-      steps: steps(mine, days, now)
-    }
+    let tokens = 0
+    let cached = 0
+    let calls = 0
+    let cost = 0
+    for (const { r } of rolls)
+      for (const [k, kr] of Object.entries(r.keys)) {
+        if (whoOf(k) !== who) continue
+        const g = groupOf(who, tagOf(k))
+        const had = groups.get(g.key) ?? { ...g, tokens: 0, calls: 0 }
+        had.tokens += kr.tokens
+        had.calls += kr.calls
+        if (kr.costUsd) had.costUsd = (had.costUsd ?? 0) + kr.costUsd
+        groups.set(g.key, had)
+        tokens += kr.tokens
+        cached += kr.cached
+        calls += kr.calls
+        cost += kr.costUsd
+      }
+    return { who, tokens, cached, calls, ...(cost ? { costUsd: cost } : {}), groups: [...groups.values()].sort((a, b) => b.tokens - a.tokens), steps: steps(rolls, who, days, now) }
   })
-  const pick = focus ?? defaultFocus(plans, inRange)
-  return { days, plans, ...(pick ? { focus: { ...pick, ...parts(inRange.filter((e) => e.who === pick.who && groupOf(pick.who, e.tag).key === pick.group)), label: plans.find((p) => p.who === pick.who)?.groups.find((g) => g.key === pick.group)?.label ?? pick.group } } : {}) }
+  const pick = focus ?? defaultFocus(plans, rolls)
+  if (!pick) return { days, plans }
+  const label = plans.find((p) => p.who === pick.who)?.groups.find((g) => g.key === pick.group)?.label ?? pick.group
+  const mine = rolls.flatMap(({ r }) => Object.entries(r.keys).filter(([k]) => whoOf(k) === pick.who && groupOf(pick.who, tagOf(k)).key === pick.group).map(([, kr]) => kr))
+  return { days, plans, focus: { ...pick, label, ...parts(mine) } }
 }
 
 /** The group to look into first: the biggest whose calls say what they carried (ChatGPT's first: its parts show use). */
-function defaultFocus(plans: UsagePlan[], entries: UsageCall[]): { who: PlanWho; group: string } | undefined {
-  for (const p of plans) for (const g of p.groups) if (entries.some((e) => e.who === p.who && (e.parts || e.tools) && groupOf(p.who, e.tag).key === g.key)) return { who: p.who, group: g.key }
+function defaultFocus(plans: UsagePlan[], rolls: { r: UsageDay }[]): { who: PlanWho; group: string } | undefined {
+  for (const p of plans)
+    for (const g of p.groups) if (rolls.some(({ r }) => Object.entries(r.keys).some(([k, kr]) => kr.rounds > 0 && whoOf(k) === p.who && groupOf(p.who, tagOf(k)).key === g.key))) return { who: p.who, group: g.key }
   return undefined
 }
 
 /** Per hour for one day, else per day, oldest first. */
-function steps(mine: UsageCall[], days: number, now: number): UsagePlan['steps'] {
-  const hourly = days <= 1
-  const n = hourly ? 24 : days
-  const size = hourly ? HOUR : DAY
-  const start = (t: number): number => {
-    const d = new Date(t)
-    if (hourly) d.setMinutes(0, 0, 0)
-    else d.setHours(0, 0, 0, 0)
-    return d.getTime()
+function steps(rolls: { day: string; r: UsageDay }[], who: PlanWho, days: number, now: number): UsagePlan['steps'] {
+  if (days <= 1) {
+    const h = rolls.at(-1)?.r.hours[who]
+    return Array.from({ length: 24 }, (_, i) => ({ label: `${i}`, tokens: h?.tokens[i] ?? 0, calls: h?.calls[i] ?? 0 }))
   }
-  const last = start(now)
-  const out = Array.from({ length: n }, (_, i) => {
-    const at = hourly ? last - (n - 1 - i) * size : start(last - (n - 1 - i) * size + HOUR * 12)
-    const d = new Date(at)
-    return { at, label: hourly ? `${d.getHours()}` : d.toLocaleDateString([], { weekday: 'short', day: 'numeric' }), tokens: 0, calls: 0 }
+  const by = new Map(rolls.map(({ day, r }) => [day, r.hours[who]]))
+  const first = rangeStart(days, now)
+  return Array.from({ length: days }, (_, i) => {
+    const d = new Date(first)
+    d.setDate(d.getDate() + i)
+    const h = by.get(dayOf(d.getTime()))
+    return { label: d.toLocaleDateString([], { weekday: 'short', day: 'numeric' }), tokens: sum0(h?.tokens), calls: sum0(h?.calls) }
   })
-  for (const e of mine) {
-    const at = start(e.at)
-    const s = out.find((x) => x.at === at)
-    if (!s) continue
-    s.tokens += tokensOf(e)
-    s.calls += callsOf(e)
-  }
-  return out.map(({ label, tokens, calls }) => ({ label, tokens, calls }))
 }
+const sum0 = (a?: number[]): number => (a ?? []).reduce((n, v) => n + v, 0)
 
 /**
  * What a group's calls carried, part by part. A part's tokens are its characters at the rate this record measures
@@ -132,47 +228,30 @@ function steps(mine: UsageCall[], days: number, now: number): UsagePlan['steps']
  * (replies not using it) × (its tokens per reply) > (replies using it) × (a round); a part never used in n replies is
  * idle when even the use rate n could still hide (at most 3 in n, with 95% confidence) would not make keeping it pay.
  */
-function parts(mine: UsageCall[]): { replies: number; calls: number; parts: UsagePart[] } {
-  const calls = mine.filter((e) => callsOf(e) > 0 && (e.parts || e.tools))
-  const byReply = new Map<string, UsageCall[]>()
-  for (const e of mine) {
-    const key = e.reply ?? `${e.at}`
-    byReply.set(key, [...(byReply.get(key) ?? []), e])
-  }
-  // characters per token, from first rounds (only what Plotter sent); Claude Code's turns carry its own on top
-  let chars = 0
-  let tokens = 0
-  for (const list of byReply.values()) {
-    const first = list.filter((e) => callsOf(e) > 0 && e.parts).sort((a, b) => a.at - b.at)[0]
-    if (!first || first.who !== 'chatgpt' || !first.input) continue
-    chars += sum(first.parts) + sum(first.tools)
-    tokens += first.input
-  }
-  const rate = tokens && chars ? chars / tokens : CHARS_PER_TOKEN
-  const round = calls.length ? calls.reduce((n, e) => n + e.input / callsOf(e), 0) / calls.length : 0
-  const names = new Set<string>()
-  for (const e of calls) for (const k of [...Object.keys(e.parts ?? {}), ...Object.keys(e.tools ?? {})]) names.add(k)
-  // a part whose use can be seen: one that brings tools, or one used by a block in the reply
-  const visible = (name: string): boolean => calls.some((e) => e.tools?.[name]) || TEXT_PARTS.has(name)
+function parts(mine: KeyRoll[]): { replies: number; calls: number; parts: UsagePart[] } {
+  const rateChars = mine.reduce((n, k) => n + k.rateChars, 0)
+  const rateTokens = mine.reduce((n, k) => n + k.rateTokens, 0)
+  const rate = rateChars && rateTokens ? rateChars / rateTokens : CHARS_PER_TOKEN
+  const rounds = mine.reduce((n, k) => n + k.rounds, 0)
+  const round = rounds ? mine.reduce((n, k) => n + k.roundSum, 0) / rounds : 0
+  const all = new Map<string, PartRoll>()
+  for (const k of mine)
+    for (const [name, p] of Object.entries(k.parts)) {
+      const had = all.get(name) ?? { chars: 0, n: 0, size: 0, replies: 0, used: 0 }
+      all.set(name, { chars: had.chars + p.chars, n: had.n + p.n, size: had.size + p.size, replies: had.replies + p.replies, used: had.used + p.used, ...(had.tool || p.tool ? { tool: 1 as const } : {}) })
+    }
   const rows: UsagePart[] = []
-  for (const name of names) {
-    const carrying = calls.filter((e) => (e.parts?.[name] ?? 0) + (e.tools?.[name] ?? 0) > 0)
-    // carried on every call of a reply or turn (a Claude Code turn's brief rides on each of its calls)
-    const size = carrying.reduce((n, e) => n + ((e.parts?.[name] ?? 0) + (e.tools?.[name] ?? 0)) * callsOf(e), 0)
-    const replies = new Set(carrying.map((e) => e.reply ?? `${e.at}`))
-    const row: UsagePart = { name, label: labelOf(name), chars: Math.round(carrying.reduce((n, e) => n + (e.parts?.[name] ?? 0) + (e.tools?.[name] ?? 0), 0) / Math.max(1, carrying.length)), tokens: Math.round(size / rate), replies: replies.size }
-    if (!ALWAYS.has(name) && visible(name)) {
-      const usedIn = [...replies].filter((r) => (byReply.get(r) ?? []).some((e) => (e.used ?? []).some((u) => u.startsWith(`${name}.`))))
-      const perReply = row.tokens / Math.max(1, replies.size)
-      row.used = usedIn.length
-      row.saving = Math.round((replies.size - usedIn.length) * perReply - usedIn.length * round)
+  for (const [name, p] of all) {
+    const row: UsagePart = { name, label: labelOf(name), chars: Math.round(p.chars / Math.max(1, p.n)), tokens: Math.round(p.size / rate), replies: p.replies }
+    // a part whose use can be seen: one that brings tools, or one used by a block in the reply
+    if (!ALWAYS.has(name) && (p.tool || TEXT_PARTS.has(name))) {
+      const perReply = row.tokens / Math.max(1, p.replies)
+      row.used = p.used
+      row.saving = Math.round((p.replies - p.used) * perReply - p.used * round)
       // the most it could be used and still go unseen in these replies (rule of three) would not make keeping it pay
-      if (!usedIn.length && round > 0 && (3 / replies.size) * round < perReply) row.idle = true
+      if (!p.used && round > 0 && (3 / p.replies) * round < perReply) row.idle = true
     }
     rows.push(row)
   }
-  return { replies: byReply.size, calls: mine.reduce((n, e) => n + callsOf(e), 0), parts: rows.sort((a, b) => b.tokens - a.tokens) }
+  return { replies: mine.reduce((n, k) => n + k.replies, 0), calls: mine.reduce((n, k) => n + k.calls, 0), parts: rows.sort((a, b) => b.tokens - a.tokens) }
 }
-
-const TEXT_PARTS = new Set(['canvas', 'decide', 'lab', 'guests'])
-const sum = (r?: Record<string, number>): number => Object.values(r ?? {}).reduce((n, v) => n + v, 0)
