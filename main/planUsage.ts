@@ -3,22 +3,22 @@ import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeAtomic } from './files'
 import { getChat, listChats } from './store'
+import { usageRecord } from './usageRecord'
 import type { PlanUsage, PlanWho, PlanWindow } from '../shared/api'
 
 /**
  * How much of the user's plans is used, as far as Plotter can know it.
  * - Claude: Claude Code reports each limit window (used, resets at) with every run (stream-json `rate_limit_event`).
  * - ChatGPT: plan sharing reports no usage (developers.openai.com/siwc), only an error when the limit is hit; so
- *   Plotter keeps when that happened and what it sent itself in the last 5 hours and 7 days.
+ *   Plotter keeps when that happened, and counts what it sent itself in the last 5 hours and 7 days from its usage
+ *   record (usageRecord.ts).
  * Kept in one small file both copies of Plotter (the desktop app and the dev view) share.
  */
 
 const HOUR = 3_600_000
 const WEEK = 7 * 24 * HOUR
-/** A call Plotter made on the ChatGPT plan: when, and its tokens (input with output). */
-type Call = [at: number, tokens: number]
 interface Stored {
-  chatgpt: { limitAt?: number; calls: Call[] }
+  chatgpt: { limitAt?: number }
   claude: PlanUsage['claude']
 }
 
@@ -28,7 +28,7 @@ export const setPlanEmitter = (fn: (u: PlanUsage) => void): void => {
 }
 
 const file = (): string => join(app.getPath('userData'), 'plan-usage.json')
-let state: Stored = { chatgpt: { calls: [] }, claude: { windows: {} } }
+let state: Stored = { chatgpt: {}, claude: { windows: {} } }
 let stamp = ''
 
 /** The file as the other copy may have left it (read again only when its time or size changed). */
@@ -37,9 +37,16 @@ function load(): Stored {
     const st = statSync(file())
     const now = `${st.mtimeMs}:${st.size}`
     if (now !== stamp) {
-      const read = JSON.parse(readFileSync(file(), 'utf8')) as Partial<Stored>
-      state = { chatgpt: { calls: [], ...read.chatgpt }, claude: { windows: {}, ...read.claude } }
+      const read = JSON.parse(readFileSync(file(), 'utf8')) as Partial<Stored> & { chatgpt?: { calls?: [number, number][] } }
+      const { calls, ...chatgpt } = read.chatgpt ?? {}
+      state = { chatgpt, claude: { windows: {}, ...read.claude } }
       stamp = now
+      // the week the file counted itself (a minute to an entry) moves into the usage record, once
+      if (calls) {
+        for (const [at, tokens] of calls) usageRecord.add({ at, who: 'chatgpt', tag: 'earlier', input: tokens, cached: 0, output: 0 })
+        usageRecord.flush()
+        save(state)
+      }
     }
   } catch {
     // none yet: the week so far comes from the replies saved in chats, once
@@ -48,20 +55,19 @@ function load(): Stored {
   return state
 }
 
-/** The ChatGPT replies saved in this week's chats (Claude Code's carry a cost estimate), a minute to an entry. */
+/** The ChatGPT replies saved in this week's chats (Claude Code's carry a cost estimate) go into the usage record, once. */
 function seedFromChats(): void {
   stamp = 'seeded'
   const since = Date.now() - WEEK
-  const byMinute = new Map<number, number>()
+  if (usageRecord.since(since).some((e) => e.who === 'chatgpt')) return
   for (const c of listChats()) {
     if (c.updatedAt < since) continue
     for (const m of getChat(c.id)?.messages ?? []) {
       if (m.role !== 'assistant' || !m.usage || m.usage.costUsd !== undefined || m.at < since) continue
-      const minute = Math.floor(m.at / 60_000) * 60_000
-      byMinute.set(minute, (byMinute.get(minute) ?? 0) + m.usage.input + m.usage.output)
+      usageRecord.add({ at: m.at, who: 'chatgpt', tag: 'earlier', chat: c.id, calls: m.usage.calls, input: m.usage.input, cached: m.usage.cached, output: m.usage.output })
     }
   }
-  state = { ...state, chatgpt: { ...state.chatgpt, calls: [...byMinute].sort(([a], [b]) => a - b) } }
+  usageRecord.flush()
 }
 
 function save(next: Stored): void {
@@ -81,9 +87,10 @@ export function planUsage(): PlanUsage {
   const now = Date.now()
   let spent5h = 0
   let spentWeek = 0
-  for (const [at, tokens] of s.chatgpt.calls) {
-    if (at > now - WEEK) spentWeek += tokens
-    if (at > now - 5 * HOUR) spent5h += tokens
+  for (const e of usageRecord.since(now - WEEK)) {
+    if (e.who !== 'chatgpt') continue
+    spentWeek += e.input + e.output
+    if (e.at > now - 5 * HOUR) spent5h += e.input + e.output
   }
   return { chatgpt: { ...(s.chatgpt.limitAt ? { limitAt: s.chatgpt.limitAt } : {}), spent5h, spentWeek }, claude: s.claude }
 }
@@ -104,16 +111,11 @@ function tell(who: PlanWho): void {
   note.show()
 }
 
-/** A call on the ChatGPT plan went through: its tokens count, and the limit is not hit (any more). */
-export function chatgptSpent(tokens: number): void {
+/** A call on the ChatGPT plan went through (its tokens are in the usage record): the limit is not hit (any more). */
+export function chatgptSpent(): void {
   const s = load()
-  const now = Date.now()
-  const calls = s.chatgpt.calls.filter(([at]) => at > now - WEEK)
-  // calls within a minute share one entry, so a week stays a few kB
-  const last = calls.at(-1)
-  if (last && now - last[0] < 60_000) calls[calls.length - 1] = [last[0], last[1] + tokens]
-  else calls.push([now, tokens])
-  save({ ...s, chatgpt: { calls } })
+  if (s.chatgpt.limitAt) save({ ...s, chatgpt: {} })
+  else emitter(planUsage())
 }
 
 /** The ChatGPT plan refused a call for its usage limit. */

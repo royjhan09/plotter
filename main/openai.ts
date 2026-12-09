@@ -1,5 +1,6 @@
 import { accessToken } from './auth'
 import { chatgptLimit, chatgptSpent } from './planUsage'
+import { usageRecord } from './usageRecord'
 import { ROLE_TOOL_INFO, type HistoryItem, type Model, type RoleDraft, type RoleIdea, type ToolRun } from '../shared/api'
 import { wardrobeBrief } from '@private/shared/costumes'
 
@@ -214,6 +215,8 @@ interface RoundRequest {
   cacheKey?: string
   /** Ask for short summaries of the model's thinking as it goes (shown while a reply works; not sent back). */
   summary?: boolean
+  /** For the usage record: the reply and chat this call is part of, what it sent by part, and each tool's pack. */
+  measure?: Measure
 }
 
 /** Token use per call (dev: the browser-mode server keeps the last calls, to measure what features cost). */
@@ -234,6 +237,48 @@ export interface UsageEntry {
   calls?: string[]
 }
 export const usageLog: UsageEntry[] = []
+
+/** What a call is measured by in the usage record (filled in by runConversation and the reply that runs it). */
+export interface Measure {
+  reply?: string
+  chat?: string
+  /** Characters by part of the set-up (and history: the conversation). */
+  parts?: Record<string, number>
+  tools?: Record<string, number>
+  /** Tool name → the pack it came with (skills, follow, a capability's name). */
+  packOf?: Record<string, string>
+}
+
+/** Characters of the tool specs a call offered, by pack. */
+export function toolSizes(tools: unknown[], packOf: Record<string, string>): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const t of tools as { type?: string; name?: string }[]) {
+    const pack = t.type === 'web_search' ? 'web' : (packOf[t.name ?? ''] ?? 'other')
+    out[pack] = (out[pack] ?? 0) + JSON.stringify(t).length
+  }
+  return out
+}
+
+/** What a call's output used: pack.tool (with the name of what an open_ tool opened), web.search for a search. */
+export function usedIn(output: unknown[], packOf: Record<string, string>): string[] {
+  const out: string[] = []
+  for (const o of output as { type?: string; name?: string; arguments?: string }[]) {
+    if (o.type === 'web_search_call') out.push('web.search')
+    if (o.type !== 'function_call' || !o.name) continue
+    let what = ''
+    if (o.name.startsWith('open_')) {
+      try {
+        const a = JSON.parse(o.arguments || '{}') as Record<string, unknown>
+        const n = a['name'] ?? a['id'] ?? a['capability']
+        if (typeof n === 'string') what = `:${n.slice(0, 40)}`
+      } catch {
+        // no name to add
+      }
+    }
+    out.push(`${packOf[o.name] ?? 'other'}.${o.name}${what}`)
+  }
+  return out
+}
 let usageSeq = 0
 /** The running number of the next call to be logged. */
 export const nextUsageSeq = (): number => usageSeq + 1
@@ -356,7 +401,22 @@ export async function streamRound(req: RoundRequest, handlers: StreamHandlers, s
             tools: req.tools.length
           })
           if (usageLog.length > 500) usageLog.splice(0, usageLog.length - 500)
-          chatgptSpent((u.input_tokens ?? 0) + (u.output_tokens ?? 0))
+          const m = req.measure
+          usageRecord.add({
+            at: Date.now(),
+            who: 'chatgpt',
+            tag: req.tag ?? 'other',
+            ...(m?.reply ? { reply: m.reply } : {}),
+            ...(m?.chat ? { chat: m.chat } : {}),
+            input: u.input_tokens ?? 0,
+            cached: u.input_tokens_details?.cached_tokens ?? 0,
+            output: u.output_tokens ?? 0,
+            ms: Date.now() - started,
+            parts: { ...m?.parts, ...(m?.parts ? {} : { instructions: req.instructions.length }) },
+            tools: m?.tools ?? toolSizes(req.tools, {}),
+            used: usedIn(ev.response?.output ?? [], m?.packOf ?? {})
+          })
+          chatgptSpent()
         }
         break
       }
@@ -420,7 +480,7 @@ export const SEEN_BEFORE = 'Pictures an earlier tool step returned: you saw them
  * results to the input and stream again → … until it answers without calling a tool (after MAX_TOOL_ROUNDS, one more round answers with tools off).
  */
 export async function runConversation(
-  opts: { model: string; effort: string; instructions: string; history: HistoryItem[]; webSearch: boolean; tools: LocalTool[]; verbosity?: 'low' | 'medium' | 'high'; tag?: string; cacheKey?: string; context?: string; contextPictures?: string[] },
+  opts: { model: string; effort: string; instructions: string; history: HistoryItem[]; webSearch: boolean; tools: LocalTool[]; verbosity?: 'low' | 'medium' | 'high'; tag?: string; cacheKey?: string; context?: string; contextPictures?: string[]; measure?: Measure },
   handlers: ConversationHandlers,
   signal: AbortSignal
 ): Promise<void> {
@@ -437,9 +497,12 @@ export async function runConversation(
     ...opts.tools.map((t) => ({ type: 'function', name: t.name, description: t.description, parameters: t.parameters, strict: false }))
   ]
   let runSeq = 0
+  // each tool's pack for the usage record (a capability's tools take the capability's name when it opens them)
+  const packOf: Record<string, string> = { ...opts.measure?.packOf }
+  for (const t of opts.tools) if ((t as { pack?: string }).pack) packOf[t.name] = (t as { pack?: string }).pack!
   // where the newest round's tool pictures sit in the input (older ones are swapped for SEEN_BEFORE)
   const pictureAt: number[] = []
-  const request = (last?: boolean): RoundRequest => ({ model: opts.model, effort: opts.effort, instructions: opts.instructions, input, tools, ...(last ? { toolChoice: 'none' as const } : {}), verbosity: opts.verbosity ?? 'medium', ...(opts.tag ? { tag: opts.tag } : {}), ...(opts.cacheKey ? { cacheKey: opts.cacheKey } : {}), ...(handlers.onThought ? { summary: true } : {}) })
+  const request = (last?: boolean): RoundRequest => ({ model: opts.model, effort: opts.effort, instructions: opts.instructions, input, tools, ...(last ? { toolChoice: 'none' as const } : {}), verbosity: opts.verbosity ?? 'medium', ...(opts.tag ? { tag: opts.tag } : {}), ...(opts.cacheKey ? { cacheKey: opts.cacheKey } : {}), ...(handlers.onThought ? { summary: true } : {}), ...(opts.measure ? { measure: { ...opts.measure, tools: toolSizes(tools, packOf), packOf } } : {}) })
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     // near the end of its tool steps, the model is told, so it saves what must be kept (a study played for three
     // replies never reached study_save: each ended at the cap with its tools off)
@@ -491,6 +554,8 @@ export async function runConversation(
           for (const t of r.addTools ?? []) {
             if (byName.has(t.name)) continue
             byName.set(t.name, t)
+            const opened = typeof args['name'] === 'string' ? args['name'] : c.name
+            packOf[t.name] = (t as { pack?: string }).pack ?? opened
             tools.push({ type: 'function', name: t.name, description: t.description, parameters: t.parameters, strict: false })
           }
           if (r.run) handlers.onToolRun({ id: `t${Date.now().toString(36)}${runSeq++}`, ...r.run })

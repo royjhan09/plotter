@@ -2632,6 +2632,34 @@ export interface PlanWindow {
   /** allowed, allowed_warning or rejected */
   status?: string
 }
+/**
+ * One entry of the usage record (main/usageRecord.ts): a ChatGPT model call, or a Claude Code turn (its calls
+ * summed). Sizes are characters of what was sent, by part, so what each part costs and how often it was used can be
+ * read without asking a model.
+ */
+export interface UsageCall {
+  at: number
+  who: 'chatgpt' | 'claude'
+  /** What it was for: chat, role:<name>, guest:workflow, a check's role, claude-code:build… */
+  tag: string
+  /** The reply it was a round of (its rounds share it), or the Claude Code turn's message. */
+  reply?: string
+  chat?: string
+  /** Claude Code: model calls in the turn. */
+  calls?: number
+  input: number
+  cached: number
+  output: number
+  ms?: number
+  /** Claude Code's estimate at API prices. */
+  costUsd?: number
+  /** Characters sent by part: the set-up's parts, history (the conversation), ask (a turn's own message). */
+  parts?: Record<string, number>
+  /** Characters of tool specs offered, by pack (web: the service's web search, whose preamble the service adds). */
+  tools?: Record<string, number>
+  /** What the call used: pack.tool, with what it opened (skills.open_skill:design-ui); web.search. */
+  used?: string[]
+}
 export interface PlanUsage {
   /** Plan sharing reports no usage: only when the limit was hit (cleared by the next call that goes through), and
    *  the tokens Plotter itself sent in the last 5 hours and 7 days. */

@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('./auth', () => ({ accessToken: async () => 'token' }))
 vi.mock('./planUsage', () => ({ chatgptLimit: vi.fn(), chatgptSpent: vi.fn() }))
+const recorded = vi.hoisted(() => [] as Record<string, unknown>[])
+vi.mock('./usageRecord', () => ({ usageRecord: { add: (e: Record<string, unknown>) => recorded.push(e) } }))
 vi.mock('@private/shared/costumes', () => ({ wardrobeBrief: () => '' }))
 
 const { oneJson, runConversation, SEEN_BEFORE } = await import('./openai')
@@ -50,6 +52,25 @@ describe('web search opened mid-reply', () => {
       new AbortController().signal
     )
     expect(bodies.map((b) => b.tools.filter((t) => t.type === 'web_search').length)).toEqual([0, 1])
+  })
+})
+
+describe('the usage record', () => {
+  it('keeps each round with what it sent by part, its tools by pack and what it used', async () => {
+    recorded.length = 0
+    const opener = { type: 'function_call', name: 'open_capability', arguments: '{"name":"browser"}', call_id: 'o' }
+    const answers = [sse([opener]), sse([{ type: 'function_call', name: 'browser_open', arguments: '{}', call_id: 'b' }]), sse([{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Read it' }] }])]
+    vi.stubGlobal('fetch', async () => answers.shift()!)
+    const browse = { name: 'browser_open', description: 'Open a page', parameters: {}, label: () => 'Opening', run: async () => ({ output: 'page' }) }
+    const cap = { name: 'open_capability', description: 'Open one', parameters: {}, pack: 'capabilities', label: () => 'Opening', run: async () => ({ output: 'ok', addTools: [browse] }) }
+    await runConversation(
+      { model: 'm', effort: 'low', instructions: 'i', history: [{ role: 'user', text: 'read it' }], webSearch: false, tools: [cap], tag: 'chat', measure: { reply: 'r1', chat: 'c1', parts: { base: 100, history: 7 } } },
+      { onDelta: () => undefined, onActivity: () => undefined, onSource: () => undefined, onToolRun: () => undefined },
+      new AbortController().signal
+    )
+    expect(recorded.map((e) => e['used'])).toEqual([['capabilities.open_capability:browser'], ['browser.browser_open'], []])
+    expect(recorded.map((e) => Object.keys(e['tools'] as object))).toEqual([['capabilities'], ['capabilities', 'browser'], ['capabilities', 'browser']])
+    expect(recorded[0]).toMatchObject({ who: 'chatgpt', tag: 'chat', reply: 'r1', chat: 'c1', input: 1, output: 1, parts: { base: 100, history: 7 } })
   })
 })
 

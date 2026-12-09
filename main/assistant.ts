@@ -1071,6 +1071,14 @@ function treesFor(req: SendRequest, chat: Chat | undefined): string {
  */
 const CHANGING_PARTS = new Set(['trees', 'follow-now', 'follow-check', 'skills-open', 'plugins-open', 'project', 'side', 'team', 'build', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page', 'research', 'coder'])
 
+/** Characters by set-up part, and history: the conversation's text (what the usage record keeps). */
+function partSizes(parts: SetupPart[], history: SendRequest['history']): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const p of parts) out[p.name] = (out[p.name] ?? 0) + p.text.length
+  out['history'] = history.reduce((n, h) => n + h.text.length, 0)
+  return out
+}
+
 export async function reply(req: SendRequest, handlers: ConversationHandlers, signal: AbortSignal, lab?: LabReply): Promise<ReplyUsage | undefined> {
   const { parts, tools, webSearch, afterReply, role, team, chat, pictures } = await buildSetup(req, lab)
   const fixed = parts.filter((x) => !CHANGING_PARTS.has(x.name))
@@ -1094,7 +1102,9 @@ export async function reply(req: SendRequest, handlers: ConversationHandlers, si
       webSearch,
       tools: lab ? tools.map(dryRun) : tools,
       verbosity: req.research ? 'high' : 'medium',
-      tag: lab ? lab.tag : req.guest ? `guest:${req.guest.id}` : team ? `member:${role!.name}` : role ? `role:${role.name}` : 'chat'
+      tag: lab ? lab.tag : req.guest ? `guest:${req.guest.id}` : team ? `member:${role!.name}` : role ? `role:${role.name}` : 'chat',
+      // for the usage record: what this reply sent by part (and the conversation), so each part's cost and use can be read
+      measure: { reply: req.requestId, chat: req.chatId, parts: partSizes(parts, req.history) }
     },
     { ...handlers, onDelta: (t) => ((text += t), handlers.onDelta(t)) },
     signal

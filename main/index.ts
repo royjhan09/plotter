@@ -31,6 +31,7 @@ import { addUseWhen, forgetProjectInKits, createBrand, createKit, getBrand, getK
 import { alsoIn, groupOf, nextSpeaker, routeIn, suggestMembers } from './team'
 import { runRouteTests } from './routeTests'
 import { usageLog } from './openai'
+import { usageRecord } from './usageRecord'
 import { draftCombinedRole, draftRole, forgetModel, roleInterview, suggestRoleKit, suggestRoleTools, generateSuggestion, generateTitle, primaryModel, ReplyError } from './openai'
 import { buildSetup, reply } from './assistant'
 import { forgetProjectTodos, listTodos, removeTodo, saveTodo } from './todos'
@@ -921,6 +922,7 @@ if (!single) {
     if (!BROWSER_ONLY) createWindow()
   })
   app.on('before-quit', () => {
+    usageRecord.flush()
     stopAllClaude()
     closeAllTerminals()
     endAllPlays()

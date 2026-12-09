@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -24,9 +24,16 @@ const fresh = async (): Promise<typeof import('./planUsage')> => {
   vi.resetModules()
   return import('./planUsage')
 }
+const spend = async (p: typeof import('./planUsage'), tokens: number): Promise<void> => {
+  const { usageRecord } = await import('./usageRecord')
+  usageRecord.add({ at: Date.now(), who: 'chatgpt', tag: 'chat', input: tokens, cached: 0, output: 0 })
+  usageRecord.flush()
+  p.chatgptSpent()
+}
 
 beforeEach(() => {
   rmSync(join(dir, 'plan-usage.json'), { force: true })
+  rmSync(join(dir, 'usage'), { recursive: true, force: true })
   shown.length = 0
   chats.list = []
   chats.byId = {}
@@ -54,8 +61,8 @@ describe('plan usage', () => {
     p.chatgptLimit()
     expect(p.planUsage().chatgpt.limitAt).toBeTypeOf('number')
     expect(shown).toEqual(['ChatGPT plan limit reached'])
-    p.chatgptSpent(500)
-    p.chatgptSpent(300)
+    await spend(p, 500)
+    await spend(p, 300)
     expect(p.planUsage().chatgpt).toEqual({ spent5h: 800, spentWeek: 800 })
   })
 
@@ -73,9 +80,18 @@ describe('plan usage', () => {
     expect(shown).toEqual(['Claude plan limit reached'])
   })
 
+  it('moves the week the file counted itself into the usage record', async () => {
+    const now = Date.now()
+    writeFileSync(join(dir, 'plan-usage.json'), JSON.stringify({ chatgpt: { calls: [[now - 60_000, 700], [now - 6 * 3_600_000, 50]] }, claude: { windows: {} } }))
+    const p = await fresh()
+    expect(p.planUsage().chatgpt).toEqual({ spent5h: 700, spentWeek: 750 })
+    expect(JSON.parse(readFileSync(join(dir, 'plan-usage.json'), 'utf8')).chatgpt).toEqual({})
+    expect((await fresh()).planUsage().chatgpt.spentWeek).toBe(750)
+  })
+
   it('reads what the other copy of Plotter wrote', async () => {
     const a = await fresh()
-    a.chatgptSpent(100)
+    await spend(a, 100)
     const b = await fresh()
     expect(b.planUsage().chatgpt.spentWeek).toBe(100)
   })
