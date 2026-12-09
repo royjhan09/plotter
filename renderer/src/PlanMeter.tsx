@@ -172,9 +172,14 @@ export function PlanMeter({ who }: { who: PlanWho }): React.JSX.Element {
           )}
           <div className="plan-foot">
             {who === 'claude' && u?.claude.at ? <span className="plan-sub">As of {ago(u.claude.at)}</span> : <span />}
-            <button className="link" onClick={() => void api.plan.open(who)}>
-              Manage usage ↗
-            </button>
+            <span className="plan-links">
+              <button className="link" onClick={() => (setOpen(false), window.dispatchEvent(new Event('plotter-open-usage')))}>
+                See usage
+              </button>
+              <button className="link" onClick={() => void api.plan.open(who)}>
+                Manage ↗
+              </button>
+            </span>
           </div>
         </div>
       )}

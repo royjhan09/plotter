@@ -647,6 +647,7 @@ export function installDevBridge(): void {
     setTheme: (choice) => call('theme:set', choice),
     plan: {
       usage: () => call('plan:usage'),
+      summary: (days, focus) => call('plan:summary', days, focus),
       open: (who) => call('plan:open', who),
       onChanged: (listener) => {
         listeners.plan.add(listener)

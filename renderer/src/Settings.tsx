@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { LAB, Lab } from '@private/renderer/pages'
 import type { ChatMetaPatch, ChatSummary, ConnectorStatus, Features, ImageKeyStatus, LabIdea, MarketTool, PythonStatus, ToolApproval } from '../../shared/api'
 import type { Decision } from '../../shared/decisions'
@@ -13,6 +13,8 @@ import { PROOF_DEFAULTS, RULED_PROOFS, SIGN_OFF_LABEL, STRICT_LABEL, ruleFor, ty
 import { FEATURE_INFO, NavIcon, Toggle, useNav, type Tab } from './settingsRail'
 
 const api = window.plotter
+// read only when its tab opens: its charts are drawn here and nowhere else
+const UsageTab = lazy(() => import('./UsageTab').then((m) => ({ default: m.UsageTab })))
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
@@ -33,6 +35,8 @@ export interface SettingsProps {
   onDeleteChat: (chat: ChatSummary) => void
   /** Opens the Market (where image generation is set up). */
   onOpenMarket?: () => void
+  /** Opens a new chat (Usage's Look into this puts its question in the box). */
+  onNewChat?: () => void
 }
 
 /** Settings as its own page (as in ChatGPT): navigation on the left, the chosen section in the middle. */
@@ -75,6 +79,11 @@ export function Settings(props: SettingsProps): React.JSX.Element {
       <section className="settings-body">
         <div className="settings-content">
           {tab === 'account' && <AccountTab {...props} />}
+          {tab === 'usage' && (
+            <Suspense fallback={<div className="page-loading" />}>
+              <UsageTab onNewChat={props.onNewChat} />
+            </Suspense>
+          )}
           {tab === 'general' && <GeneralTab theme={props.theme} setTheme={props.setTheme} />}
           {tab === 'features' && <FeaturesTab />}
           {tab === 'checking' && <CheckingTab />}

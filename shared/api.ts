@@ -2602,6 +2602,8 @@ export interface PlotterApi {
   /** How much of each plan is used, as far as Plotter knows (planUsage in the main process); its usage page opens with open. */
   plan: {
     usage: () => Promise<PlanUsage>
+    /** Where the plans' tokens went over the last days (1, 7 or 28), and what one group's calls carried. */
+    summary: (days: number, focus?: { who: PlanWho; group: string }) => Promise<UsageSummary>
     open: (who: PlanWho) => Promise<void>
     onChanged: (listener: (u: PlanUsage) => void) => () => void
   }
@@ -2659,6 +2661,47 @@ export interface UsageCall {
   tools?: Record<string, number>
   /** What the call used: pack.tool, with what it opened (skills.open_skill:design-ui); web.search. */
   used?: string[]
+}
+/** What a plan's calls were for, summed (Settings › Usage). */
+export interface UsageGroup {
+  key: string
+  label: string
+  tokens: number
+  calls: number
+  costUsd?: number
+}
+/** One part a group's calls carried: its size, how often a reply used it, and what loading it when needed would change. */
+export interface UsagePart {
+  name: string
+  label: string
+  /** Characters per call that carried it (its text and its tools' specs). */
+  chars: number
+  /** Its tokens over the range, estimated from its characters. */
+  tokens: number
+  /** Replies (Claude Code: turns) that carried it. */
+  replies: number
+  /** Replies that used it, where use can be seen (a tool it brings, a block it asks for); absent: cannot be seen. */
+  used?: number
+  /** Tokens over the range it would save if opened only when a reply needs it (negative: keeping it costs less). */
+  saving?: number
+  /** Never used, and over enough replies that it is all but sure opening it when needed costs less. */
+  idle?: boolean
+}
+export interface UsagePlan {
+  who: PlanWho
+  tokens: number
+  cached: number
+  calls: number
+  costUsd?: number
+  groups: UsageGroup[]
+  /** Per day (per hour for one day), oldest first: label and totals. */
+  steps: { label: string; tokens: number; calls: number }[]
+}
+export interface UsageSummary {
+  days: number
+  plans: UsagePlan[]
+  /** The group looked into: its parts, biggest first. */
+  focus?: { who: PlanWho; group: string; label: string; replies: number; calls: number; parts: UsagePart[] }
 }
 export interface PlanUsage {
   /** Plan sharing reports no usage: only when the limit was hit (cleared by the next call that goes through), and

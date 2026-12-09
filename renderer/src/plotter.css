@@ -49,11 +49,28 @@
   --code-bg: #18181b;
   --stripe: rgba(0, 0, 0, 0.025);
   --overlay: rgba(0, 0, 0, 0.4);
+  /* charts: categories in a fixed order (checked for colour-blind separation), Other grey, a plan in neutrals */
+  --viz-1: #257de0;
+  --viz-2: #f47230;
+  --viz-3: #00b894;
+  --viz-4: #6a4ce2;
+  --viz-other: #b4b4bc;
+  --viz-plan: #3f3f46;
+  --viz-plan-2: #b4b4bc;
+  --viz-carried: #cfe0f7;
   color-scheme: light;
 }
 
 /* Dark: near-black neutrals, the same orange and green. */
 :root[data-theme='dark'] {
+  --viz-1: #338ced;
+  --viz-2: #e76624;
+  --viz-3: #00a888;
+  --viz-4: #9887ef;
+  --viz-other: #5c5c66;
+  --viz-plan: #d4d4d8;
+  --viz-plan-2: #5c5c66;
+  --viz-carried: #24384f;
   --cream: #2a2a2e;
   --paper: #1e1e21;
   --sand: #313136;
@@ -4951,6 +4968,11 @@ a.recipe-by:hover {
   padding: 8px 10px 2px;
   border-top: 1px solid var(--sand);
   font-size: var(--type-sm);
+}
+.plan-links {
+  display: flex;
+  gap: 12px;
+  white-space: nowrap;
 }
 .plan-foot .plan-sub {
   margin: 0;
@@ -21988,4 +22010,310 @@ input.proto-insp-label::placeholder {
 }
 .effect-way-seen a {
   color: inherit;
+}
+
+/* Settings › Usage: where the plans' tokens went (UsageTab.tsx) */
+.settings-content:has(> .usage) {
+  max-width: 1040px;
+}
+.usage-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.usage-head h3 {
+  flex: 1;
+}
+.usage-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.usage-two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.usage-two.flat {
+  gap: 24px;
+  margin: 0;
+}
+.usage-card {
+  border: 1px solid var(--sand);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  margin-bottom: 12px;
+  background: var(--surface);
+  min-width: 0;
+}
+.usage-two > .usage-card,
+.usage-tiles > .usage-card {
+  margin-bottom: 0;
+}
+.usage-label {
+  font-size: var(--role-label);
+  font-weight: var(--role-label-weight);
+  color: var(--muted);
+}
+.usage-big {
+  color: var(--ink);
+  font-size: var(--type-display);
+  font-weight: 500;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.usage-big-name {
+  font-size: var(--type-h3);
+  color: var(--muted);
+}
+.usage-sub {
+  font-size: var(--type-sm);
+  color: var(--muted);
+}
+.usage-split {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  margin: 8px 0 6px;
+}
+.usage-split i {
+  display: block;
+  min-width: 2px;
+  border-radius: 3px;
+}
+.usage-split .plan-a {
+  background: var(--viz-plan);
+}
+.usage-split .plan-b {
+  background: var(--viz-plan-2);
+}
+.usage-title {
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+  margin-bottom: 12px;
+}
+.usage-count {
+  font-size: var(--type-sm);
+  font-weight: 400;
+  color: var(--muted);
+  margin-left: 6px;
+}
+.usage-ring {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.usage-ring svg {
+  flex: none;
+}
+.usage-arc {
+  fill: none;
+  stroke-width: 18;
+  transition: stroke-width 0.15s;
+}
+.usage-arc.pick {
+  cursor: pointer;
+}
+.usage-arc.pick:hover,
+.usage-arc.on {
+  stroke-width: 24;
+}
+.usage-ring-total {
+  font-size: var(--type-h3);
+  font-weight: 500;
+  fill: var(--ink);
+}
+.viz-1 {
+  stroke: var(--viz-1);
+  background: var(--viz-1);
+}
+.viz-2 {
+  stroke: var(--viz-2);
+  background: var(--viz-2);
+}
+.viz-3 {
+  stroke: var(--viz-3);
+  background: var(--viz-3);
+}
+.viz-4 {
+  stroke: var(--viz-4);
+  background: var(--viz-4);
+}
+.viz-other {
+  stroke: var(--viz-other);
+  background: var(--viz-other);
+}
+.usage-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1;
+  min-width: 0;
+}
+.usage-legend button {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto 40px;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--type-sm);
+  color: var(--ink);
+  text-align: left;
+  padding: 5px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.usage-legend button:disabled {
+  cursor: default;
+  color: var(--ink);
+  opacity: 1;
+}
+.usage-legend button:not(:disabled):hover,
+.usage-legend button.on {
+  background: var(--cream);
+}
+.usage-sw {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.usage-legend-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.usage-num,
+.usage-pct {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.usage-pct {
+  color: var(--muted);
+}
+.usage-empty {
+  font-size: var(--type-sm);
+  color: var(--muted);
+  padding: 8px 0;
+}
+.usage-steps {
+  display: grid;
+  gap: 4px;
+  height: 120px;
+  margin-top: 6px;
+}
+.usage-step {
+  display: grid;
+  grid-template-rows: 16px 1fr 18px;
+  min-width: 0;
+}
+.usage-step i {
+  align-self: end;
+  display: block;
+  background: var(--viz-plan);
+  border-radius: 4px 4px 0 0;
+}
+.usage-step-v,
+.usage-step-l {
+  font-size: var(--type-2xs);
+  color: var(--muted);
+  text-align: center;
+  white-space: nowrap;
+  overflow: visible;
+}
+.usage-step-v {
+  align-self: end;
+}
+.usage-step-l {
+  border-top: 1px solid var(--sand);
+  padding-top: 2px;
+}
+.usage-key {
+  display: flex;
+  gap: 14px;
+  font-size: var(--type-xs);
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.usage-key span::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+.usage-key .used::before {
+  background: var(--viz-1);
+}
+.usage-key .carried::before {
+  background: var(--viz-carried);
+}
+.usage-parts {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--type-sm);
+}
+.usage-parts th {
+  text-align: left;
+  font-weight: 500;
+  font-size: var(--type-xs);
+  color: var(--muted);
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--sand);
+  white-space: nowrap;
+}
+.usage-parts td {
+  white-space: nowrap;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--cream);
+}
+.usage-parts .n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.usage-parts .bar {
+  width: 36%;
+}
+.usage-pbar {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+}
+.usage-pbar i {
+  display: block;
+  min-width: 2px;
+  border-radius: 3px;
+}
+.usage-pbar .used {
+  background: var(--viz-1);
+}
+.usage-pbar .carried {
+  background: var(--viz-carried);
+}
+.usage-find {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--cream);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-top: 12px;
+  font-size: var(--type-sm);
+}
+.usage-find b {
+  font-weight: 600;
+}
+.usage-find .btn {
+  margin-left: auto;
+  flex: none;
 }

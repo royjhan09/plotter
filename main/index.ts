@@ -31,7 +31,8 @@ import { addUseWhen, forgetProjectInKits, createBrand, createKit, getBrand, getK
 import { alsoIn, groupOf, nextSpeaker, routeIn, suggestMembers } from './team'
 import { runRouteTests } from './routeTests'
 import { usageLog } from './openai'
-import { usageRecord } from './usageRecord'
+import { seedClaudeTurns, usageRecord } from './usageRecord'
+import { summarize } from './usageSummary'
 import { draftCombinedRole, draftRole, forgetModel, roleInterview, suggestRoleKit, suggestRoleTools, generateSuggestion, generateTitle, primaryModel, ReplyError } from './openai'
 import { buildSetup, reply } from './assistant'
 import { forgetProjectTodos, listTodos, removeTodo, saveTodo } from './todos'
@@ -840,6 +841,13 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   },
 
   'plan:usage': () => planUsage(),
+  'plan:summary': (days: number, focus?: { who?: unknown; group?: unknown }) => {
+    const d = [1, 7, 28].includes(Number(days)) ? Number(days) : 7
+    const now = Date.now()
+    const pick = focus && (focus.who === 'chatgpt' || focus.who === 'claude') && typeof focus.group === 'string' ? { who: focus.who as PlanWho, group: focus.group } : undefined
+    seedClaudeTurns()
+    return summarize(usageRecord.since(now - d * 86_400_000), d, now, pick)
+  },
   'plan:open': (who: PlanWho) => shell.openExternal(who === 'claude' ? CLAUDE_USAGE_URL : USAGE_URL),
   // PDF export (private: see @private/main/pdf)
   ...pdfHandlers(() => win, BROWSER_ONLY)

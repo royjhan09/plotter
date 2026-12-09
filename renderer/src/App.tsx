@@ -455,6 +455,12 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
     window.addEventListener(TERMINAL_LEAVE_PAGE, leave)
     return () => window.removeEventListener(TERMINAL_LEAVE_PAGE, leave)
   })
+  // the plan meter's See usage: Settings › Usage
+  useEffect(() => {
+    const on = (): void => panelGo.settings('usage')
+    window.addEventListener('plotter-open-usage', on)
+    return () => window.removeEventListener('plotter-open-usage', on)
+  })
   // a chat's Recipe card asks to build: Library › Inbox opens at that suggestion with its Build sheet
   useEffect(() => {
     const on = (e: Event): void => {
@@ -1243,6 +1249,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
           onUpdateChat={updateChat}
           onDeleteChat={(c) => setDeleting({ id: c.id, title: c.title })}
           onBuild={buildIdea}
+          onNewChat={newChat}
           onOpenMarket={
             MARKET
               ? () => {

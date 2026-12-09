@@ -545,6 +545,7 @@ const api: PlotterApi = {
   setTheme: (choice) => ipcRenderer.invoke('theme:set', choice),
   plan: {
     usage: () => ipcRenderer.invoke('plan:usage'),
+    summary: (days, focus) => ipcRenderer.invoke('plan:summary', days, focus),
     open: (who) => ipcRenderer.invoke('plan:open', who),
     onChanged: (listener) => {
       const handler = (_e: unknown, u: PlanUsage): void => listener(u)

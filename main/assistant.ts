@@ -1,3 +1,4 @@
+import { usageRecord } from './usageRecord'
 import { INSTRUCTIONS_INTRO, INSTRUCTIONS_VISUALS, WEB_INSTRUCTIONS, nextUsageSeq, runConversation, usageLog, type ConversationHandlers, type LocalTool } from './openai'
 import { getChat, readFeatures } from './store'
 import { decidedFor } from './decided'
@@ -630,7 +631,7 @@ export interface SetupPart {
  * Everything a ChatGPT reply is set up with: the instruction parts and the tools, each labelled. reply() sends
  * them; the dev server reports their sizes (debug:setup), so what every message carries can be measured.
  */
-export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ parts: SetupPart[]; tools: (LocalTool & { pack: string })[]; webSearch: boolean; afterReply: ((text: string) => { title: string; output: string } | void)[]; role?: RoleEntity; team: string; chat?: Chat; pictures?: string[] }> {
+export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ parts: SetupPart[]; tools: (LocalTool & { pack: string })[]; webSearch: boolean; afterReply: ((text: string) => { title: string; output: string } | void)[]; role?: RoleEntity; team: string; chat?: Chat; pictures?: string[]; study?: boolean }> {
   const f = readFeatures()
   const chat = lab ? lab.chat : getChat(req.chatId)
   // a role decides which tools its chats get (the user's own picks for one message still count)
@@ -1016,7 +1017,7 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
   // shared, unchanging parts first (they are cached across messages and chats); this chat's and this turn's last
   const ORDER = ['base', 'web', 'workflow', 'python', 'pictures', 'canvas', 'lab', 'guests', 'follow', 'decide', 'brainstorm', 'capabilities', 'skills-always', 'skills', 'research', 'role', 'project', 'side', 'team', 'build', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page']
   parts.sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name))
-  return { parts, tools, webSearch, afterReply, ...(role ? { role } : {}), team, ...(chat ? { chat } : {}), ...(follow?.pictures.length ? { pictures: follow.pictures } : {}) }
+  return { parts, tools, webSearch, afterReply, ...(role ? { role } : {}), team, ...(chat ? { chat } : {}), ...(follow?.pictures.length ? { pictures: follow.pictures } : {}), ...(study ? { study } : {}) }
 }
 
 /**
@@ -1071,6 +1072,15 @@ function treesFor(req: SendRequest, chat: Chat | undefined): string {
  */
 const CHANGING_PARTS = new Set(['trees', 'follow-now', 'follow-check', 'skills-open', 'plugins-open', 'project', 'side', 'team', 'build', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page', 'research', 'coder'])
 
+/** Set-up notes used by writing a block in the reply rather than calling a tool: the part and its block. */
+const TEXT_USES: [part: string, block: RegExp][] = [
+  ['canvas', /```canvas/],
+  ['decide', /```decided/],
+  ['lab', /```lab-idea/],
+  ['guests', /```guest-offer/]
+]
+const textUses = (text: string): string[] => TEXT_USES.filter(([, re]) => re.test(text)).map(([part]) => `${part}.block`)
+
 /** Characters by set-up part, and history: the conversation's text (what the usage record keeps). */
 function partSizes(parts: SetupPart[], history: SendRequest['history']): Record<string, number> {
   const out: Record<string, number> = {}
@@ -1080,7 +1090,9 @@ function partSizes(parts: SetupPart[], history: SendRequest['history']): Record<
 }
 
 export async function reply(req: SendRequest, handlers: ConversationHandlers, signal: AbortSignal, lab?: LabReply): Promise<ReplyUsage | undefined> {
-  const { parts, tools, webSearch, afterReply, role, team, chat, pictures } = await buildSetup(req, lab)
+  const { parts, tools, webSearch, afterReply, role, team, chat, pictures, study } = await buildSetup(req, lab)
+  // what the reply is for, in the usage record: a check and a study are their own, whoever answers
+  const tag = lab ? lab.tag : req.follow?.check ? 'check' : study ? 'study' : req.guest ? `guest:${req.guest.id}` : team ? `member:${role!.name}` : role ? `role:${role.name}` : 'chat'
   const fixed = parts.filter((x) => !CHANGING_PARTS.has(x.name))
   const changing = parts.filter((x) => CHANGING_PARTS.has(x.name))
   let text = ''
@@ -1102,7 +1114,7 @@ export async function reply(req: SendRequest, handlers: ConversationHandlers, si
       webSearch,
       tools: lab ? tools.map(dryRun) : tools,
       verbosity: req.research ? 'high' : 'medium',
-      tag: lab ? lab.tag : req.guest ? `guest:${req.guest.id}` : team ? `member:${role!.name}` : role ? `role:${role.name}` : 'chat',
+      tag,
       // for the usage record: what this reply sent by part (and the conversation), so each part's cost and use can be read
       measure: { reply: req.requestId, chat: req.chatId, parts: partSizes(parts, req.history) }
     },
@@ -1112,6 +1124,9 @@ export async function reply(req: SendRequest, handlers: ConversationHandlers, si
   const used = usageLog.filter((u) => u.seq >= firstCall)
   const usage: ReplyUsage = { calls: used.length, input: used.reduce((n, u) => n + u.input, 0), cached: used.reduce((n, u) => n + u.cached, 0), output: used.reduce((n, u) => n + u.output, 0) }
   if (lab) return usage
+  // notes whose use shows in the reply's text (a block it ends with), not in a tool call: kept as a line of no calls
+  const marks = textUses(text)
+  if (marks.length) usageRecord.add({ at: Date.now(), who: 'chatgpt', tag, reply: req.requestId, chat: req.chatId, calls: 0, input: 0, cached: 0, output: 0, used: marks })
   const idea = labCapture() && readFeatures().lab ? labIdeaIn(text) : null
   if (idea) noteIdea(idea, { by: role?.name ?? 'ChatGPT', ...(chat ? { chatId: chat.id, chatTitle: chat.title } : {}) })
   for (const job of afterReply) {
