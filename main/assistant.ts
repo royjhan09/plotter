@@ -1,4 +1,4 @@
-import { INSTRUCTIONS, WEB_INSTRUCTIONS, nextUsageSeq, runConversation, usageLog, type ConversationHandlers, type LocalTool } from './openai'
+import { INSTRUCTIONS_INTRO, INSTRUCTIONS_VISUALS, WEB_INSTRUCTIONS, nextUsageSeq, runConversation, usageLog, type ConversationHandlers, type LocalTool } from './openai'
 import { getChat, readFeatures } from './store'
 import { decidedFor } from './decided'
 import { chatDigest, projectContext, roleInProject } from './projects'
@@ -79,6 +79,11 @@ function openNow(name: string): string {
 const BUILD_REAL_NOTE = `The real build is Claude Code's: when the user asks to build the thing itself (an app or game to run, ship or publish; anything for phones or made with an engine), do not write it in your reply and open no guideline skills for it: settle in a few lines what gets built first, then tell them to press Build this under your reply, which brings Claude Code into this chat with the whole conversation (it follows the project's guidelines itself). A ui preview is for trying out an idea, when they ask for one.`
 const BUILD_REAL_REFUSED = "Not here: this project's real build is Claude Code's, and it follows the guidelines itself. Settle in a few lines what gets built first and tell the user to press Build this under your reply."
 const PYTHON_INSTRUCTIONS =`Python: run_python runs Python 3 code on the user's computer in a sandbox (Pyodide). numpy, pandas, matplotlib, scipy and the standard library are available (openpyxl is NOT); no internet. Use it for exact calculations, statistics, data analysis and charts from data. Attached files are under /data: Excel workbooks are given as one CSV per sheet at /data/<file name without .xlsx>__<sheet name>.csv (use pd.read_csv, never pd.read_excel); other text files at /data/<file name>. print() what you want to see; matplotlib figures are shown to the user automatically (do not call plt.show()). Korean text in charts works (Malgun Gothic is already the default font), so label charts in the user's language and do not change fonts. After it runs, explain the result. Prefer \`chart\` blocks for simple charts of numbers you already know; use Python when data must be computed.`
+
+/** A study saves what it found with a tool, so its replies need plain text only. */
+const PLAIN_FORMAT = 'Write replies as plain Markdown (short paragraphs, lists, a table where it helps).'
+/** Every chat's base: who Plotter is, and the formats it draws for those whose replies use them. */
+const FULL_INSTRUCTIONS = `${INSTRUCTIONS_INTRO}\n\n${INSTRUCTIONS_VISUALS}`
 
 const CANVAS_INSTRUCTIONS = `Canvas: for a long document the user will keep working on (essay, report, letter, plan, story) or a program longer than ~40 lines, put the whole document in a fenced block with the language \`canvas\` (or \`canvas:python\`, \`canvas:javascript\` … for code). Its first line is the title, e.g. "# 자기소개서 초안". Plotter opens it in a side panel the user can edit. Outside the block, say briefly what you wrote. To revise an open canvas, reply with the complete updated document in a new canvas block (same title) and a short note of what changed.`
 
@@ -649,7 +654,9 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
   // a study reads through the browser its method brings, so it gets no web search; elsewhere it is on from the first
   // round where it is clearly wanted (the Search mode, research, a decide build) or where this chat's searches make
   // keeping it cheaper than opening it again (keepSearching), and otherwise offered as a capability a reply opens
-  const web = study ? 'off' : webMode(can('web', f.webSearch), !!req.research || !!req.modes?.search || (building?.plan?.becomes ?? building?.becomes) === 'decide', chat?.messages ?? [])
+  // the Overseer checking a step records a short verdict in one call: it opens nothing, draws nothing and decides nothing
+  const checking = !!req.follow?.check
+  const web = study || checking ? 'off' : webMode(can('web', f.webSearch), !!req.research || !!req.modes?.search || (building?.plan?.becomes ?? building?.becomes) === 'decide', chat?.messages ?? [])
   const webSearch = web === 'on'
   const tools: (LocalTool & { pack: string })[] = []
   const parts: SetupPart[] = []
@@ -657,7 +664,8 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
   const afterReply: ((text: string) => { title: string; output: string } | void)[] = []
   const add = (name: string, text: string): void => void (text && parts.push({ name, text }))
   const use = (pack: string, list: LocalTool[]): void => void tools.push(...list.map((t) => ({ ...t, pack })))
-  add('base', INSTRUCTIONS)
+  // a study saves its findings with a tool and a check is a short verdict: neither has used the drawn formats
+  add('base', checking ? INSTRUCTIONS_INTRO : study ? `${INSTRUCTIONS_INTRO}\n\n${PLAIN_FORMAT}` : FULL_INSTRUCTIONS)
   // a build without roles: the Workflow mapper's own set-up in one
   if (req.guest?.id === 'workflow' && !lab && !guestRole) return guestSetup(req, chat ?? undefined, webMode(f.webSearch, !!req.modes?.search, chat?.messages ?? []))
   if (role) add('role', ROLE_PROMPT(role, companyIdOf(chat)))
@@ -948,7 +956,7 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
       use('pictures', list)
     } else lazy.push({ name: 'pictures', label: 'Opening pictures…', brief: imageModel ? PICTURES_BRIEF : PICTURES_BRIEF_SVG, guide, tools: list })
   }
-  if (lazy.length && !study) {
+  if (lazy.length && !study && !checking) {
     add('capabilities', CAPABILITIES_PROMPT(lazy))
     use('capabilities', [openCapability(lazy)])
   }
@@ -964,12 +972,12 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
   const picked = modeInstructions(req, imageModel)
   add('picked', picked)
   // (not for a guest called in for its own job: the Workflow mapper draws diagrams, not documents)
-  if ((f.canvas || req.canvas) && !req.guest && !study) add('canvas', CANVAS_INSTRUCTIONS)
-  if (!lab && !study && f.lab && labCapture()) add('lab', LAB_NOTE)
+  if ((f.canvas || req.canvas) && !req.guest && !study && !checking) add('canvas', CANVAS_INSTRUCTIONS)
+  if (!lab && !study && !checking && f.lab && labCapture()) add('lab', LAB_NOTE)
   // a plain chat may offer to call in the Workflow mapper (one stable line, cached with the rest)
   if (!lab && !study && !role && !chat?.team && !req.page && f.mapper) add('guests', GUEST_OFFER)
   // what the chat settles is noted for the Decided panel (a stable line, cached); the list so far goes near the end
-  if (!lab && !req.page && !study) {
+  if (!lab && !req.page && !study && !checking) {
     add('decide', DECIDE_NOTE)
     add('decided-now', decidedFor(chat, can('memory', f.memory)))
   } else if (req.page && can('memory', f.memory)) add('decided-now', decidedFor(null, true))
@@ -1011,7 +1019,7 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
  * it goes with the user's message (see ChatMessage.context), so everything before it stays cached.
  */
 async function guestSetup(req: SendRequest, chat: Chat | undefined, web: WebMode): Promise<Awaited<ReturnType<typeof buildSetup>>> {
-  const parts: SetupPart[] = [{ name: 'base', text: INSTRUCTIONS }]
+  const parts: SetupPart[] = [{ name: 'base', text: FULL_INSTRUCTIONS }]
   const tools: (LocalTool & { pack: string })[] = []
   if (web === 'on') {
     parts.push({ name: 'web', text: WEB_INSTRUCTIONS })
