@@ -22426,3 +22426,72 @@ input.proto-insp-label::placeholder {
   gap: 6px;
   margin-top: 8px;
 }
+/* Analysis warnings: an amber dot (on Analysis in Settings, on a section's switch, before each line), the line's
+   action on its right and × to put it away until it changes */
+.an-warn-dot {
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--plan-warn);
+  vertical-align: middle;
+}
+.an-warnings {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+}
+.an-warnings li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--plan-warn) 35%, var(--line));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--plan-warn) 8%, var(--surface));
+  font-size: var(--role-body);
+}
+.an-warnings li + li {
+  margin-top: 6px;
+}
+.an-warnings .an-warn-dot {
+  margin-left: 0;
+}
+.an-warn-text {
+  flex: 1;
+  min-width: 0;
+}
+.an-warn-x {
+  flex: none;
+}
+/* a row's Look into this shows over its right end only while the row is pointed at */
+.an-bars li {
+  position: relative;
+}
+.an-row-tool {
+  position: absolute;
+  right: 0;
+  visibility: hidden;
+}
+.an-bars li:hover .an-row-tool,
+.an-row-tool:focus-visible {
+  visibility: visible;
+}
+/* Lab: a finding from Analysis shows its figure, where it stood and where it should go, and where it is now */
+.lab-predicted {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 4px 0 0;
+  font-size: var(--role-desc);
+  color: var(--muted);
+}
+.lab-predicted-name {
+  color: var(--ink);
+  font-weight: 500;
+}
+.lab-predicted-met {
+  color: var(--leaf);
+}

@@ -1914,9 +1914,47 @@ export interface IdeaPlan {
   into?: string
 }
 
+/** Something on the Analysis page that can be measured again later, from the records. */
+export type AnalysisMetric =
+  /** These parts' tokens a week on a plan's calls. */
+  | { kind: 'parts'; who: PlanWho; parts: string[]; label: string }
+  /** A page's slow frames (over 50 ms) a week. */
+  | { kind: 'slow'; page: string }
+  /** The window's usual start-up, in ms. */
+  | { kind: 'start' }
+  /** The caches' size, in bytes (the day's last snapshot). */
+  | { kind: 'caches' }
+/** What a change should do to a measured figure: where it stood when the idea was saved, and where it should go. */
+export interface LabPrediction {
+  metric: AnalysisMetric
+  /** Measured over the `days` before the idea was saved (the page's range then). */
+  from: number
+  to: number
+  days: number
+  /** Why `to` is expected. */
+  basis: string
+}
+/** The same figure measured again over the whole days since the idea was saved (or built), at most its `days`. */
+export interface LabMeasured {
+  value: number
+  days: number
+}
+/** Something the Analysis page warns about before it hurts; dismissed until its mark changes. */
+export type AnalysisWarning = { id: string; mark: string } & (
+  /** A plan's window fills before it resets, at the recent rate. */
+  | { kind: 'limit'; who: PlanWho; window: string; fullAt: number; resetsAt: number }
+  /** Caches are most of this copy's data folder (from the last snapshot). */
+  | { kind: 'caches'; bytes: number; of: number }
+  /** A feature that is on rode on every reply for four weeks and none used it. */
+  | { kind: 'idle'; feature: keyof Features; replies: number; tokens: number }
+  /** The window's usual start-up this week is over the performance kit's Opens budget. */
+  | { kind: 'start'; ms: number; budget: number }
+)
 export interface LabIdea {
   id: string
   at: number
+  /** A figure the change should move (Analysis' Look into this), measured again after. */
+  predicted?: LabPrediction
   title: string
   /** What is expected to happen, in a way a test can settle. */
   claim: string
@@ -2192,8 +2230,8 @@ export interface PlotterApi {
   }
   lab: {
     get: () => Promise<LabState>
-    /** An idea of yours, to test later. */
-    add: (idea: { title: string; claim: string }) => Promise<LabState>
+    /** An idea of yours, to test later; from Analysis' Look into this, with the figure it should move (its from is measured). */
+    add: (idea: { title: string; claim: string; predicted?: Omit<LabPrediction, 'from'> }) => Promise<LabState>
     update: (id: string, change: Partial<Pick<LabIdea, 'title' | 'claim' | 'test' | 'status' | 'plan'>>) => Promise<LabState>
     remove: (id: string) => Promise<LabState>
     /** A suggestion that becomes a project: made at once with the suggestion as its notes; gives the project's id. */
@@ -2627,6 +2665,12 @@ export interface PlotterApi {
     disk: (days: number) => Promise<DiskSummary>
     /** Clears the caches of the window and the browser pane (sign-ins and site data stay); the data folder after. */
     clearCaches: (days: number) => Promise<DiskSummary>
+    /** What to warn about now (not the dismissed ones). */
+    warnings: () => Promise<AnalysisWarning[]>
+    /** Puts a warning away until its mark changes. */
+    dismiss: (id: string, mark: string) => Promise<void>
+    /** A Lab idea's figure measured again over the whole days since `since` (null: no whole day yet). */
+    measured: (p: LabPrediction, since: number) => Promise<LabMeasured | null>
   }
   /** PDF export: make() draws the chat (or one reply and its question) in a hidden window and prints it,
    *  for a preview; save() asks where to put it. */

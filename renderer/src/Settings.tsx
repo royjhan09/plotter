@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { LAB, Lab } from '@private/renderer/pages'
-import type { ChatMetaPatch, ChatSummary, ConnectorStatus, Features, ImageKeyStatus, LabIdea, MarketTool, PythonStatus, ToolApproval } from '../../shared/api'
+import type { AnalysisWarning, ChatMetaPatch, ChatSummary, ConnectorStatus, Features, ImageKeyStatus, LabIdea, MarketTool, PythonStatus, ToolApproval } from '../../shared/api'
 import type { Decision } from '../../shared/decisions'
 import { addTyped, DecidedAdd, DecidedGroups } from './Decided'
 import type { Theme } from './theme'
@@ -35,8 +35,8 @@ export interface SettingsProps {
   onDeleteChat: (chat: ChatSummary) => void
   /** Opens the Market (where image generation is set up). */
   onOpenMarket?: () => void
-  /** Opens a new chat (Usage's Look into this puts its question in the box). */
-  onNewChat?: () => void
+  /** Opens a new chat with a message ready in its box (Analysis' Look into this puts its question there). */
+  onNewChat?: (seed?: string) => void
 }
 
 /** Settings as its own page (as in ChatGPT): navigation on the left, the chosen section in the middle. */
@@ -46,6 +46,14 @@ export function Settings(props: SettingsProps): React.JSX.Element {
   const labOn = useFeatures().lab
   const [tab, setTab] = useState<Tab>(initialTab)
   const [search, setSearch] = useState('')
+  // what Analysis warns about, worked out when Settings opens (a dot by Analysis) and again after Clear
+  const [warnings, setWarnings] = useState<AnalysisWarning[]>([])
+  const loadWarnings = (): void => void api.analysis.warnings().then(setWarnings)
+  useEffect(loadWarnings, [])
+  const dismiss = (w: AnalysisWarning): void => {
+    setWarnings((l) => l.filter((x) => x.id !== w.id))
+    void api.analysis.dismiss(w.id, w.mark)
+  }
   useEffect(() => setTab(initialTab), [initialTab])
   useEffect(() => {
     const esc = (e: KeyboardEvent): void => {
@@ -70,6 +78,7 @@ export function Settings(props: SettingsProps): React.JSX.Element {
                 <button key={i.tab} className={tab === i.tab ? 'on' : ''} onClick={() => setTab(i.tab)}>
                   <NavIcon tab={i.tab} />
                   {i.label}
+                  {i.tab === 'analysis' && warnings.length > 0 && <span className="an-warn-dot" title={`${warnings.length} to look at`} />}
                 </button>
               ))}
             </div>
@@ -81,7 +90,7 @@ export function Settings(props: SettingsProps): React.JSX.Element {
           {tab === 'account' && <AccountTab {...props} />}
           {tab === 'analysis' && (
             <Suspense fallback={<div className="page-loading" />}>
-              <Analysis onNewChat={props.onNewChat} />
+              <Analysis onNewChat={props.onNewChat} warnings={warnings} onDismiss={dismiss} onRefresh={loadWarnings} />
             </Suspense>
           )}
           {tab === 'general' && <GeneralTab theme={props.theme} setTheme={props.setTheme} />}

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { SpeedSummary } from '../../shared/api'
 import type { AtRest } from './atRest'
 import { Steps } from './Analysis'
+import type { Look } from './AnalysisWarnings'
 import { dayLabel, dur, pageLabel } from './analysisFormat'
 
 const api = window.plotter
@@ -13,7 +14,7 @@ const REST_MS = 3000
  * by the page they happened on, how long replies and Claude Code turns took, and Check at rest: what the window does
  * over 3 s untouched (frames asked for, animations running, long frames) with Plotter's CPU over the same span.
  */
-export function AnalysisSpeed({ days }: { days: number }): React.JSX.Element {
+export function AnalysisSpeed({ days, look }: { days: number; look: (l: Look) => void }): React.JSX.Element {
   const [s, setS] = useState<SpeedSummary | null>(null)
   const [rest, setRest] = useState<(AtRest & { cpu: number }) | 'checking' | null>(null)
   useEffect(() => {
@@ -85,7 +86,22 @@ export function AnalysisSpeed({ days }: { days: number }): React.JSX.Element {
                   <i style={{ width: `${(x.frames / maxFrames) * 100}%` }} />
                 </span>
                 <span className="usage-num">{x.frames}</span>
-                <span className="an-muted">worst {Math.round(x.worst)} ms</span>
+                <span className="an-muted">
+                  worst {Math.round(x.worst)} ms
+                  <button
+                    className="btn small an-row-tool"
+                    onClick={() =>
+                      look({
+                        title: `No slow frames on ${pageLabel(x.name)}`,
+                        claim: `${pageLabel(x.name)} had ${x.frames} frames over 50 ms in ${days === 1 ? 'a day' : `${days} days`}, the worst ${Math.round(x.worst)} ms.`,
+                        predicted: { metric: { kind: 'slow', page: x.name }, to: 0, days, basis: 'The budget: no long task over 50 ms while it is used' },
+                        ask: `Look into the slow frames on Plotter’s ${pageLabel(x.name)}: ${x.frames} frames over 50 ms in ${days === 1 ? 'a day' : `the last ${days} days`}, the worst ${Math.round(x.worst)} ms. What makes them slow, and how would you fix it?`
+                      })
+                    }
+                  >
+                    Look into this
+                  </button>
+                </span>
               </li>
             ))}
           </ul>

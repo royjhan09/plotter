@@ -545,7 +545,8 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
     setFocus(where)
   }
 
-  const newChat = (): void => {
+  /** A new chat on this side; seed: a message put ready in its box (Analysis' Look into this). */
+  const newChat = (seed?: string): void => {
     setSettingsOpen(false)
     setMarketOpen(false)
     setKitsOpen(false)
@@ -554,7 +555,7 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
     setAssetsOpen(false)
     setRefsOpen(false)
     setProjectOpen(null)
-    setSideNew(side, 'chatgpt')
+    setSideNew(side, 'chatgpt', seed)
     setSideId(side, null)
   }
 
@@ -934,7 +935,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
       {/* The rail: always there. Hovering an icon slides its panel out (Chats, Customize); a docked panel stays. */}
       <nav className="rail">
         <div className="rail-top">
-          <button className="rail-logo" title="New chat" onClick={newChat}>
+          <button className="rail-logo" title="New chat" onClick={() => newChat()}>
             <img src={icon} alt="Plotter" />
           </button>
           <button

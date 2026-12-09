@@ -25,7 +25,7 @@ const itemName = (name: string): string => {
  * site data, the other copy's browser data), measured when the section opens, its size per day from the daily
  * snapshot, and Clear for the caches (asked first; sign-ins and site data stay).
  */
-export function AnalysisDisk({ days }: { days: number }): React.JSX.Element {
+export function AnalysisDisk({ days, onCleared }: { days: number; onCleared?: () => void }): React.JSX.Element {
   const [s, setS] = useState<DiskSummary | null>(null)
   const [clear, setClear] = useState<'ask' | 'clearing' | { freed: number } | null>(null)
   useEffect(() => {
@@ -50,6 +50,7 @@ export function AnalysisDisk({ days }: { days: number }): React.JSX.Element {
     const r = await api.analysis.clearCaches(days)
     setClear({ freed: Math.max(0, caches - (r.groups.find((g) => g.kind === 'caches')?.bytes ?? 0)) })
     setS(r)
+    onCleared?.()
   }
 
   return (

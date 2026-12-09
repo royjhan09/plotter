@@ -51,6 +51,8 @@ export interface Settings {
   proofRules?: ProofRules
   /** The window as it was left (size, place, maximized), so it opens that way. */
   window?: WindowState
+  /** Analysis warnings put away, by id: the mark each had (it shows again once its mark changes). */
+  analysisDismissed?: Record<string, string>
 }
 
 const settingsPath = (): string => join(root(), 'settings.json')

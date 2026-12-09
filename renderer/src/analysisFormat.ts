@@ -1,3 +1,4 @@
+import type { AnalysisMetric } from '../../shared/api'
 import { NAV } from './settingsRail'
 
 /** Numbers as the Analysis page shows them (its sections share these). */
@@ -20,6 +21,35 @@ export const dur = (ms: number): string => {
   if (s < 60) return `${Math.round(s)}s`
   if (s < 600) return `${Math.floor(s / 60)}m ${Math.floor(s % 60)}s`
   return s < 3600 ? `${Math.round(s / 60)}m` : `${(s / 3600).toFixed(1)}h`
+}
+/** A figure Analysis measures, in its unit (a Lab idea's prediction and what was measured after). */
+export function metricText(m: AnalysisMetric, n: number): string {
+  switch (m.kind) {
+    case 'parts':
+      return `${fmt(n)} tokens a week`
+    case 'slow':
+      return `${n} slow frames a week`
+    case 'start':
+      return dur(n)
+    case 'caches':
+      return bytes(n)
+  }
+}
+/** A move from one figure to another, the unit said once (25 → 0 slow frames a week; 1.8s → 1.0s). */
+export const metricMove = (m: AnalysisMetric, from: number, to: number): string =>
+  m.kind === 'parts' ? `${fmt(from)} → ${metricText(m, to)}` : m.kind === 'slow' ? `${from} → ${metricText(m, to)}` : `${metricText(m, from)} → ${metricText(m, to)}`
+/** What a Lab idea's figure is, in a few words. */
+export function metricName(m: AnalysisMetric): string {
+  switch (m.kind) {
+    case 'parts':
+      return m.label
+    case 'slow':
+      return `Slow frames on ${pageLabel(m.page)}`
+    case 'start':
+      return 'Start-up'
+    case 'caches':
+      return 'Caches'
+  }
 }
 /** A day of the record (YYYY-MM-DD) as a short date. */
 export const dayLabel = (day: string): string => {

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import type { PlanForecast, PlanWho, UsageGroup, UsageOutcome, UsagePart, UsagePlan, UsageSummary } from '../../shared/api'
+import type { AnalysisWarning, PlanForecast, PlanWho, UsageGroup, UsageOutcome, UsagePart, UsagePlan, UsageSummary } from '../../shared/api'
 import { when, windowName } from './PlanMeter'
-import { askDraft } from './draft'
+import { useLook, Warnings, WARNING_SECTION, type Look } from './AnalysisWarnings'
 import { fmt, money, pct } from './analysisFormat'
 
 const Features = lazy(() => import('./AnalysisFeatures').then((m) => ({ default: m.AnalysisFeatures })))
@@ -15,8 +15,9 @@ const api = window.plotter
  * Settings › Analysis: what Plotter uses and costs, from its own records (read when a section opens, summed in the
  * main process; nothing runs while it is open). Each section but Tokens loads the first time it is picked. Tokens: each plan's limits ahead (where they stand and when they would
  * fill at the recent rate), the share of work lost to stopped, failed or reworked replies, each plan's ring by what its
- * calls were for on its own scale, and what the picked slice's calls carried. Look into this hands the figures to a
- * new chat; nothing asks a model by itself.
+ * calls were for on its own scale, and what the picked slice's calls carried. Warnings (worked out in main from the
+ * records) head their section; Look into this saves the finding in the Lab with the figure it should move, and puts
+ * its question in a new chat; nothing asks a model by itself.
  */
 
 type Section = 'tokens' | 'features' | 'costs' | 'speed' | 'disk'
@@ -41,10 +42,12 @@ const SLICES = 4
 const WARN = 0.8
 
 
-export function Analysis({ onNewChat }: { onNewChat?: () => void }): React.JSX.Element {
+export function Analysis({ onNewChat, warnings = [], onDismiss, onRefresh }: { onNewChat?: (seed?: string) => void; warnings?: AnalysisWarning[]; onDismiss?: (w: AnalysisWarning) => void; onRefresh?: () => void }): React.JSX.Element {
   const [section, setSection] = useState<Section>('tokens')
   const [days, setDays] = useState(7)
   const [measure, setMeasure] = useState<Measure>('tokens')
+  const look = useLook(onNewChat)
+  const warned = new Set(warnings.map((w) => WARNING_SECTION[w.kind]))
   return (
     <div className="analysis">
       <div className="usage-head">
@@ -54,6 +57,7 @@ export function Analysis({ onNewChat }: { onNewChat?: () => void }): React.JSX.E
             {SECTIONS.map(([k, label]) => (
               <button key={k} className={section === k ? 'on' : ''} onClick={() => setSection(k)}>
                 {label}
+                {warned.has(k as never) && <span className="an-warn-dot" />}
               </button>
             ))}
           </div>
@@ -76,7 +80,8 @@ export function Analysis({ onNewChat }: { onNewChat?: () => void }): React.JSX.E
           </div>
         )}
       </div>
-      {section === 'tokens' && <Tokens days={days} measure={measure} onNewChat={onNewChat} />}
+      <Warnings list={warnings.filter((w) => WARNING_SECTION[w.kind] === section)} days={days} onDismiss={(w) => onDismiss?.(w)} look={look} />
+      {section === 'tokens' && <Tokens days={days} measure={measure} look={look} />}
       {section === 'features' && (
         <Suspense fallback={<div className="page-loading" />}>
           <Features days={days} />
@@ -89,19 +94,19 @@ export function Analysis({ onNewChat }: { onNewChat?: () => void }): React.JSX.E
       )}
       {section === 'speed' && (
         <Suspense fallback={<div className="page-loading" />}>
-          <Speed days={days} />
+          <Speed days={days} look={look} />
         </Suspense>
       )}
       {section === 'disk' && (
         <Suspense fallback={<div className="page-loading" />}>
-          <Disk days={days} />
+          <Disk days={days} onCleared={onRefresh} />
         </Suspense>
       )}
     </div>
   )
 }
 
-function Tokens({ days, measure, onNewChat }: { days: number; measure: Measure; onNewChat?: () => void }): React.JSX.Element {
+function Tokens({ days, measure, look: lookInto }: { days: number; measure: Measure; look: (l: Look) => void }): React.JSX.Element {
   const [focus, setFocus] = useState<{ who: PlanWho; group: string } | undefined>()
   const [s, setS] = useState<UsageSummary | null>(null)
   useEffect(() => {
@@ -120,8 +125,15 @@ function Tokens({ days, measure, onNewChat }: { days: number; measure: Measure; 
     if (!s?.focus) return
     const f = s.focus
     const rows = f.parts.map((p) => `- ${p.label}: ${p.chars} characters a call, ${fmt(p.tokens)} tokens${p.used !== undefined ? `, used in ${p.used} of ${p.replies} replies` : ''}${p.saving !== undefined ? `, opening it when needed: ${fmt(p.saving)} tokens` : ''}`)
-    askDraft(null, `Look into this from my Plotter usage (${PLAN_NAME[f.who]} › ${f.label}, last ${days === 1 ? 'day' : `${days} days`}: ${f.replies} replies, ${f.calls} calls). Which of these parts are worth loading only when needed, and what would it change?\n${rows.join('\n')}`)
-    onNewChat?.()
+    const idle = f.parts.filter((p) => p.idle)
+    const names = idle.map((p) => p.label).join(', ')
+    // never used: opened only when needed, they would cost next to nothing
+    lookInto({
+      title: `Load ${names} only when needed`,
+      claim: `${PLAN_NAME[f.who]} › ${f.label}: ${names} rode on ${f.replies} replies and none used them.`,
+      predicted: { metric: { kind: 'parts', who: f.who, parts: idle.map((p) => p.name), label: names }, to: 0, days, basis: `Used in none of ${f.replies} replies` },
+      ask: `Look into this from my Plotter usage (${PLAN_NAME[f.who]} › ${f.label}, last ${days === 1 ? 'day' : `${days} days`}: ${f.replies} replies, ${f.calls} calls). Which of these parts are worth loading only when needed, and what would it change?\n${rows.join('\n')}`
+    })
   }
 
   return (

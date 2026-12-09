@@ -10,7 +10,7 @@ export const setLabCapture = (_on: boolean): LabState => readLab()
 export type IdeaNote = { title: string; claim: string } & Partial<Pick<LabIdea, 'consider' | 'source' | 'becomes' | 'how' | 'into'>>
 export const noteIdea = (_idea: IdeaNote, _from: LabIdea['from']): string | undefined => undefined
 export const markBuilt = (_id: string, _built: NonNullable<LabIdea['built']>): LabIdea | undefined => undefined
-export const addIdea = (_idea: { title: string; claim: string }): LabState => {
+export const addIdea = (_idea: { title: string; claim: string; predicted?: LabIdea['predicted'] }): LabState => {
   throw new Error(MOVED)
 }
 export const updateIdea = (_id: string, _change: Partial<LabIdea>): LabState => {

@@ -665,7 +665,10 @@ export function installDevBridge(): void {
       speed: (days) => call('analysis:speed', days),
       cpu: (ms) => call('analysis:cpu', ms),
       disk: (days) => call('analysis:disk', days),
-      clearCaches: (days) => call('analysis:clearCaches', days)
+      clearCaches: (days) => call('analysis:clearCaches', days),
+      warnings: () => call('analysis:warnings'),
+      dismiss: (id, mark) => call('analysis:dismiss', id, mark),
+      measured: (p, since) => call('analysis:measured', p, since)
     },
     pdf: {
       make: async (chatId, messageId) => Uint8Array.from(atob(await call<string>('pdf:make', chatId, messageId)), (c) => c.charCodeAt(0)),

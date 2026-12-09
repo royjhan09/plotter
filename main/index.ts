@@ -39,6 +39,7 @@ import { featureUse } from './featureUse'
 import { costsOf } from './costs'
 import { speedOf } from './speed'
 import { diskPerDay, measureDisk, snapshotOf, type DiskPlaces } from './disk'
+import { budgetMs, measureOver, rangeDaysOf, warningsOf, wholeDaysSince } from './analysisWatch'
 import { partsOfPlan, rangeStart, summarize } from './usageSummary'
 import { dayOf, daysFrom } from './callRecord'
 import { draftCombinedRole, draftRole, forgetModel, roleInterview, suggestRoleKit, suggestRoleTools, generateSuggestion, generateTitle, primaryModel, ReplyError } from './openai'
@@ -80,7 +81,7 @@ import { answerApproval, builtinApprovals, setBuiltinApproval } from '@private/m
 import { ccSetupSizes, claudeCodeAvailable, liveReply, makeProjectFolder, recentFolders, suggestProjectFolder, sendMember, sendShared, sendToClaude, forgetGroup, settleStale, stopAllClaude, stopClaude } from '@private/main/claudeCode'
 import { keepRepoRules } from '@private/main/kitRules'
 import { planForecast, planUsage, setPlanEmitter } from './planUsage'
-import { isIdeaBecomes, USAGE_URL, CLAUDE_USAGE_URL, type PlanWho, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type RulePatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool, type MirrorInput, type DiskSummary } from '../shared/api'
+import { isIdeaBecomes, USAGE_URL, CLAUDE_USAGE_URL, type PlanWho, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type RulePatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool, type MirrorInput, type DiskSummary, type AnalysisMetric, type AnalysisWarning, type FeaturesSummary, type LabMeasured, type LabPrediction } from '../shared/api'
 import type { ItemSourceBy, KeepKind } from '../shared/kinds'
 
 app.setName('Plotter')
@@ -127,6 +128,16 @@ function snapDiskToday(): void {
   today.setHours(0, 0, 0, 0)
   if (!eventRecord.since(today.getTime()).some((e) => e.kind === 'disk')) void diskNow(1)
 }
+/** Analysis › Features over the last `d` days (opens counted from the event record's first day when it is younger). */
+function featuresOver(d: number): FeaturesSummary {
+  const now = Date.now()
+  const from = dayOf(rangeStart(d, now))
+  const events = eventRecord.rollups(from)
+  const since = d >= 28 ? events[0]?.day : eventRecord.rollups(dayOf(rangeStart(28, now)))[0]?.day
+  return featureUse(readFeatures(), partsOfPlan(usageRecord.rollups(from), 'chatgpt'), addDays(events.map(({ r }) => r)), since)
+}
+/** A Lab idea's figure over these days, from both records. */
+const measureNow = (m: AnalysisMetric, days: string[]): number | null => (days.length ? measureOver(m, days, usageRecord.rollups(days[0]!), eventRecord.rollups(days[0]!)) : null)
 /** Clears the caches of the window's session and of every saved partition (the browser pane's): the HTTP cache, code
  * caches, service workers with their cache storage, and shader caches. Sign-ins, cookies and site storage stay. */
 async function clearCaches(): Promise<void> {
@@ -505,7 +516,13 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     const s = readLab()
     return { ...s, ideas: s.ideas.map((i) => (i.from.chatId ? { ...i, from: { ...i.from, chatTitle: getChat(i.from.chatId)?.title ?? i.from.chatTitle } } : i)) }
   },
-  'lab:add': (idea: { title: string; claim: string }) => addIdea(idea ?? { title: '', claim: '' }),
+  // from Analysis' Look into this: the figure it should move is measured now, over the page's range, the same way
+  // it is measured again later (left out when nothing was recorded)
+  'lab:add': (idea: { title: string; claim: string; predicted?: Omit<LabPrediction, 'from'> }) => {
+    const p = idea?.predicted
+    const from = p ? measureNow(p.metric, rangeDaysOf(rangeDays(p.days), Date.now())) : null
+    return addIdea({ title: idea?.title ?? '', claim: idea?.claim ?? '', ...(p && from !== null ? { predicted: { ...p, days: rangeDays(p.days), from } } : {}) })
+  },
   'lab:update': (id: string, change: Record<string, unknown>) => {
     // what the user may change by hand (a test's result and progress come only from a run)
     const c = change ?? {}
@@ -924,13 +941,28 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     await clearCaches()
     return diskNow(days)
   },
-  'analysis:features': (days: number) => {
-    const d = rangeDays(days)
+  'analysis:features': (days: number) => featuresOver(rangeDays(days)),
+  'analysis:warnings': (): AnalysisWarning[] => {
     const now = Date.now()
-    const from = dayOf(rangeStart(d, now))
-    const events = eventRecord.rollups(from)
-    const since = d >= 28 ? events[0]?.day : eventRecord.rollups(dayOf(rangeStart(28, now)))[0]?.day
-    return featureUse(readFeatures(), partsOfPlan(usageRecord.rollups(from), 'chatgpt'), addDays(events.map(({ r }) => r)), since)
+    const week = eventRecord.rollups(dayOf(rangeStart(7, now)))
+    const snap = [...week].reverse().find((d) => Object.keys(d.r).some((k) => k.startsWith('disk|')))
+    const opens = getPerfKit().budgets.find((b) => b.name === 'Opens')
+    return warningsOf({
+      forecast: planForecast(),
+      ...(snap ? { disk: Object.fromEntries(Object.entries(snap.r).flatMap(([k, r]) => (k.startsWith('disk|') ? [[k.slice(5), r.last]] : []))) } : {}),
+      features: featuresOver(28).features,
+      startMs: measureOver({ kind: 'start' }, rangeDaysOf(7, now), [], week),
+      ...(opens ? { budget: budgetMs(opens.limit) } : {}),
+      dismissed: readSettings().analysisDismissed ?? {}
+    })
+  },
+  'analysis:dismiss': (id: string, mark: string) => {
+    updateSettings({ analysisDismissed: { ...readSettings().analysisDismissed, [String(id)]: String(mark) } })
+  },
+  'analysis:measured': (p: LabPrediction, since: number): LabMeasured | null => {
+    const days = wholeDaysSince(Number(since), Date.now(), rangeDays(p.days))
+    const value = measureNow(p.metric, days)
+    return value === null ? null : { value, days: days.length }
   },
   'plan:open': (who: PlanWho) => shell.openExternal(who === 'claude' ? CLAUDE_USAGE_URL : USAGE_URL),
   // PDF export (private: see @private/main/pdf)
