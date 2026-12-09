@@ -4,6 +4,7 @@ import type { AtRest } from './atRest'
 import { Steps } from './Analysis'
 import type { Look } from './AnalysisWarnings'
 import { dayLabel, dur, pageLabel } from './analysisFormat'
+import { FixIt } from './AnalysisFix'
 
 const api = window.plotter
 /** How long Check at rest watches (the dev readout's span). */
@@ -46,6 +47,13 @@ export function AnalysisSpeed({ days, look, project, budget: startBudget = null 
   const start = s.window.n ? s.window : s.paint
   const app = project ? 'the app’s' : 'Plotter’s'
   const over = budget && budget !== 'checking' && 'kb' in budget && budget.kb > budget.budget
+  // a page's slow frames, as a finding: the Lab idea, its question, and what Fix it targets
+  const slowLook = (x: SpeedSummary['slow'][number]): Look => ({
+    title: `No slow frames on ${pageLabel(x.name)}`,
+    claim: `${pageLabel(x.name)} had ${x.frames} frames over 50 ms in ${days === 1 ? 'a day' : `${days} days`}, the worst ${Math.round(x.worst)} ms.`,
+    predicted: { metric: { kind: 'slow', page: x.name }, to: 0, days, basis: 'The budget: no long task over 50 ms while it is used' },
+    ask: `Look into the slow frames on ${app} ${pageLabel(x.name)}: ${x.frames} frames over 50 ms in ${days === 1 ? 'a day' : `the last ${days} days`}, the worst ${Math.round(x.worst)} ms. What makes them slow, and how would you fix it?`
+  })
   // a reply, or where only Claude Code worked (a project built by it), its turn
   const reply = s.replies.chatgpt.n || !s.replies.claude.n ? { label: 'A reply', t: s.replies.chatgpt } : { label: 'A Claude Code turn', t: s.replies.claude }
 
@@ -84,9 +92,22 @@ export function AnalysisSpeed({ days, look, project, budget: startBudget = null 
                 <div className="usage-sub">{budget && budget !== 'checking' && 'error' in budget ? budget.error : ''}</div>
               </>
             )}
-            <button className="btn small an-check" disabled={budget === 'checking'} onClick={() => void checkBudget()}>
-              {budget === 'checking' ? 'Checking…' : 'Check now'}
-            </button>
+            <span className="an-check">
+              <button className="btn small" disabled={budget === 'checking'} onClick={() => void checkBudget()}>
+                {budget === 'checking' ? 'Checking…' : 'Check now'}
+              </button>
+              {over && budget && 'kb' in budget && (
+                <FixIt
+                  l={{
+                    title: 'Start code under its budget',
+                    claim: `The first screen loads ${budget.kb} kB of script; the budget is ${budget.budget} kB.`,
+                    predicted: { metric: { kind: 'startCode' }, to: budget.budget, days, basis: 'The project’s start-code budget (npm run budget)' },
+                    ask: `Look into the app’s start code: the first screen loads ${budget.kb} kB of script, over its ${budget.budget} kB budget. What should load only when first used?`
+                  }}
+                  from={budget.kb}
+                />
+              )}
+            </span>
           </div>
           )
         ) : (
@@ -122,19 +143,12 @@ export function AnalysisSpeed({ days, look, project, budget: startBudget = null 
                 <span className="usage-num">{x.frames}</span>
                 <span className="an-muted">
                   worst {Math.round(x.worst)} ms
-                  <button
-                    className="btn small an-row-tool"
-                    onClick={() =>
-                      look({
-                        title: `No slow frames on ${pageLabel(x.name)}`,
-                        claim: `${pageLabel(x.name)} had ${x.frames} frames over 50 ms in ${days === 1 ? 'a day' : `${days} days`}, the worst ${Math.round(x.worst)} ms.`,
-                        predicted: { metric: { kind: 'slow', page: x.name }, to: 0, days, basis: 'The budget: no long task over 50 ms while it is used' },
-                        ask: `Look into the slow frames on ${app} ${pageLabel(x.name)}: ${x.frames} frames over 50 ms in ${days === 1 ? 'a day' : `the last ${days} days`}, the worst ${Math.round(x.worst)} ms. What makes them slow, and how would you fix it?`
-                      })
-                    }
-                  >
-                    Look into this
-                  </button>
+                  <span className="an-row-tool">
+                    <button className="btn small" onClick={() => look(slowLook(x))}>
+                      Look into this
+                    </button>
+                    <FixIt l={slowLook(x)} from={Math.round((x.frames * 7) / days)} />
+                  </span>
                 </span>
               </li>
             ))}

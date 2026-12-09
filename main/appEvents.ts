@@ -1,4 +1,4 @@
-import type { SideDelivery } from '../shared/api'
+import type { ProjectFix, SideDelivery } from '../shared/api'
 import type { FollowRun, Route, WorkflowOp } from '../shared/workflow'
 
 /** Events the main process sends to the window from deep inside a reply (set up once by index.ts). */
@@ -76,3 +76,6 @@ export const workflowRun = (e: { workflowId: string; run: FollowRun; routes?: Ro
 
 /** A followed step started or stopped waiting for the user (open: they clicked its notification). */
 export const needsYou = (e: { chatId: string; needs: string | null; open?: boolean }): void => emitter('chats:needsYou', e)
+
+/** A project's fix changed (Fix it on its Analysis tab). */
+export const fixChanged = (fix: ProjectFix): void => emitter('analysis:fix', fix)

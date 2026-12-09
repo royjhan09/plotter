@@ -331,7 +331,7 @@ export function ProjectPage({
         {shown === 'analysis' && (
           <section className="project-section">
             <Suspense fallback={<div className="page-loading" />}>
-              <Analysis project={project.id} onNewChat={(seed) => onNewChat('chatgpt', seed)} />
+              <Analysis project={project.id} onNewChat={(seed) => onNewChat('chatgpt', seed)} onOpenChat={onOpenChat} />
             </Suspense>
           </section>
         )}

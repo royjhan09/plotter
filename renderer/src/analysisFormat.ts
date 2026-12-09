@@ -33,6 +33,10 @@ export function metricText(m: AnalysisMetric, n: number): string {
       return dur(n)
     case 'caches':
       return bytes(n)
+    case 'startCode':
+      return `${Math.round(n)} kB`
+    case 'recording':
+      return `${n} ${n === 1 ? 'day' : 'days'} recorded`
   }
 }
 /** A move from one figure to another, the unit said once (25 → 0 slow frames a week; 1.8s → 1.0s). */
@@ -49,6 +53,10 @@ export function metricName(m: AnalysisMetric): string {
       return 'Start-up'
     case 'caches':
       return 'Caches'
+    case 'startCode':
+      return 'Start code'
+    case 'recording':
+      return 'The app’s record'
   }
 }
 /** A day of the record (YYYY-MM-DD) as a short date. */

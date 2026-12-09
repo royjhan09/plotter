@@ -575,7 +575,15 @@ const api: PlotterApi = {
       costs: (id, days) => ipcRenderer.invoke('analysis:projectCosts', id, days),
       speed: (id, days) => ipcRenderer.invoke('analysis:projectSpeed', id, days),
       disk: (id, days) => ipcRenderer.invoke('analysis:projectDisk', id, days),
-      budget: (id) => ipcRenderer.invoke('analysis:projectBudget', id)
+      budget: (id) => ipcRenderer.invoke('analysis:projectBudget', id),
+      fixes: (id) => ipcRenderer.invoke('analysis:projectFixes', id),
+      fixCost: (id) => ipcRenderer.invoke('analysis:projectFixCost', id),
+      fix: (id, finding) => ipcRenderer.invoke('analysis:projectFix', id, finding),
+      onFix: (listener) => {
+        const handler = (_e: IpcRendererEvent, fix: Parameters<typeof listener>[0]): void => listener(fix)
+        ipcRenderer.on('analysis:fix', handler)
+        return () => ipcRenderer.removeListener('analysis:fix', handler)
+      }
     }
   },
   pdf: {

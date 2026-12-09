@@ -30,6 +30,12 @@ export function measureOver(m: AnalysisMetric, days: string[], usage: { day: str
       const last = [...e].reverse().find((d) => d.r['disk|caches'])
       return last ? last.r['disk|caches']!.last : null
     }
+    case 'recording':
+      return e.filter((d) => Object.keys(d.r).length).length
+    case 'startCode': {
+      const last = [...e].reverse().find((d) => d.r['check|budget'])
+      return last ? last.r['check|budget']!.last : null
+    }
   }
 }
 

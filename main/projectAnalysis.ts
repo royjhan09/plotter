@@ -39,7 +39,8 @@ export function dataPerDay(days: { day: string; r: EventDay }[], range: string[]
   return range.map((day) => ({ day, bytes: byDay.get(day)?.['disk|data']?.last ?? 0 }))
 }
 
-const run = (cmd: string, args: string[], cwd: string, timeout: number): Promise<{ code: number; out: string }> =>
+/** Runs a command in a folder: its exit code (-1: it did not run, or ran out of time) and what it printed. */
+export const run = (cmd: string, args: string[], cwd: string, timeout: number): Promise<{ code: number; out: string }> =>
   new Promise((done) =>
     execFile(cmd, args, { cwd, timeout, windowsHide: true, maxBuffer: 4 * 1024 * 1024, shell: process.platform === 'win32' && cmd === 'npm' }, (err, stdout, stderr) =>
       done({ code: err ? (typeof err.code === 'number' ? err.code : -1) : 0, out: `${stdout}${stderr}` })
@@ -71,7 +72,7 @@ export function budgetOf(out: string): { kb: number; budget: number } | null {
 }
 
 /** The project's package.json: its scripts and its checks (null: it has none). */
-function packageOf(folder: string): { scripts?: Record<string, string>; checks?: { startBudgetKb?: number } } | null {
+export function packageOf(folder: string): { scripts?: Record<string, string>; checks?: { startBudgetKb?: number } } | null {
   try {
     return JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')) as { scripts?: Record<string, string>; checks?: { startBudgetKb?: number } }
   } catch {

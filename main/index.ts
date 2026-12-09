@@ -16,6 +16,7 @@ import { activeCompanyId, combineSuggestions, createCompany, setCompanyAbout, di
 import { addPieceFromReply } from '@private/main/kitOps'
 import { BROWSER, captureUrl, capturePage, saveMarkup, setupBrowser } from '@private/main/browser'
 import { debugPlay, endAllPlays, endPlay, playReady } from '@private/main/play'
+import { FIX_TRIES, listFixes, startFix, type Finding } from '@private/main/fixRun'
 import { closeAllTerminals, closeTerminal, listTerminals, openTerminal, resizeTerminal, setTerminalEmitter, writeTerminal } from '@private/main/terminal'
 import { startProject } from '@private/main/ideaTools'
 import { keepByHand, keepItems, keepWaiting, runKeep, undoJoin } from '@private/main/intake'
@@ -83,7 +84,7 @@ import { answerApproval, builtinApprovals, setBuiltinApproval } from '@private/m
 import { ccSetupSizes, claudeCodeAvailable, liveReply, makeProjectFolder, recentFolders, suggestProjectFolder, sendMember, sendShared, sendToClaude, forgetGroup, settleStale, stopAllClaude, stopClaude } from '@private/main/claudeCode'
 import { keepRepoRules } from '@private/main/kitRules'
 import { planForecast, planUsage, setPlanEmitter } from './planUsage'
-import { isIdeaBecomes, USAGE_URL, CLAUDE_USAGE_URL, type PlanWho, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type RulePatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool, type MirrorInput, type DiskSummary, type AnalysisMetric, type AnalysisWarning, type FeaturesSummary, type LabMeasured, type LabPrediction, type AppEvent, type AppDisk, type BudgetCheck, type ProjectAnalysisState, type UsagePlan } from '../shared/api'
+import { isIdeaBecomes, USAGE_URL, CLAUDE_USAGE_URL, type PlanWho, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type RulePatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool, type MirrorInput, type DiskSummary, type AnalysisMetric, type AnalysisWarning, type FeaturesSummary, type LabMeasured, type LabPrediction, type AppEvent, type AppDisk, type BudgetCheck, type ProjectAnalysisState, type ProjectFix, type UsagePlan } from '../shared/api'
 import type { ItemSourceBy, KeepKind } from '../shared/kinds'
 
 app.setName('Plotter')
@@ -157,8 +158,26 @@ function featuresOver(d: number): FeaturesSummary {
   const since = d >= 28 ? events[0]?.day : eventRecord.rollups(dayOf(rangeStart(28, now)))[0]?.day
   return featureUse(readFeatures(), partsOfPlan(usageRecord.rollups(from), 'chatgpt'), addDays(events.map(({ r }) => r)), since)
 }
-/** A Lab idea's figure over these days, from both records. */
-const measureNow = (m: AnalysisMetric, days: string[]): number | null => (days.length ? measureOver(m, days, usageRecord.rollups(days[0]!), eventRecord.rollups(days[0]!)) : null)
+/** A Lab idea's figure over these days, from Plotter's records, or a project's (its chats' usage and its app's record). */
+function measureNow(m: AnalysisMetric, days: string[], projectId?: string): number | null {
+  if (!days.length) return null
+  if (!projectId) return measureOver(m, days, usageRecord.rollups(days[0]!), eventRecord.rollups(days[0]!))
+  const folder = projectFolder(projectId)
+  const events = (folder && recordsOf(folder)?.record.rollups(days[0]!)) || []
+  return measureOver(m, days, projectDays(usageRecord.rollups(days[0]!), chatsOf(projectId)).days, events)
+}
+/** What a try of Fix it usually costs: Claude Code's own estimate per turn over four weeks, fixes' own once there are some. */
+function fixTryUsd(): number | null {
+  const rolls = usageRecord.rollups(dayOf(rangeStart(28, Date.now())))
+  const sum = (match: (tag: string) => boolean): { usd: number; n: number } =>
+    rolls.reduce(
+      (s, { r }) => Object.entries(r.keys).reduce((t, [k, v]) => (k.startsWith('claude|') && match(k.slice(7)) ? { usd: t.usd + v.costUsd, n: t.n + v.replies } : t), s),
+      { usd: 0, n: 0 }
+    )
+  const own = sum((t) => t === 'claude-code:fix')
+  const any = own.n ? own : sum((t) => t.startsWith('claude-code'))
+  return any.n ? any.usd / any.n : null
+}
 /** Clears the caches of the window's session and of every saved partition (the browser pane's): the HTTP cache, code
  * caches, service workers with their cache storage, and shader caches. Sign-ins, cookies and site storage stay. */
 async function clearCaches(): Promise<void> {
@@ -991,6 +1010,17 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     const folder = projectFolder(String(id))
     return folder ? checkBudget(folder) : { error: 'No folder yet' }
   },
+  'analysis:projectFixes': (id: string): Promise<ProjectFix[]> => listFixes(String(id), projectFolder(String(id))),
+  'analysis:projectFixCost': () => ({ usd: fixTryUsd(), tries: FIX_TRIES }),
+  'analysis:projectFix': (id: string, finding: Finding): Promise<ProjectFix> => {
+    const folder = projectFolder(String(id))
+    if (!folder) throw new Error('This project has no folder yet.')
+    const p = finding?.predicted
+    if (!p || !Number.isFinite(p.from) || !Number.isFinite(p.to)) throw new Error('The finding has no figure to judge it by.')
+    const title = String(finding.title ?? '').trim().slice(0, 120)
+    const how = typeof finding.how === 'string' ? { how: finding.how.slice(0, 800) } : {}
+    return startFix(String(id), folder, { title, claim: String(finding.claim ?? '').slice(0, 600), predicted: { ...p, days: rangeDays(p.days) }, ...how }, (u) => emit('claudeCode:update', u))
+  },
   'analysis:warnings': (): AnalysisWarning[] => {
     const now = Date.now()
     const week = eventRecord.rollups(dayOf(rangeStart(7, now)))
@@ -1010,7 +1040,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   },
   'analysis:measured': (p: LabPrediction, since: number): LabMeasured | null => {
     const days = wholeDaysSince(Number(since), Date.now(), rangeDays(p.days))
-    const value = measureNow(p.metric, days)
+    const value = measureNow(p.metric, days, p.projectId)
     return value === null ? null : { value, days: days.length }
   },
   'plan:open': (who: PlanWho) => shell.openExternal(who === 'claude' ? CLAUDE_USAGE_URL : USAGE_URL),

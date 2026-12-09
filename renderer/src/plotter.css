@@ -22391,6 +22391,9 @@ input.proto-insp-label::placeholder {
   color: var(--plan-warn);
 }
 .an-check {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   margin-top: 8px;
 }
 /* Analysis › Disk: each part of the data folder as a heading (its colour swatch, name, size) over its bars; Clear asks
@@ -22474,11 +22477,99 @@ input.proto-insp-label::placeholder {
 .an-row-tool {
   position: absolute;
   right: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   visibility: hidden;
 }
 .an-bars li:hover .an-row-tool,
-.an-row-tool:focus-visible {
+.an-row-tool:focus-within {
   visibility: visible;
+}
+/* Fix it asks in place with what a try usually costs; a start that failed says why beside it */
+.an-fix-ask {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.an-silent {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.an-fix-error {
+  color: var(--bad);
+  font-size: var(--role-label);
+}
+/* A project's fixes over its sections, one line each: a mark for how it stands (a spinning ring while Claude Code works,
+   a green tick done, an amber dot waiting for you, grey once undone), the title and its result, then Undo and Open */
+.an-fixes {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+}
+.an-fix {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: var(--role-body);
+}
+.an-fix + .an-fix {
+  margin-top: 6px;
+}
+.an-fix-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.an-fix-text .an-muted {
+  margin-left: 8px;
+}
+.an-fix-mark {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+.an-fix.running .an-fix-mark,
+.an-fix.checking .an-fix-mark {
+  background: none;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent);
+  animation: an-fix-spin 0.9s linear infinite;
+}
+.an-fix.done .an-fix-mark {
+  background: var(--leaf);
+}
+.an-fix.needs {
+  border-color: color-mix(in srgb, var(--plan-warn) 35%, var(--line));
+  background: color-mix(in srgb, var(--plan-warn) 8%, var(--surface));
+}
+.an-fix.needs .an-fix-mark {
+  background: var(--plan-warn);
+}
+.an-fix.undone {
+  color: var(--muted);
+}
+@keyframes an-fix-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .an-fix.running .an-fix-mark,
+  .an-fix.checking .an-fix-mark {
+    animation: none;
+  }
 }
 /* Lab: a finding from Analysis shows its figure, where it stood and where it should go, and where it is now */
 .lab-predicted {

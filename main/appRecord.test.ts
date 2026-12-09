@@ -13,7 +13,9 @@ describe('appRecord', () => {
   afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
   it('notes events into the folder it is given and rolls them up by kind and name', () => {
-    const r = appRecordAt(() => join(dir, 'events'))
+    // each record keeps its own folder: one still writing late never lands in the next test's
+    const at = join(dir, 'events')
+    const r = appRecordAt(() => at)
     r.note({ kind: 'open', name: 'Notes' })
     r.note({ kind: 'open', name: 'Notes' })
     r.note({ kind: 'start', name: 'window', ms: 900 })
@@ -22,17 +24,19 @@ describe('appRecord', () => {
     expect(today?.r['open|Notes']?.n).toBe(2)
     expect(today?.r['start|window']?.slowest).toBe(900)
     // another reader of the same folder (the tool that built the app) sees the same
-    expect(appRecordAt(() => join(dir, 'events')).record.since(0)).toHaveLength(3)
+    expect(appRecordAt(() => at).record.since(0)).toHaveLength(3)
   })
 
   it('times a paid call and notes whether it went through, with dollars only where the answer gives them', async () => {
-    const r = appRecordAt(() => dir)
+    const at = dir
+    const r = appRecordAt(() => at)
     await r.paid('images', async () => ({ cost: 0.02 }), (a) => ({ usd: a.cost }))
     await expect(r.paid('images', async () => Promise.reject(new Error('down')))).rejects.toThrow('down')
     const [ok, failed] = r.record.since(0)
     expect(ok).toMatchObject({ kind: 'paid', name: 'images', ok: true, usd: 0.02 })
     expect(failed).toMatchObject({ kind: 'paid', ok: false })
     expect(failed?.usd).toBeUndefined()
+    r.record.flush()
   })
 
   it('keeps only what a window may report, cleaned', () => {

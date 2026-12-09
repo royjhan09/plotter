@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import type { AnalysisWarning, PlanForecast, PlanWho, ProjectAnalysisState, UsageGroup, UsageOutcome, UsagePart, UsagePlan, UsageSummary } from '../../shared/api'
 import { when, windowName } from './PlanMeter'
 import { useLook, Warnings, WARNING_SECTION, type Look } from './AnalysisWarnings'
+import { FixContext, FixIt, FixLines, useFixes } from './AnalysisFix'
 import { dayLabel, fmt, money, pct } from './analysisFormat'
 
 const Features = lazy(() => import('./AnalysisFeatures').then((m) => ({ default: m.AnalysisFeatures })))
@@ -45,7 +46,11 @@ const SLICES = 4
 const WARN = 0.8
 
 
-export function Analysis({ project, onNewChat, warnings = [], onDismiss, onRefresh }: { project?: string; onNewChat?: (seed?: string) => void; warnings?: AnalysisWarning[]; onDismiss?: (w: AnalysisWarning) => void; onRefresh?: () => void }): React.JSX.Element {
+/** What Add recording asks of Claude Code (for the model): the part where it fits, the same lines where it does not. */
+const RECORDING_HOW =
+  'part_copy app-records and wire it in as it says (pages opened, features used, paid calls, start-up, slow frames, a daily size). An app not in TypeScript writes the same itself: one JSON object a line, {at, kind, name, n?, ms?, ok?, usd?}, kinds open, use, paid, start, slow, disk, to .plotter/records/events/YYYY-MM-DD.jsonl in the project while it runs from source; .plotter/records/ git-ignored.'
+
+export function Analysis({ project, onNewChat, onOpenChat, warnings = [], onDismiss, onRefresh }: { project?: string; onNewChat?: (seed?: string) => void; /** A project's: opens a fix's chat. */ onOpenChat?: (chatId: string) => void; warnings?: AnalysisWarning[]; onDismiss?: (w: AnalysisWarning) => void; onRefresh?: () => void }): React.JSX.Element {
   const [picked, setSection] = useState<Section>('tokens')
   const [days, setDays] = useState(7)
   const [measure, setMeasure] = useState<Measure>('tokens')
@@ -58,12 +63,14 @@ export function Analysis({ project, onNewChat, warnings = [], onDismiss, onRefre
     }
   }, [project])
   const look = useLook(onNewChat)
+  const fixes = useFixes(project, state?.folder ?? null, onOpenChat)
   const warned = new Set(warnings.map((w) => WARNING_SECTION[w.kind]))
   // a project with no folder yet has only what building it cost
   const sections = project && !state?.folder ? SECTIONS.slice(0, 1) : SECTIONS
   const section = sections.some(([k]) => k === picked) ? picked : 'tokens'
   const silent = !!project && !!state?.folder && !state.recording && section !== 'tokens' && section !== 'disk'
   return (
+    <FixContext.Provider value={fixes}>
     <div className="analysis">
       <div className="usage-head">
         {!project && <h3>Analysis</h3>}
@@ -95,8 +102,24 @@ export function Analysis({ project, onNewChat, warnings = [], onDismiss, onRefre
           </div>
         )}
       </div>
+      <FixLines />
       <Warnings list={warnings.filter((w) => WARNING_SECTION[w.kind] === section)} days={days} onDismiss={(w) => onDismiss?.(w)} look={look} />
-      {silent && <div className="usage-card usage-empty">This app keeps no record yet</div>}
+      {silent && (
+        <div className="usage-card usage-empty an-silent">
+          This app keeps no record yet
+          <FixIt
+            label="Add recording"
+            from={0}
+            how={RECORDING_HOW}
+            l={{
+              title: 'The app records what it does',
+              claim: 'The app keeps no record, so its pages, features, paid calls and speed cannot be read.',
+              predicted: { metric: { kind: 'recording' }, to: 1, days, basis: 'Its record, once it runs from source' },
+              ask: ''
+            }}
+          />
+        </div>
+      )}
       {section === 'tokens' && <Tokens project={project} days={days} measure={measure} look={look} />}
       {section === 'features' && !silent && (
         <Suspense fallback={<div className="page-loading" />}>{project ? <AppFeatures projectId={project} days={days} /> : <Features days={days} />}</Suspense>
@@ -115,6 +138,7 @@ export function Analysis({ project, onNewChat, warnings = [], onDismiss, onRefre
         <Suspense fallback={<div className="page-loading" />}>{project ? <AppDisk projectId={project} days={days} /> : <Disk days={days} onCleared={onRefresh} />}</Suspense>
       )}
     </div>
+    </FixContext.Provider>
   )
 }
 

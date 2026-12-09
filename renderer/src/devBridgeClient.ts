@@ -1,5 +1,5 @@
 import type { FollowRun, WorkflowOp } from '../../shared/workflow'
-import { MIRROR_BRIDGE_BACK, type ApprovalAsk, type AuthState, type BrowserMirror, type ChatMessage, type ClaudeCodeUpdate, type PlanUsage, type PlotterApi, type PythonStatus, type ReplyEvent, type SideDelivery, type SpeechStatus, type TerminalSession } from '../../shared/api'
+import { MIRROR_BRIDGE_BACK, type ApprovalAsk, type AuthState, type BrowserMirror, type ChatMessage, type ClaudeCodeUpdate, type PlanUsage, type PlotterApi, type ProjectFix, type PythonStatus, type ReplyEvent, type SideDelivery, type SpeechStatus, type TerminalSession } from '../../shared/api'
 
 /**
  * Development only: when the UI is opened in an ordinary browser (no Electron preload), stand in for
@@ -63,6 +63,7 @@ const listeners = {
   workflow: new Set<(e: { workflowId: string; ops: WorkflowOp[] }) => void>(),
   workflowRun: new Set<(e: { workflowId: string; run: FollowRun }) => void>(),
   needsYou: new Set<(e: { chatId: string; needs: string | null; open?: boolean }) => void>(),
+  fix: new Set<(f: ProjectFix) => void>(),
   assets: new Set<() => void>()
 }
 
@@ -140,6 +141,7 @@ export function installDevBridge(): void {
   events.addEventListener('workflow:ops', (e) => listeners.workflow.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('workflow:run', (e) => listeners.workflowRun.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('chats:needsYou', (e) => listeners.needsYou.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
+  events.addEventListener('analysis:fix', (e) => listeners.fix.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('speech:status', (e) => listeners.speech.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
 
   const api: PlotterApi = {
@@ -676,7 +678,11 @@ export function installDevBridge(): void {
         costs: (id, days) => call('analysis:projectCosts', id, days),
         speed: (id, days) => call('analysis:projectSpeed', id, days),
         disk: (id, days) => call('analysis:projectDisk', id, days),
-        budget: (id) => call('analysis:projectBudget', id)
+        budget: (id) => call('analysis:projectBudget', id),
+        fixes: (id) => call('analysis:projectFixes', id),
+        fixCost: (id) => call('analysis:projectFixCost', id),
+        fix: (id, finding) => call('analysis:projectFix', id, finding),
+        onFix: (l) => (listeners.fix.add(l), () => void listeners.fix.delete(l))
       }
     },
     pdf: {

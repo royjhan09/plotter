@@ -1297,6 +1297,8 @@ export interface ClaudeChatConfig {
   sharedSeenAt?: number
   /** A played study (the Study box's Play a window): its record goes to the Library, so no next message is suggested. */
   study?: boolean
+  /** Fix it's run (a ProjectFix's id): judged by its checks, its turns recorded as claude-code:fix. */
+  fix?: string
 }
 
 /** "Send to Claude Code": edit = may change files; plan = reads and answers only. */
@@ -1924,6 +1926,10 @@ export type AnalysisMetric =
   | { kind: 'start' }
   /** The caches' size, in bytes (the day's last snapshot). */
   | { kind: 'caches' }
+  /** A project's start code in kB (its last npm run budget). */
+  | { kind: 'startCode' }
+  /** Days a project's app recorded anything (its record is wired in). */
+  | { kind: 'recording' }
 /** What a change should do to a measured figure: where it stood when the idea was saved, and where it should go. */
 export interface LabPrediction {
   metric: AnalysisMetric
@@ -1933,6 +1939,33 @@ export interface LabPrediction {
   days: number
   /** Why `to` is expected. */
   basis: string
+  /** Measured from this project's records (its app's and its chats'), not Plotter's own. */
+  projectId?: string
+}
+/** A finding handed to Claude Code in a project's folder (Fix it), judged by a program and a figure. */
+export interface ProjectFix {
+  id: string
+  projectId: string
+  at: number
+  title: string
+  /** Its Claude Code chat (in the project), with its log. */
+  chatId: string
+  metric: AnalysisMetric
+  /** The figure when it started, where it should go, and after (read at once where a check gives it). */
+  from: number
+  to: number
+  after?: number
+  /** running: Claude Code works on it; checking: its checks run; done: committed, checks pass; needs: it waits for you; undone: reverted. */
+  state: 'running' | 'checking' | 'done' | 'needs' | 'undone'
+  /** Tries sent so far (the first included), and how many it may take. */
+  tries: number
+  most: number
+  /** The checks' last word: why not yet, what passed, or what it needs. */
+  note?: string
+  /** The commit it started from (none: the folder had none yet), and what it committed since (oldest first), for Undo. */
+  base?: string
+  commits?: string[]
+  ideaId?: string
 }
 /** The same figure measured again over the whole days since the idea was saved (or built), at most its `days`. */
 export interface LabMeasured {
@@ -2681,6 +2714,14 @@ export interface PlotterApi {
       disk: (projectId: string, days: number) => Promise<AppDisk>
       /** Runs the project's start-code budget (npm run budget) and notes it in its record. */
       budget: (projectId: string) => Promise<BudgetCheck>
+      /** Its fixes, newest first (a reverted one shows as undone). */
+      fixes: (projectId: string) => Promise<ProjectFix[]>
+      /** What a try usually costs (Claude Code's own estimate, over its recent turns), and how many tries a fix may take. */
+      fixCost: (projectId: string) => Promise<{ usd: number | null; tries: number }>
+      /** Fix it: Claude Code works on the finding in the project's folder until its checks pass or it needs you. */
+      fix: (projectId: string, finding: { title: string; claim: string; predicted: Omit<LabPrediction, 'projectId'>; /** How to go about it, for Claude Code only. */ how?: string }) => Promise<ProjectFix>
+      /** A fix changed (its state, a try, its result). */
+      onFix: (listener: (fix: ProjectFix) => void) => () => void
     }
   }
   /** PDF export: make() draws the chat (or one reply and its question) in a hidden window and prints it,

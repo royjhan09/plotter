@@ -13,6 +13,7 @@ export function groupOf(who: PlanWho, tag: string): { key: string; label: string
   if (who === 'claude') {
     if (tag === 'claude-code:build') return { key: 'build', label: 'Build steps' }
     if (tag === 'claude-code:study') return { key: 'study', label: 'Played studies' }
+    if (tag === 'claude-code:fix') return { key: 'fix', label: 'Fixes' }
     return { key: 'code', label: 'Claude Code chats' }
   }
   if (tag === 'chat') return { key: 'chat', label: 'Chats' }

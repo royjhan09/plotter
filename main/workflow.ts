@@ -1,10 +1,11 @@
-import { BrowserWindow, Notification, app, nativeImage } from 'electron'
+import { app, nativeImage } from 'electron'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { getChat, listChats, readSettings, writeChatFile } from './store'
+import { getChat, listChats, readSettings } from './store'
 import { writeAtomic } from './files'
 import { listProjects } from './projects'
-import { needsYou, workflowOps, workflowRun } from './appEvents'
+import { workflowOps, workflowRun } from './appEvents'
+import { tellNeedsYou } from './tellNeedsYou'
 import { companyIdOf } from '@private/main/company'
 import { listRoles } from '@private/main/roles'
 import { endPlay, keepShots, playTools } from '@private/main/play'
@@ -486,36 +487,16 @@ function crossWay(wf: Workflow, change: Extract<FollowChange, { kind: 'cross' }>
   return run
 }
 
-/**
- * What a run waits on you for, in a line (nothing: it does not wait). The chat keeps it (a dot in the list), and when
- * it starts waiting while Plotter is not in front, a notification says so; clicking it opens the chat.
- */
+/** What a run waits on you for, in a line (nothing: it does not wait), told to its chat (tellNeedsYou). */
 function tellIfNeeded(wf: Workflow, run: FollowRun): void {
   const chatId = run.chatId ?? wf.chatId
-  const chat = chatId ? getChat(chatId) : null
-  if (!chat) return
+  if (!chatId) return
   const c = copyOf(wf, run.copyId)
   const st = run.at ? run.steps[run.at] : undefined
   const place = c ? runPlace(run, c) : {}
   const label = place.node?.label ?? place.detour?.label ?? ''
-  const needs = !st?.wait || run.endedAt ? undefined : st.wait === 'you' ? `Your call on "${label}"` : `"${label}" keeps failing`
-  if (needs === chat.needsYou) return
-  writeChatFile(needs ? { ...chat, needsYou: needs } : (({ needsYou: _drop, ...rest }) => rest)(chat))
-  needsYou({ chatId: chat.id, needs: needs ?? null })
-  if (!needs || !Notification.isSupported()) return
-  const win = BrowserWindow.getAllWindows()[0]
-  if (win?.isFocused()) return
-  const last = st?.checks?.at(-1)
-  const note = new Notification({ title: needs, body: last ? last.why.slice(0, 180) : wf.title })
-  note.on('click', () => {
-    if (win) {
-      if (win.isMinimized()) win.restore()
-      win.show()
-      win.focus()
-    }
-    needsYou({ chatId: chat.id, needs, open: true })
-  })
-  note.show()
+  const needs = !st?.wait || run.endedAt ? null : st.wait === 'you' ? `Your call on "${label}"` : `"${label}" keeps failing`
+  tellNeedsYou(chatId, needs, st?.checks?.at(-1)?.why ?? wf.title)
 }
 
 /**
