@@ -1,21 +1,27 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import type { PlanForecast, PlanWho, UsageGroup, UsageOutcome, UsagePart, UsagePlan, UsageSummary } from '../../shared/api'
 import { when, windowName } from './PlanMeter'
 import { askDraft } from './draft'
+import { fmt, money, pct } from './analysisFormat'
+
+const Features = lazy(() => import('./AnalysisFeatures').then((m) => ({ default: m.AnalysisFeatures })))
 
 const api = window.plotter
 
 /**
  * Settings › Analysis: what Plotter uses and costs, from its own records (read when a section opens, summed in the
- * main process; nothing runs while it is open). Tokens: each plan's limits ahead (where they stand and when they would
+ * main process; nothing runs while it is open). Each section but Tokens loads the first time it is picked. Tokens: each plan's limits ahead (where they stand and when they would
  * fill at the recent rate), the share of work lost to stopped, failed or reworked replies, each plan's ring by what its
  * calls were for on its own scale, and what the picked slice's calls carried. Look into this hands the figures to a
  * new chat; nothing asks a model by itself.
  */
 
-type Section = 'tokens'
+type Section = 'tokens' | 'features'
 type Measure = 'tokens' | 'calls'
-const SECTIONS: [Section, string][] = [['tokens', 'Tokens']]
+const SECTIONS: [Section, string][] = [
+  ['tokens', 'Tokens'],
+  ['features', 'Features']
+]
 const RANGES: [number, string][] = [
   [1, 'Today'],
   [7, '7 days'],
@@ -28,13 +34,6 @@ const SLICES = 4
 /** The share of a limit where its bar turns amber, as on the plan meter. */
 const WARN = 0.8
 
-const fmt = (n: number): string => {
-  const a = Math.abs(n)
-  const s = a >= 1e6 ? `${(a / 1e6).toFixed(1)}M` : a >= 1e4 ? `${Math.round(a / 1e3)}k` : a >= 1e3 ? `${(a / 1e3).toFixed(1)}k` : String(Math.round(a))
-  return n < 0 ? `−${s}` : s
-}
-const money = (n: number): string => `$${n >= 100 ? Math.round(n) : n.toFixed(2)}`
-const pct = (n: number): string => `${Math.round(n * 100)}%`
 
 export function Analysis({ onNewChat }: { onNewChat?: () => void }): React.JSX.Element {
   const [section, setSection] = useState<Section>('tokens')
@@ -72,6 +71,11 @@ export function Analysis({ onNewChat }: { onNewChat?: () => void }): React.JSX.E
         )}
       </div>
       {section === 'tokens' && <Tokens days={days} measure={measure} onNewChat={onNewChat} />}
+      {section === 'features' && (
+        <Suspense fallback={<div className="page-loading" />}>
+          <Features days={days} />
+        </Suspense>
+      )}
     </div>
   )
 }

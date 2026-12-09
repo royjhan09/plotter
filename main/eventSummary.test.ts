@@ -16,7 +16,7 @@ describe('event sums', () => {
       ev({ kind: 'disk', name: 'chats', n: 500, at: at(12) }),
       ev({ kind: 'disk', name: 'chats', n: 400, at: at(9) })
     ])
-    expect(day['open|settings:usage']!.n).toBe(2)
+    expect(day['open|settings:usage']).toMatchObject({ n: 2, seenAt: at(11) })
     expect(day['paid|pixellab']).toMatchObject({ n: 2, ms: 13000, timed: 2, slowest: 9000, fails: 1 })
     expect(day['slow|chat']).toMatchObject({ sum: 3, slowest: 120 })
     expect(day['disk|chats']).toMatchObject({ last: 500, lastAt: at(12) })

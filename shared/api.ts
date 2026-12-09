@@ -2615,6 +2615,10 @@ export interface PlotterApi {
   events: {
     track: (kind: 'open' | 'use' | 'slow' | 'start', name: string, n?: number, ms?: number) => Promise<void>
   }
+  /** Settings › Analysis: each section's figures over the last days (1, 7 or 28), summed when it opens. */
+  analysis: {
+    features: (days: number) => Promise<FeaturesSummary>
+  }
   /** PDF export: make() draws the chat (or one reply and its question) in a hidden window and prints it,
    *  for a preview; save() asks where to put it. */
   pdf: {
@@ -2754,6 +2758,25 @@ export interface UsageSummary {
   focus?: { who: PlanWho; group: string; label: string; replies: number; calls: number; parts: UsagePart[] }
   /** Each plan limit: where it stands now and when it would be full at the recent rate. */
   forecast?: PlanForecast[]
+}
+/** Analysis › Features: each built-in feature's use and what it carries while on, and the pages opened. */
+export interface FeatureUse {
+  key: keyof Features
+  on: boolean
+  /** Replies that carried its parts and that used them, and its tokens on those calls (ChatGPT plan). */
+  replies: number
+  used: number
+  tokens: number
+  /** Times it was opened or asked for, and the latest. */
+  opens: number
+  seenAt?: number
+}
+export interface FeaturesSummary {
+  features: FeatureUse[]
+  /** Pages, panels and features opened, most first. */
+  pages: { kind: 'open' | 'use'; name: string; n: number; seenAt: number }[]
+  /** The first day the event record has (opens are counted from then). */
+  since?: string
 }
 export interface PlanUsage {
   /** Plan sharing reports no usage: only when the limit was hit (cleared by the next call that goes through), and

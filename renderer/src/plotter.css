@@ -22336,3 +22336,52 @@ input.proto-insp-label::placeholder {
   gap: 5px;
   white-space: nowrap;
 }
+/* Analysis › Features: a feature switched off greys out; the places opened as one neutral bar each */
+.usage-parts tr.an-off td {
+  color: var(--muted);
+}
+.an-muted {
+  color: var(--muted);
+  font-size: var(--type-sm);
+  white-space: nowrap;
+}
+.usage-big.an-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--type-h3);
+  line-height: 1.6;
+}
+.an-bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.an-bars li {
+  display: grid;
+  grid-template-columns: minmax(120px, 220px) minmax(0, 1fr) 48px 110px;
+  gap: 10px;
+  align-items: center;
+  padding: 5px 0;
+  font-size: var(--type-sm);
+}
+.an-bar-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.an-bar {
+  height: 8px;
+}
+.an-bar i {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 0 4px 4px 0;
+  background: var(--viz-plan);
+}
+.an-bars .usage-num {
+  text-align: right;
+}
+.an-bars .an-muted {
+  text-align: right;
+}

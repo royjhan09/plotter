@@ -26,17 +26,20 @@ export interface EventRoll {
   lastAt: number
   fails: number
   usd: number
+  /** When the latest one happened. */
+  seenAt: number
 }
 /** A day's events, by kind|name. */
 export type EventDay = Record<string, EventRoll>
 /** Bumped when EventDay changes shape: the kept days are summed again. */
-export const EVENT_DAY_VERSION = 1
+export const EVENT_DAY_VERSION = 2
 
 export function rollEvents(events: EventLine[]): EventDay {
   const day: EventDay = {}
   for (const e of [...events].sort((a, b) => a.at - b.at)) {
-    const r = (day[`${e.kind}|${e.name}`] ??= { n: 0, ms: 0, timed: 0, slowest: 0, sum: 0, last: 0, lastAt: 0, fails: 0, usd: 0 })
+    const r = (day[`${e.kind}|${e.name}`] ??= { n: 0, ms: 0, timed: 0, slowest: 0, sum: 0, last: 0, lastAt: 0, fails: 0, usd: 0, seenAt: 0 })
     r.n += 1
+    r.seenAt = e.at
     if (e.ms !== undefined) {
       r.ms += e.ms
       r.timed += 1
@@ -58,7 +61,8 @@ export function addDays(days: EventDay[]): EventDay {
   const out: EventDay = {}
   for (const d of days)
     for (const [k, r] of Object.entries(d)) {
-      const o = (out[k] ??= { n: 0, ms: 0, timed: 0, slowest: 0, sum: 0, last: 0, lastAt: 0, fails: 0, usd: 0 })
+      const o = (out[k] ??= { n: 0, ms: 0, timed: 0, slowest: 0, sum: 0, last: 0, lastAt: 0, fails: 0, usd: 0, seenAt: 0 })
+      o.seenAt = Math.max(o.seenAt, r.seenAt ?? 0)
       o.n += r.n
       o.ms += r.ms
       o.timed += r.timed

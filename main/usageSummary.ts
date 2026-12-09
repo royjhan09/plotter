@@ -229,6 +229,10 @@ export function summarize(rolls: { day: string; r: UsageDay }[], days: number, n
   return { days, plans, focus: { ...pick, label, ...parts(mine) } }
 }
 
+/** What all of one plan's calls in the range carried, part by part (the Analysis page's features read it). */
+export const partsOfPlan = (rolls: { r: UsageDay }[], who: PlanWho): UsagePart[] =>
+  parts(rolls.flatMap(({ r }) => Object.entries(r.keys).filter(([k]) => whoOf(k) === who).map(([, kr]) => kr))).parts
+
 /** The group to look into first: the biggest whose calls say what they carried (ChatGPT's first: its parts show use). */
 function defaultFocus(plans: UsagePlan[], rolls: { r: UsageDay }[]): { who: PlanWho; group: string } | undefined {
   for (const p of plans)

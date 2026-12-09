@@ -33,7 +33,9 @@ import { runRouteTests } from './routeTests'
 import { usageLog } from './openai'
 import { seedClaudeTurns, usageRecord } from './usageRecord'
 import { eventRecord, note } from './eventRecord'
-import { rangeStart, summarize } from './usageSummary'
+import { addDays } from './eventSummary'
+import { featureUse } from './featureUse'
+import { partsOfPlan, rangeStart, summarize } from './usageSummary'
 import { dayOf } from './callRecord'
 import { draftCombinedRole, draftRole, forgetModel, roleInterview, suggestRoleKit, suggestRoleTools, generateSuggestion, generateTitle, primaryModel, ReplyError } from './openai'
 import { buildSetup, reply } from './assistant'
@@ -867,6 +869,14 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     const pick = focus && (focus.who === 'chatgpt' || focus.who === 'claude') && typeof focus.group === 'string' ? { who: focus.who as PlanWho, group: focus.group } : undefined
     seedClaudeTurns()
     return { ...summarize(usageRecord.rollups(dayOf(rangeStart(d, now))), d, now, pick), forecast: planForecast() }
+  },
+  'analysis:features': (days: number) => {
+    const d = [1, 7, 28].includes(Number(days)) ? Number(days) : 7
+    const now = Date.now()
+    const from = dayOf(rangeStart(d, now))
+    const events = eventRecord.rollups(from)
+    const since = d >= 28 ? events[0]?.day : eventRecord.rollups(dayOf(rangeStart(28, now)))[0]?.day
+    return featureUse(readFeatures(), partsOfPlan(usageRecord.rollups(from), 'chatgpt'), addDays(events.map(({ r }) => r)), since)
   },
   'plan:open': (who: PlanWho) => shell.openExternal(who === 'claude' ? CLAUDE_USAGE_URL : USAGE_URL),
   // PDF export (private: see @private/main/pdf)
