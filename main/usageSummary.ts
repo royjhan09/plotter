@@ -100,11 +100,60 @@ interface KeyRoll {
 export interface UsageDay {
   hours: Partial<Record<PlanWho, { tokens: number[]; calls: number[] }>>
   keys: Record<string, KeyRoll>
+  /** The same per chat, without what each part carried (a project's cost is its chats' sums: projectDays). */
+  chats?: Record<string, UsageDay>
 }
 /** Bumped when UsageDay changes shape: the kept days are summed again. */
-export const USAGE_DAY_VERSION = 2
+export const USAGE_DAY_VERSION = 3
 
 export function rollUp(entries: UsageCall[]): UsageDay {
+  const byChat = new Map<string, UsageCall[]>()
+  for (const e of entries) if (e.chat) byChat.set(e.chat, [...(byChat.get(e.chat) ?? []), e])
+  return { ...rollDay(entries, true), chats: Object.fromEntries([...byChat].map(([chat, list]) => [chat, rollDay(list, false)])) }
+}
+
+/**
+ * A project's days: each day the sums of the chats in it (read now, so a chat moved to another project takes its cost
+ * with it), shaped as the whole record's days so the same summaries read them. Days rolled up before the record kept
+ * chats are left out: countedFrom says where it starts.
+ */
+export function projectDays(rolls: { day: string; r: UsageDay }[], chats: Set<string>): { days: { day: string; r: UsageDay }[]; countedFrom?: string } {
+  const kept = rolls.filter(({ r }) => r.chats)
+  return {
+    days: kept.map(({ day, r }) => ({ day, r: mergeDays(Object.entries(r.chats ?? {}).filter(([c]) => chats.has(c)).map(([, d]) => d)) })),
+    ...(kept[0] ? { countedFrom: kept[0].day } : {})
+  }
+}
+
+/** Days (or chats of a day) added together; what each part carried is not kept per chat, so it is left out. */
+function mergeDays(list: UsageDay[]): UsageDay {
+  const out: UsageDay = { hours: {}, keys: {} }
+  for (const d of list) {
+    for (const [who, h] of Object.entries(d.hours) as [PlanWho, { tokens: number[]; calls: number[] }][]) {
+      const o = (out.hours[who] ??= { tokens: Array<number>(24).fill(0), calls: Array<number>(24).fill(0) })
+      h.tokens.forEach((v, i) => (o.tokens[i]! += v))
+      h.calls.forEach((v, i) => (o.calls[i]! += v))
+    }
+    for (const [k, kr] of Object.entries(d.keys)) {
+      const o = (out.keys[k] ??= { tokens: 0, cached: 0, calls: 0, costUsd: 0, replies: 0, rounds: 0, roundSum: 0, rateChars: 0, rateTokens: 0, parts: {} })
+      for (const f of ['tokens', 'cached', 'calls', 'costUsd', 'replies', 'rounds', 'roundSum', 'rateChars', 'rateTokens'] as const) o[f] += kr[f]
+      for (const [oc, l] of Object.entries(kr.lost ?? {}) as [UsageOutcome, { tokens: number; replies: number }][]) {
+        const ol = ((o.lost ??= {})[oc] ??= { tokens: 0, replies: 0 })
+        ol.tokens += l.tokens
+        ol.replies += l.replies
+      }
+      if (kr.timed) {
+        o.timed = (o.timed ?? 0) + kr.timed
+        o.ms = (o.ms ?? 0) + (kr.ms ?? 0)
+        o.slowest = Math.max(o.slowest ?? 0, kr.slowest ?? 0)
+      }
+    }
+  }
+  return out
+}
+
+/** A list of calls summed by plan and hour and by kind of call; withParts: what each part carried, too. */
+function rollDay(entries: UsageCall[], withParts: boolean): UsageDay {
   const day: UsageDay = { hours: {}, keys: {} }
   const byKey = new Map<string, UsageCall[]>()
   for (const e of entries) {
@@ -152,7 +201,7 @@ export function rollUp(entries: UsageCall[]): UsageDay {
       roll.rateTokens += first.input
     }
     const names = new Set<string>()
-    for (const e of rounds) for (const n of [...Object.keys(e.parts ?? {}), ...Object.keys(e.tools ?? {})]) names.add(n)
+    if (withParts) for (const e of rounds) for (const n of [...Object.keys(e.parts ?? {}), ...Object.keys(e.tools ?? {})]) names.add(n)
     for (const name of names) {
       const p: PartRoll = { chars: 0, n: 0, size: 0, replies: 0, used: 0 }
       const replies = new Set<string>()

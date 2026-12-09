@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupOf, rangeStart, rollUp, summarize as fromDays } from './usageSummary'
+import { groupOf, projectDays, rangeStart, rollUp, summarize as fromDays } from './usageSummary'
 import { dayOf } from './callRecord'
 import type { UsageCall } from '../shared/api'
 
@@ -85,5 +85,28 @@ describe('usage summary', () => {
     expect(groupOf('chatgpt', 'guest:workflow').label).toBe('Workflow mapper')
     expect(groupOf('chatgpt', 'kit-merge').label).toBe('Other calls')
     expect(groupOf('claude', 'claude-code').label).toBe('Claude Code chats')
+  })
+
+  it("sums a project's cost from its chats, as the whole record's days", () => {
+    const today = dayOf(NOW)
+    const r = rollUp([
+      call({ chat: 'a', tag: 'chat', input: 1000, reply: 'r1', outcome: 'stopped' }),
+      call({ chat: 'b', who: 'claude', tag: 'claude-code:build', calls: 4, input: 50_000, cached: 40_000, output: 500, costUsd: 0.5, ms: 9000 }),
+      call({ chat: 'c', tag: 'chat', input: 7000 }),
+      call({ tag: 'title', input: 300 })
+    ])
+    // each chat's sums, and none for a call with no chat
+    expect(Object.keys(r.chats ?? {}).sort()).toEqual(['a', 'b', 'c'])
+    expect(r.chats?.['a']?.keys['chatgpt|chat']?.parts).toEqual({})
+    const older = { day: '2026-12-01', r: { hours: {}, keys: { 'chatgpt|chat': r.keys['chatgpt|chat']! } } }
+    const p = projectDays([older, { day: today, r }], new Set(['a', 'b']))
+    // a day rolled up before chats were kept is left out, and says so
+    expect(p.countedFrom).toBe(today)
+    const s = fromDays(p.days, 7, NOW)
+    expect(s.plans[0]).toMatchObject({ tokens: 1100, lost: { stopped: { tokens: 1100, replies: 1 } } })
+    expect(s.plans[1]).toMatchObject({ tokens: 50_500, cached: 40_000, calls: 4, costUsd: 0.5, slowest: 9000 })
+    expect(s.plans[0]!.steps.at(-1)!.tokens).toBe(1100)
+    // a chat moved into the project brings its cost
+    expect(fromDays(projectDays([{ day: today, r }], new Set(['a', 'b', 'c'])).days, 7, NOW).plans[0]!.tokens).toBe(8200)
   })
 })
