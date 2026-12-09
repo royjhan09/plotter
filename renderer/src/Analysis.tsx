@@ -5,6 +5,7 @@ import { askDraft } from './draft'
 import { fmt, money, pct } from './analysisFormat'
 
 const Features = lazy(() => import('./AnalysisFeatures').then((m) => ({ default: m.AnalysisFeatures })))
+const Costs = lazy(() => import('./AnalysisCosts').then((m) => ({ default: m.AnalysisCosts })))
 
 const api = window.plotter
 
@@ -16,11 +17,12 @@ const api = window.plotter
  * new chat; nothing asks a model by itself.
  */
 
-type Section = 'tokens' | 'features'
+type Section = 'tokens' | 'features' | 'costs'
 type Measure = 'tokens' | 'calls'
 const SECTIONS: [Section, string][] = [
   ['tokens', 'Tokens'],
-  ['features', 'Features']
+  ['features', 'Features'],
+  ['costs', 'Costs']
 ]
 const RANGES: [number, string][] = [
   [1, 'Today'],
@@ -74,6 +76,11 @@ export function Analysis({ onNewChat }: { onNewChat?: () => void }): React.JSX.E
       {section === 'features' && (
         <Suspense fallback={<div className="page-loading" />}>
           <Features days={days} />
+        </Suspense>
+      )}
+      {section === 'costs' && (
+        <Suspense fallback={<div className="page-loading" />}>
+          <Costs days={days} />
         </Suspense>
       )}
     </div>
@@ -301,7 +308,7 @@ function Ring({ plan, value, on, onPick }: { plan: UsagePlan; value: (x: UsageGr
 }
 
 /** A plan per day (or hour), on its own scale, each bar labelled where it has a value. */
-function Steps({ name, steps, value }: { name: string; steps: UsagePlan['steps']; value: (x: { tokens: number; calls: number }) => number }): React.JSX.Element {
+export function Steps({ name, steps, value }: { name: string; steps: UsagePlan['steps']; value: (x: { tokens: number; calls: number }) => number }): React.JSX.Element {
   const max = Math.max(1, ...steps.map(value))
   const every = steps.length > 12 ? Math.ceil(steps.length / 7) : 1
   return (

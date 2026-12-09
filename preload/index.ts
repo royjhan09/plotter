@@ -558,7 +558,9 @@ const api: PlotterApi = {
     track: (kind, name, n, ms) => ipcRenderer.invoke('events:track', kind, name, n, ms)
   },
   analysis: {
-    features: (days) => ipcRenderer.invoke('analysis:features', days)
+    features: (days) => ipcRenderer.invoke('analysis:features', days),
+    costs: (days) => ipcRenderer.invoke('analysis:costs', days),
+    openSite: (url) => ipcRenderer.invoke('analysis:openSite', url)
   },
   pdf: {
     make: async (chatId, messageId) => fromBase64(await ipcRenderer.invoke('pdf:make', chatId, messageId)),

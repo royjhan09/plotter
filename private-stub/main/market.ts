@@ -35,3 +35,4 @@ export async function closeAllMarket(): Promise<void> {}
 export async function connectedFunctions(_only?: string[]): Promise<{ functions: MarketFunction[]; tools: { name: string; description: string }[]; unavailable: { name: string; why: string }[] }> {
   return { functions: [], tools: [], unavailable: [] }
 }
+export const paidService = (id: string): { name: string; site?: string } => ({ name: id })

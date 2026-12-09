@@ -35,8 +35,9 @@ import { seedClaudeTurns, usageRecord } from './usageRecord'
 import { eventRecord, note } from './eventRecord'
 import { addDays } from './eventSummary'
 import { featureUse } from './featureUse'
+import { costsOf } from './costs'
 import { partsOfPlan, rangeStart, summarize } from './usageSummary'
-import { dayOf } from './callRecord'
+import { dayOf, daysFrom } from './callRecord'
 import { draftCombinedRole, draftRole, forgetModel, roleInterview, suggestRoleKit, suggestRoleTools, generateSuggestion, generateTitle, primaryModel, ReplyError } from './openai'
 import { buildSetup, reply } from './assistant'
 import { forgetProjectTodos, listTodos, removeTodo, saveTodo } from './todos'
@@ -69,7 +70,7 @@ import { adoptScreensOf, buildItems, joinProject, syncPrototype } from './build'
 import { aiFindAssets, assetCounts, assetPacks, matchSounds, assetData, assetThumb, findAssets, importAssets, keepAsset, makeAsset, makeStatus, organizeAssets, removeAsset, updateAsset } from './assets'
 import { exportSpriteFile, listSprites, newSpritePath, openSprite, revealFile, saveSpriteBytes, watchSprite } from '@private/main/pixelFiles'
 import { estimateLab, settleLab, startLab, stopLab } from './labRun'
-import { checkMarketTool, closeAllMarket, listMarket, removeMarketTool, saveMarketTool, setMarketApproval, setMarketConnected, signInTool, signOutTool } from '@private/main/market'
+import { checkMarketTool, closeAllMarket, listMarket, removeMarketTool, saveMarketTool, setMarketApproval, setMarketConnected, signInTool, signOutTool, paidService } from '@private/main/market'
 import { getSkill, listSkills, readSkillFile, removeSkill, saveSkill, setSkillEnabled, uploadSkills, downloadSkill, skillCheck } from '@private/main/skills'
 import { addFromCatalog, addPopular, callPlugin, catalog, listPlugins, pluginFile, popular, popularIcons, editPlugin, removePlugin, serverDetails, serverSkill, savePlugin, setPluginEnabled, setPluginIcon, uploadPlugin } from '@private/main/plugins'
 import { answerApproval, builtinApprovals, setBuiltinApproval } from '@private/main/approvals'
@@ -91,6 +92,8 @@ if (process.platform === 'win32') app.setAppUserModelId('com.plotter.app')
 
 /** `npm run dev:browser`: no Electron window; the UI runs in a browser and talks to this process over the dev bridge. */
 const BROWSER_ONLY = process.env['PLOTTER_BROWSER_ONLY'] === '1' && !!process.env['ELECTRON_RENDERER_URL']
+/** Analysis' ranges: today, a week or four weeks (a week when asked for anything else). */
+const rangeDays = (days: unknown): number => ([1, 7, 28].includes(Number(days)) ? Number(days) : 7)
 /** The first window's start-up is noted once (later windows open long after the start). */
 let startNoted = false
 
@@ -864,14 +867,25 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     note({ kind, name: String(name ?? '').slice(0, 80), ...(count !== undefined ? { n: count } : {}), ...(time !== undefined ? { ms: time } : {}) })
   },
   'plan:summary': (days: number, focus?: { who?: unknown; group?: unknown }) => {
-    const d = [1, 7, 28].includes(Number(days)) ? Number(days) : 7
+    const d = rangeDays(days)
     const now = Date.now()
     const pick = focus && (focus.who === 'chatgpt' || focus.who === 'claude') && typeof focus.group === 'string' ? { who: focus.who as PlanWho, group: focus.group } : undefined
     seedClaudeTurns()
     return { ...summarize(usageRecord.rollups(dayOf(rangeStart(d, now))), d, now, pick), forecast: planForecast() }
   },
+  'analysis:costs': (days: number) => {
+    const d = rangeDays(days)
+    const now = Date.now()
+    const from = dayOf(rangeStart(d, now))
+    const claude = summarize(usageRecord.rollups(from), d, now).plans.find((p) => p.who === 'claude')
+    return costsOf(eventRecord.rollups(from), daysFrom(from, dayOf(now)), paidService, { usd: claude?.costUsd ?? 0, tokens: claude?.tokens ?? 0 })
+  },
+  // a paid service's own page, in the real browser (web addresses only)
+  'analysis:openSite': (url: unknown) => {
+    if (typeof url === 'string' && /^https:\/\//.test(url)) void shell.openExternal(url)
+  },
   'analysis:features': (days: number) => {
-    const d = [1, 7, 28].includes(Number(days)) ? Number(days) : 7
+    const d = rangeDays(days)
     const now = Date.now()
     const from = dayOf(rangeStart(d, now))
     const events = eventRecord.rollups(from)

@@ -19,14 +19,15 @@ export const note = (e: Omit<AppEvent, 'at'>): void => eventRecord.add({ at: Dat
 
 /**
  * A call to a paid service (pixellab, elevenlabs, image:<provider>:<model>, api:<tool id>), timed and noted with
- * whether it went through (okOf: a result that is a failure). No price is written into the app: a dollar figure is
- * kept only where the service's answer gives one.
+ * whether it went through (noteOf: what its answer says: a failure, a dollar figure). No price is written into the
+ * app: dollars are kept only where the service's answer gives them.
  */
-export async function paid<T>(service: string, run: () => Promise<T>, okOf?: (r: T) => boolean): Promise<T> {
+export async function paid<T>(service: string, run: () => Promise<T>, noteOf?: (r: T) => { ok?: boolean; usd?: number }): Promise<T> {
   const t = Date.now()
   try {
     const r = await run()
-    note({ kind: 'paid', name: service, ms: Date.now() - t, ok: okOf ? okOf(r) : true })
+    const said = noteOf?.(r) ?? {}
+    note({ kind: 'paid', name: service, ms: Date.now() - t, ok: said.ok ?? true, ...(said.usd ? { usd: said.usd } : {}) })
     return r
   } catch (e) {
     note({ kind: 'paid', name: service, ms: Date.now() - t, ok: false })

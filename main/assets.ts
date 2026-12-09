@@ -255,7 +255,8 @@ const PIXEL_SIZE = 128
 /** A picture as PixelLab takes it: its bytes in base64, no data: prefix. */
 const pixelImage = (dataUrl: string): { type: 'base64'; base64: string } => ({ type: 'base64', base64: dataUrl.replace(/^data:[^,]*,/, '') })
 
-async function drawWithPixelLab(description: string, style: { data: string } | null): Promise<string> {
+/** A picture from PixelLab, and the dollars its answer says it cost (when it says). */
+async function drawWithPixelLab(description: string, style: { data: string } | null): Promise<{ data: string; usd?: number }> {
   const key = toolKey('pixellab')
   if (!key) throw new Error('Drawing with PixelLab needs its key: add it on PixelLab’s page in the Market (Generative AI).')
   const body: Record<string, unknown> = { description: description.slice(0, 1900), image_size: { width: PIXEL_SIZE, height: PIXEL_SIZE }, no_background: true }
@@ -269,10 +270,11 @@ async function drawWithPixelLab(description: string, style: { data: string } | n
   if (r.status === 402) throw new Error('Your PixelLab account is out of credits.')
   if (r.status === 429 || r.status === 529) throw new Error('PixelLab is busy: try again in a moment.')
   if (!r.ok) throw new Error(`PixelLab could not draw it (${r.status}): ${(await r.text()).slice(0, 200)}`)
-  const j = (await r.json()) as { image?: { base64?: string; format?: string } }
+  const j = (await r.json()) as { image?: { base64?: string; format?: string }; usage?: { usd?: unknown } }
   const b64 = j.image?.base64
   if (!b64) throw new Error('PixelLab sent no picture back.')
-  return b64.startsWith('data:') ? b64 : `data:image/${j.image?.format ?? 'png'};base64,${b64}`
+  const usd = typeof j.usage?.usd === 'number' && j.usage.usd > 0 ? j.usage.usd : undefined
+  return { data: b64.startsWith('data:') ? b64 : `data:image/${j.image?.format ?? 'png'};base64,${b64}`, ...(usd ? { usd } : {}) }
 }
 
 const shortName = (about: string): string => about.replace(/[.!?].*$/, '').trim().replace(/^./, (c) => c.toUpperCase()).slice(0, 40) || 'Made by AI'
@@ -309,7 +311,7 @@ export async function makeAsset(kind: AssetKind, about: string, look?: string, s
     const said = ref ? `like “${ref.asset.name}”` : look?.trim().slice(0, 200)
     if (using === 'pixellab') {
       // PixelLab takes the picture as its style and the words as what to draw (pixel art is its own look)
-      const data = await paid('pixellab', () => drawWithPixelLab(`${ask}, a single game asset${!ref && look?.trim() ? `, ${look.trim().slice(0, 200)}` : ''}`, ref))
+      const { data } = await paid('pixellab', () => drawWithPixelLab(`${ask}, a single game asset${!ref && look?.trim() ? `, ${look.trim().slice(0, 200)}` : ''}`, ref), (r) => (r.usd ? { usd: r.usd } : {}))
       return { draft: true, kind: 'picture', name: shortName(ask), about: ask, mime: 'image/png', data, made: 'PixelLab', ...(said ? { look: said } : {}), ...(ref ? { styleOf: ref.asset.id } : {}) }
     }
     const prompt = `${ask}. One game or app asset alone on a plain transparent background, centred, whole and uncropped, with nothing else in the picture.${style}`

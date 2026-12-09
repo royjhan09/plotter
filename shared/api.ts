@@ -2618,6 +2618,9 @@ export interface PlotterApi {
   /** Settings › Analysis: each section's figures over the last days (1, 7 or 28), summed when it opens. */
   analysis: {
     features: (days: number) => Promise<FeaturesSummary>
+    costs: (days: number) => Promise<CostsSummary>
+    /** Opens a paid service's own page in the browser. */
+    openSite: (url: string) => Promise<void>
   }
   /** PDF export: make() draws the chat (or one reply and its question) in a hidden window and prints it,
    *  for a preview; save() asks where to put it. */
@@ -2777,6 +2780,12 @@ export interface FeaturesSummary {
   pages: { kind: 'open' | 'use'; name: string; n: number; seenAt: number }[]
   /** The first day the event record has (opens are counted from then). */
   since?: string
+}
+/** Analysis › Costs: paid services by name (dollars only where their answer gave them), per day, and Claude Code's API-price estimate. */
+export interface CostsSummary {
+  services: { id: string; name: string; site?: string; calls: number; fails: number; ms: number; slowest: number; usd: number }[]
+  perDay: { day: string; calls: number; usd: number }[]
+  claude: { usd: number; tokens: number }
 }
 export interface PlanUsage {
   /** Plan sharing reports no usage: only when the limit was hit (cleared by the next call that goes through), and
