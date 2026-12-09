@@ -567,7 +567,7 @@ export function followSetup(workflowId: string, runId: string, by: string, check
   })
   const note = tool(
     'follow_note',
-    'Keep a note on the step the user is on (what worked, a problem, a number): it shows on that step while following and next time.',
+    'A note on the step the user is on (what worked, a problem, a number); shown on that step now and next time.',
     { text: { type: 'string' } },
     ['text'],
     'Noting it on the step…',
@@ -585,19 +585,19 @@ export function followSetup(workflowId: string, runId: string, by: string, check
     const playing = folder && chat ? playTools(folder, chat.id, saw) : []
     const judge = tool(
       'judge_step',
-      'Record your verdict on the step being checked; the run follows it (done moves on, not_yet stays, change reroutes this run or puts a fix step in front). It ends your reply: reply is what the user reads.',
+      'Your verdict on the step being checked (the run follows it); ends your reply.',
       {
-        reply: { type: 'string', description: 'Your message to the user, in a few short sentences: the verdict first, then why, then the one next move.' },
+        reply: { type: 'string', description: 'What the user reads.' },
         verdict: { type: 'string', enum: ['done', 'not_yet', 'change'] },
         why: { type: 'string', description: 'One or two sentences, from the evidence.' },
-        missing: { type: 'array', items: { type: 'string' }, description: 'not_yet: what is missing or wrong.' },
-        before_next: { type: 'array', items: { type: 'string' }, description: 'What to sort out before the next step.' },
-        way: { type: 'string', description: 'The id of the way to go on by (at a decision, or to reroute).' },
-        to: { type: 'string', description: 'change: the id of a step to skip ahead to.' },
-        detour: { type: 'object', description: 'change: a fix step for this run only.', properties: { label: { type: 'string' }, roles: { type: 'array', items: { type: 'string' }, description: 'Role names, or "you".' }, done_when: { type: 'string' } }, required: ['label'] },
+        missing: { type: 'array', items: { type: 'string' } },
+        before_next: { type: 'array', items: { type: 'string' } },
+        way: { type: 'string', description: 'A way id.' },
+        to: { type: 'string', description: 'A step id.' },
+        detour: { type: 'object', description: 'A fix step for this run only.', properties: { label: { type: 'string' }, roles: { type: 'array', items: { type: 'string' }, description: 'Role names, or "you".' }, done_when: { type: 'string' } }, required: ['label'] },
         lesson: {
           type: 'object',
-          description: "Only when a flaw you found shows a rule every app should keep from now on (not this step's own fix): one line for a guideline skill. It waits in Library › Inbox for the user's yes.",
+          description: "A rule every app should keep, as one line of a guideline skill (waits in Library › Inbox for the user's yes).",
           properties: { skill: { type: 'string', enum: GUIDELINES }, text: { type: 'string', description: 'What to do and when, one or two sentences.' }, area: { type: 'string', description: 'What it is about (Forms, Chat…).' } },
           required: ['skill', 'text']
         }
@@ -649,8 +649,8 @@ export function followSetup(workflowId: string, runId: string, by: string, check
     judge.ends = true
     const offer = tool(
       'offer_map_change',
-      'Offer a change to the workflow itself for next time, from what really happened (a tip that worked, a missing step, a way that does not fit, a step to drop). The user sees it and decides; it is never made by itself.',
-      { text: { type: 'string', description: 'The change, in a short sentence.' }, kind: { type: 'string', enum: ['tip', 'step', 'way', 'skip'] }, node: { type: 'string', description: 'The id of the step it is about.' } },
+      'Offer a change to the workflow for next time (a tip that worked, a missing step, a way that does not fit, a step to drop); the user decides.',
+      { text: { type: 'string', description: 'The change, in a short sentence.' }, kind: { type: 'string', enum: ['tip', 'step', 'way', 'skip'] }, node: { type: 'string', description: 'The step id it is about.' } },
       ['text', 'kind'],
       'Offering a change to the workflow…',
       (args) => {

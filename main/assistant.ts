@@ -85,6 +85,8 @@ const PYTHON_INSTRUCTIONS =`Python: run_python runs Python 3 on the user's compu
 
 /** A study saves what it found with a tool, so its replies need plain text only. */
 const PLAIN_FORMAT = 'Write replies as plain Markdown (short paragraphs, lists, a table where it helps).'
+/** Who answers a check: its job is all in the Overseer's guide, so neither Plotter's conversation guidance nor the role's description goes with it. */
+const CHECK_BASE = "You are the Overseer in Plotter, a personal desktop app. Reply in the user's language."
 /** Every chat's base: who Plotter is, and the formats it draws for those whose replies use them. */
 const FULL_INSTRUCTIONS = `${INSTRUCTIONS_INTRO}\n\n${INSTRUCTIONS_VISUALS}`
 
@@ -669,10 +671,10 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
   const add = (name: string, text: string): void => void (text && parts.push({ name, text }))
   const use = (pack: string, list: LocalTool[]): void => void tools.push(...list.map((t) => ({ ...t, pack })))
   // a study saves its findings with a tool and a check is a short verdict: neither has used the drawn formats
-  add('base', checking ? INSTRUCTIONS_INTRO : study ? `${INSTRUCTIONS_INTRO}\n\n${PLAIN_FORMAT}` : FULL_INSTRUCTIONS)
+  add('base', checking ? CHECK_BASE : study ? `${INSTRUCTIONS_INTRO}\n\n${PLAIN_FORMAT}` : FULL_INSTRUCTIONS)
   // a build without roles: the Workflow mapper's own set-up in one
   if (req.guest?.id === 'workflow' && !lab && !guestRole) return guestSetup(req, chat ?? undefined, webMode(f.webSearch, !!req.modes?.search, chat?.messages ?? []))
-  if (role) add('role', ROLE_PROMPT(role, companyIdOf(chat)))
+  if (role && !checking) add('role', ROLE_PROMPT(role, companyIdOf(chat)))
   const team = req.asRole && role && chat?.team ? TEAM_PROMPT(role, chat, req) : ''
   add('team', team)
   if (webSearch) {
