@@ -245,11 +245,12 @@ export function skillSetup(only?: string[], skip: string[] = [], kit?: { project
   const openSkill: LocalTool = {
     name: 'open_skill',
     description: 'Open a skill: its instructions and file list.',
-    parameters: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
+    parameters: { type: 'object', properties: { name: { type: 'string' }, areas: { type: 'array', items: { type: 'string' }, description: "A design skill's parts of an app to open (from its index)." } }, required: ['name'] },
     label: (a) => `Opening the ${String(a['name'] ?? '')} skill…`,
     run: async (args) => {
       try {
-        const s = getSkill(String(args['name'] ?? ''), kit?.projectId)
+        const areas = Array.isArray(args['areas']) ? (args['areas'] as unknown[]).map(String).filter(Boolean).slice(0, 12) : undefined
+        const s = getSkill(String(args['name'] ?? ''), kit?.projectId, areas)
         if (s.source === 'kit' && !kit) return { output: JSON.stringify({ error: `${s.name} is not for this chat.` }) }
         if (!s.enabled) return { output: JSON.stringify({ error: `${s.name} is switched off in the Market.` }) }
         const no = refused(s)

@@ -7,7 +7,7 @@ const OFF = 'Skills are not part of this build.'
 export const skillsRoot = (): string => ''
 export const listSkills = (_projectId?: string): SkillInfo[] => []
 export const enabledSkills = (_projectId?: string): SkillInfo[] => []
-export function getSkill(_id: string, _projectId?: string): SkillDetail {
+export function getSkill(_id: string, _projectId?: string, _areas?: string[]): SkillDetail {
   throw new Error(OFF)
 }
 export function readSkillFile(_id: string, _path: string): string {
