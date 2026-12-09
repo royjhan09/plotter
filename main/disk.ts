@@ -1,6 +1,7 @@
-import { lstat, readdir } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import type { DiskGroup, DiskSummary } from '../shared/api'
+import { sizeOf } from './appRecord'
 import type { EventDay } from './eventSummary'
 
 /**
@@ -12,19 +13,6 @@ import type { EventDay } from './eventSummary'
  */
 const isChromium = (name: string): boolean => /^[A-Z]/.test(name) || name.includes('_') || name.endsWith('.bdic')
 const isCache = (name: string): boolean => name.includes('Cache')
-/** At most this many entries of a folder are looked at together (a cache holds thousands of files). */
-const AT_ONCE = 64
-
-/** A file's or folder's size in bytes (links are not followed; what cannot be read counts as 0). */
-export async function sizeOf(path: string): Promise<number> {
-  const st = await lstat(path).catch(() => null)
-  if (!st || st.isSymbolicLink()) return 0
-  if (!st.isDirectory()) return st.size
-  const names = await readdir(path).catch(() => [] as string[])
-  let n = 0
-  for (let i = 0; i < names.length; i += AT_ONCE) n += (await Promise.all(names.slice(i, i + AT_ONCE).map((x) => sizeOf(join(path, x))))).reduce((a, b) => a + b, 0)
-  return n
-}
 
 interface Profile {
   cache: number

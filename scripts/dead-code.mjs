@@ -4,7 +4,7 @@
 //   3. classes in the app's stylesheet that no code uses (whole rules can go: see --fix)
 // Run: npm run deadcode           (report; exits with 1 when it finds anything, so it can hold back a commit)
 //      npm run deadcode -- --fix  (also removes CSS rules made only of unused classes, and animations nothing uses)
-// Where to look comes from package.json "checks": code (folders), tsconfigs, css, html, notExports (paths whose
+// Where to look comes from package.json "checks": code (folders, or single files such as vite.config.ts), tsconfigs, css, html, notExports (paths whose
 // exports are not real: stand-ins, seed text) and madeClasses (class names made at run time, as patterns);
 // `stage-${n}`-style classes are left out by themselves. A part of the desktop starter as it is.
 import { execSync } from 'node:child_process'
@@ -24,14 +24,14 @@ const walk = (dir, out = []) => {
   }
   return out
 }
-const dirs = (cfg.code ?? ['renderer/src', 'main', 'shared', 'preload']).filter((d) => {
+const kindOf = (p) => {
   try {
-    return statSync(d).isDirectory()
+    return statSync(p).isDirectory() ? 'dir' : 'file'
   } catch {
-    return false
+    return null
   }
-})
-const files = dirs.flatMap((d) => walk(d))
+}
+const files = (cfg.code ?? ['renderer/src', 'main', 'shared', 'preload']).flatMap((p) => (kindOf(p) === 'dir' ? walk(p) : kindOf(p) === 'file' ? [p] : []))
 const code = files.map(read).join('\n') + (cfg.html ? read(cfg.html) : '')
 
 console.log('1. Unused locals and imports')

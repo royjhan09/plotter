@@ -34,6 +34,7 @@ import { runRouteTests } from './routeTests'
 import { usageLog } from './openai'
 import { seedClaudeTurns, usageRecord } from './usageRecord'
 import { eventRecord, note } from './eventRecord'
+import { windowEvent } from './appRecord'
 import { addDays } from './eventSummary'
 import { featureUse } from './featureUse'
 import { costsOf } from './costs'
@@ -81,7 +82,7 @@ import { answerApproval, builtinApprovals, setBuiltinApproval } from '@private/m
 import { ccSetupSizes, claudeCodeAvailable, liveReply, makeProjectFolder, recentFolders, suggestProjectFolder, sendMember, sendShared, sendToClaude, forgetGroup, settleStale, stopAllClaude, stopClaude } from '@private/main/claudeCode'
 import { keepRepoRules } from '@private/main/kitRules'
 import { planForecast, planUsage, setPlanEmitter } from './planUsage'
-import { isIdeaBecomes, USAGE_URL, CLAUDE_USAGE_URL, type PlanWho, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type RulePatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool, type MirrorInput, type DiskSummary, type AnalysisMetric, type AnalysisWarning, type FeaturesSummary, type LabMeasured, type LabPrediction } from '../shared/api'
+import { isIdeaBecomes, USAGE_URL, CLAUDE_USAGE_URL, type PlanWho, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type RulePatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool, type MirrorInput, type DiskSummary, type AnalysisMetric, type AnalysisWarning, type FeaturesSummary, type LabMeasured, type LabPrediction, type AppEvent } from '../shared/api'
 import type { ItemSourceBy, KeepKind } from '../shared/kinds'
 
 app.setName('Plotter')
@@ -906,11 +907,8 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'plan:usage': () => planUsage(),
   // the window's events: a page opened, a feature asked for, slow frames on a page, its first paint (timed from here)
   'events:track': (kind: unknown, name: unknown, n?: unknown, ms?: unknown) => {
-    if (kind !== 'open' && kind !== 'use' && kind !== 'slow' && kind !== 'start') return
-    const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : undefined)
-    const count = num(n)
-    const time = kind === 'start' ? Math.round(process.uptime() * 1000) : num(ms)
-    note({ kind, name: String(name ?? '').slice(0, 80), ...(count !== undefined ? { n: count } : {}), ...(time !== undefined ? { ms: time } : {}) })
+    const e = windowEvent(kind, name, n, ms, () => process.uptime() * 1000)
+    if (e) note(e as Omit<AppEvent, 'at'>)
   },
   'plan:summary': (days: number, focus?: { who?: unknown; group?: unknown }) => {
     const d = rangeDays(days)
