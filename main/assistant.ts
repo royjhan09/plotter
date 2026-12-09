@@ -70,7 +70,7 @@ const WORKFLOW_SKILL = 'workflow-mapping'
 function openNow(name: string): string {
   try {
     const s = getSkill(name)
-    return s.enabled ? s.body.trim() : ''
+    return s.enabled ? (s.sent ?? s.body).trim() : ''
   } catch {
     return ''
   }

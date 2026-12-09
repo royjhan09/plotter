@@ -1441,6 +1441,8 @@ export interface SkillInfo {
 export interface SkillDetail extends SkillInfo {
   /** SKILL.md without its front matter. */
   body: string
+  /** What a model reads instead of body, where Plotter ships a form written for models (its built-in methods). */
+  sent?: string
   folder: string
 }
 

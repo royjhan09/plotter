@@ -227,7 +227,8 @@ export function skillSetup(only?: string[], skip: string[] = [], kit?: { project
     .filter((s) => s.loads === 'always')
     .map((s) => {
       try {
-        return `Skill "${s.name}" (always follow it):\n${getSkill(s.id).body}`
+        const d = getSkill(s.id)
+        return `Skill "${s.name}" (always follow it):\n${d.sent ?? d.body}`
       } catch {
         return ''
       }
@@ -317,7 +318,7 @@ ${whatTheUserHas()}${plugins.length ? `
         const caps = [...new Set(came.map((n) => (n.startsWith('library_') ? 'libraries' : 'browser')))]
         if (came.length) extra += `\n\n${came.join(', ')} came with this skill: use ${came.length > 1 ? 'them' : 'it'}, not the ${caps.join(' or ')} capability.`
         return {
-          output: `# Skill: ${s.name}\n${s.body}${files.length ? `\n\nIts files (read with read_skill_file when a step needs one): ${files.join(', ')}` : ''}${extra}`,
+          output: `# Skill: ${s.name}\n${s.sent ?? s.body}${files.length ? `\n\nIts files (read with read_skill_file when a step needs one): ${files.join(', ')}` : ''}${extra}`,
           run: { kind: 'skill', title: 'Followed a skill', output: s.name },
           ...(addTools.length ? { addTools } : {})
         }

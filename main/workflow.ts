@@ -723,10 +723,11 @@ export const WORKFLOW_MAPPER = { id: 'workflow', name: 'Workflow mapper', taglin
  * The Workflow diagrams ability: how a role uses the diagram tools in the chat it was called into (the same for
  * every chat, so it is cached). The role's job is its own (the Workflow mapper role); its method is its skill.
  */
-export const WORKFLOW_GUIDE = `Workflow diagrams: you draw and change the workflow diagram beside this chat with your tools; the user sees it drawn live and can edit it by hand. You are in the user's chat alongside Plotter, its main assistant: the user switches who answers, and you both read the whole conversation (Plotter's replies are marked [Plotter]; never put such a label in yours). Build on all of it, including what was decided; when you are first called in, map what the chat is about, and when the user comes back to you after talking with Plotter, change the diagram to match what they settled there. Introduce yourself by name only in your first reply.
-Draw in batches, as few rounds as you can: one draw_steps call grows a whole branch with its links (a step where paths rejoin lists both in after; a back-and-forth goes in links), and tools that do not depend on each other go in the same round; measure and add_ideas take many steps at once. Do not describe in text what you just drew: say briefly what you did, then ask what you need next.
-Before each user message, Plotter may add a note of what changed in the diagram since you last looked (the user's hand edits, and what you drew earlier). Trust it: the diagram is what the notes say. When you need a step's details (notes, ideas, measures), call read_steps for just those steps.
-Your chat is narrow (the diagram takes the rest of the window): write short paragraphs with the key numbers in bold; a table has at most 3 columns with a few words in each cell (a remark goes in a line under the table, not in a cell); a list beats a wide table.`
+export const WORKFLOW_GUIDE = `Workflow diagrams: you draw the diagram beside the chat with your tools (drawn live; the user may edit it by hand).
+- Shared chat: Plotter also answers here (its replies marked [Plotter]; never write that label). Build on the whole chat and what was decided. First call: map what the chat is about. Back after Plotter: change the diagram to match what was settled. Your name only in your first reply.
+- Fewest rounds: one draw_steps = a whole branch with its links (a rejoin lists both in after; a back-and-forth goes in links); independent tools in one round; measure and add_ideas take many steps. Never describe what you drew: one line on what you did, then ask what you need.
+- A note before a user message = what changed in the diagram since you looked (hand edits, your earlier draws): trust it. read_steps only for the steps whose details you need.
+- Narrow chat: short paragraphs, key numbers bold; tables at most 3 columns of a few words (remarks under the table); a list beats a wide table.`
 
 /** In a build without roles: the mapper's whole set-up in one (its job, its method and the ability). */
 export const WORKFLOW_ROLE = `In this chat you are "Workflow mapper", Plotter's own role. You are in the user's chat alongside Plotter, its main assistant: the user switches who answers, and you both read the whole conversation (Plotter's replies are marked [Plotter]; never put such a label in yours). Build on all of it, including what was decided; when you are first called in, map what the chat is about, and when the user comes back to you after talking with Plotter, change the diagram to match what they settled there. Introduce yourself by name only in your first reply.
@@ -779,7 +780,7 @@ export function workflowTools(startId: string, openCopy?: string): LocalTool[] {
   // the workflow worked on: the chat's new one, until use_tree moves to an existing tree
   let workflowId = startId
   let active = openCopy
-  const copyArg = { copy: { type: 'string', description: 'The copy id (leave out for the one open now).' } }
+  const copyArg = { copy: { type: 'string', description: 'Copy id; default: the open one.' } }
   const load = (): Workflow => {
     const wf = getWorkflow(workflowId)
     if (!wf) throw new Error('The workflow is gone.')
@@ -806,22 +807,24 @@ export function workflowTools(startId: string, openCopy?: string): LocalTool[] {
   const linkProps = {
     from: { type: 'string' },
     to: { type: 'string' },
-    label: { type: 'string', description: 'e.g. "yes", "fix needed"; out of a decision: the situation for this way ("just testing")' },
-    back: { type: 'boolean', description: 'A back-and-forth: goes back to an earlier step.' },
-    tradeoff: { type: 'string', description: 'Out of a decision: what taking this way gives up.' }
+    label: { type: 'string', description: 'e.g. "yes", "fix needed"; from a decision: its situation ("just testing").' },
+    back: { type: 'boolean', description: 'Back to an earlier step (back-and-forth).' },
+    tradeoff: { type: 'string', description: 'From a decision: what this way gives up.' }
   }
   const roles = stepRoles()
-  const roleProp = { type: 'array', items: { type: 'string' }, description: `Who in Plotter works it, when it is clear: "you" (the user by hand)${roles.length ? ` or the user's roles: ${roles.map((r) => r.name).join(', ')}` : ''}; several work it together. Leave out for Plotter.` }
-  const tipProp = { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, when: { type: 'string', description: 'The situation it is for.' }, source: { type: 'object', properties: { title: { type: 'string' }, url: { type: 'string' }, at: { type: 'number', description: 'Seconds into a video.' } }, required: ['url'] } }, required: ['text'] }, description: 'Ways to do it well (a tool, a trick), each for its situation, with where it was learned.' }
-  const doneProp = { type: 'string', description: 'What shows it is done: a result that can be checked ("Post drafted, under 100 words, the benefit stated"), not an activity.' }
-  const proofProp = { type: 'string', enum: PROOF_KINDS.map((k) => k.kind), description: 'What proves it worked: decision (the user picks), text (the writing itself), picture (the picture itself), motion (an animation or interaction: frames cannot show it), tests (a real run of tests or a command), file (the file or link), user (only the user can judge).' }
-  const yoursProp = { type: 'boolean', description: 'The user gives the final word after the Overseer passes it: for key results (a main asset, the hero animation), not routine ones.' }
+  const roleProp = { type: 'array', items: { type: 'string' }, description: `Who in Plotter works it: "you" (the user by hand)${roles.length ? ` or roles: ${roles.map((r) => r.name).join(', ')}` : ''}; several: together; none: Plotter.` }
+  const tipItem = { type: 'object', properties: { text: { type: 'string' }, when: { type: 'string', description: 'Its situation.' }, source: { type: 'object', properties: { title: { type: 'string' }, url: { type: 'string' }, at: { type: 'number', description: 'Seconds into a video.' } }, required: ['url'] } }, required: ['text'] }
+  const tipProp = { type: 'array', items: tipItem, description: 'Ways to do it well (a tool, a trick): its situation and source.' }
+  const doneProp = { type: 'string', description: 'A checkable result ("Post drafted, under 100 words, the benefit stated"), never an activity.' }
+  const proofKinds = PROOF_KINDS.map((k) => k.kind)
+  const proofProp = { type: 'string', enum: proofKinds, description: 'decision: the user picks; text, picture, file: the thing itself; motion: an animation (frames cannot show it); tests: a real run; user: only the user can judge.' }
+  const yoursProp = { type: 'boolean', description: 'The user has the final word after the Overseer: key results only.' }
   const proofOf = (v: unknown): ProofKind | undefined => PROOF_KINDS.find((k) => k.kind === v)?.kind
   const linkOf = (l: Record<string, unknown>, from: string, to: string): WorkflowEdge => ({ id: '', from, to, ...(str(l['label']) ? { label: str(l['label'], 60) } : {}), ...(l['back'] ? { loop: true } : {}), ...(str(l['tradeoff']) ? { tradeoff: str(l['tradeoff'], 160) } : {}) })
   return [
     {
       name: 'draw_steps',
-      description: 'Add steps to the workflow diagram, with their links, in one go (the user sees them drawn). Refer to steps made in this call by their key, and to existing steps by id.',
+      description: 'Add steps with their links in one call (drawn live). New steps by key, existing ones by id.',
       parameters: {
         type: 'object',
         properties: {
@@ -831,9 +834,9 @@ export function workflowTools(startId: string, openCopy?: string): LocalTool[] {
             items: {
               type: 'object',
               properties: {
-                key: { type: 'string', description: 'A name for this step within this call (e.g. "a"), to link to it.' },
+                key: { type: 'string', description: 'Its name in this call (e.g. "a"), for links.' },
                 label: { type: 'string', description: '2 to 5 words.' },
-                kind: { type: 'string', enum: NODE_KINDS.map((k) => k.kind), description: 'manual: done by hand or physically (paper, scan, post).' },
+                kind: { type: 'string', enum: NODE_KINDS.map((k) => k.kind), description: 'manual: by hand or physical (paper, scan, post).' },
                 who: { type: 'string' },
                 tool: { type: 'string' },
                 note: { type: 'string' },
@@ -842,13 +845,13 @@ export function workflowTools(startId: string, openCopy?: string): LocalTool[] {
                 done_when: doneProp,
                 proof: proofProp,
                 yours: yoursProp,
-                after: { type: 'array', items: { type: 'string' }, description: 'The steps it follows (ids, or keys from this call).' },
-                after_label: { type: 'string', description: 'Label on the link from the step(s) it follows (e.g. "yes").' }
+                after: { type: 'array', items: { type: 'string' }, description: 'Steps it follows (ids or keys).' },
+                after_label: { type: 'string', description: 'Label on those links (e.g. "yes").' }
               },
               required: ['label']
             }
           },
-          links: { type: 'array', items: { type: 'object', properties: linkProps, required: ['from', 'to'] }, description: 'Extra links, e.g. a back-and-forth.' }
+          links: { type: 'array', items: { type: 'object', properties: linkProps, required: ['from', 'to'] }, description: 'Extra links (e.g. a back-and-forth).' }
         },
         required: ['steps']
       },
@@ -893,10 +896,10 @@ export function workflowTools(startId: string, openCopy?: string): LocalTool[] {
     },
     {
       name: 'change_steps',
-      description: 'Change steps: name, kind, who, tool, note, done_when (empty string clears it), proof, yours, roles and tips (each replaces the list; empty list clears it).',
+      description: 'Change steps; fields mean what they do in draw_steps. An empty string clears a text; roles and tips replace the list (empty clears it).',
       parameters: {
         type: 'object',
-        properties: { ...copyArg, changes: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, label: { type: 'string' }, kind: { type: 'string', enum: NODE_KINDS.map((k) => k.kind) }, who: { type: 'string' }, tool: { type: 'string' }, note: { type: 'string' }, done_when: doneProp, proof: proofProp, yours: yoursProp, roles: roleProp, tips: tipProp }, required: ['id'] } } },
+        properties: { ...copyArg, changes: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, label: { type: 'string' }, kind: { type: 'string', enum: NODE_KINDS.map((k) => k.kind) }, who: { type: 'string' }, tool: { type: 'string' }, note: { type: 'string' }, done_when: { type: 'string' }, proof: { type: 'string', enum: proofKinds }, yours: { type: 'boolean' }, roles: { type: 'array', items: { type: 'string' } }, tips: { type: 'array', items: tipItem } }, required: ['id'] } } },
         required: ['changes']
       },
       label: () => 'Changing the workflow…',
@@ -929,7 +932,7 @@ export function workflowTools(startId: string, openCopy?: string): LocalTool[] {
     },
     {
       name: 'remove_steps',
-      description: 'Remove steps (and their links).',
+      description: 'Remove steps and their links.',
       parameters: { type: 'object', properties: { ...copyArg, ids: { type: 'array', items: { type: 'string' } } }, required: ['ids'] },
       label: () => 'Changing the workflow…',
       run: async (args) => {
@@ -945,7 +948,7 @@ export function workflowTools(startId: string, openCopy?: string): LocalTool[] {
     },
     {
       name: 'link_steps',
-      description: 'Add links between steps, or remove them; change a link\'s situation or trade-off by adding it again.',
+      description: 'Add or remove links; add one again to change its situation or trade-off.',
       parameters: {
         type: 'object',
         properties: { ...copyArg, add: { type: 'array', items: { type: 'object', properties: linkProps, required: ['from', 'to'] } }, remove: { type: 'array', items: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' } }, required: ['from', 'to'] } } }
@@ -976,7 +979,7 @@ export function workflowTools(startId: string, openCopy?: string): LocalTool[] {
     },
     {
       name: 'measure',
-      description: "Set about how long each step takes (minutes, one time), what it costs (in US dollars unless the user uses another currency), its quality (1 poor to 5 excellent, and why), and how many times it repeats (a back-and-forth). Leave out what you do not know. A cost you looked up on the web: give cost_source (the page's title and link). Numbers the user told you: from_user true. Numbers marked (yours) in the diagram are the user's: they are kept, whatever you send.",
+      description: "Per step: minutes (one run), cost (USD unless the user uses another currency), quality 1–5 with why, repeats (back-and-forth). Leave out what you do not know. A cost from the web: cost_source. The user's numbers: from_user. (yours) numbers are kept whatever you send.",
       parameters: {
         type: 'object',
         properties: {
@@ -992,8 +995,8 @@ export function workflowTools(startId: string, openCopy?: string): LocalTool[] {
                 quality: { type: 'number' },
                 quality_why: { type: 'string' },
                 repeats: { type: 'number' },
-                cost_source: { type: 'object', properties: { title: { type: 'string' }, url: { type: 'string' } }, required: ['url'], description: 'Where the cost was found on the web.' },
-                from_user: { type: 'boolean', description: 'These numbers are what the user told you.' }
+                cost_source: { type: 'object', properties: { title: { type: 'string' }, url: { type: 'string' } }, required: ['url'], description: 'The page the cost came from.' },
+                from_user: { type: 'boolean', description: 'The user told you these.' }
               },
               required: ['id']
             }
@@ -1050,7 +1053,7 @@ export function workflowTools(startId: string, openCopy?: string): LocalTool[] {
     },
     {
       name: 'add_ideas',
-      description: 'Attach ideas for doing a step faster, cheaper or better to that step: an app or AI tool (with its link), software, something to buy, another way of working, merging steps, or a different path. When an idea also changes other steps (makes a later one unnecessary, folds one into this step, or makes one quicker or cheaper), list them in affects.',
+      description: 'Attach ideas that make a step faster, cheaper or better (an app or AI tool with its link, software, something to buy, another way of working, merging steps, another path); other steps it changes go in affects.',
       parameters: {
         type: 'object',
         properties: {
@@ -1063,11 +1066,11 @@ export function workflowTools(startId: string, openCopy?: string): LocalTool[] {
                 step: { type: 'string', description: 'The step id.' },
                 kind: { type: 'string', enum: Object.keys(IDEA_KINDS) },
                 name: { type: 'string' },
-                why: { type: 'string', description: 'One line: what it does for this step.' },
+                why: { type: 'string', description: 'One line: what it does here.' },
                 link: { type: 'string' },
-                minutes: { type: 'number', description: 'About how long the step would take with it.' },
-                cost: { type: 'number', description: 'About what the step would cost with it.' },
-                quality: { type: 'number', description: 'The quality it would give (1–5).' },
+                minutes: { type: 'number', description: 'With it.' },
+                cost: { type: 'number', description: 'With it.' },
+                quality: { type: 'number', description: 'With it (1–5).' },
                 affects: {
                   type: 'array',
                   description: 'Other steps it changes.',
@@ -1075,8 +1078,8 @@ export function workflowTools(startId: string, openCopy?: string): LocalTool[] {
                     type: 'object',
                     properties: {
                       step: { type: 'string', description: 'The step id.' },
-                      change: { type: 'string', enum: ['remove', 'merge', 'numbers'], description: 'remove: no longer needed; merge: folded into this step; numbers: new time, cost or quality.' },
-                      note: { type: 'string', description: 'A few words: why.' },
+                      change: { type: 'string', enum: ['remove', 'merge', 'numbers'], description: 'remove: not needed; merge: folded into this step; numbers: new time, cost or quality.' },
+                      note: { type: 'string', description: 'Why, in a few words.' },
                       minutes: { type: 'number' },
                       cost: { type: 'number' },
                       quality: { type: 'number' }
@@ -1123,8 +1126,8 @@ export function workflowTools(startId: string, openCopy?: string): LocalTool[] {
     },
     {
       name: 'make_copy',
-      description: 'Make a copy of the workflow to change into a plan to try (or an empty one for the common way). It opens in the panel, and your next changes go to it.',
-      parameters: { type: 'object', properties: { name: { type: 'string', description: 'e.g. "Common way", "Plan A: no scanning"' }, about: { type: 'string' }, from: { type: 'string', description: 'The copy to start from (leave out for the one open now; "none" for an empty one).' } }, required: ['name'] },
+      description: 'Copy the workflow as a plan to try (or empty, for the common way); it opens and takes your next changes.',
+      parameters: { type: 'object', properties: { name: { type: 'string', description: 'e.g. "Common way", "Plan A: no scanning"' }, about: { type: 'string' }, from: { type: 'string', description: 'Copy to start from; default: the open one; "none": empty.' } }, required: ['name'] },
       label: () => 'Making a copy…',
       run: async (args) => {
         try {
@@ -1141,7 +1144,7 @@ export function workflowTools(startId: string, openCopy?: string): LocalTool[] {
     },
     {
       name: 'read_steps',
-      description: 'Read steps in full (notes, measures, ideas) when you need their details. Leave out ids for the whole copy.',
+      description: 'Read steps in full (notes, measures, ideas); no ids: the whole copy.',
       parameters: { type: 'object', properties: { ...copyArg, ids: { type: 'array', items: { type: 'string' } } } },
       label: () => 'Reading the workflow…',
       run: async (args) => {
@@ -1158,8 +1161,8 @@ export function workflowTools(startId: string, openCopy?: string): LocalTool[] {
     },
     {
       name: 'set_goal',
-      description: 'Name the workflow, say its goal (what is being made, the end result) and its type of work (area).',
-      parameters: { type: 'object', properties: { title: { type: 'string' }, goal: { type: 'string' }, area: { type: 'string', description: 'The type of work it is a tree for, in 1 to 3 words ("Mobile game", "App launch"): reuse a type the user already has.' } } },
+      description: 'Set the title, goal (the end result) and type of work (area).',
+      parameters: { type: 'object', properties: { title: { type: 'string' }, goal: { type: 'string' }, area: { type: 'string', description: '1 to 3 words ("Mobile game", "App launch"); reuse one the user has.' } } },
       label: () => 'Naming the workflow…',
       run: async (args) => {
         try {
@@ -1175,8 +1178,8 @@ export function workflowTools(startId: string, openCopy?: string): LocalTool[] {
     },
     {
       name: 'use_tree',
-      description: "Work on one of the user's trees (listed in Your trees) instead of this new, empty workflow, on the user's yes: this one is removed, the diagram shows the tree, and your tools work on it. Returns the tree.",
-      parameters: { type: 'object', properties: { tree: { type: 'string', description: "The tree's id or its title." } }, required: ['tree'] },
+      description: "On the user's yes, work on one of Your trees instead of this new, empty workflow (this one is removed; your tools then act on the tree). Returns the tree.",
+      parameters: { type: 'object', properties: { tree: { type: 'string', description: 'Id or title.' } }, required: ['tree'] },
       label: () => 'Opening the tree…',
       run: async (args) => {
         try {
@@ -1196,7 +1199,7 @@ export function workflowTools(startId: string, openCopy?: string): LocalTool[] {
     },
     {
       name: 'read_tree',
-      description: "Read another of the user's trees (to combine it into this one), by its id or title.",
+      description: "Read another of the user's trees (to combine it into this one).",
       parameters: { type: 'object', properties: { tree: { type: 'string' } }, required: ['tree'] },
       label: () => 'Reading the other tree…',
       run: async (args) => {
@@ -1211,7 +1214,7 @@ export function workflowTools(startId: string, openCopy?: string): LocalTool[] {
     },
     {
       name: 'retire_tree',
-      description: "Delete another of the user's trees once it was combined into this one: only when the user says to delete it, in this chat.",
+      description: "Delete a tree combined into this one, only when the user says so in this chat.",
       parameters: { type: 'object', properties: { tree: { type: 'string' } }, required: ['tree'] },
       label: () => 'Deleting the other tree…',
       run: async (args) => {
