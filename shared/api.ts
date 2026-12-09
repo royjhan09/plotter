@@ -900,7 +900,25 @@ export interface KitRule {
   topic?: string
   /** The case this version is for (a tall diagram read top to bottom; a map that spreads both ways) */
   when?: string
+  /**
+   * What a performance line rests on: the measurement or incident behind it (before → after). Kept and shown with the
+   * line, never sent with the rules, so a lesson costs every later call one line, not its story.
+   */
+  measured?: string
+  /** How much it matters, rated once by whoever measured it (RULE_IMPACTS); sent with the rule as a short tag. */
+  impact?: RuleImpact
 }
+
+/**
+ * How much a rule matters, on a fixed scale (so each line is rated once, never re-ranked against the others): high
+ * breaks a budget, costs a whole extra round, about 10k tokens or 100 ms or more, or grows without limit; medium is a
+ * clear measured gain below that; low is small or not measured.
+ */
+export type RuleImpact = 'high' | 'medium' | 'low'
+export const RULE_IMPACTS: RuleImpact[] = ['high', 'medium', 'low']
+export const isRuleImpact = (x: unknown): x is RuleImpact => RULE_IMPACTS.includes(x as RuleImpact)
+/** A line to save: unset fields stay as they are; impact null takes the tag off (only performance lines keep one). */
+export type RulePatch = Omit<Partial<KitRule>, 'impact'> & { text: string; impact?: RuleImpact | null }
 
 /**
  * The area a rule is sorted under: its own, else one read from its words (first match), else from its kind of rule, so
@@ -2286,7 +2304,7 @@ export interface PlotterApi {
   }
   perf: {
     get: () => Promise<PerfKit>
-    saveRule: (rule: Partial<KitRule> & { text: string }) => Promise<PerfKit>
+    saveRule: (rule: RulePatch) => Promise<PerfKit>
     saveBudget: (budget: Partial<PerfBudget> & { name: string; limit: string }) => Promise<PerfKit>
     savePattern: (pattern: Partial<PerfPattern> & { name: string; code: string }) => Promise<PerfKit>
     remove: (kind: 'rule' | 'budget' | 'pattern', id: string) => Promise<PerfKit>
@@ -2299,7 +2317,7 @@ export interface PlotterApi {
     update: (id: string, patch: BrandPatch) => Promise<Brand>
     remove: (id: string) => Promise<BrandSummary[]>
     setDefault: (id: string) => Promise<BrandSummary[]>
-    saveRule: (id: string, rule: Partial<KitRule> & { text: string }) => Promise<Brand>
+    saveRule: (id: string, rule: RulePatch) => Promise<Brand>
     removeRule: (id: string, ruleId: string) => Promise<Brand>
   }
   kits: {
@@ -2310,7 +2328,7 @@ export interface PlotterApi {
     update: (id: string, patch: KitPatch) => Promise<Kit>
     remove: (id: string) => Promise<KitSummary[]>
     setDefault: (id: string) => Promise<KitSummary[]>
-    saveRule: (id: string, rule: Partial<KitRule> & { text: string }) => Promise<Kit>
+    saveRule: (id: string, rule: RulePatch) => Promise<Kit>
     removeRule: (id: string, ruleId: string) => Promise<Kit>
     saveComponent: (id: string, component: Partial<KitComponent> & { name: string; code: string }) => Promise<Kit>
     removeComponent: (id: string, componentId: string) => Promise<Kit>

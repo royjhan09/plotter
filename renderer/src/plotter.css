@@ -16597,6 +16597,75 @@ button.todos-group-head {
   border-color: color-mix(in srgb, var(--orange) 45%, var(--sand));
   color: var(--ink);
 }
+/* a performance rule's impact: a quiet pill like its kinds (high in the accent's tint, medium outlined in it, low grey);
+   a click opens the scale and what it rests on. What it rests on sits under the line in small grey text, two lines
+   until clicked. */
+.kit-rule-impact {
+  padding: 1px 8px;
+  border: 1px dashed var(--sand);
+  border-radius: 999px;
+  background: none;
+  color: var(--placeholder);
+  font: inherit;
+  font-size: var(--type-2xs);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.kit-rule-impact.high,
+.kit-rule-impact.medium,
+.kit-rule-impact.low {
+  border-style: solid;
+}
+.kit-rule-impact.high {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--orange) 16%, var(--surface));
+  color: color-mix(in srgb, var(--orange) 70%, var(--ink));
+}
+.kit-rule-impact.medium {
+  border-color: color-mix(in srgb, var(--orange) 45%, var(--sand));
+  color: var(--ink);
+}
+.kit-rule-impact.low {
+  color: var(--muted);
+}
+.kit-story-impacts {
+  display: flex;
+  gap: 6px;
+}
+.kit-story-impacts .kit-rule-impact {
+  opacity: 0.55;
+}
+.kit-story-impacts .kit-rule-impact.on {
+  opacity: 1;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--orange) 35%, transparent);
+}
+.kit-story-pop textarea {
+  min-height: 72px;
+  padding: 6px 10px;
+  border: 1px solid var(--sand);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-sm);
+  font-weight: 400;
+  resize: vertical;
+}
+.kit-rule-measured {
+  display: -webkit-box;
+  margin-top: 4px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--muted);
+  font-size: var(--type-sm);
+  line-height: 1.45;
+  cursor: pointer;
+}
+.kit-rule-measured.open {
+  display: block;
+}
 .kit-kind-pop {
   position: absolute;
   top: calc(100% + 4px);

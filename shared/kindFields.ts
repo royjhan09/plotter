@@ -69,7 +69,9 @@ export const KIND_FIELDS: Record<KeepKind, KindField[]> = {
     { key: 'area', label: 'Area', type: 'text', hint: 'What it is about, to sort by: Diagrams, Chat, Forms… (reuse one the skill has)' },
     { key: 'topic', label: 'Topic', type: 'text', hint: 'Only for a version of a decision the skill has another version of (same area and topic)' },
     { key: 'when', label: 'Its case', type: 'text', hint: 'With topic: the case this version is for' },
-    { key: 'applies_to', label: 'Fits', type: 'list', hint: `Kinds of project, only when it does not fit every app: ${PROJECT_KINDS}` }
+    { key: 'applies_to', label: 'Fits', type: 'list', hint: `Kinds of project, only when it does not fit every app: ${PROJECT_KINDS}` },
+    { example: 'Measured: listing 60 chats went from 37 ms to 1.7 ms', key: 'measured', label: 'Measured', type: 'long', hint: 'performance only: what it rests on (before → after); kept, never sent, so text keeps one short comparison at most' },
+    { key: 'impact', label: 'Impact', type: 'choice', options: ['high', 'medium', 'low'], hint: 'performance only, from what you measured: high (breaks a budget, a round, ~10k tokens or 100 ms+, unbounded), medium (clear gain), low' }
   ],
   effect: [
     { example: 'A finish that feels earned', key: 'name', label: 'Effect', type: 'text', required: true, hint: 'A short name (A finish that feels earned); the name of one they have adds the way to it' },
