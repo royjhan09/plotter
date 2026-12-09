@@ -62,8 +62,13 @@ export function Analysis({ project, onNewChat, onOpenChat, warnings = [], onDism
       live = false
     }
   }, [project])
+  // a check or a fix changed a figure: read the project's figures and warnings again
+  const reread = (): void => {
+    if (project) void api.analysis.project.state(project).then(setState)
+    onRefresh?.()
+  }
   const look = useLook(onNewChat)
-  const fixes = useFixes(project, state?.folder ?? null, onOpenChat)
+  const fixes = useFixes(project, state?.folder ?? null, onOpenChat, reread)
   const warned = new Set(warnings.map((w) => WARNING_SECTION[w.kind]))
   // a project with no folder yet has only what building it cost
   const sections = project && !state?.folder ? SECTIONS.slice(0, 1) : SECTIONS
@@ -131,7 +136,7 @@ export function Analysis({ project, onNewChat, onOpenChat, warnings = [], onDism
       )}
       {section === 'speed' && (
         <Suspense fallback={<div className="page-loading" />}>
-          <Speed days={days} look={look} project={project} budget={state?.budget ?? null} budgetWarned={warnings.some((w) => w.kind === 'startCode')} />
+          <Speed days={days} look={look} project={project} budget={state?.budget ?? null} budgetWarned={warnings.some((w) => w.kind === 'startCode')} onChecked={reread} />
         </Suspense>
       )}
       {section === 'disk' && (

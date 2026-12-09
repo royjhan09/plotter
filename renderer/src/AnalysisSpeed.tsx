@@ -15,10 +15,14 @@ const REST_MS = 3000
  * by the page they happened on, how long replies and Claude Code turns took, and Check at rest: what the window does
  * over 3 s untouched (frames asked for, animations running, long frames) with Plotter's CPU over the same span.
  */
-export function AnalysisSpeed({ days, look, project, budget: startBudget = null, budgetWarned }: { days: number; look: (l: Look) => void; project?: string; budget?: ProjectAnalysisState['budget']; /** Its warning already offers Fix it. */ budgetWarned?: boolean }): React.JSX.Element {
+export function AnalysisSpeed({ days, look, project, budget: startBudget = null, budgetWarned, onChecked }: { days: number; look: (l: Look) => void; project?: string; budget?: ProjectAnalysisState['budget']; /** Its warning already offers Fix it. */ budgetWarned?: boolean; /** Check now kept a new figure. */ onChecked?: () => void }): React.JSX.Element {
   const [s, setS] = useState<SpeedSummary | null>(null)
   const [rest, setRest] = useState<(AtRest & { cpu: number }) | 'checking' | null>(null)
   const [budget, setBudget] = useState<BudgetCheck | 'checking' | null>(startBudget?.last ?? null)
+  // the project's figures were read again (a fix ended): show its last check
+  useEffect(() => {
+    if (startBudget?.last) setBudget(startBudget.last)
+  }, [startBudget])
   useEffect(() => {
     let live = true
     void (project ? api.analysis.project.speed(project, days) : api.analysis.speed(days)).then((r) => live && setS(r))
@@ -30,6 +34,7 @@ export function AnalysisSpeed({ days, look, project, budget: startBudget = null,
     if (!project) return
     setBudget('checking')
     setBudget(await api.analysis.project.budget(project))
+    onChecked?.()
   }
   const check = async (): Promise<void> => {
     setRest('checking')

@@ -16,7 +16,7 @@ import { activeCompanyId, combineSuggestions, createCompany, setCompanyAbout, di
 import { addPieceFromReply } from '@private/main/kitOps'
 import { BROWSER, captureUrl, capturePage, saveMarkup, setupBrowser } from '@private/main/browser'
 import { debugPlay, endAllPlays, endPlay, playReady } from '@private/main/play'
-import { FIX_TRIES, listFixes, startFix, type Finding } from '@private/main/fixRun'
+import { FIX_TRIES, forgetProjectFixes, listFixes, startFix, type Finding } from '@private/main/fixRun'
 import { closeAllTerminals, closeTerminal, listTerminals, openTerminal, resizeTerminal, setTerminalEmitter, writeTerminal } from '@private/main/terminal'
 import { startProject } from '@private/main/ideaTools'
 import { keepByHand, keepItems, keepWaiting, runKeep, undoJoin } from '@private/main/intake'
@@ -347,6 +347,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     // and its copy of each design kit, and its to-dos
     forgetProjectInKits(String(id))
     forgetProjectTodos(String(id))
+    forgetProjectFixes(String(id))
     // and the Analysis warnings put away on its page
     const put = readSettings().analysisDismissed
     if (put && Object.keys(put).some((k) => k.startsWith(`project:${id}:`))) updateSettings({ analysisDismissed: Object.fromEntries(Object.entries(put).filter(([k]) => !k.startsWith(`project:${id}:`))) })

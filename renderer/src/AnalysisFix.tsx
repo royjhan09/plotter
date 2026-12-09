@@ -1,8 +1,8 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import type { AnalysisMetric, ProjectFix } from '../../shared/api'
 import { askTerminal } from '@private/renderer/terminalLink'
 import type { Look } from './AnalysisWarnings'
-import { metricMove, metricName } from './analysisFormat'
+import { metricMove } from './analysisFormat'
 
 const api = window.plotter
 
@@ -19,15 +19,22 @@ export const FixContext = createContext<Fixes | null>(null)
 const sameMetric = (a: AnalysisMetric, b: AnalysisMetric): boolean => JSON.stringify(a) === JSON.stringify(b)
 const working = (f: ProjectFix): boolean => f.state === 'running' || f.state === 'checking'
 
-/** The project's fixes, kept current as they run (Claude Code works on them in main, nobody watching). */
-export function useFixes(project: string | undefined, folder: string | null, onOpenChat?: (chatId: string) => void): Fixes | null {
+/** The project's fixes, kept current as they run (Claude Code works on them in main, nobody watching); `onEnded` when one
+ * ends, so the figures around it are read again. */
+export function useFixes(project: string | undefined, folder: string | null, onOpenChat?: (chatId: string) => void, onEnded?: () => void): Fixes | null {
   const [list, setList] = useState<ProjectFix[]>([])
   const [cost, setCost] = useState<Fixes['cost']>(null)
+  const ended = useRef(onEnded)
+  ended.current = onEnded
   useEffect(() => {
     if (!project || !folder) return
     let live = true
     void api.analysis.project.fixes(project).then((r) => live && setList(r))
-    const off = api.analysis.project.onFix((f) => f.projectId === project && setList((l) => (l.some((x) => x.id === f.id) ? l.map((x) => (x.id === f.id ? f : x)) : [f, ...l])))
+    const off = api.analysis.project.onFix((f) => {
+      if (f.projectId !== project) return
+      setList((l) => (l.some((x) => x.id === f.id) ? l.map((x) => (x.id === f.id ? f : x)) : [f, ...l]))
+      if (!working(f)) ended.current?.()
+    })
     return () => {
       live = false
       off()
@@ -93,7 +100,7 @@ export function FixIt({ l, from, how, label = 'Fix it' }: { l: Look; from: numbe
 function result(f: ProjectFix): string {
   if (f.state === 'done') return f.after !== undefined ? metricMove(f.metric, f.from, f.after) : (f.note ?? '')
   if (f.state === 'needs') return f.note ?? ''
-  if (f.state === 'running') return f.tries > 1 ? `try ${f.tries} of ${f.most}` : metricName(f.metric)
+  if (f.state === 'running') return `try ${f.tries} of ${f.most}`
   return f.state === 'checking' ? 'checking' : ''
 }
 const HEAD: Record<ProjectFix['state'], string> = { running: 'Fixing', checking: 'Fixing', done: 'Fixed', needs: 'Needs you', undone: 'Undone' }

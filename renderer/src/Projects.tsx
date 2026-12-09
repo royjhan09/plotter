@@ -1,4 +1,4 @@
-import { lazy, Suspense, useContext, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useContext, useEffect, useState } from 'react'
 import { TodoList } from './Todos'
 import { PROJECT_KINDS, ROLE_TOOL_INFO, type ProjectKind, type ChatKind, type ChatSummary, type KitSummary, type BrandSummary, type Project, type RecruitPick, type RoleDeployment, type RoleEntity, type RoleKit, type RoleTool } from '../../shared/api'
 import { RoleBot } from '@private/renderer/RoleBot'
@@ -94,7 +94,8 @@ export function ProjectPage({
   }
   // what its Analysis warns about, worked out when the page opens (a dot on the tab)
   const [warnings, setWarnings] = useState<AnalysisWarning[]>([])
-  useEffect(() => void api.analysis.project.warnings(project.id).then(setWarnings, () => setWarnings([])), [project.id])
+  const loadWarnings = useCallback(() => void api.analysis.project.warnings(project.id).then(setWarnings, () => setWarnings([])), [project.id])
+  useEffect(loadWarnings, [loadWarnings])
   const dismiss = (w: AnalysisWarning): void => {
     setWarnings((l) => l.filter((x) => x.id !== w.id))
     void api.analysis.dismiss(w.id, w.mark)
@@ -339,7 +340,7 @@ export function ProjectPage({
         {shown === 'analysis' && (
           <section className="project-section">
             <Suspense fallback={<div className="page-loading" />}>
-              <Analysis project={project.id} onNewChat={(seed) => onNewChat('chatgpt', seed)} onOpenChat={onOpenChat} warnings={warnings} onDismiss={dismiss} />
+              <Analysis project={project.id} onNewChat={(seed) => onNewChat('chatgpt', seed)} onOpenChat={onOpenChat} warnings={warnings} onDismiss={dismiss} onRefresh={loadWarnings} />
             </Suspense>
           </section>
         )}

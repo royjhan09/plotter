@@ -22492,6 +22492,13 @@ input.proto-insp-label::placeholder {
   gap: 6px;
   white-space: nowrap;
 }
+/* in a narrow tile the cost takes its own line over the buttons, inside the tile */
+.an-check .an-fix-ask {
+  flex-wrap: wrap;
+}
+.an-check .an-fix-ask > .an-muted {
+  flex-basis: 100%;
+}
 .an-silent {
   display: flex;
   align-items: center;
