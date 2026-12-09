@@ -23,15 +23,18 @@ export function measureOver(m: AnalysisMetric, days: string[], usage: { day: str
     case 'slow':
       return perWeek(e.reduce((n, d) => n + (d.r[`slow|${m.page}`]?.sum ?? 0), 0))
     case 'start': {
-      const timed = e.reduce((n, d) => n + (d.r['start|window']?.timed ?? 0), 0)
-      return timed ? Math.round(e.reduce((n, d) => n + (d.r['start|window']?.ms ?? 0), 0) / timed) : null
+      // to the window ready; an app with no window of its own (a web app) to its first paint
+      const key = e.some((d) => d.r['start|window']?.timed) ? 'start|window' : 'start|paint'
+      const timed = e.reduce((n, d) => n + (d.r[key]?.timed ?? 0), 0)
+      return timed ? Math.round(e.reduce((n, d) => n + (d.r[key]?.ms ?? 0), 0) / timed) : null
     }
     case 'caches': {
       const last = [...e].reverse().find((d) => d.r['disk|caches'])
       return last ? last.r['disk|caches']!.last : null
     }
     case 'recording':
-      return e.filter((d) => Object.keys(d.r).length).length
+      // the app's own events: a check Plotter ran and noted there is not the app recording
+      return e.filter((d) => Object.keys(d.r).some((k) => !k.startsWith('check|'))).length
     case 'startCode': {
       const last = [...e].reverse().find((d) => d.r['check|budget'])
       return last ? last.r['check|budget']!.last : null
@@ -69,6 +72,8 @@ export function budgetMs(limit: string): number | undefined {
 }
 
 export interface WatchInput {
+  /** A project's warnings carry its id first, so each project keeps its own dismissals. */
+  scope?: string
   forecast: PlanForecast[]
   /** The latest snapshot's sizes by part (disk|work, disk|caches…). */
   disk?: Record<string, number>
@@ -76,6 +81,10 @@ export interface WatchInput {
   /** The window's usual start-up over the last week, and the Opens budget. */
   startMs?: number | null
   budget?: number
+  /** A project's last start-code check against its budget. */
+  startCode?: { kb: number; budget: number }
+  /** A project's slow frames this week, by page. */
+  slow?: { name: string; frames: number; worst: number }[]
   dismissed: Record<string, string>
 }
 
@@ -92,5 +101,9 @@ export function warningsOf(o: WatchInput): AnalysisWarning[] {
   }
   for (const f of o.features) if (f.on && f.replies > 0 && f.used === 0 && f.tokens > 0) out.push({ id: `idle:${f.key}`, mark: growthMark(f.replies), kind: 'idle', feature: f.key, replies: f.replies, tokens: f.tokens })
   if (o.startMs && o.budget && o.startMs > o.budget) out.push({ id: 'start', mark: growthMark(o.startMs), kind: 'start', ms: o.startMs, budget: o.budget })
-  return out.filter((w) => o.dismissed[w.id] !== w.mark)
+  if (o.startCode && o.startCode.kb > o.startCode.budget) out.push({ id: 'startCode', mark: growthMark(o.startCode.kb), kind: 'startCode', ...o.startCode })
+  // the budget allows no frame over 50 ms: the page with the most says it first
+  const slow = o.slow?.reduce<{ name: string; frames: number; worst: number } | undefined>((a, b) => (b.frames > (a?.frames ?? 0) ? b : a), undefined)
+  if (slow?.frames) out.push({ id: `slow:${slow.name}`, mark: growthMark(slow.frames), kind: 'slow', page: slow.name, frames: slow.frames, worst: slow.worst })
+  return out.map((w) => (o.scope ? { ...w, id: `${o.scope}:${w.id}` } : w)).filter((w) => o.dismissed[w.id] !== w.mark)
 }

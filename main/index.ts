@@ -347,6 +347,9 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     // and its copy of each design kit, and its to-dos
     forgetProjectInKits(String(id))
     forgetProjectTodos(String(id))
+    // and the Analysis warnings put away on its page
+    const put = readSettings().analysisDismissed
+    if (put && Object.keys(put).some((k) => k.startsWith(`project:${id}:`))) updateSettings({ analysisDismissed: Object.fromEntries(Object.entries(put).filter(([k]) => !k.startsWith(`project:${id}:`))) })
     projectsChanged()
     return list
   },
@@ -1009,6 +1012,24 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'analysis:projectBudget': (id: string): Promise<BudgetCheck> | BudgetCheck => {
     const folder = projectFolder(String(id))
     return folder ? checkBudget(folder) : { error: 'No folder yet' }
+  },
+  'analysis:projectWarnings': (id: string): AnalysisWarning[] => {
+    const folder = projectFolder(String(id))
+    if (!folder) return []
+    const now = Date.now()
+    const week = appDays(String(id), 7)
+    const opens = getPerfKit().budgets.find((b) => b.name === 'Opens')
+    const last = budgetState(folder, appDays(String(id), 28).days)?.last
+    return warningsOf({
+      scope: `project:${id}`,
+      forecast: [],
+      features: [],
+      startMs: measureOver({ kind: 'start' }, rangeDaysOf(7, now), [], week.days),
+      ...(opens ? { budget: budgetMs(opens.limit) } : {}),
+      ...(last ? { startCode: { kb: last.kb, budget: last.budget } } : {}),
+      slow: speedOf(week.days, week.range, []).slow,
+      dismissed: readSettings().analysisDismissed ?? {}
+    })
   },
   'analysis:projectFixes': (id: string): Promise<ProjectFix[]> => listFixes(String(id), projectFolder(String(id))),
   'analysis:projectFixCost': () => ({ usd: fixTryUsd(), tries: FIX_TRIES }),

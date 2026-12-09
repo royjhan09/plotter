@@ -679,6 +679,7 @@ export function installDevBridge(): void {
         speed: (id, days) => call('analysis:projectSpeed', id, days),
         disk: (id, days) => call('analysis:projectDisk', id, days),
         budget: (id) => call('analysis:projectBudget', id),
+        warnings: (id) => call('analysis:projectWarnings', id),
         fixes: (id) => call('analysis:projectFixes', id),
         fixCost: (id) => call('analysis:projectFixCost', id),
         fix: (id, finding) => call('analysis:projectFix', id, finding),

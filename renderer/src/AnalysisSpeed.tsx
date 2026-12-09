@@ -15,7 +15,7 @@ const REST_MS = 3000
  * by the page they happened on, how long replies and Claude Code turns took, and Check at rest: what the window does
  * over 3 s untouched (frames asked for, animations running, long frames) with Plotter's CPU over the same span.
  */
-export function AnalysisSpeed({ days, look, project, budget: startBudget = null }: { days: number; look: (l: Look) => void; project?: string; budget?: ProjectAnalysisState['budget'] }): React.JSX.Element {
+export function AnalysisSpeed({ days, look, project, budget: startBudget = null, budgetWarned }: { days: number; look: (l: Look) => void; project?: string; budget?: ProjectAnalysisState['budget']; /** Its warning already offers Fix it. */ budgetWarned?: boolean }): React.JSX.Element {
   const [s, setS] = useState<SpeedSummary | null>(null)
   const [rest, setRest] = useState<(AtRest & { cpu: number }) | 'checking' | null>(null)
   const [budget, setBudget] = useState<BudgetCheck | 'checking' | null>(startBudget?.last ?? null)
@@ -96,7 +96,7 @@ export function AnalysisSpeed({ days, look, project, budget: startBudget = null 
               <button className="btn small" disabled={budget === 'checking'} onClick={() => void checkBudget()}>
                 {budget === 'checking' ? 'Checking…' : 'Check now'}
               </button>
-              {over && budget && 'kb' in budget && (
+              {over && !budgetWarned && budget && 'kb' in budget && (
                 <FixIt
                   l={{
                     title: 'Start code under its budget',

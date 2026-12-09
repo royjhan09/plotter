@@ -49,4 +49,26 @@ describe('analysis watch', () => {
     expect(warningsOf({ ...input, disk: { ...input.disk, caches: 600 }, dismissed: put }).map((w) => w.id)).toEqual(['caches'])
     expect(growthMark(400)).not.toBe(growthMark(600))
   })
+
+  it("measures a project's start code, days recorded, and a web app's start-up from its first paint", () => {
+    const events = [
+      { day: '2026-12-01', r: rollEvents([{ at: 1, kind: 'check', name: 'budget', n: 320 }, { at: 2, kind: 'start', name: 'paint', ms: 800 }]) },
+      { day: '2026-12-02', r: rollEvents([]) },
+      { day: '2026-12-03', r: rollEvents([{ at: 3, kind: 'check', name: 'budget', n: 240 }]) }
+    ]
+    const days = ['2026-12-01', '2026-12-02', '2026-12-03']
+    expect(measureOver({ kind: 'startCode' }, days, [], events)).toBe(240)
+    expect(measureOver({ kind: 'recording' }, days, [], events)).toBe(1)
+    expect(measureOver({ kind: 'start' }, days, [], events)).toBe(800)
+  })
+
+  it("warns of a project's start code over budget and its slowest page, each project putting away its own", () => {
+    const input = { scope: 'project:a', forecast: [], features: [], startCode: { kb: 320, budget: 250 }, slow: [{ name: 'map', frames: 3, worst: 90 }, { name: 'shop', frames: 12, worst: 140 }], dismissed: {} }
+    expect(warningsOf(input).map((w) => w.id)).toEqual(['project:a:startCode', 'project:a:slow:shop'])
+    const put = { 'project:a:startCode': growthMark(320) }
+    expect(warningsOf({ ...input, dismissed: put }).map((w) => w.id)).toEqual(['project:a:slow:shop'])
+    // another project's same warning is its own
+    expect(warningsOf({ ...input, scope: 'project:b', dismissed: put }).map((w) => w.id)).toContain('project:b:startCode')
+    expect(warningsOf({ ...input, startCode: { kb: 200, budget: 250 }, slow: [] })).toEqual([])
+  })
 })

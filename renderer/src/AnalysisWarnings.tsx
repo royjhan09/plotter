@@ -2,13 +2,14 @@ import type { AnalysisWarning, LabPrediction, PlanWho } from '../../shared/api'
 import { setFeatures, useFeatures } from './features'
 import { when, windowName } from './PlanMeter'
 import { FEATURE_INFO } from './settingsRail'
-import { bytes, dur, fmt, pct } from './analysisFormat'
+import { bytes, dur, fmt, pageLabel, pct } from './analysisFormat'
+import { FixIt } from './AnalysisFix'
 
 const api = window.plotter
 const PLAN: Record<PlanWho, string> = { chatgpt: 'ChatGPT plan', claude: 'Claude plan' }
 
 /** The Analysis section each warning belongs to. */
-export const WARNING_SECTION: Record<AnalysisWarning['kind'], 'tokens' | 'features' | 'speed' | 'disk'> = { limit: 'tokens', idle: 'features', start: 'speed', caches: 'disk' }
+export const WARNING_SECTION: Record<AnalysisWarning['kind'], 'tokens' | 'features' | 'speed' | 'disk'> = { limit: 'tokens', idle: 'features', start: 'speed', caches: 'disk', startCode: 'speed', slow: 'speed' }
 
 /** What Look into this hands on: the Lab idea (with the figure it should move) and the question for a new chat. */
 export interface Look {
@@ -40,12 +41,55 @@ function text(w: AnalysisWarning): string {
       return `${FEATURE_INFO.find((f) => f.key === w.feature)?.name ?? w.feature} rode on ${w.replies} replies in four weeks and none used it: ${fmt(w.tokens)} tokens`
     case 'start':
       return `Start-up takes ${dur(w.ms)}, over the ${dur(w.budget)} budget`
+    case 'startCode':
+      return `Start code is ${w.kb} kB, over its ${w.budget} kB budget`
+    case 'slow':
+      return `${w.frames} slow frames on ${pageLabel(w.page)} this week, the worst ${Math.round(w.worst)} ms`
+  }
+}
+
+/** A warning with a figure as a finding: its Lab idea, its question, and where Fix it starts from (app: whose it is). */
+function findingOf(w: AnalysisWarning, days: number, app: string): { l: Look; from: number } | null {
+  switch (w.kind) {
+    case 'start':
+      return {
+        from: w.ms,
+        l: {
+          title: 'Start-up under its budget',
+          claim: `${app} start-up usually takes ${dur(w.ms)}; the performance kit’s budget is ${dur(w.budget)}.`,
+          predicted: { metric: { kind: 'start' }, to: w.budget, days, basis: 'The performance kit’s Opens budget' },
+          ask: `Look into ${app} start-up: it usually takes ${dur(w.ms)} (the budget is ${dur(w.budget)}). What makes it slow, and how would you bring it under?`
+        }
+      }
+    case 'startCode':
+      return {
+        from: w.kb,
+        l: {
+          title: 'Start code under its budget',
+          claim: `The first screen loads ${w.kb} kB of script; the budget is ${w.budget} kB.`,
+          predicted: { metric: { kind: 'startCode' }, to: w.budget, days, basis: 'The project’s start-code budget (npm run budget)' },
+          ask: `Look into ${app} start code: the first screen loads ${w.kb} kB of script, over its ${w.budget} kB budget. What should load only when first used?`
+        }
+      }
+    case 'slow':
+      return {
+        from: w.frames,
+        l: {
+          title: `No slow frames on ${pageLabel(w.page)}`,
+          claim: `${pageLabel(w.page)} had ${w.frames} frames over 50 ms this week, the worst ${Math.round(w.worst)} ms.`,
+          predicted: { metric: { kind: 'slow', page: w.page }, to: 0, days: 7, basis: 'The budget: no long task over 50 ms while it is used' },
+          ask: `Look into the slow frames on ${app} ${pageLabel(w.page)}: ${w.frames} frames over 50 ms this week, the worst ${Math.round(w.worst)} ms. What makes them slow, and how would you fix it?`
+        }
+      }
+    default:
+      return null
   }
 }
 
 /** One section's warnings, each with the action that fits and × to put it away until its figure changes. */
-export function Warnings({ list, days, onDismiss, look }: { list: AnalysisWarning[]; days: number; onDismiss: (w: AnalysisWarning) => void; look: (l: Look) => void }): React.JSX.Element | null {
+export function Warnings({ list, days, onDismiss, look, project }: { list: AnalysisWarning[]; days: number; onDismiss: (w: AnalysisWarning) => void; look: (l: Look) => void; project?: boolean }): React.JSX.Element | null {
   if (!list.length) return null
+  const app = project ? 'the app’s' : 'Plotter’s'
   return (
     <ul className="an-warnings">
       {list.map((w) => (
@@ -57,21 +101,19 @@ export function Warnings({ list, days, onDismiss, look }: { list: AnalysisWarnin
               Switch off
             </button>
           )}
-          {w.kind === 'start' && (
-            <button
-              className="btn small"
-              onClick={() =>
-                look({
-                  title: 'Start-up under its budget',
-                  claim: `Plotter’s window is usually ready in ${dur(w.ms)}; the performance kit’s budget is ${dur(w.budget)}.`,
-                  predicted: { metric: { kind: 'start' }, to: w.budget, days, basis: 'The performance kit’s Opens budget' },
-                  ask: `Look into Plotter’s start-up: the window is usually ready in ${dur(w.ms)} (the budget is ${dur(w.budget)}). What makes it slow, and how would you bring it under?`
-                })
-              }
-            >
-              Look into this
-            </button>
-          )}
+          {(() => {
+            const f = findingOf(w, days, app)
+            return (
+              f && (
+                <>
+                  <button className="btn small" onClick={() => look(f.l)}>
+                    Look into this
+                  </button>
+                  <FixIt l={f.l} from={f.from} />
+                </>
+              )
+            )
+          })()}
           <button className="icon-btn an-warn-x" title="Put away until it changes" aria-label="Put away until it changes" onClick={() => onDismiss(w)}>
             ×
           </button>

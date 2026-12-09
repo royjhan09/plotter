@@ -1982,6 +1982,10 @@ export type AnalysisWarning = { id: string; mark: string } & (
   | { kind: 'idle'; feature: keyof Features; replies: number; tokens: number }
   /** The window's usual start-up this week is over the performance kit's Opens budget. */
   | { kind: 'start'; ms: number; budget: number }
+  /** A project's start code (its last npm run budget) is over its budget. */
+  | { kind: 'startCode'; kb: number; budget: number }
+  /** A project's app had frames over 50 ms this week: the page with the most. */
+  | { kind: 'slow'; page: string; frames: number; worst: number }
 )
 export interface LabIdea {
   id: string
@@ -2714,6 +2718,8 @@ export interface PlotterApi {
       disk: (projectId: string, days: number) => Promise<AppDisk>
       /** Runs the project's start-code budget (npm run budget) and notes it in its record. */
       budget: (projectId: string) => Promise<BudgetCheck>
+      /** What its Analysis warns about, from its records (worked out when its page opens); dismissed through analysis.dismiss. */
+      warnings: (projectId: string) => Promise<AnalysisWarning[]>
       /** Its fixes, newest first (a reverted one shows as undone). */
       fixes: (projectId: string) => Promise<ProjectFix[]>
       /** What a try usually costs (Claude Code's own estimate, over its recent turns), and how many tries a fix may take. */

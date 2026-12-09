@@ -576,6 +576,7 @@ const api: PlotterApi = {
       speed: (id, days) => ipcRenderer.invoke('analysis:projectSpeed', id, days),
       disk: (id, days) => ipcRenderer.invoke('analysis:projectDisk', id, days),
       budget: (id) => ipcRenderer.invoke('analysis:projectBudget', id),
+      warnings: (id) => ipcRenderer.invoke('analysis:projectWarnings', id),
       fixes: (id) => ipcRenderer.invoke('analysis:projectFixes', id),
       fixCost: (id) => ipcRenderer.invoke('analysis:projectFixCost', id),
       fix: (id, finding) => ipcRenderer.invoke('analysis:projectFix', id, finding),

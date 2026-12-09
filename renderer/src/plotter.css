@@ -1,6 +1,8 @@
 /* Plotter's look: clean, high-contrast neutrals (white, near-black, crisp greys) with the icon's two
    colours as the only accents: the seed-bot's orange and the sprout's green. No pastel tints. */
 :root {
+  /* the amber of a warning, on every page that warns (the plan meter, Analysis in Settings and on a project) */
+  --plan-warn: #f08c00;
   /* type scale: every text size comes from these steps (like a site theme's heading levels) */
   --type-2xs: 11px;
   --type-xs: 12px;
@@ -4869,9 +4871,6 @@ a.recipe-by:hover {
 }
 
 /* Plan meter: how much of the plan this chat's AI answers on is used, a ring under the message box; a click opens it */
-.plan-meter {
-  --plan-warn: #f08c00;
-}
 .plan-ring {
   width: 28px;
   height: 28px;

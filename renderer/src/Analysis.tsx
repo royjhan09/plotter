@@ -103,7 +103,7 @@ export function Analysis({ project, onNewChat, onOpenChat, warnings = [], onDism
         )}
       </div>
       <FixLines />
-      <Warnings list={warnings.filter((w) => WARNING_SECTION[w.kind] === section)} days={days} onDismiss={(w) => onDismiss?.(w)} look={look} />
+      <Warnings list={warnings.filter((w) => WARNING_SECTION[w.kind] === section)} days={days} onDismiss={(w) => onDismiss?.(w)} look={look} project={!!project} />
       {silent && (
         <div className="usage-card usage-empty an-silent">
           This app keeps no record yet
@@ -131,7 +131,7 @@ export function Analysis({ project, onNewChat, onOpenChat, warnings = [], onDism
       )}
       {section === 'speed' && (
         <Suspense fallback={<div className="page-loading" />}>
-          <Speed days={days} look={look} project={project} budget={state?.budget ?? null} />
+          <Speed days={days} look={look} project={project} budget={state?.budget ?? null} budgetWarned={warnings.some((w) => w.kind === 'startCode')} />
         </Suspense>
       )}
       {section === 'disk' && (

@@ -13,7 +13,7 @@ import { WorkflowList } from './Workflow'
 import { addTyped, DecidedAdd, DecidedGroups } from './Decided'
 import type { Decision } from '../../shared/decisions'
 import type { WorkflowSummary } from '../../shared/workflow'
-import type { BuildItem } from '../../shared/api'
+import type { AnalysisWarning, BuildItem } from '../../shared/api'
 import { FlowIcon, PrototypeIcon } from './Build'
 import { ResearchIcon } from './boardIcons'
 import { HueTab, LOOK, Tile, type Look } from './hue'
@@ -91,6 +91,13 @@ export function ProjectPage({
     const next = now.includes(k) ? now.filter((x) => x !== k) : [...now, k]
     setKinds({ kinds: next, guessed: false })
     void api.projects.setKinds(project.id, next.length ? next : null).catch(fail)
+  }
+  // what its Analysis warns about, worked out when the page opens (a dot on the tab)
+  const [warnings, setWarnings] = useState<AnalysisWarning[]>([])
+  useEffect(() => void api.analysis.project.warnings(project.id).then(setWarnings, () => setWarnings([])), [project.id])
+  const dismiss = (w: AnalysisWarning): void => {
+    setWarnings((l) => l.filter((x) => x.id !== w.id))
+    void api.analysis.dismiss(w.id, w.mark)
   }
   const [kits, setKits] = useState<KitSummary[]>([])
   useEffect(() => void api.kits.list().then(setKits, () => setKits([])), [])
@@ -175,6 +182,7 @@ export function ProjectPage({
         {TABS.map(([key, label, n, look]) => (
           <HueTab key={key} hue={look.hue} on={shown === key} {...(n ? { n } : {})} onClick={() => setTab(key)}>
             {label}
+            {key === 'analysis' && warnings.length > 0 && <span className="an-warn-dot" title={`${warnings.length} to look at`} />}
           </HueTab>
         ))}
       </nav>
@@ -331,7 +339,7 @@ export function ProjectPage({
         {shown === 'analysis' && (
           <section className="project-section">
             <Suspense fallback={<div className="page-loading" />}>
-              <Analysis project={project.id} onNewChat={(seed) => onNewChat('chatgpt', seed)} onOpenChat={onOpenChat} />
+              <Analysis project={project.id} onNewChat={(seed) => onNewChat('chatgpt', seed)} onOpenChat={onOpenChat} warnings={warnings} onDismiss={dismiss} />
             </Suspense>
           </section>
         )}
