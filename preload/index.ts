@@ -554,6 +554,9 @@ const api: PlotterApi = {
       return () => ipcRenderer.removeListener('plan:changed', handler)
     }
   },
+  events: {
+    track: (kind, name, n, ms) => ipcRenderer.invoke('events:track', kind, name, n, ms)
+  },
   pdf: {
     make: async (chatId, messageId) => fromBase64(await ipcRenderer.invoke('pdf:make', chatId, messageId)),
     ready: () => ipcRenderer.send('pdf:ready'),

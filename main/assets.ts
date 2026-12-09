@@ -5,6 +5,7 @@ import { isAbsolute, join, relative, resolve } from 'node:path'
 import { writeAtomic } from './files'
 import { assetsChanged } from './appEvents'
 import { oneJson } from './openai'
+import { paid } from './eventRecord'
 import { generateWithKey, imageKeyStatus } from '@private/main/images'
 import { toolKey } from '@private/main/gameStack'
 import { ASSET_KINDS, BUILT_IN, GAME_MOMENTS, kindOfFile, searchAssets, type Asset, type AssetDraft, type AssetKind, type MakeStatus, type SoundOn } from '../shared/assets'
@@ -308,7 +309,7 @@ export async function makeAsset(kind: AssetKind, about: string, look?: string, s
     const said = ref ? `like “${ref.asset.name}”` : look?.trim().slice(0, 200)
     if (using === 'pixellab') {
       // PixelLab takes the picture as its style and the words as what to draw (pixel art is its own look)
-      const data = await drawWithPixelLab(`${ask}, a single game asset${!ref && look?.trim() ? `, ${look.trim().slice(0, 200)}` : ''}`, ref)
+      const data = await paid('pixellab', () => drawWithPixelLab(`${ask}, a single game asset${!ref && look?.trim() ? `, ${look.trim().slice(0, 200)}` : ''}`, ref))
       return { draft: true, kind: 'picture', name: shortName(ask), about: ask, mime: 'image/png', data, made: 'PixelLab', ...(said ? { look: said } : {}), ...(ref ? { styleOf: ref.asset.id } : {}) }
     }
     const prompt = `${ask}. One game or app asset alone on a plain transparent background, centred, whole and uncropped, with nothing else in the picture.${style}`
@@ -317,7 +318,8 @@ export async function makeAsset(kind: AssetKind, about: string, look?: string, s
   }
   const key = toolKey('elevenlabs')
   if (!key) throw new Error('Making sounds needs an ElevenLabs key: add it on ElevenLabs’ page in the Market (Sound).')
-  const call = async (url: string, body: Record<string, unknown>): Promise<string> => {
+  const call = (url: string, body: Record<string, unknown>): Promise<string> => paid('elevenlabs', () => callEleven(url, body))
+  const callEleven = async (url: string, body: Record<string, unknown>): Promise<string> => {
     const r = await fetch(url, { method: 'POST', headers: { 'xi-api-key': key, 'Content-Type': 'application/json', Accept: 'audio/mpeg' }, body: JSON.stringify(body) })
     if (!r.ok) throw new Error(`ElevenLabs could not make it (${r.status}): ${(await r.text()).slice(0, 200)}`)
     return `data:audio/mpeg;base64,${Buffer.from(await r.arrayBuffer()).toString('base64')}`

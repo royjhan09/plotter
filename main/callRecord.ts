@@ -106,8 +106,9 @@ export function callRecord<E extends { at: number }, R>(dir: () => string, o: Ca
     if (had && had.stamp === stamp) return had.r
     try {
       const kept = JSON.parse(readFileSync(rollPath(day), 'utf8')) as { v: number; stamp: string; r: R }
-      // with no detail left it cannot be made again, so it stands as it was kept
-      if (kept.v === o.rollup.version && (kept.stamp === stamp || !stamp)) {
+      // with no detail left it cannot be made again, so it stands as it was kept (an older shape too: readers take
+      // what a new shape adds as absent)
+      if (!stamp || (kept.v === o.rollup.version && kept.stamp === stamp)) {
         rolled.set(day, { stamp, r: kept.r })
         return kept.r
       }

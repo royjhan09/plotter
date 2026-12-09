@@ -29,6 +29,7 @@ import icon from '../../assets/sprout.svg'
 import type { AssetKind } from '../../shared/assets'
 import type { LibraryPage } from './LibraryTitles'
 import { warmMarkdown } from './LazyMarkdown'
+import { track } from './track'
 // the asset library's page loads the first time it opens
 const AssetsPage = lazy(() => import('./AssetsPage').then((m) => ({ default: m.AssetsPage })))
 const ReferencesPage = lazy(() => import('./ReferencesPage').then((m) => ({ default: m.ReferencesPage })))
@@ -430,6 +431,27 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
     kits: (open) => (closePages(), setKitsStart(open), setKitsOpen(true)),
     settings: (tab) => (setPanel(null), openSettings(tab))
   }
+  // the page on screen, and each rail panel and the terminal opened, in the event record (Settings › Analysis)
+  const pageNow = settingsOpen
+    ? `settings:${settingsTab}`
+    : marketOpen
+      ? 'market'
+      : kitsOpen
+        ? `library:${kitsStart?.view ?? 'kits'}`
+        : companyOpen
+          ? 'company'
+          : pixelOpen
+            ? 'library:sprites'
+            : assetsOpen
+              ? 'library:assets'
+              : refsOpen
+                ? 'library:refs'
+                : projectOpen
+                  ? 'project'
+                  : 'chat'
+  useEffect(() => track('open', pageNow), [pageNow])
+  useEffect(() => void (panel && track('use', `panel:${panel}`)), [panel])
+  useEffect(() => void (terminalOpen && track('use', 'terminal')), [terminalOpen])
   const showToast = useCallback((m: string) => setToast(m), [])
   const backProject = marketBack?.project ? projects.find((x) => x.id === marketBack.project) : undefined
   const backChat = marketBack?.chat ? chats.find((x) => x.id === marketBack.chat) : undefined

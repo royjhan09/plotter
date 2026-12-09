@@ -32,6 +32,7 @@ import { alsoIn, groupOf, nextSpeaker, routeIn, suggestMembers } from './team'
 import { runRouteTests } from './routeTests'
 import { usageLog } from './openai'
 import { seedClaudeTurns, usageRecord } from './usageRecord'
+import { eventRecord, note } from './eventRecord'
 import { rangeStart, summarize } from './usageSummary'
 import { dayOf } from './callRecord'
 import { draftCombinedRole, draftRole, forgetModel, roleInterview, suggestRoleKit, suggestRoleTools, generateSuggestion, generateTitle, primaryModel, ReplyError } from './openai'
@@ -88,6 +89,8 @@ if (process.platform === 'win32') app.setAppUserModelId('com.plotter.app')
 
 /** `npm run dev:browser`: no Electron window; the UI runs in a browser and talks to this process over the dev bridge. */
 const BROWSER_ONLY = process.env['PLOTTER_BROWSER_ONLY'] === '1' && !!process.env['ELECTRON_RENDERER_URL']
+/** The first window's start-up is noted once (later windows open long after the start). */
+let startNoted = false
 
 const iconPath = join(__dirname, '../../assets/icon.ico')
 let win: BrowserWindow | null = null
@@ -119,7 +122,12 @@ function createWindow(): void {
   if (BROWSER) setupBrowser(win, (url) => emit('browser:open', { url }), () => emit('browser:mark', {}))
   // it opens as it was left: its size and place, maximized or not
   const shown = win
-  shown.once('ready-to-show', () => showAsLeft(shown, left))
+  shown.once('ready-to-show', () => {
+    showAsLeft(shown, left)
+    // start-up, in the event record: from the process's start to the first window ready (its first paint follows)
+    if (!startNoted) note({ kind: 'start', name: 'window', ms: Math.round(process.uptime() * 1000) })
+    startNoted = true
+  })
   keepWindowState(shown, (state) => updateSettings({ window: state }))
   // Links in replies open in the real browser, never inside Plotter.
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -845,6 +853,14 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   },
 
   'plan:usage': () => planUsage(),
+  // the window's events: a page opened, a feature asked for, slow frames on a page, its first paint (timed from here)
+  'events:track': (kind: unknown, name: unknown, n?: unknown, ms?: unknown) => {
+    if (kind !== 'open' && kind !== 'use' && kind !== 'slow' && kind !== 'start') return
+    const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : undefined)
+    const count = num(n)
+    const time = kind === 'start' ? Math.round(process.uptime() * 1000) : num(ms)
+    note({ kind, name: String(name ?? '').slice(0, 80), ...(count !== undefined ? { n: count } : {}), ...(time !== undefined ? { ms: time } : {}) })
+  },
   'plan:summary': (days: number, focus?: { who?: unknown; group?: unknown }) => {
     const d = [1, 7, 28].includes(Number(days)) ? Number(days) : 7
     const now = Date.now()
@@ -935,6 +951,7 @@ if (!single) {
   })
   app.on('before-quit', () => {
     usageRecord.flush()
+    eventRecord.flush()
     stopAllClaude()
     closeAllTerminals()
     endAllPlays()

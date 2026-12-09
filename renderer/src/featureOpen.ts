@@ -1,5 +1,6 @@
 import type { BuildStep } from './Build'
 import type { FeatureKind } from '../../shared/features'
+import { track } from './track'
 
 /**
  * A feature of a chat asked for from the top bar or a project's page (open its brainstorm, its Build at a step, start
@@ -13,6 +14,7 @@ export const FEATURE_ASKED = 'plotter-feature-asked'
 const wanted = new Map<string, FeatureAsk>()
 
 export function askFeature(key: string, ask: FeatureAsk): void {
+  track('use', `feature:${ask.kind}`)
   wanted.set(key, ask)
   window.dispatchEvent(new CustomEvent(FEATURE_ASKED))
 }

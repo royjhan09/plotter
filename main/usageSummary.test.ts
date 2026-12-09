@@ -65,6 +65,21 @@ describe('usage summary', () => {
     expect(JSON.parse(JSON.stringify(r))).toEqual(r)
   })
 
+  it('counts the tokens of replies that did not end as asked, and how long replies took', () => {
+    const day = rollUp([
+      call({ reply: 'a', ms: 2000 }),
+      call({ reply: 'a', ms: 1000 }),
+      call({ reply: 'b', ms: 500 }),
+      call({ reply: 'b', calls: 0, input: 0, output: 0, outcome: 'stopped' }),
+      call({ who: 'claude', tag: 'claude-code:build', reply: 'c', calls: 9, input: 90_000, output: 900, ms: 60_000 }),
+      call({ who: 'claude', tag: 'claude-code:build', reply: 'c', calls: 0, input: 0, output: 0, outcome: 'again' })
+    ])
+    const chat = day.keys['chatgpt|chat']!
+    expect(chat.lost).toEqual({ stopped: { tokens: 1100, replies: 1 } })
+    expect([chat.timed, chat.ms, chat.slowest]).toEqual([2, 3500, 3000])
+    expect(day.keys['claude|claude-code:build']!.lost).toEqual({ again: { tokens: 90_900, replies: 1 } })
+  })
+
   it('names every kind of call', () => {
     expect(groupOf('chatgpt', 'role:Optimizer').label).toBe('Roles')
     expect(groupOf('chatgpt', 'guest:workflow').label).toBe('Workflow mapper')

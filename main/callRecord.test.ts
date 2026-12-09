@@ -90,4 +90,14 @@ ${JSON.stringify({ at: now - 2 * DAY + 2, tag: 'a', input: 5 })}
     expect(r.since(old - 1).map((e) => e.input)).toEqual([1])
     expect(make().rollups(dayOf(old))[0]).toEqual({ day: dayOf(old), r: { n: 2, input: 10 } })
   })
+
+  it('keeps a day whose detail is gone when the shape changes, as it was', () => {
+    const now = Date.now()
+    const old = now - 40 * DAY
+    writeFileSync(join(dir, `${dayOf(old)}.jsonl`), JSON.stringify({ at: old, tag: 'chat', input: 4 }))
+    const r = make()
+    r.add({ at: now, tag: 'chat', input: 1 })
+    r.flush()
+    expect(make(2).rollups(dayOf(old))[0]).toEqual({ day: dayOf(old), r: { n: 1, input: 4 } })
+  })
 })

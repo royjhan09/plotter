@@ -1,4 +1,4 @@
-import type { PlanWho, UsageCall, UsageGroup, UsagePart, UsagePlan, UsageSummary } from '../shared/api'
+import type { PlanWho, UsageCall, UsageGroup, UsageOutcome, UsagePart, UsagePlan, UsageSummary } from '../shared/api'
 import { dayOf } from './callRecord'
 
 /**
@@ -89,6 +89,12 @@ interface KeyRoll {
   rateChars: number
   rateTokens: number
   parts: Record<string, PartRoll>
+  /** Replies that did not end as asked, and their tokens, by how they ended (UsageCall.outcome). */
+  lost?: Partial<Record<UsageOutcome, { tokens: number; replies: number }>>
+  /** Replies timed, their time summed (ms: a reply's rounds, or a Claude Code turn) and the slowest. */
+  timed?: number
+  ms?: number
+  slowest?: number
 }
 /** A day of the usage record, summed: per hour per plan, and per kind of call. */
 export interface UsageDay {
@@ -96,7 +102,7 @@ export interface UsageDay {
   keys: Record<string, KeyRoll>
 }
 /** Bumped when UsageDay changes shape: the kept days are summed again. */
-export const USAGE_DAY_VERSION = 1
+export const USAGE_DAY_VERSION = 2
 
 export function rollUp(entries: UsageCall[]): UsageDay {
   const day: UsageDay = { hours: {}, keys: {} }
@@ -124,6 +130,20 @@ export function rollUp(entries: UsageCall[]): UsageDay {
       roll.costUsd += e.costUsd ?? 0
     }
     for (const e of rounds) roll.roundSum += e.input / callsOf(e)
+    // how each reply ended, and how long it took
+    for (const rl of byReply.values()) {
+      const outcome = rl.find((e) => e.outcome)?.outcome
+      if (outcome) {
+        const l = ((roll.lost ??= {})[outcome] ??= { tokens: 0, replies: 0 })
+        l.tokens += rl.reduce((n, e) => n + tokensOf(e), 0)
+        l.replies += 1
+      }
+      const ms = rl.reduce((n, e) => n + (e.ms ?? 0), 0)
+      if (!ms) continue
+      roll.timed = (roll.timed ?? 0) + 1
+      roll.ms = (roll.ms ?? 0) + ms
+      roll.slowest = Math.max(roll.slowest ?? 0, ms)
+    }
     // characters per token from first rounds (only what Plotter sent); Claude Code's turns carry its own on top
     for (const rl of byReply.values()) {
       const first = rl.filter((e) => callsOf(e) > 0 && e.parts).sort((a, b) => a.at - b.at)[0]

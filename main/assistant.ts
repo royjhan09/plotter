@@ -1098,6 +1098,11 @@ export async function reply(req: SendRequest, handlers: ConversationHandlers, si
   let text = ''
   // what this reply costs, from the calls it makes (kept with the role, for the trade-off of combining roles)
   const firstCall = nextUsageSeq()
+  // a reply that fails or is stopped is marked in the usage record, so its rounds count as work lost
+  const lost = (e: unknown): never => {
+    if (!lab) usageRecord.add({ at: Date.now(), who: 'chatgpt', tag, reply: req.requestId, chat: req.chatId, calls: 0, input: 0, cached: 0, output: 0, outcome: signal.aborted ? 'stopped' : 'failed' })
+    throw e
+  }
   await runConversation(
     {
       model: req.model,
@@ -1120,7 +1125,7 @@ export async function reply(req: SendRequest, handlers: ConversationHandlers, si
     },
     { ...handlers, onDelta: (t) => ((text += t), handlers.onDelta(t)) },
     signal
-  )
+  ).catch(lost)
   const used = usageLog.filter((u) => u.seq >= firstCall)
   const usage: ReplyUsage = { calls: used.length, input: used.reduce((n, u) => n + u.input, 0), cached: used.reduce((n, u) => n + u.cached, 0), output: used.reduce((n, u) => n + u.output, 0) }
   if (lab) return usage

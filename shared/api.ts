@@ -2611,6 +2611,10 @@ export interface PlotterApi {
     open: (who: PlanWho) => Promise<void>
     onChanged: (listener: (u: PlanUsage) => void) => () => void
   }
+  /** The event record: what the window saw (a page opened, a feature asked for, slow frames, its first paint). */
+  events: {
+    track: (kind: 'open' | 'use' | 'slow' | 'start', name: string, n?: number, ms?: number) => Promise<void>
+  }
   /** PDF export: make() draws the chat (or one reply and its question) in a hidden window and prints it,
    *  for a preview; save() asks where to put it. */
   pdf: {
@@ -2665,6 +2669,25 @@ export interface UsageCall {
   tools?: Record<string, number>
   /** What the call used: pack.tool, with what it opened (skills.open_skill:design-ui); web.search. */
   used?: string[]
+  /** How the reply it belongs to ended, when not as asked (a line of its own, or on a turn stopped before its result):
+   *  failed, stopped by the user, blocked (a build step that could not go on), again (a build step's rework). */
+  outcome?: UsageOutcome
+}
+export type UsageOutcome = 'failed' | 'stopped' | 'blocked' | 'again'
+/**
+ * One event of the app's event record (main/eventRecord.ts): a page opened, a feature used, a call to a paid service
+ * (ok, time, dollars where it says), start-up (ms from the process's start), slow frames (n of them, the worst's ms, on
+ * a page) and a store's size on disk (n bytes).
+ */
+export type AppEventKind = 'open' | 'use' | 'paid' | 'start' | 'slow' | 'disk'
+export interface AppEvent {
+  at: number
+  kind: AppEventKind
+  name: string
+  ms?: number
+  n?: number
+  ok?: boolean
+  usd?: number
 }
 /** What a plan's calls were for, summed (Settings › Usage). */
 export interface UsageGroup {

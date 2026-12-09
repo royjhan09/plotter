@@ -40,6 +40,10 @@ async function start(): Promise<void> {
   }
   const { App } = await import('./App')
   root.render(<App />)
+  // start-up and slow frames, in the event record
+  const { firstPaint, watchFrames } = await import('./track')
+  firstPaint()
+  watchFrames()
 }
 
 void start()
