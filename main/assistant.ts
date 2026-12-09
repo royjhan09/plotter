@@ -78,14 +78,17 @@ function openNow(name: string): string {
 
 const BUILD_REAL_NOTE = `The real build is Claude Code's: when the user asks to build the thing itself (an app or game to run, ship or publish; anything for phones or made with an engine), do not write it in your reply and open no guideline skills for it: settle in a few lines what gets built first, then tell them to press Build this under your reply, which brings Claude Code into this chat with the whole conversation (it follows the project's guidelines itself). A ui preview is for trying out an idea, when they ask for one.`
 const BUILD_REAL_REFUSED = "Not here: this project's real build is Claude Code's, and it follows the guidelines itself. Settle in a few lines what gets built first and tell the user to press Build this under your reply."
-const PYTHON_INSTRUCTIONS =`Python: run_python runs Python 3 code on the user's computer in a sandbox (Pyodide). numpy, pandas, matplotlib, scipy and the standard library are available (openpyxl is NOT); no internet. Use it for exact calculations, statistics, data analysis and charts from data. Attached files are under /data: Excel workbooks are given as one CSV per sheet at /data/<file name without .xlsx>__<sheet name>.csv (use pd.read_csv, never pd.read_excel); other text files at /data/<file name>. print() what you want to see; matplotlib figures are shown to the user automatically (do not call plt.show()). Korean text in charts works (Malgun Gothic is already the default font), so label charts in the user's language and do not change fonts. After it runs, explain the result. Prefer \`chart\` blocks for simple charts of numbers you already know; use Python when data must be computed.`
+const PYTHON_INSTRUCTIONS =`Python: run_python runs Python 3 on the user's computer in a sandbox (Pyodide): numpy, pandas, matplotlib, scipy and the standard library (no openpyxl); no internet. For exact calculations, statistics, data analysis and charts from data; prefer chart blocks for numbers you already know.
+- Attached files are under /data: each Excel sheet as /data/<file name without .xlsx>__<sheet name>.csv (pd.read_csv, never pd.read_excel); other text files as /data/<file name>.
+- print() what you want to see; matplotlib figures show by themselves (no plt.show()). Korean text in charts works (Malgun Gothic is the default font): label charts in the user's language and do not change fonts.
+- After it runs, explain the result.`
 
 /** A study saves what it found with a tool, so its replies need plain text only. */
 const PLAIN_FORMAT = 'Write replies as plain Markdown (short paragraphs, lists, a table where it helps).'
 /** Every chat's base: who Plotter is, and the formats it draws for those whose replies use them. */
 const FULL_INSTRUCTIONS = `${INSTRUCTIONS_INTRO}\n\n${INSTRUCTIONS_VISUALS}`
 
-const CANVAS_INSTRUCTIONS = `Canvas: for a long document the user will keep working on (essay, report, letter, plan, story) or a program longer than ~40 lines, put the whole document in a fenced block with the language \`canvas\` (or \`canvas:python\`, \`canvas:javascript\` … for code). Its first line is the title, e.g. "# 자기소개서 초안". Plotter opens it in a side panel the user can edit. Outside the block, say briefly what you wrote. To revise an open canvas, reply with the complete updated document in a new canvas block (same title) and a short note of what changed.`
+const CANVAS_INSTRUCTIONS = `Canvas: a long document the user will keep working on (essay, report, letter, plan, story) or a program over ~40 lines goes whole in a \`\`\`canvas block (\`\`\`canvas:python, \`\`\`canvas:javascript … for code); its first line is the title ("# 자기소개서 초안"). It opens in a side panel the user can edit; outside the block, say briefly what you wrote. To revise it: the complete updated document in a new canvas block with the same title, and a short note of what changed.`
 
 const RESEARCH_INSTRUCTIONS = `Deep research mode is on. Research thoroughly before answering: search the web many times (typically 10–25 searches and page reads) across independent, reliable sources; read primary sources where possible; cross-check facts and note disagreements. Then write a long, well-structured report in the user's language: a short summary first, then numbered sections with headings, tables and charts where they help, and a "Sources" section at the end. Cite every important claim inline with domain-labelled links.`
 
@@ -491,17 +494,18 @@ export function roleWishesIn(text: string): { tool: string; why: string }[] {
 }
 
 /** How a reply notes what the chat settled: a block at its end that Plotter reads, hides and shows in the Decided panel. */
-export const DECIDE_NOTE = `When this exchange settles something (the user decides, chooses or agrees to a direction, a rule, a scope, a number, a name), end your reply with a block Plotter reads and hides, as the very last thing; it is shown to the user in the Decided panel, grouped by topic (in a project, every chat in it shares the list):
+export const DECIDE_NOTE = `When this exchange settles something (the user decides, chooses or agrees to a direction, rule, scope, number or name), end the reply with this block, the very last thing (Plotter hides it and shows it in the Decided panel by topic; a project's chats share the list):
 \`\`\`decided
-[{"topic": "<a short group, 1 to 2 words, reusing one already in the list when it fits>", "text": "<the decision, one short line>", "why": "<optional: the reason, a few words>", "replaces": "<optional: the id of a listed decision this changes>"}]
+[{"topic": "<1 to 2 words, reusing a listed one when it fits>", "text": "<the decision, one short line>", "why": "<optional, a few words>", "replaces": "<optional: id of a listed decision this changes>"}]
 \`\`\`
-To drop a listed decision the user went back on: {"undo": "<its id>"}. Only what was actually decided or agreed, never open suggestions or your own proposals still waiting for a yes.
-A lasting fact about the user themself that would help in any chat (a preference, their setup, who they are, what they work toward), or anything they ask you to remember, goes in the same block with "about": "you" (the About you list every chat reads); never passwords, money or health details unless they ask. Use what is known about them naturally; do not list it unless asked.`
+- Dropping a listed decision the user went back on: {"undo": "<its id>"}.
+- Only what was decided or agreed: never open suggestions or your proposals still waiting for a yes.
+- A lasting fact about the user that helps in any chat (a preference, their setup, who they are, what they work toward) or anything they ask you to remember: the same block with "about": "you" (the About you list every chat reads); never passwords, money or health details unless asked. Use what is known about them naturally; list it only when asked.`
 
 /** How a chat notes an untested idea for the Lab: a block at the end of its reply that Plotter records and hides. */
-const LAB_NOTE = `When your reply proposes, or the user suggests, a way of doing something whose real effect is uncertain until tried (that it is faster, cheaper, better for people, more reliable…), and a test would settle it, end your reply with a block Plotter reads and hides, as the very last thing:
+const LAB_NOTE = `When your reply proposes, or the user suggests, a way of doing something whose effect is uncertain until tried (faster, cheaper, better for people, more reliable…) and a test would settle it, end the reply with this block, the very last thing (Plotter hides it):
 \`\`\`lab-idea
-{"title": "<a short name>", "claim": "<what is expected to happen, so a test can settle it>", "consider": ["<what might also matter>"]}
+{"title": "<short name>", "claim": "<what should happen, so a test can settle it>", "consider": ["<what might also matter>"]}
 \`\`\`
 Not for facts, opinions or routine answers; at most one.`
 

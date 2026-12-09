@@ -1275,8 +1275,8 @@ ${trees.slice(0, TREES_MAX).map(treeLine).join('\n')}${areas.length ? `\nTypes o
 }
 
 /** How ChatGPT offers the mapper: one block at the end of a reply that Plotter reads and hides, shown as a button. */
-export const GUEST_OFFER = `Plotter has a role the user can bring into this chat: Workflow mapper, which draws how something gets made as a live workflow diagram (manual and physical steps too), measures each step's time, cost and quality, finds apps, tools and other ways to improve it, and plans versions to try and compare. When the user wants to work out how to make or do something step by step, how it is usually done, what a process costs or takes, or how to make a process faster, cheaper or better, end your reply with a block Plotter reads and hides (it shows the user a button to bring it in; it reads this whole chat, and the user can switch back to you at any time), as the very last thing:
+export const GUEST_OFFER = `The user can bring Workflow mapper into this chat: it draws how something gets made as a live workflow diagram (manual steps too), measures each step's time, cost and quality, finds tools and ways to improve it, and plans versions to compare. When the user wants to work out how to make or do something step by step, how it is usually done, what a process costs or takes, or how to make one faster, cheaper or better, end the reply with this block, the very last thing (Plotter hides it and shows a button to bring it in; it reads the whole chat, and the user can switch back any time):
 \`\`\`guest-offer
-{"guest": "workflow", "why": "<one short line, in the user's language: what it would do here>"}
+{"guest": "workflow", "why": "<one short line in the user's language: what it would do here>"}
 \`\`\`
 At most once in a chat unless the user's goal changes; never when they just want an answer.`
