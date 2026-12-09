@@ -66,7 +66,7 @@ export const KIND_FIELDS: Record<KeepKind, KindField[]> = {
     { key: 'skill', label: 'Skill', type: 'choice', options: GUIDELINES, required: true, hint: 'design-ui: look and layout; design-ux: behaviour and motion; design-copy: words on screen; brand: colour, type, logo, voice; performance: speed' },
     { example: 'A click changes the screen first and saves after', key: 'text', label: 'Line', type: 'long', required: true, hint: 'What to do and when, one or two sentences' },
     { key: 'category', label: 'Category', type: 'text', hint: 'design-ui Layout, Icons, Buttons, Spacing, Shape, Text, Format; design-ux Behaviour, Motion, Navigation, Forms, Chat; design-copy Copy; brand Colour, Type, Logo, Imagery, Voice; performance Loading, Responsiveness, Rendering, Animation, Data, Memory, Assets, AI calls, Measuring' },
-    { key: 'area', label: 'Area', type: 'text', hint: 'What it is about, to sort by: Diagrams, Chat, Forms… (reuse one the skill has)' },
+    { key: 'area', label: 'Area', type: 'text', hint: 'The part of an app it is about: Chat & AI, Diagrams, Prototypes or Games (it then loads only with those files), else Layout, Forms… (reuse one the skill has)' },
     { key: 'topic', label: 'Topic', type: 'text', hint: 'Only for a version of a decision the skill has another version of (same area and topic)' },
     { key: 'when', label: 'Its case', type: 'text', hint: 'With topic: the case this version is for' },
     { key: 'applies_to', label: 'Fits', type: 'list', hint: `Kinds of project, only when it does not fit every app: ${PROJECT_KINDS}` },
