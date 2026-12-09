@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { BUILTIN_PLUGINS, type FeatureUse, type FeaturesSummary } from '../../shared/api'
-import { FEATURE_INFO, NAV } from './settingsRail'
+import { FEATURE_INFO } from './settingsRail'
 import { setFeatures } from './features'
 import { when } from './PlanMeter'
-import { dayLabel, fmt, pct } from './analysisFormat'
+import { dayLabel, fmt, pageLabel, pct } from './analysisFormat'
 
 const api = window.plotter
 
@@ -13,18 +13,6 @@ const api = window.plotter
  * Summed in the main process when the section opens or its range changes.
  */
 const NAME: Record<string, string> = Object.fromEntries([...FEATURE_INFO.map((f) => [f.key, f.name]), ...BUILTIN_PLUGINS.map((p) => [p.key, p.name])])
-const FEATURE_KIND: Record<string, string> = { workflow: 'Workflows', board: 'Brainstorms', build: 'Build' }
-const PAGE: Record<string, string> = { chat: 'Chats', market: 'Market', company: 'Company', project: 'A project’s page', terminal: 'Terminal' }
-const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
-
-function pageLabel(name: string): string {
-  const [a, b = ''] = name.split(':')
-  if (a === 'settings') return `Settings › ${NAV.flatMap((g) => g.items).find((i) => i.tab === b)?.label ?? cap(b)}`
-  if (a === 'library') return `Library › ${cap(b)}`
-  if (a === 'panel') return `${cap(b)} panel`
-  if (a === 'feature') return FEATURE_KIND[b] ?? cap(b)
-  return PAGE[name] ?? cap(name)
-}
 /** On, carried on replies, and none used it or opened it in the range. */
 const idle = (f: FeatureUse): boolean => f.on && f.replies > 0 && f.used === 0 && f.opens === 0
 

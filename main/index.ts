@@ -36,6 +36,7 @@ import { eventRecord, note } from './eventRecord'
 import { addDays } from './eventSummary'
 import { featureUse } from './featureUse'
 import { costsOf } from './costs'
+import { speedOf } from './speed'
 import { partsOfPlan, rangeStart, summarize } from './usageSummary'
 import { dayOf, daysFrom } from './callRecord'
 import { draftCombinedRole, draftRole, forgetModel, roleInterview, suggestRoleKit, suggestRoleTools, generateSuggestion, generateTitle, primaryModel, ReplyError } from './openai'
@@ -325,33 +326,18 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     process.env['ELECTRON_RENDERER_URL']
       ? webContents.getAllWebContents().map((w) => ({ id: w.id, type: w.getType(), url: w.getURL().slice(0, 90), pid: w.getOSProcessId(), audible: w.isCurrentlyAudible(), muted: w.isAudioMuted(), throttled: w.getBackgroundThrottling() }))
       : null,
-  // dev only: what Plotter's window does at rest over 3 s (frames asked for, frames drawn, long frames, the animations
-  // running and what they animate), so "nothing runs at rest" can be checked in the desktop window too
-  // still: pause every running animation for that many seconds first (to measure what they cost)
-  'debug:atRest': async (still?: number) => {
-    if (!process.env['ELECTRON_RENDERER_URL'] || !win) return null
-    const pause = Math.min(30, Math.max(0, Number(still) || 0))
-    if (pause) await win.webContents.executeJavaScript(`(() => { const a = document.getAnimations().filter((x) => x.playState === 'running'); a.forEach((x) => x.pause()); setTimeout(() => a.forEach((x) => x.play()), ${pause * 1000}) })()`)
-    return win.webContents.executeJavaScript(`new Promise((done) => {
-      let asked = 0, drawn = 0, long = 0
-      const raf = window.requestAnimationFrame
-      window.requestAnimationFrame = (f) => { asked++; return raf.call(window, f) }
-      const count = () => { drawn++; if (performance.now() < end) raf.call(window, count) }
-      const end = performance.now() + 3000
-      raf.call(window, count)
-      let obs = null
-      try { obs = new PerformanceObserver((l) => (long += l.getEntries().length)); obs.observe({ type: 'long-animation-frame', buffered: false }) } catch {}
-      setTimeout(() => {
-        window.requestAnimationFrame = raf
-        obs?.disconnect()
-        const anims = document.getAnimations().filter((a) => a.playState === 'running').map((a) => {
-          const t = a.effect?.target
-          const props = (a.effect?.getKeyframes?.() ?? []).flatMap((k) => Object.keys(k)).filter((k) => !['offset', 'easing', 'composite', 'computedOffset'].includes(k))
-          return { name: a.animationName ?? a.constructor.name, on: t ? (t.tagName + '.' + String(t.className?.baseVal ?? t.className ?? '').split(' ').join('.')).slice(0, 70) : '', props: [...new Set(props)].join(',') }
-        })
-        done({ askedFrames: asked, drawnFrames: drawn, longFrames: long, running: anims.length, anims: anims.slice(0, 40) })
-      }, 3100)
-    })`)
+  // dev only: what Plotter's window does at rest over 3 s (renderer/src/atRest.ts, also Analysis › Speed's Check at
+  // rest), so "nothing runs at rest" can be checked in the desktop window too; still: pause every running animation
+  // for that many seconds first (to measure what they cost)
+  'debug:atRest': (still?: number) =>
+    process.env['ELECTRON_RENDERER_URL'] && win ? win.webContents.executeJavaScript(`window.plotterAtRest(${Math.min(30, Math.max(0, Number(still) || 0))})`) : null,
+  // Analysis › Speed: Plotter's processes' CPU over that many ms (summed, % of one core), measured beside the
+  // window's own at-rest check
+  'analysis:cpu': async (ms?: number) => {
+    const wait = Math.min(10_000, Math.max(500, Number(ms) || 3000))
+    app.getAppMetrics()
+    await new Promise((r) => setTimeout(r, wait))
+    return Math.round(app.getAppMetrics().reduce((n, m) => n + m.cpu.percentCPUUsage, 0) * 10) / 10
   },
   // dev only: the window's long frames over that many seconds while it is used (each with what ran in it), to find
   // what makes a click or a page slow
@@ -883,6 +869,12 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   // a paid service's own page, in the real browser (web addresses only)
   'analysis:openSite': (url: unknown) => {
     if (typeof url === 'string' && /^https:\/\//.test(url)) void shell.openExternal(url)
+  },
+  'analysis:speed': (days: number) => {
+    const d = rangeDays(days)
+    const now = Date.now()
+    const from = dayOf(rangeStart(d, now))
+    return speedOf(eventRecord.rollups(from), daysFrom(from, dayOf(now)), summarize(usageRecord.rollups(from), d, now).plans)
   },
   'analysis:features': (days: number) => {
     const d = rangeDays(days)

@@ -1,3 +1,5 @@
+import { NAV } from './settingsRail'
+
 /** Numbers as the Analysis page shows them (its sections share these). */
 export const fmt = (n: number): string => {
   const a = Math.abs(n)
@@ -18,4 +20,18 @@ export const dur = (ms: number): string => {
 export const dayLabel = (day: string): string => {
   const [y, m, d] = day.split('-').map(Number)
   return new Date(y!, m! - 1, d!).toLocaleDateString([], { day: 'numeric', month: 'short' })
+}
+
+const FEATURE_KIND: Record<string, string> = { workflow: 'Workflows', board: 'Brainstorms', build: 'Build' }
+const PAGE: Record<string, string> = { chat: 'Chats', market: 'Market', company: 'Company', project: 'A project’s page', terminal: 'Terminal' }
+const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
+
+/** A page, panel or feature as the event record names it (settings:analysis, library:kits, panel:market…). */
+export function pageLabel(name: string): string {
+  const [a, b = ''] = name.split(':')
+  if (a === 'settings') return `Settings › ${NAV.flatMap((g) => g.items).find((i) => i.tab === b)?.label ?? cap(b)}`
+  if (a === 'library') return `Library › ${cap(b)}`
+  if (a === 'panel') return `${cap(b)} panel`
+  if (a === 'feature') return FEATURE_KIND[b] ?? cap(b)
+  return PAGE[name] ?? cap(name)
 }

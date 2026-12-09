@@ -661,7 +661,9 @@ export function installDevBridge(): void {
     analysis: {
       features: (days) => call('analysis:features', days),
       costs: (days) => call('analysis:costs', days),
-      openSite: (url) => call('analysis:openSite', url)
+      openSite: (url) => call('analysis:openSite', url),
+      speed: (days) => call('analysis:speed', days),
+      cpu: (ms) => call('analysis:cpu', ms)
     },
     pdf: {
       make: async (chatId, messageId) => Uint8Array.from(atob(await call<string>('pdf:make', chatId, messageId)), (c) => c.charCodeAt(0)),

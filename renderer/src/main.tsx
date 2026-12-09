@@ -44,6 +44,8 @@ async function start(): Promise<void> {
   const { firstPaint, watchFrames } = await import('./track')
   firstPaint()
   watchFrames()
+  // the at-rest check for the dev readout (debug:atRest), loaded only when it is asked for
+  window.plotterAtRest = async (still: number) => (await import('./atRest')).measureAtRest(still)
 }
 
 void start()

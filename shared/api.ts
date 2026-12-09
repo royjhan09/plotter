@@ -2621,6 +2621,9 @@ export interface PlotterApi {
     costs: (days: number) => Promise<CostsSummary>
     /** Opens a paid service's own page in the browser. */
     openSite: (url: string) => Promise<void>
+    speed: (days: number) => Promise<SpeedSummary>
+    /** Plotter's processes' CPU over that many ms (% of one core, summed). */
+    cpu: (ms: number) => Promise<number>
   }
   /** PDF export: make() draws the chat (or one reply and its question) in a hidden window and prints it,
    *  for a preview; save() asks where to put it. */
@@ -2786,6 +2789,24 @@ export interface CostsSummary {
   services: { id: string; name: string; site?: string; calls: number; fails: number; ms: number; slowest: number; usd: number }[]
   perDay: { day: string; calls: number; usd: number }[]
   claude: { usd: number; tokens: number }
+}
+/** Times summed from the records: how many, the usual (mean) and the slowest, in ms. */
+export interface Timing {
+  n: number
+  usual: number
+  slowest: number
+}
+/** Analysis › Speed: start-up, slow frames by page, and how long replies took. */
+export interface SpeedSummary {
+  /** From the process's start to the window ready, and to its first paint. */
+  window: Timing
+  paint: Timing
+  /** The window's usual start-up per day of the range (0: not started that day). */
+  perDay: { day: string; ms: number }[]
+  /** Long frames (over 50 ms) by the page they happened on, most first, with the worst. */
+  slow: { name: string; frames: number; worst: number }[]
+  /** A ChatGPT reply (its rounds) and a Claude Code turn. */
+  replies: { chatgpt: Timing; claude: Timing }
 }
 export interface PlanUsage {
   /** Plan sharing reports no usage: only when the limit was hit (cleared by the next call that goes through), and

@@ -22385,3 +22385,10 @@ input.proto-insp-label::placeholder {
 .an-bars .an-muted {
   text-align: right;
 }
+/* Analysis › Speed: a check that found something running reads amber; its button sits under the tile's figures */
+.usage-big.an-warn {
+  color: var(--plan-warn);
+}
+.an-check {
+  margin-top: 8px;
+}

@@ -6,6 +6,7 @@ import { fmt, money, pct } from './analysisFormat'
 
 const Features = lazy(() => import('./AnalysisFeatures').then((m) => ({ default: m.AnalysisFeatures })))
 const Costs = lazy(() => import('./AnalysisCosts').then((m) => ({ default: m.AnalysisCosts })))
+const Speed = lazy(() => import('./AnalysisSpeed').then((m) => ({ default: m.AnalysisSpeed })))
 
 const api = window.plotter
 
@@ -17,12 +18,13 @@ const api = window.plotter
  * new chat; nothing asks a model by itself.
  */
 
-type Section = 'tokens' | 'features' | 'costs'
+type Section = 'tokens' | 'features' | 'costs' | 'speed'
 type Measure = 'tokens' | 'calls'
 const SECTIONS: [Section, string][] = [
   ['tokens', 'Tokens'],
   ['features', 'Features'],
-  ['costs', 'Costs']
+  ['costs', 'Costs'],
+  ['speed', 'Speed']
 ]
 const RANGES: [number, string][] = [
   [1, 'Today'],
@@ -81,6 +83,11 @@ export function Analysis({ onNewChat }: { onNewChat?: () => void }): React.JSX.E
       {section === 'costs' && (
         <Suspense fallback={<div className="page-loading" />}>
           <Costs days={days} />
+        </Suspense>
+      )}
+      {section === 'speed' && (
+        <Suspense fallback={<div className="page-loading" />}>
+          <Speed days={days} />
         </Suspense>
       )}
     </div>
@@ -308,7 +315,7 @@ function Ring({ plan, value, on, onPick }: { plan: UsagePlan; value: (x: UsageGr
 }
 
 /** A plan per day (or hour), on its own scale, each bar labelled where it has a value. */
-export function Steps({ name, steps, value }: { name: string; steps: UsagePlan['steps']; value: (x: { tokens: number; calls: number }) => number }): React.JSX.Element {
+export function Steps({ name, steps, value, show = fmt }: { name: string; steps: UsagePlan['steps']; value: (x: { tokens: number; calls: number }) => number; show?: (v: number) => string }): React.JSX.Element {
   const max = Math.max(1, ...steps.map(value))
   const every = steps.length > 12 ? Math.ceil(steps.length / 7) : 1
   return (
@@ -318,8 +325,8 @@ export function Steps({ name, steps, value }: { name: string; steps: UsagePlan['
         {steps.map((x, i) => {
           const v = value(x)
           return (
-            <div key={i} className="usage-step" title={`${x.label}: ${fmt(v)}`}>
-              <span className="usage-step-v">{v && steps.length <= 12 ? fmt(v) : ''}</span>
+            <div key={i} className="usage-step" title={`${x.label}: ${show(v)}`}>
+              <span className="usage-step-v">{v && steps.length <= 12 ? show(v) : ''}</span>
               <i style={{ height: v ? `max(2px, ${(v / max) * 100}%)` : 0 }} />
               <span className="usage-step-l">{i % every === 0 || i === steps.length - 1 ? x.label : ''}</span>
             </div>
