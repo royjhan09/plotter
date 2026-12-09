@@ -477,9 +477,9 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
     window.addEventListener(TERMINAL_LEAVE_PAGE, leave)
     return () => window.removeEventListener(TERMINAL_LEAVE_PAGE, leave)
   })
-  // the plan meter's See usage: Settings › Usage
+  // the plan meter's See usage: Settings › Analysis
   useEffect(() => {
-    const on = (): void => panelGo.settings('usage')
+    const on = (): void => panelGo.settings('analysis')
     window.addEventListener('plotter-open-usage', on)
     return () => window.removeEventListener('plotter-open-usage', on)
   })

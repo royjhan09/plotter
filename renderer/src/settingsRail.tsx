@@ -10,7 +10,7 @@ import { setFeatures, useFeatures } from './features'
 
 const api = window.plotter
 
-export type Tab = 'account' | 'usage' | 'general' | 'features' | 'checking' | 'images' | 'memory' | 'connectors' | 'lab' | 'archived' | 'visibility'
+export type Tab = 'account' | 'analysis' | 'general' | 'features' | 'checking' | 'images' | 'memory' | 'connectors' | 'lab' | 'archived' | 'visibility'
 
 export const FEATURE_INFO: { key: keyof Features; name: string; text: string }[] = [
   { key: 'webSearch', name: 'Web search', text: 'Search the web and open links you give. Your question is sent to the web search.' },
@@ -53,7 +53,7 @@ export function NavIcon({ tab }: { tab: Tab | 'back' }): React.JSX.Element {
           <path d="M6.5 18.5a6.5 6.5 0 0 1 11 0" />
         </svg>
       )
-    case 'usage':
+    case 'analysis':
       return (
         <svg {...p}>
           <path d="M12 3a9 9 0 1 0 9 9h-9z" />
@@ -130,7 +130,7 @@ export const NAV: { group: string; items: { tab: Tab; label: string; words: stri
     group: 'Account',
     items: [
       { tab: 'account', label: 'Account', words: 'name email plan sign out log out chatgpt' },
-      { tab: 'usage', label: 'Usage', words: 'usage tokens plan limit cost calls claude chatgpt spent where' }
+      { tab: 'analysis', label: 'Analysis', words: 'analysis usage tokens plan limit forecast lost cost calls claude chatgpt spent where features speed disk' }
     ]
   },
   {

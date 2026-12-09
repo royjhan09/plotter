@@ -5,7 +5,10 @@ import { writeAtomic } from './files'
 import { getChat, listChats } from './store'
 import { usageRecord } from './usageRecord'
 import { dayOf } from './callRecord'
-import type { PlanUsage, PlanWho, PlanWindow } from '../shared/api'
+import { eventRecord, note } from './eventRecord'
+import { addDays } from './eventSummary'
+import { chatgptForecast, claudeForecast } from './forecast'
+import type { PlanForecast, PlanUsage, PlanWho, PlanWindow } from '../shared/api'
 
 /**
  * How much of the user's plans is used, as far as Plotter can know it.
@@ -18,6 +21,8 @@ import type { PlanUsage, PlanWho, PlanWindow } from '../shared/api'
 
 const HOUR = 3_600_000
 const WEEK = 7 * 24 * HOUR
+/** How far back ChatGPT's past refusals teach its limit: a plan's limits change over months, so older ones may be another limit's. */
+const LEARN_DAYS = 90
 interface Stored {
   chatgpt: { limitAt?: number }
   claude: PlanUsage['claude']
@@ -83,20 +88,41 @@ function save(next: Stored): void {
   emitter(planUsage())
 }
 
+/**
+ * What a plan spent between two times: from its lines for a span under a day, else by the hour from each day's
+ * rollup (an hour that overlaps the span counts whole), so no week of lines is read.
+ */
+function spent(who: PlanWho, from: number, to: number): number {
+  if (to <= from) return 0
+  let n = 0
+  if (to - from < 24 * HOUR) {
+    for (const e of usageRecord.since(from)) if (e.who === who && e.at < to) n += e.input + e.output
+    return n
+  }
+  for (const { day, r } of usageRecord.rollups(dayOf(from))) {
+    const [y, m, d] = day.split('-').map(Number)
+    r.hours[who]?.tokens.forEach((t, h) => {
+      const start = new Date(y!, m! - 1, d!, h).getTime()
+      if (start + HOUR > from && start < to) n += t
+    })
+  }
+  return n
+}
+
 export function planUsage(): PlanUsage {
   const s = load()
   const now = Date.now()
-  let spent5h = 0
-  for (const e of usageRecord.since(now - 5 * HOUR)) if (e.who === 'chatgpt') spent5h += e.input + e.output
-  // the week by the hour from each day's rollup (the hour it began in counts whole), so no week of lines is read
-  let spentWeek = 0
-  for (const { day, r } of usageRecord.rollups(dayOf(now - WEEK))) {
-    const [y, m, d] = day.split('-').map(Number)
-    r.hours.chatgpt?.tokens.forEach((t, h) => {
-      if (new Date(y!, m! - 1, d!, h + 1).getTime() > now - WEEK) spentWeek += t
-    })
-  }
-  return { chatgpt: { ...(s.chatgpt.limitAt ? { limitAt: s.chatgpt.limitAt } : {}), spent5h, spentWeek }, claude: s.claude }
+  return { chatgpt: { ...(s.chatgpt.limitAt ? { limitAt: s.chatgpt.limitAt } : {}), spent5h: spent('chatgpt', now - 5 * HOUR, now), spentWeek: spent('chatgpt', now - WEEK, now) }, claude: s.claude }
+}
+
+/** Each plan limit, where it stands and when it would be full at the last 2 hours' rate. */
+export function planForecast(): PlanForecast[] {
+  const s = load()
+  const now = Date.now()
+  const rate = (who: PlanWho): number => spent(who, now - 2 * HOUR, now) / 2
+  const hits = addDays(eventRecord.rollups(dayOf(now - LEARN_DAYS * 24 * HOUR)).map(({ r }) => r))['limit|chatgpt']
+  const claude = Object.entries(s.claude.windows).flatMap(([k, w]) => claudeForecast(k, w, s.claude.at, (a, b) => spent('claude', a, b), rate('claude'), now) ?? [])
+  return [chatgptForecast(spent('chatgpt', now - 5 * HOUR, now), { n: hits?.n ?? 0, sum: hits?.sum ?? 0 }, rate('chatgpt'), s.chatgpt.limitAt, now), ...claude]
 }
 
 /** Shown on the desktop when the window is not in front, so a limit hit in a chat nobody watches is still seen. */
@@ -127,6 +153,8 @@ export function chatgptLimit(): void {
   const s = load()
   if (s.chatgpt.limitAt) return
   save({ ...s, chatgpt: { ...s.chatgpt, limitAt: Date.now() } })
+  // what was spent before it: the limit the forecast learns
+  note({ kind: 'limit', name: 'chatgpt', n: spent('chatgpt', Date.now() - 5 * HOUR, Date.now()) })
   tell('chatgpt')
 }
 

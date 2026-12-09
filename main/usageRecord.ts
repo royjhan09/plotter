@@ -9,7 +9,7 @@ import type { UsageCall } from '../shared/api'
 /**
  * Plotter's usage record: every ChatGPT call and Claude Code turn, with what it sent by part and what it used,
  * kept 28 days in detail, and each finished day summed once into a rollup that stays. Both copies of Plotter (the
- * desktop app and the dev view) write to it. The plan meter and Settings › Usage read the rollups and today's lines;
+ * desktop app and the dev view) write to it. The plan meter and Settings › Analysis read the rollups and today's lines;
  * no model is asked.
  */
 const dir = (): string => join(app.getPath('userData'), 'usage')

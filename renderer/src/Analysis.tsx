@@ -1,26 +1,32 @@
 import { useEffect, useState } from 'react'
-import type { PlanWho, UsageGroup, UsagePart, UsagePlan, UsageSummary } from '../../shared/api'
-import { usePlanUsage } from './PlanMeter'
+import type { PlanForecast, PlanWho, UsageGroup, UsageOutcome, UsagePart, UsagePlan, UsageSummary } from '../../shared/api'
+import { when, windowName } from './PlanMeter'
 import { askDraft } from './draft'
 
 const api = window.plotter
 
 /**
- * Settings › Usage: where the plans' tokens went, from Plotter's usage record (read when the tab opens, summed in the
- * main process; nothing runs while it is open). Each plan has its own ring and its own per-day scale (their limits are
- * separate, and Claude Code's turns dwarf ChatGPT's calls); picking a slice shows what those calls carried and how
- * often a reply used each part. Look into this hands that table to a new chat; nothing asks a model by itself.
+ * Settings › Analysis: what Plotter uses and costs, from its own records (read when a section opens, summed in the
+ * main process; nothing runs while it is open). Tokens: each plan's limits ahead (where they stand and when they would
+ * fill at the recent rate), the share of work lost to stopped, failed or reworked replies, each plan's ring by what its
+ * calls were for on its own scale, and what the picked slice's calls carried. Look into this hands the figures to a
+ * new chat; nothing asks a model by itself.
  */
 
+type Section = 'tokens'
 type Measure = 'tokens' | 'calls'
+const SECTIONS: [Section, string][] = [['tokens', 'Tokens']]
 const RANGES: [number, string][] = [
   [1, 'Today'],
   [7, '7 days'],
   [28, '28 days']
 ]
 const PLAN_NAME: Record<PlanWho, string> = { chatgpt: 'ChatGPT plan', claude: 'Claude plan' }
+const OUTCOME: Record<UsageOutcome, string> = { again: 'Reworked', stopped: 'Stopped', failed: 'Failed', blocked: 'Blocked' }
 /** Slices in the categorical order; past four, the rest fold into Other. */
 const SLICES = 4
+/** The share of a limit where its bar turns amber, as on the plan meter. */
+const WARN = 0.8
 
 const fmt = (n: number): string => {
   const a = Math.abs(n)
@@ -28,13 +34,51 @@ const fmt = (n: number): string => {
   return n < 0 ? `−${s}` : s
 }
 const money = (n: number): string => `$${n >= 100 ? Math.round(n) : n.toFixed(2)}`
+const pct = (n: number): string => `${Math.round(n * 100)}%`
 
-export function UsageTab({ onNewChat }: { onNewChat?: () => void }): React.JSX.Element {
+export function Analysis({ onNewChat }: { onNewChat?: () => void }): React.JSX.Element {
+  const [section, setSection] = useState<Section>('tokens')
   const [days, setDays] = useState(7)
   const [measure, setMeasure] = useState<Measure>('tokens')
+  return (
+    <div className="analysis">
+      <div className="usage-head">
+        <h3>Analysis</h3>
+        {SECTIONS.length > 1 && (
+          <div className="segmented">
+            {SECTIONS.map(([k, label]) => (
+              <button key={k} className={section === k ? 'on' : ''} onClick={() => setSection(k)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="segmented">
+          {RANGES.map(([d, label]) => (
+            <button key={d} className={days === d ? 'on' : ''} onClick={() => setDays(d)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        {section === 'tokens' && (
+          <div className="segmented">
+            <button className={measure === 'tokens' ? 'on' : ''} onClick={() => setMeasure('tokens')}>
+              Tokens
+            </button>
+            <button className={measure === 'calls' ? 'on' : ''} onClick={() => setMeasure('calls')}>
+              Calls
+            </button>
+          </div>
+        )}
+      </div>
+      {section === 'tokens' && <Tokens days={days} measure={measure} onNewChat={onNewChat} />}
+    </div>
+  )
+}
+
+function Tokens({ days, measure, onNewChat }: { days: number; measure: Measure; onNewChat?: () => void }): React.JSX.Element {
   const [focus, setFocus] = useState<{ who: PlanWho; group: string } | undefined>()
   const [s, setS] = useState<UsageSummary | null>(null)
-  const plan = usePlanUsage()
   useEffect(() => {
     let live = true
     void api.plan.summary(days, focus).then((r) => live && setS(r))
@@ -47,7 +91,6 @@ export function UsageTab({ onNewChat }: { onNewChat?: () => void }): React.JSX.E
   const gpt = s?.plans.find((p) => p.who === 'chatgpt')
   const claude = s?.plans.find((p) => p.who === 'claude')
   const both = (gpt?.tokens ?? 0) + (claude?.tokens ?? 0)
-  const fiveHour = plan?.claude.windows['five_hour']
   const look = (): void => {
     if (!s?.focus) return
     const f = s.focus
@@ -57,45 +100,17 @@ export function UsageTab({ onNewChat }: { onNewChat?: () => void }): React.JSX.E
   }
 
   return (
-    <div className="usage">
-      <div className="usage-head">
-        <h3>Usage</h3>
-        <div className="segmented">
-          {RANGES.map(([d, label]) => (
-            <button key={d} className={days === d ? 'on' : ''} onClick={() => setDays(d)}>
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="segmented">
-          <button className={measure === 'tokens' ? 'on' : ''} onClick={() => setMeasure('tokens')}>
-            Tokens
-          </button>
-          <button className={measure === 'calls' ? 'on' : ''} onClick={() => setMeasure('calls')}>
-            Calls
-          </button>
-        </div>
-      </div>
-
+    <>
       <div className="usage-tiles">
-        <div className="usage-card usage-tile">
-          <div className="usage-label">ChatGPT plan · last 5 hours</div>
-          <div className="usage-big">{plan?.chatgpt.limitAt ? 'Limit reached' : fmt(plan?.chatgpt.spent5h ?? 0)}</div>
-          <div className="usage-sub">{fmt(plan?.chatgpt.spentWeek ?? 0)} this week</div>
-        </div>
-        <div className="usage-card usage-tile">
-          <div className="usage-label">Claude plan · {RANGES.find(([d]) => d === days)?.[1].toLowerCase()}</div>
-          <div className="usage-big">{fmt(claude ? value(claude) : 0)}</div>
-          <div className="usage-sub">
-            {[claude?.tokens ? `${Math.round((claude.cached / Math.max(1, claude.tokens)) * 100)}% from cache` : '', claude?.costUsd ? `${money(claude.costUsd)} at API prices` : '', fiveHour ? `5-hour ${Math.round(Math.min(1, fiveHour.used) * 100)}%` : ''].filter(Boolean).join(' · ') || '—'}
-          </div>
-        </div>
+        {(['chatgpt', 'claude'] as const).map((who) => (
+          <Limits key={who} who={who} list={s?.forecast?.filter((f) => f.who === who) ?? []} />
+        ))}
         <div className="usage-card usage-tile">
           <div className="usage-label">Where it went</div>
           {both ? (
             <>
               <div className="usage-big">
-                {Math.round(((claude?.tokens ?? 0) / both) * 100)}% <span className="usage-big-name">Claude Code</span>
+                {pct((claude?.tokens ?? 0) / both)} <span className="usage-big-name">Claude Code</span>
               </div>
               <div className="usage-split" title={`Claude Code ${fmt(claude?.tokens ?? 0)} · ChatGPT ${fmt(gpt?.tokens ?? 0)}`}>
                 <i className="plan-a" style={{ flexGrow: claude?.tokens ?? 0 }} />
@@ -109,6 +124,7 @@ export function UsageTab({ onNewChat }: { onNewChat?: () => void }): React.JSX.E
             <div className="usage-big">—</div>
           )}
         </div>
+        <Lost plans={s?.plans ?? []} total={both} />
       </div>
 
       {s && (
@@ -133,6 +149,85 @@ export function UsageTab({ onNewChat }: { onNewChat?: () => void }): React.JSX.E
       )}
 
       {s && (s.focus ? <Parts focus={s.focus} onLook={look} /> : <div className="usage-card usage-empty">No calls with their parts recorded in this range</div>)}
+    </>
+  )
+}
+
+/**
+ * A plan's limits ahead: the window nearest to full as the headline, its bar used now (solid) and where it would
+ * stand at its reset at the last 2 hours' rate (light), when it would fill, and the plan's other windows in one line.
+ */
+function Limits({ who, list }: { who: PlanWho; list: PlanForecast[] }): React.JSX.Element {
+  const known = list.filter((f) => f.used !== undefined).sort((a, b) => (b.ahead ?? b.used ?? 0) - (a.ahead ?? a.used ?? 0))
+  const top = known[0]
+  const gpt = list.find((f) => f.who === 'chatgpt')
+  const window = top ? (who === 'chatgpt' ? '5 hours' : windowName(top.window)) : who === 'chatgpt' ? '5 hours' : ''
+  const out = (top?.used ?? 0) >= 1
+  const learned = gpt?.limit ? `About ${fmt(gpt.limit)} tokens, learned from ${gpt.hits} limit${gpt.hits === 1 ? '' : 's'} reached` : undefined
+  return (
+    <div className="usage-card usage-tile">
+      <div className="usage-label">
+        {PLAN_NAME[who]}
+        {window ? ` · ${window}` : ''}
+      </div>
+      {top?.used !== undefined ? (
+        <>
+          <div className="usage-big" title={learned}>
+            {out ? 'Limit reached' : pct(top.used)}
+          </div>
+          <div className={`plan-bar ahead ${out ? 'out' : (top.ahead ?? top.used) >= WARN ? 'warn' : ''}`} title={top.ahead !== undefined && !out ? `${pct(top.used)} now · ${pct(top.ahead)} ${who === 'chatgpt' ? 'at this rate' : 'by its reset at this rate'}` : undefined}>
+            <i style={{ width: pct(top.used) }} />
+            {top.ahead !== undefined && top.ahead > top.used && <i className="next" style={{ width: pct(top.ahead - top.used) }} />}
+          </div>
+          <div className="usage-sub">
+            {[out ? (top.fullAt ? `since ${when(top.fullAt)}` : '') : top.fullAt ? `Full by ${when(top.fullAt)} at this rate` : 'Not full at this rate', top.resetsAt ? `resets ${when(top.resetsAt)}` : ''].filter(Boolean).join(' · ')}
+          </div>
+          {known.length > 1 && <div className="usage-sub">{known.slice(1).map((f) => `${windowName(f.window)} ${pct(f.used ?? 0)}`).join(' · ')}</div>}
+        </>
+      ) : who === 'chatgpt' ? (
+        <>
+          <div className="usage-big">{fmt(gpt?.spent ?? 0)}</div>
+          <div className="usage-sub">Limit not known until it is reached once</div>
+        </>
+      ) : (
+        <>
+          <div className="usage-big">—</div>
+          <div className="usage-sub">Shown after Claude Code’s next run</div>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** Work lost: tokens of replies that were stopped, failed, blocked or reworked, as a share of both plans. */
+function Lost({ plans, total }: { plans: UsagePlan[]; total: number }): React.JSX.Element {
+  const by = new Map<UsageOutcome, number>()
+  for (const p of plans) for (const [o, l] of Object.entries(p.lost) as [UsageOutcome, { tokens: number }][]) by.set(o, (by.get(o) ?? 0) + l.tokens)
+  const rows = [...by].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])
+  const lost = rows.reduce((n, [, v]) => n + v, 0)
+  return (
+    <div className="usage-card usage-tile">
+      <div className="usage-label">Lost work</div>
+      <div className="usage-big" title={lost ? `${fmt(lost)} of ${fmt(total)} tokens` : undefined}>
+        {total ? pct(lost / total) : '—'}
+      </div>
+      {lost > 0 && (
+        <>
+          <div className="usage-split">
+            {rows.map(([o, n], i) => (
+              <i key={o} className={`viz-${i + 1}`} style={{ flexGrow: n }} title={`${OUTCOME[o]} ${fmt(n)}`} />
+            ))}
+          </div>
+          <div className="usage-sub usage-lost">
+            {rows.map(([o, n], i) => (
+              <span key={o}>
+                <span className={`usage-sw viz-${i + 1}`} />
+                {OUTCOME[o]} {fmt(n)}
+              </span>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   )
 }
@@ -163,7 +258,12 @@ function Ring({ plan, value, on, onPick }: { plan: UsagePlan; value: (x: UsageGr
   })
   return (
     <div className="usage-card">
-      <div className="usage-title">{PLAN_NAME[plan.who]}</div>
+      <div className="usage-title">
+        {PLAN_NAME[plan.who]}
+        {plan.tokens > 0 && (
+          <span className="usage-count">{[`${pct(plan.cached / plan.tokens)} from cache`, plan.costUsd ? `${money(plan.costUsd)} at API prices` : ''].filter(Boolean).join(' · ')}</span>
+        )}
+      </div>
       {total ? (
         <div className="usage-ring">
           <svg viewBox="0 0 150 150" width="150" height="150" role="img" aria-label={`${PLAN_NAME[plan.who]} by what it was for`}>

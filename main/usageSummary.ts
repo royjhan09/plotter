@@ -2,7 +2,7 @@ import type { PlanWho, UsageCall, UsageGroup, UsageOutcome, UsagePart, UsagePlan
 import { dayOf } from './callRecord'
 
 /**
- * Where the plans' tokens went, from the usage record (Settings › Usage): each plan's total, what its calls were for,
+ * Where the plans' tokens went, from the usage record (Settings › Analysis): each plan's total, what its calls were for,
  * per day, and for one group what its calls carried, how often a reply used each part and what opening it only when
  * needed would change. Plain sums over each day's rollup (rollUp: a few kB a day, whatever the day held), so a month
  * costs the same to show as a quiet week; no model is asked.
@@ -193,6 +193,10 @@ export function summarize(rolls: { day: string; r: UsageDay }[], days: number, n
     let cached = 0
     let calls = 0
     let cost = 0
+    const lost: UsagePlan['lost'] = {}
+    let timed = 0
+    let ms = 0
+    let slowest = 0
     for (const { r } of rolls)
       for (const [k, kr] of Object.entries(r.keys)) {
         if (whoOf(k) !== who) continue
@@ -200,6 +204,15 @@ export function summarize(rolls: { day: string; r: UsageDay }[], days: number, n
         const had = groups.get(g.key) ?? { ...g, tokens: 0, calls: 0 }
         had.tokens += kr.tokens
         had.calls += kr.calls
+        for (const [o, l] of Object.entries(kr.lost ?? {}) as [UsageOutcome, { tokens: number; replies: number }][]) {
+          had.lost = (had.lost ?? 0) + l.tokens
+          const p = (lost[o] ??= { tokens: 0, replies: 0 })
+          p.tokens += l.tokens
+          p.replies += l.replies
+        }
+        timed += kr.timed ?? 0
+        ms += kr.ms ?? 0
+        slowest = Math.max(slowest, kr.slowest ?? 0)
         if (kr.costUsd) had.costUsd = (had.costUsd ?? 0) + kr.costUsd
         groups.set(g.key, had)
         tokens += kr.tokens
@@ -207,7 +220,7 @@ export function summarize(rolls: { day: string; r: UsageDay }[], days: number, n
         calls += kr.calls
         cost += kr.costUsd
       }
-    return { who, tokens, cached, calls, ...(cost ? { costUsd: cost } : {}), groups: [...groups.values()].sort((a, b) => b.tokens - a.tokens), steps: steps(rolls, who, days, now) }
+    return { who, tokens, cached, calls, ...(cost ? { costUsd: cost } : {}), groups: [...groups.values()].sort((a, b) => b.tokens - a.tokens), lost, timed, ms, slowest, steps: steps(rolls, who, days, now) }
   })
   const pick = focus ?? defaultFocus(plans, rolls)
   if (!pick) return { days, plans }

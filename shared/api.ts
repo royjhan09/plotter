@@ -2677,9 +2677,9 @@ export type UsageOutcome = 'failed' | 'stopped' | 'blocked' | 'again'
 /**
  * One event of the app's event record (main/eventRecord.ts): a page opened, a feature used, a call to a paid service
  * (ok, time, dollars where it says), start-up (ms from the process's start), slow frames (n of them, the worst's ms, on
- * a page) and a store's size on disk (n bytes).
+ * a page), a store's size on disk (n bytes) and a plan's limit reached (n: tokens spent in the window before it).
  */
-export type AppEventKind = 'open' | 'use' | 'paid' | 'start' | 'slow' | 'disk'
+export type AppEventKind = 'open' | 'use' | 'paid' | 'start' | 'slow' | 'disk' | 'limit'
 export interface AppEvent {
   at: number
   kind: AppEventKind
@@ -2696,6 +2696,23 @@ export interface UsageGroup {
   tokens: number
   calls: number
   costUsd?: number
+  /** Tokens of its replies that did not end as asked (stopped, failed, blocked, reworked). */
+  lost?: number
+}
+/** A plan's limit window, where it stands and when it would be full at the recent rate (main/forecast.ts). */
+export interface PlanForecast {
+  who: PlanWho
+  window: string
+  /** 0 to 1, estimated now; absent while the limit is not known (ChatGPT before its first refusal). */
+  used?: number
+  /** Where it would stand at its reset at the recent rate (ChatGPT's rolling window: where that rate holds it). */
+  ahead?: number
+  fullAt?: number
+  resetsAt?: number
+  /** ChatGPT: tokens spent in the last 5 hours, the limit learned from past refusals and how many there were. */
+  spent?: number
+  limit?: number
+  hits?: number
 }
 /** One part a group's calls carried: its size, how often a reply used it, and what loading it when needed would change. */
 export interface UsagePart {
@@ -2721,6 +2738,12 @@ export interface UsagePlan {
   calls: number
   costUsd?: number
   groups: UsageGroup[]
+  /** Replies that did not end as asked, by how they ended: their tokens and how many. */
+  lost: Partial<Record<UsageOutcome, { tokens: number; replies: number }>>
+  /** Replies timed in the range, their time summed and the slowest (ms). */
+  timed: number
+  ms: number
+  slowest: number
   /** Per day (per hour for one day), oldest first: label and totals. */
   steps: { label: string; tokens: number; calls: number }[]
 }
@@ -2729,6 +2752,8 @@ export interface UsageSummary {
   plans: UsagePlan[]
   /** The group looked into: its parts, biggest first. */
   focus?: { who: PlanWho; group: string; label: string; replies: number; calls: number; parts: UsagePart[] }
+  /** Each plan limit: where it stands now and when it would be full at the recent rate. */
+  forecast?: PlanForecast[]
 }
 export interface PlanUsage {
   /** Plan sharing reports no usage: only when the limit was hit (cleared by the next call that goes through), and

@@ -73,7 +73,7 @@ import { addFromCatalog, addPopular, callPlugin, catalog, listPlugins, pluginFil
 import { answerApproval, builtinApprovals, setBuiltinApproval } from '@private/main/approvals'
 import { ccSetupSizes, claudeCodeAvailable, liveReply, makeProjectFolder, recentFolders, suggestProjectFolder, sendMember, sendShared, sendToClaude, forgetGroup, settleStale, stopAllClaude, stopClaude } from '@private/main/claudeCode'
 import { keepRepoRules } from '@private/main/kitRules'
-import { planUsage, setPlanEmitter } from './planUsage'
+import { planForecast, planUsage, setPlanEmitter } from './planUsage'
 import { isIdeaBecomes, USAGE_URL, CLAUDE_USAGE_URL, type PlanWho, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type RulePatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool, type MirrorInput } from '../shared/api'
 import type { ItemSourceBy, KeepKind } from '../shared/kinds'
 
@@ -866,7 +866,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     const now = Date.now()
     const pick = focus && (focus.who === 'chatgpt' || focus.who === 'claude') && typeof focus.group === 'string' ? { who: focus.who as PlanWho, group: focus.group } : undefined
     seedClaudeTurns()
-    return summarize(usageRecord.rollups(dayOf(rangeStart(d, now))), d, now, pick)
+    return { ...summarize(usageRecord.rollups(dayOf(rangeStart(d, now))), d, now, pick), forecast: planForecast() }
   },
   'plan:open': (who: PlanWho) => shell.openExternal(who === 'claude' ? CLAUDE_USAGE_URL : USAGE_URL),
   // PDF export (private: see @private/main/pdf)

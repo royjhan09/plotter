@@ -4954,6 +4954,13 @@ a.recipe-by:hover {
 .plan-bar.out i {
   background: var(--bad);
 }
+/* a forecast: used now solid, where the recent rate takes it by the reset light */
+.plan-bar.ahead {
+  display: flex;
+}
+.plan-bar.ahead i.next {
+  opacity: 0.35;
+}
 .plan-sub {
   margin-top: 4px;
   font-size: var(--type-xs);
@@ -22013,7 +22020,7 @@ input.proto-insp-label::placeholder {
 }
 
 /* Settings › Usage: where the plans' tokens went (UsageTab.tsx) */
-.settings-content:has(> .usage) {
+.settings-content:has(> .analysis) {
   max-width: 1040px;
 }
 .usage-head {
@@ -22316,4 +22323,16 @@ input.proto-insp-label::placeholder {
 .usage-find .btn {
   margin-left: auto;
   flex: none;
+}
+/* Analysis › Tokens: the lost-work tile's outcomes, a swatch beside each */
+.usage-lost {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+.usage-lost > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
 }

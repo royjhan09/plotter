@@ -14,7 +14,7 @@ import { FEATURE_INFO, NavIcon, Toggle, useNav, type Tab } from './settingsRail'
 
 const api = window.plotter
 // read only when its tab opens: its charts are drawn here and nowhere else
-const UsageTab = lazy(() => import('./UsageTab').then((m) => ({ default: m.UsageTab })))
+const Analysis = lazy(() => import('./Analysis').then((m) => ({ default: m.Analysis })))
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
@@ -79,9 +79,9 @@ export function Settings(props: SettingsProps): React.JSX.Element {
       <section className="settings-body">
         <div className="settings-content">
           {tab === 'account' && <AccountTab {...props} />}
-          {tab === 'usage' && (
+          {tab === 'analysis' && (
             <Suspense fallback={<div className="page-loading" />}>
-              <UsageTab onNewChat={props.onNewChat} />
+              <Analysis onNewChat={props.onNewChat} />
             </Suspense>
           )}
           {tab === 'general' && <GeneralTab theme={props.theme} setTheme={props.setTheme} />}

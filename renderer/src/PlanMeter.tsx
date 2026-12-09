@@ -42,11 +42,11 @@ const WINDOW_NAMES: Record<string, string> = {
   seven_day_sonnet: 'Weekly · Sonnet',
   seven_day_oauth_apps: 'Weekly · apps'
 }
-const windowName = (k: string): string => WINDOW_NAMES[k] ?? k.replace(/_/g, ' ')
+export const windowName = (k: string): string => WINDOW_NAMES[k] ?? k.replace(/_/g, ' ')
 /** A window past its reset time has started again: nothing of it is used that Plotter knows of. */
 const usedNow = (w: PlanWindow): number => (w.resetsAt && w.resetsAt < Date.now() ? 0 : Math.min(1, w.used))
 
-function when(ms: number): string {
+export function when(ms: number): string {
   const d = new Date(ms)
   const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
   const today = new Date().toDateString() === d.toDateString()
