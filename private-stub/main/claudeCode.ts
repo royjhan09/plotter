@@ -26,6 +26,7 @@ export async function sendMember(_chatId: string, _messageId: string, _roleId: s
 export function stopClaude(_chatId: string): void {}
 
 export const liveReply = (_messageId: string): ChatMessage | null => null
+export const ccSetupSizes = async (_chatId: string, _part?: string): Promise<Record<string, unknown> | string | null> => null
 
 export function forgetGroup(_chatId: string): void {}
 

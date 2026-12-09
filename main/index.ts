@@ -70,7 +70,7 @@ import { checkMarketTool, closeAllMarket, listMarket, removeMarketTool, saveMark
 import { getSkill, listSkills, readSkillFile, removeSkill, saveSkill, setSkillEnabled, uploadSkills, downloadSkill, skillCheck } from '@private/main/skills'
 import { addFromCatalog, addPopular, callPlugin, catalog, listPlugins, pluginFile, popular, popularIcons, editPlugin, removePlugin, serverDetails, serverSkill, savePlugin, setPluginEnabled, setPluginIcon, uploadPlugin } from '@private/main/plugins'
 import { answerApproval, builtinApprovals, setBuiltinApproval } from '@private/main/approvals'
-import { claudeCodeAvailable, liveReply, makeProjectFolder, recentFolders, suggestProjectFolder, sendMember, sendShared, sendToClaude, forgetGroup, settleStale, stopAllClaude, stopClaude } from '@private/main/claudeCode'
+import { ccSetupSizes, claudeCodeAvailable, liveReply, makeProjectFolder, recentFolders, suggestProjectFolder, sendMember, sendShared, sendToClaude, forgetGroup, settleStale, stopAllClaude, stopClaude } from '@private/main/claudeCode'
 import { keepRepoRules } from '@private/main/kitRules'
 import { planUsage, setPlanEmitter } from './planUsage'
 import { isIdeaBecomes, USAGE_URL, CLAUDE_USAGE_URL, type PlanWho, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type RulePatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool, type MirrorInput } from '../shared/api'
@@ -291,6 +291,8 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     for (const p of parts) text.set(p.name, (text.get(p.name) ?? 0) + p.text.length)
     return { instructions: Object.fromEntries(text), tools: Object.fromEntries(byPack) }
   },
+  // dev measurements only: what the next Claude Code build step in this chat is sent, part by part (characters)
+  'debug:ccSetup': (chatId: string, part?: string) => (BROWSER_ONLY ? ccSetupSizes(String(chatId ?? ''), part ? String(part) : undefined) : null),
   // dev only: how well a group chat picks who answers and who else is needed (see main/routeTests.ts)
   // the asset library's tools for Claude Code, run as a builder would (dev server only)
   'debug:libraryTool': (name: string, args: Record<string, unknown>, folder?: string) => (BROWSER_ONLY ? runLibraryTool(String(name ?? ''), args ?? {}, folder ? String(folder) : undefined) : null),
