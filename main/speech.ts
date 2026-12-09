@@ -9,6 +9,8 @@ import type { SpeechStatus } from '../shared/api'
  */
 
 export const SPEECH_MODEL = 'onnx-community/whisper-small'
+/** Where the speech model is downloaded to, in Plotter's data folder. */
+export const SPEECH_DIR = 'models'
 
 type Transcriber = (audio: Float32Array, options?: Record<string, unknown>) => Promise<{ text: string } | { text: string }[]>
 
@@ -31,7 +33,7 @@ function load(): Promise<Transcriber> {
   if (loading) return loading
   loading = (async () => {
     const { pipeline, env } = await import('@huggingface/transformers')
-    env.cacheDir = join(app.getPath('userData'), 'models')
+    env.cacheDir = join(app.getPath('userData'), SPEECH_DIR)
     env.allowLocalModels = false
     // Download progress per file; report the overall percent of bytes seen so far.
     const files = new Map<string, { loaded: number; total: number }>()

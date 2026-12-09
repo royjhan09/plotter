@@ -22392,3 +22392,37 @@ input.proto-insp-label::placeholder {
 .an-check {
   margin-top: 8px;
 }
+/* Analysis › Disk: each part of the data folder as a heading (its colour swatch, name, size) over its bars; Clear asks
+   in the tile itself */
+.an-group + .an-group {
+  margin-top: 14px;
+}
+.an-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+}
+.an-bar i.viz-1 {
+  background: var(--viz-1);
+}
+.an-bar i.viz-2 {
+  background: var(--viz-2);
+}
+.an-bar i.viz-3 {
+  background: var(--viz-3);
+}
+.an-bar i.viz-4 {
+  background: var(--viz-4);
+}
+.an-bar i.viz-other {
+  background: var(--viz-other);
+}
+.an-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}

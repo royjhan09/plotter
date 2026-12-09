@@ -7,6 +7,7 @@ import { fmt, money, pct } from './analysisFormat'
 const Features = lazy(() => import('./AnalysisFeatures').then((m) => ({ default: m.AnalysisFeatures })))
 const Costs = lazy(() => import('./AnalysisCosts').then((m) => ({ default: m.AnalysisCosts })))
 const Speed = lazy(() => import('./AnalysisSpeed').then((m) => ({ default: m.AnalysisSpeed })))
+const Disk = lazy(() => import('./AnalysisDisk').then((m) => ({ default: m.AnalysisDisk })))
 
 const api = window.plotter
 
@@ -18,13 +19,14 @@ const api = window.plotter
  * new chat; nothing asks a model by itself.
  */
 
-type Section = 'tokens' | 'features' | 'costs' | 'speed'
+type Section = 'tokens' | 'features' | 'costs' | 'speed' | 'disk'
 type Measure = 'tokens' | 'calls'
 const SECTIONS: [Section, string][] = [
   ['tokens', 'Tokens'],
   ['features', 'Features'],
   ['costs', 'Costs'],
-  ['speed', 'Speed']
+  ['speed', 'Speed'],
+  ['disk', 'Disk']
 ]
 const RANGES: [number, string][] = [
   [1, 'Today'],
@@ -88,6 +90,11 @@ export function Analysis({ onNewChat }: { onNewChat?: () => void }): React.JSX.E
       {section === 'speed' && (
         <Suspense fallback={<div className="page-loading" />}>
           <Speed days={days} />
+        </Suspense>
+      )}
+      {section === 'disk' && (
+        <Suspense fallback={<div className="page-loading" />}>
+          <Disk days={days} />
         </Suspense>
       )}
     </div>

@@ -20,7 +20,9 @@ const RUN_TIMEOUT_MS = 120_000
 const MAX_OUT = 20_000
 
 const pyodideDir = (): string => dirname(require.resolve('pyodide/package.json'))
-const cacheDir = (): string => join(app.getPath('userData'), 'pyodide')
+/** Where Python (Pyodide) is downloaded to, in Plotter's data folder. */
+export const PYODIDE_DIR = 'pyodide'
+const cacheDir = (): string => join(app.getPath('userData'), PYODIDE_DIR)
 let lock: { info: unknown; packages: Record<string, { file_name: string; sha256: string }> } | null = null
 const lockFile = (): NonNullable<typeof lock> => (lock ??= JSON.parse(readFileSync(join(pyodideDir(), 'pyodide-lock.json'), 'utf8')))
 const version = (): string => (JSON.parse(readFileSync(join(pyodideDir(), 'package.json'), 'utf8')) as { version: string }).version

@@ -2624,6 +2624,9 @@ export interface PlotterApi {
     speed: (days: number) => Promise<SpeedSummary>
     /** Plotter's processes' CPU over that many ms (% of one core, summed). */
     cpu: (ms: number) => Promise<number>
+    disk: (days: number) => Promise<DiskSummary>
+    /** Clears the caches of the window and the browser pane (sign-ins and site data stay); the data folder after. */
+    clearCaches: (days: number) => Promise<DiskSummary>
   }
   /** PDF export: make() draws the chat (or one reply and its question) in a hidden window and prints it,
    *  for a preview; save() asks where to put it. */
@@ -2789,6 +2792,17 @@ export interface CostsSummary {
   services: { id: string; name: string; site?: string; calls: number; fails: number; ms: number; slowest: number; usd: number }[]
   perDay: { day: string; calls: number; usd: number }[]
   claude: { usd: number; tokens: number }
+}
+/** A part of Plotter's data folder by what it is: your work, caches, downloaded tools, sign-ins and site data, the other copy's. */
+export interface DiskGroup {
+  kind: 'work' | 'caches' | 'tools' | 'site' | 'other'
+  bytes: number
+  items: { name: string; bytes: number }[]
+}
+/** Analysis › Disk: the data folder now, by part, and its size per day of the range (from the daily snapshot). */
+export interface DiskSummary {
+  groups: DiskGroup[]
+  perDay: { day: string; bytes: number }[]
 }
 /** Times summed from the records: how many, the usual (mean) and the slowest, in ms. */
 export interface Timing {

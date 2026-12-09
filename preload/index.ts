@@ -562,7 +562,9 @@ const api: PlotterApi = {
     costs: (days) => ipcRenderer.invoke('analysis:costs', days),
     openSite: (url) => ipcRenderer.invoke('analysis:openSite', url),
     speed: (days) => ipcRenderer.invoke('analysis:speed', days),
-    cpu: (ms) => ipcRenderer.invoke('analysis:cpu', ms)
+    cpu: (ms) => ipcRenderer.invoke('analysis:cpu', ms),
+    disk: (days) => ipcRenderer.invoke('analysis:disk', days),
+    clearCaches: (days) => ipcRenderer.invoke('analysis:clearCaches', days)
   },
   pdf: {
     make: async (chatId, messageId) => fromBase64(await ipcRenderer.invoke('pdf:make', chatId, messageId)),

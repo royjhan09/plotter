@@ -3,6 +3,7 @@ import { runLibraryTool } from './libraryTools'
 import { app, BrowserWindow, dialog, ipcMain, shell, nativeImage, nativeTheme, protocol, screen, session, webContents } from 'electron'
 import { join } from 'node:path'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
 import { authState, cancelSignIn, loadSession, onAuthChange, signIn, signOut } from './auth'
 import { projectsChanged, setAppEmitter } from './appEvents'
 import { getLibraryItem, listLibrary } from '@private/main/library'
@@ -37,6 +38,7 @@ import { addDays } from './eventSummary'
 import { featureUse } from './featureUse'
 import { costsOf } from './costs'
 import { speedOf } from './speed'
+import { diskPerDay, measureDisk, snapshotOf, type DiskPlaces } from './disk'
 import { partsOfPlan, rangeStart, summarize } from './usageSummary'
 import { dayOf, daysFrom } from './callRecord'
 import { draftCombinedRole, draftRole, forgetModel, roleInterview, suggestRoleKit, suggestRoleTools, generateSuggestion, generateTitle, primaryModel, ReplyError } from './openai'
@@ -45,9 +47,9 @@ import { forgetProjectTodos, listTodos, removeTodo, saveTodo } from './todos'
 import { createWorkflow, editWorkflow, followWorkflow, getWorkflow, importWorkflow, listWorkflows, removeWorkflow, undoInfo, undoWorkflow, workflowNote } from './workflow'
 import type { FollowChange, ProofRules, WorkflowEdit } from '../shared/workflow'
 import { hire, runRecruit, worthRecruiting } from './recruit'
-import { onPythonStatus, pythonStatus, PY_SCHEME } from './python'
+import { onPythonStatus, pythonStatus, PY_SCHEME, PYODIDE_DIR } from './python'
 import { connect as connectService, disconnect as disconnectService, listConnectors, setEnabled as setConnectorEnabled, setGoogleClient, setNotionToken } from './connectors'
-import { onSpeechStatus, speechStatus, transcribe, warmSpeech } from './speech'
+import { onSpeechStatus, speechStatus, SPEECH_DIR, transcribe, warmSpeech } from './speech'
 import { keepWindowState, openingBounds, showAsLeft } from './windowState'
 import { aboutYou, getChat, listChats, readFeatures, readSettings, removeChat, saveChat, setAboutYou, updateChatMeta, updateFeatures, updateSettings } from './store'
 import { applyShared, cleanDecisions } from './decided'
@@ -78,7 +80,7 @@ import { answerApproval, builtinApprovals, setBuiltinApproval } from '@private/m
 import { ccSetupSizes, claudeCodeAvailable, liveReply, makeProjectFolder, recentFolders, suggestProjectFolder, sendMember, sendShared, sendToClaude, forgetGroup, settleStale, stopAllClaude, stopClaude } from '@private/main/claudeCode'
 import { keepRepoRules } from '@private/main/kitRules'
 import { planForecast, planUsage, setPlanEmitter } from './planUsage'
-import { isIdeaBecomes, USAGE_URL, CLAUDE_USAGE_URL, type PlanWho, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type RulePatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool, type MirrorInput } from '../shared/api'
+import { isIdeaBecomes, USAGE_URL, CLAUDE_USAGE_URL, type PlanWho, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type RulePatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool, type MirrorInput, type DiskSummary } from '../shared/api'
 import type { ItemSourceBy, KeepKind } from '../shared/kinds'
 
 app.setName('Plotter')
@@ -97,6 +99,44 @@ const BROWSER_ONLY = process.env['PLOTTER_BROWSER_ONLY'] === '1' && !!process.en
 const rangeDays = (days: unknown): number => ([1, 7, 28].includes(Number(days)) ? Number(days) : 7)
 /** The first window's start-up is noted once (later windows open long after the start). */
 let startNoted = false
+/** The dev copy's browser profile, a folder in Plotter's data folder (two processes cannot share one). */
+const DEV_PROFILE = 'dev-browser-session'
+/** The data folder's daily snapshot is taken this long after start-up, once start-up's own work has settled. */
+const DISK_SNAPSHOT_AFTER_MS = 5 * 60_000
+const diskPlaces = (): DiskPlaces => ({
+  dataDir: app.getPath('userData'),
+  profileDir: app.getPath('sessionData'),
+  devProfileDir: join(app.getPath('userData'), DEV_PROFILE),
+  tools: [
+    { name: 'Speech model', dir: SPEECH_DIR },
+    { name: 'Python', dir: PYODIDE_DIR }
+  ],
+  partitions: { 'plotter-browser': 'Browser pane' }
+})
+/** Measures the data folder and notes it (each day's last measurement is that day's size), with the range's trend. */
+async function diskNow(days: unknown): Promise<DiskSummary> {
+  const groups = await measureDisk(diskPlaces())
+  for (const e of snapshotOf(groups)) note(e)
+  const now = Date.now()
+  const from = dayOf(rangeStart(rangeDays(days), now))
+  return { groups, perDay: diskPerDay(eventRecord.rollups(from), daysFrom(from, dayOf(now))) }
+}
+/** The day's snapshot, unless the data folder was measured today already (the Disk section opened). */
+function snapDiskToday(): void {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  if (!eventRecord.since(today.getTime()).some((e) => e.kind === 'disk')) void diskNow(1)
+}
+/** Clears the caches of the window's session and of every saved partition (the browser pane's): the HTTP cache, code
+ * caches, service workers with their cache storage, and shader caches. Sign-ins, cookies and site storage stay. */
+async function clearCaches(): Promise<void> {
+  const parts = await readdir(join(app.getPath('sessionData'), 'Partitions')).catch(() => [] as string[])
+  for (const s of [session.defaultSession, ...parts.map((p) => session.fromPartition(`persist:${p}`))]) {
+    await s.clearCache()
+    await s.clearCodeCaches({})
+    await s.clearStorageData({ storages: ['cachestorage', 'serviceworkers', 'shadercache'] })
+  }
+}
 
 const iconPath = join(__dirname, '../../assets/icon.ico')
 let win: BrowserWindow | null = null
@@ -131,7 +171,10 @@ function createWindow(): void {
   shown.once('ready-to-show', () => {
     showAsLeft(shown, left)
     // start-up, in the event record: from the process's start to the first window ready (its first paint follows)
-    if (!startNoted) note({ kind: 'start', name: 'window', ms: Math.round(process.uptime() * 1000) })
+    if (!startNoted) {
+      note({ kind: 'start', name: 'window', ms: Math.round(process.uptime() * 1000) })
+      setTimeout(snapDiskToday, DISK_SNAPSHOT_AFTER_MS).unref()
+    }
     startNoted = true
   })
   keepWindowState(shown, (state) => updateSettings({ window: state }))
@@ -876,6 +919,11 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     const from = dayOf(rangeStart(d, now))
     return speedOf(eventRecord.rollups(from), daysFrom(from, dayOf(now)), summarize(usageRecord.rollups(from), d, now).plans)
   },
+  'analysis:disk': (days: number) => diskNow(days),
+  'analysis:clearCaches': async (days: number) => {
+    await clearCaches()
+    return diskNow(days)
+  },
   'analysis:features': (days: number) => {
     const d = rangeDays(days)
     const now = Date.now()
@@ -927,7 +975,7 @@ function shareSecretKey(from: string, to: string): void {
 // The browser dev mode runs beside the desktop app (started by the shortcut as a built app): the same Plotter
 // data, but a browser profile of its own (two processes cannot share one; the pane's sign-ins stay the desktop's).
 if (BROWSER_ONLY) {
-  const own = join(app.getPath('userData'), 'dev-browser-session')
+  const own = join(app.getPath('userData'), DEV_PROFILE)
   app.setPath('sessionData', own)
   shareSecretKey(join(app.getPath('userData'), 'Local State'), join(own, 'Local State'))
 }

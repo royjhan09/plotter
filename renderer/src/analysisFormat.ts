@@ -8,6 +8,11 @@ export const fmt = (n: number): string => {
 }
 export const money = (n: number): string => (n > 0 && n < 0.01 ? '<$0.01' : `$${n >= 100 ? Math.round(n) : n.toFixed(2)}`)
 export const pct = (n: number): string => `${Math.round(n * 100)}%`
+/** A size on disk, in the units Windows shows (1 KB = 1024 bytes). */
+export const bytes = (n: number): string => {
+  const [v, u] = n >= 1024 ** 3 ? [n / 1024 ** 3, 'GB'] : n >= 1024 ** 2 ? [n / 1024 ** 2, 'MB'] : [n / 1024, 'KB']
+  return `${v >= 10 ? Math.round(v) : v.toFixed(1)} ${u}`
+}
 /** A duration: seconds under ten minutes (20s, 2m 30s), then minutes, then hours. */
 export const dur = (ms: number): string => {
   const s = ms / 1000
