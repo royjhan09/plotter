@@ -27,7 +27,8 @@ const MAX_LISTED = 40
  * Methods that do one job for different kinds of thing, listed as one line, each by the kind it is for: a line each
  * was about 230 characters on every round of every chat, and a chat opens at most one of them.
  */
-const SKILL_FAMILIES: { job: string; members: Record<string, string> }[] = [
+const SKILL_FAMILIES: { job: string; members: Record<string, string>; end?: string }[] = [
+  { job: 'Design guidelines, before designing or building screens', members: { 'design-ui': 'look, layout', 'design-ux': 'behaviour, motion', 'design-copy': 'words', brand: 'colours, type, logo, voice' }, end: 'Open those the work needs.' },
   { job: 'Making something faster, measured before and after (when it runs slow, or before a release)', members: { 'game-speed': 'a game', 'web-speed': 'a website or web app', 'mobile-speed': 'a phone app', 'service-speed': 'a server, API or AI feature' } },
   { job: 'Studying something as a plan for the user’s own', members: { 'study-game': 'a game', 'study-website': 'a site or web app', 'study-app': 'an installed or phone app' } },
   {
@@ -35,6 +36,26 @@ const SKILL_FAMILIES: { job: string; members: Record<string, string> }[] = [
     members: { 'study-own-build': 'recover the project behind it', 'decompile-build': 'a native program back to source that compiles the same', 'mod-game': 'change a game, with Claude Code making each change' }
   }
 ]
+
+/**
+ * Plotter's built-in skills as the list gives them, written for the model (their descriptions are shown to the user, and
+ * the list cut them at 260 characters mid-word); skills the user can edit keep their own description.
+ */
+const SKILL_BRIEFS: Record<string, string> = {
+  performance: 'budgets and rules for fast apps: when writing or changing app code',
+  'skill-creator': 'make or edit a skill with the user, or explain skills',
+  'plugin-creator': "make or edit a plugin (the user's tools and skills bundled, with prompts to try)",
+  'learn-from-source': 'read a video, page or a list of them, talk through what is worth taking, keep what the user agrees to: when they share a source (a video, channel, article) or ask what to take from it; a game, app or site to make their own is a study'
+}
+
+/** A description as the list gives it: at most 260 characters, ended at a sentence (else a word), never mid-word. */
+export function clip(text: string, max = 260): string {
+  const t = text.replace(/\s+/g, ' ').trim()
+  if (t.length <= max) return t
+  const cut = t.slice(0, max)
+  const sentence = cut.lastIndexOf('. ')
+  return sentence > max / 2 ? cut.slice(0, sentence + 1) : `${cut.slice(0, cut.lastIndexOf(' '))}…`
+}
 
 /** The skills list: one line a skill, a family of methods on one line where two or more of it are listed. */
 function skillLines(skills: SkillInfo[]): string[] {
@@ -44,18 +65,18 @@ function skillLines(skills: SkillInfo[]): string[] {
   const out: string[] = []
   for (const s of skills) {
     const family = grouped.find((f) => s.name in f.members)
-    if (!family) out.push(`- ${s.name}: ${s.description.replace(/\s+/g, ' ').slice(0, 260)}`)
+    if (!family) out.push(`- ${s.name}: ${((s.source === 'builtin' || s.source === 'kit') && SKILL_BRIEFS[s.name]) || clip(s.description)}`)
     else if (!done.has(family)) {
       done.add(family)
       const members = Object.entries(family.members).filter(([n]) => names.has(n))
-      out.push(`- ${family.job}: ${members.map(([n, what]) => `${n} (${what})`).join(', ')}. Open the one that fits.`)
+      out.push(`- ${family.job}: ${members.map(([n, what]) => `${n} (${what})`).join(', ')}. ${family.end ?? 'Open the one that fits.'}`)
     }
   }
   return out
 }
 
 export const SKILLS_INTRO = (skills: SkillInfo[]): string =>
-  `Skills (the user's know-how: guidelines to follow and methods for specific jobs): before work that one is for, open it with open_skill and follow it without being reminded; read a method's other files with read_skill_file when a step needs them (scripts: run with run_python).
+  `Skills (the user's guidelines and methods): open with open_skill before the work one is for, and follow it unasked; a method's other files: read_skill_file when a step needs one (scripts: run_python).
 ${skillLines(skills.slice(0, MAX_LISTED)).join('\n')}${skills.length > MAX_LISTED ? `\n(and ${skills.length - MAX_LISTED} more: open_skill works with any skill name)` : ''}`
 
 /** A tool that comes with a skill (skill_pick, idea_mark_built), as a chat gets it when it opens the skill. */

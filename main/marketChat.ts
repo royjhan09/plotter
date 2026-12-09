@@ -73,7 +73,7 @@ export function marketCapability(only?: string[], skip?: Set<string>): Capabilit
   const ids = tools.map((t) => t.id)
   return {
     name: 'market_tools',
-    brief: `tools the user added from Plotter's market (${tools.map((t) => t.name).join(', ')}): open it when a request matches what one does`,
+    brief: `tools the user added from the market (${tools.map((t) => t.name).join(', ')}): when a request matches one`,
     load: async () => {
       const m = await marketTools(ids)
       return { guide: m.instructions || 'None of these tools could be reached right now: say so if the user asks for one.', tools: m.tools }
@@ -94,7 +94,7 @@ export function pluginCapabilities(): Capability[] {
       used.add(name)
       return {
         name,
-        brief: `the user's plugin "${p.name}"${p.description ? ` (${p.description.slice(0, 160)})` : ''}: open it when a request matches what it does`,
+        brief: `the user's plugin "${p.name}"${p.description ? ` (${p.description.slice(0, 160)})` : ''}: when a request matches it`,
         label: `Opening ${p.name}…`,
         card: p.name,
         load: async () => {

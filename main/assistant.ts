@@ -248,8 +248,8 @@ const IMAGE_INSTRUCTIONS = (model: boolean): string =>
     : `Pictures: when the user asks you to make an image, picture, illustration, logo, icon, poster or artwork, call draw_picture with a complete, polished SVG (viewBox set, no external images or fonts, text in the user's language). Aim for good design: clear shapes, a pleasing palette, balanced layout. You cannot make photos or photorealistic art; if they want that, say so briefly and mention that adding an API key in the Market (Image generation) lets Plotter use an image model (OpenAI or Google). Keep using chart, mermaid and ui blocks for charts, diagrams and UI mockups. The picture is shown to the user automatically.`
 
 /** The pictures capability's line, with an image model and without one. */
-const PICTURES_BRIEF = "make a picture (a photo, illustration, logo, icon, poster, artwork or an image of a screen) with the user's image model, or draw one as SVG: open it when they ask for one"
-const PICTURES_BRIEF_SVG = 'draw a picture (an illustration, logo, icon, poster or artwork) as SVG: open it when they ask for one'
+const PICTURES_BRIEF = "a picture (photo, illustration, logo, icon, poster, artwork, an image of a screen) from the user's image model, or as SVG: when they ask for one"
+const PICTURES_BRIEF_SVG = 'a picture (illustration, logo, icon, poster, artwork) drawn as SVG: when they ask for one'
 
 function imageTools(model: boolean, attached: () => string[] = () => []): LocalTool[] {
   const tools: LocalTool[] = [
@@ -567,7 +567,7 @@ export interface Capability {
 const webCapability = (): Capability => ({
   name: 'web_search',
   label: 'Opening web search…',
-  brief: 'search the web and open web pages: open it when the user gives a link, asks about anything current or recent (news, prices, versions, releases, people), or a fact needs checking',
+  brief: 'web search and pages: a link given, anything current (news, prices, versions, releases, people), or a fact to check',
   guide: WEB_INSTRUCTIONS,
   tools: [pagePicturesTool()],
   web: true
@@ -579,7 +579,7 @@ const webMode = (allowed: boolean, wanted: boolean, messages: Chat['messages']):
   wanted || (allowed && keepSearching(messages)) ? 'on' : allowed ? 'open' : 'off'
 
 const CAPABILITIES_PROMPT = (caps: Capability[]): string =>
-  `More of Plotter is available when needed. Open one with open_capability (once per reply, before you need it):
+  `Capabilities: open with open_capability (once per reply, before you need it):
 ${caps.map((c) => `- ${c.name}: ${c.brief}.`).join('\n')}`
 
 /** Opens a capability: returns its guide, and its tools become callable for the rest of the reply. */
@@ -701,7 +701,7 @@ ${method}` : WORKFLOW_GUIDE)
     lazy.push({
       name: 'connected_apps',
       label: 'Opening your connected apps…',
-      brief: `the user's connected apps (${connected.tools.map((t) => t.name).join(', ')}): open it when they ask about their own email, schedule, files or notes`,
+      brief: `the user's connected apps (${connected.tools.map((t) => t.name).join(', ')}): their own email, schedule, files or notes`,
       guide: connected.instructions,
       tools: connected.tools
     })
@@ -741,7 +741,7 @@ ${method}` : WORKFLOW_GUIDE)
     lazy.push({
       name: 'browser',
       label: 'Opening the browser…',
-      brief: "the browser pane beside the chat (the user's own browser): open it to look at, check or do something on a web page there, or about the page the user has open in it; for plain look-ups, web search is enough",
+      brief: "the browser pane beside the chat (the user's own): to look at, check or do something on a page there, or the page they have open; plain look-ups: web_search",
       guide: BROWSER_GUIDE,
       // the video the pane shows comes read (a question about it is why it is opened): no round of its own to read it
       now: async () => {
@@ -755,7 +755,7 @@ ${method}` : WORKFLOW_GUIDE)
     lazy.push({
       name: 'terminal',
       label: 'Reading the terminal…',
-      brief: 'the terminal panel beside the chat (PowerShell): open it when the user refers to something they ran or see there ("this error", "did it pass?")',
+      brief: 'the terminal panel (PowerShell): what the user ran or sees there ("this error", "did it pass?")',
       guide: "What is on screen in the user's terminal, read now. You can read it, never type into it: for the user to run something, give the command as a one-line ```powershell block, which gets a Run button that types it there.",
       now: () => readTerminal(),
       tools: [
@@ -836,7 +836,7 @@ ${method}` : WORKFLOW_GUIDE)
     // the line stays the same between calls (it sits in the cached part): what is on the list comes when it is opened
     lazy.push({
       name: 'todo_list',
-      brief: `this project's to-do list: open it when the user wants to-dos added (a plan's steps, tasks agreed), dated, given to someone or ticked off, or asks what is left to do`,
+      brief: `this project's to-do list: to add, date, assign or tick off to-dos (a plan's steps, tasks agreed), or what is left`,
       guide: todoGuide(project.project.id),
       tools: todoTools(project.project.id, req.chatId)
     })
@@ -845,7 +845,7 @@ ${method}` : WORKFLOW_GUIDE)
   if (stack.length)
     lazy.push({
       name: 'tech_stack',
-      brief: "this project's tech stack (the tools its Claude Code builds with): open it when the work needs a tool, to add one, or to search the web for one Plotter lacks and pick the best",
+      brief: "this project's tech stack (what its Claude Code builds with): when work needs a tool, to add one, or to find and pick one Plotter lacks",
       guide: STACK_GUIDE,
       tools: stack,
       now: () => stackNow(req.chatId)
@@ -859,7 +859,7 @@ ${method}` : WORKFLOW_GUIDE)
   // reply needs what they hold, or has something worth keeping; then one tool finds across them and one keeps in any
   lazy.push({
     name: 'libraries',
-    brief: "the user's libraries of what they kept to reuse (effects, guideline lines, speed budgets and patterns, kit pieces, parts, skills, roles, tools): open it to find what they have before planning or making something, or to keep something worth reusing",
+    brief: "the user's libraries of kept pieces (effects, guideline lines, speed budgets and patterns, kit pieces, parts, skills, roles, tools): find what they have before planning or making, or keep something reusable",
     guide: `Find with library_find before planning or making something they may have (a moment's effect, a module, a pattern): say which effect each moment should have and which way fits it, in the user's own art. Keep with library_keep what is worth reusing: talk it through first; what adds to an item they have (a way to an effect, by its id) joins it, anything new waits in their inbox, or is kept at once with agreed when they said yes here. Never keep a second item for one they have.`,
     tools: [
       findTool(),
@@ -873,14 +873,14 @@ ${effectIndex()}` : ''].filter(Boolean).join('\n')
   if (req.chatId && f.prototypes)
     lazy.push({
       name: 'flow',
-      brief: "the project's flow beside this chat (its screens and what moves the user from one to the next), drawn from the brainstorm; a prototype is built from it. Open it to map the flow or the screens, before a prototype when there is no flow yet, or to read or change it",
+      brief: "the project's flow beside the chat (screens and what leads between them; from the brainstorm, the base of a prototype): to map, read or change it, and before a prototype with no flow",
       guide: flowGuide(req.chatId),
       tools: flowTools(req.chatId)
     })
   if (req.chatId && f.prototypes)
     lazy.push({
       name: 'prototype',
-      brief: 'a clickable prototype beside this chat, built from the brainstorm and the flow (game screens played for real). Open it when the user asks for a prototype, a clickable mockup or a playable sample (describing what they want to make is not asking), or to update, read or change it; samples go beside the chat, never into a reply',
+      brief: 'a clickable prototype beside the chat (from the brainstorm and flow; game screens played for real): when asked for a prototype, clickable mockup or playable sample (describing the idea is not asking), or to update, read or change it; samples go beside the chat, never in a reply',
       guide: `${prototypeGuide(req.chatId)}
 
 ${sampleGuide(req.chatId)}`,
@@ -891,7 +891,7 @@ ${sampleGuide(req.chatId)}`,
   if (diagram) {
     lazy.push({
       name: 'workflow_diagram',
-      brief: `the workflow diagram beside this chat, drawn by Workflow mapper (also in this chat: the user switches who answers; its replies are marked [Workflow mapper]; never put such a label in your own reply): open it to see its steps, links and numbers when the talk turns to them`,
+      brief: `the workflow diagram beside the chat, drawn by Workflow mapper (who also answers here, marked [Workflow mapper]; never write that label): its steps, links and numbers, when the talk turns to them`,
       guide: `${compactWorkflow(diagram, req.diagram!.copyId)}
 You can read it; only Workflow mapper changes it. When the user wants it changed, help them settle what, and say they can switch to Workflow mapper (the switch above the message box) to have it drawn.`,
       tools: []
@@ -904,7 +904,7 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
     lazy.push({
       name: 'design_kit',
       label: 'Opening your design kit…',
-      brief: `the user's design kit "${kit.name}"${brand ? ` with the brand "${brand.name}"` : ''} (its tokens and ${kit.components.length} components): open it before you build anything visual in code (ui blocks, HTML or CSS, app screens), not for pictures or mockup images; its guide lists the components, and kit_component gets the code of those you reuse, without being reminded`,
+      brief: `the user's design kit "${kit.name}"${brand ? ` with the brand "${brand.name}"` : ''} (tokens, ${kit.components.length} components): before building anything visual in code (ui blocks, HTML, CSS, app screens), not pictures; its guide lists the components, kit_component gets their code`,
       guide: KIT_INSTRUCTIONS(kitBrief(kit, brand)),
       tools: kitTools(kit, brand?.id, req.chatId, title, afterReply)
     })
@@ -913,7 +913,7 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
   if (perf && perf.patterns.length)
     lazy.push({
       name: 'performance_kit',
-      brief: `the user's performance kit (${perf.patterns.length} code patterns, and the tool that keeps what you learn about speed): open it when you write or change app code that loads, lists, animates, fetches, stores or calls a model; its budgets and rules are the performance skill`,
+      brief: `the user's performance kit (${perf.patterns.length} code patterns; keeps speed lessons): when writing or changing app code that loads, lists, animates, fetches, stores or calls a model (budgets and rules: the performance skill)`,
       guide: `${perfBrief(perf)}\nWhen you write app code, meet the performance skill's budgets and follow its rules; reuse a pattern where it fits (get its code with kit_perf_pattern). When you find and fix something slow, keep it with library_keep (a line of the performance skill, a perf-budget or a perf-pattern), so every app gets it.`,
       tools: perfToolSpecs().map((t) => ({ name: t.name, description: t.description, parameters: t.parameters, label: () => t.label, run: async (args: Record<string, unknown>) => {
         const out = t.run(args, 'ChatGPT')
@@ -925,7 +925,7 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
   if (libParts.length)
     lazy.push({
       name: 'parts_library',
-      brief: "the user's parts library (starters that already run, one per type of app, and proven modules from earlier projects): open it when you write app code a part may already do, or when the user starts a new app",
+      brief: "the user's parts library (running starters per type of app, proven modules): when writing code a part may already do, or starting a new app",
       guide: `What it holds (id, kind, stack: use when):\n${libParts.map((p) => `- ${p.id} (${p.kind}, ${p.stack}): ${p.useWhen}`).join('\n')}\nBuild on these rather than writing the same from scratch: read one with part_get and use its code. A new app starts from its type's starter (Claude Code copies it into the folder with starter_copy).`,
       tools: partToolSpecs()
         .filter((t) => !t.needsFolder)
