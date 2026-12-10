@@ -6,4 +6,4 @@ import { configDefaults, defineConfig } from 'vitest/config'
 const privateDir = existsSync(resolve('private/main')) ? resolve('private') : resolve('private-stub')
 
 // a starter's own tests run in the project it is copied into (they import the parts it is delivered with)
-export default defineConfig({ resolve: { alias: { '@private': privateDir } }, test: { exclude: [...configDefaults.exclude, 'private/starters/**', 'private/web/**', 'private/window/**', 'private/decomp/**'] } })
+export default defineConfig({ resolve: { alias: { '@private': privateDir } }, test: { exclude: [...configDefaults.exclude, 'private/starters/**', 'private/web/**', 'private/window/**', 'private/decomp/**', 'private/payments/**'] } })
