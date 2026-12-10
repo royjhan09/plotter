@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { LAB } from '@private/renderer/pages'
+import { LAB, WAY } from '@private/renderer/pages'
 import type { ConnectorStatus, Features } from '../../shared/api'
 import { setFeatures, useFeatures } from './features'
 
@@ -10,7 +10,7 @@ import { setFeatures, useFeatures } from './features'
 
 const api = window.plotter
 
-export type Tab = 'account' | 'analysis' | 'general' | 'features' | 'checking' | 'images' | 'memory' | 'connectors' | 'lab' | 'archived' | 'visibility'
+export type Tab = 'account' | 'analysis' | 'general' | 'features' | 'checking' | 'images' | 'memory' | 'connectors' | 'way' | 'lab' | 'archived' | 'visibility'
 
 export const FEATURE_INFO: { key: keyof Features; name: string; text: string }[] = [
   { key: 'webSearch', name: 'Web search', text: 'Search the web and open links you give. Your question is sent to the web search.' },
@@ -109,6 +109,14 @@ export function NavIcon({ tab }: { tab: Tab | 'back' }): React.JSX.Element {
           <path d="M12 3v18" />
         </svg>
       )
+    case 'way':
+      return (
+        <svg {...p}>
+          <circle cx="6" cy="6" r="2.5" />
+          <circle cx="18" cy="18" r="2.5" />
+          <path d="M8.5 6H15a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h6.5" />
+        </svg>
+      )
     case 'lab':
       return (
         <svg {...p}>
@@ -141,7 +149,8 @@ export const NAV: { group: string; items: { tab: Tab; label: string; words: stri
       { tab: 'checking', label: 'Checking work', words: 'overseer proof check sign off tries strict workflow follow tests picture animation' },
       { tab: 'images', label: 'Images', words: 'image picture photo generate draw openai google gemini nano banana flux api key gpt-image' },
       { tab: 'memory', label: 'About you', words: 'remember forget memory memories facts preferences decided' },
-      { tab: 'connectors', label: 'Connections', words: 'connectors connections plugins google gmail calendar drive notion permissions sign in mcp' }
+      { tab: 'connectors', label: 'Connections', words: 'connectors connections plugins google gmail calendar drive notion permissions sign in mcp' },
+      ...(WAY ? [{ tab: 'way' as Tab, label: 'Plotter’s way', words: 'way steps next suggest guide offer does it yours behave flow decide features' }] : [])
     ]
   },
   ...(LAB ? [{ group: 'Ideas', items: [{ tab: 'lab' as Tab, label: 'Lab', words: 'lab ideas tests experiments claims try' }] }] : []),
@@ -154,10 +163,11 @@ export const NAV: { group: string; items: { tab: Tab; label: string; words: stri
   }
 ]
 
-/** The settings sections, without the Lab while it is switched off (a built-in plugin in the Market). */
+/** The settings sections, without the Lab or Plotter's way while it is switched off (built-in plugins in the Market). */
 export function useNav(): typeof NAV {
-  const lab = useFeatures().lab
-  return lab ? NAV : NAV.map((g) => ({ ...g, items: g.items.filter((i) => i.tab !== 'lab') })).filter((g) => g.items.length)
+  const f = useFeatures()
+  const off = new Set<Tab>([...(f.lab ? [] : ['lab' as Tab]), ...(f.way ? [] : ['way' as Tab])])
+  return off.size ? NAV.map((g) => ({ ...g, items: g.items.filter((i) => !off.has(i.tab)) })).filter((g) => g.items.length) : NAV
 }
 
 /** The rail's Customize panel: quick switches, connectors and memory, each a click away from Settings. */

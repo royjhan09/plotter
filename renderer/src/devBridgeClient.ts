@@ -171,6 +171,7 @@ export function installDevBridge(): void {
       way: (id) => call('projects:way', id),
       markWay: (id, stepId, mark) => call('projects:markWay', id, stepId, mark),
       setWay: (id, workflowId) => call('projects:setWay', id, workflowId),
+      ways: () => call('projects:ways'),
       setRole: (id, deployment) => call('projects:setRole', id, deployment),
       recruit: (id) => call('projects:recruit', id),
       hire: (id, pick) => call('projects:hire', id, pick),

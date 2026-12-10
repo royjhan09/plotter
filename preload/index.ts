@@ -32,6 +32,7 @@ const api: PlotterApi = {
     way: (id) => ipcRenderer.invoke('projects:way', id),
     markWay: (id, stepId, mark) => ipcRenderer.invoke('projects:markWay', id, stepId, mark),
     setWay: (id, workflowId) => ipcRenderer.invoke('projects:setWay', id, workflowId),
+    ways: () => ipcRenderer.invoke('projects:ways'),
     setRole: (id, deployment) => ipcRenderer.invoke('projects:setRole', id, deployment),
     recruit: (id) => ipcRenderer.invoke('projects:recruit', id),
     hire: (id, pick) => ipcRenderer.invoke('projects:hire', id, pick),

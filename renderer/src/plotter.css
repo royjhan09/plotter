@@ -14589,6 +14589,27 @@ a.pop-item {
 .wf-ins-wide {
   margin-top: 8px;
 }
+/* Plotter's way: how Plotter acts on a step (its word leads the step's line on the card), what ticks it, what Do it sends */
+.wf-acts {
+  font-weight: 700;
+}
+.wf-acts.auto {
+  color: var(--leaf-text);
+}
+.wf-acts.offer {
+  color: var(--orange);
+}
+.wf-acts.you {
+  color: var(--muted);
+}
+.wf-ins-way {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.wf-ins-way .segmented {
+  align-self: flex-start;
+}
 .wf-inspector textarea {
   resize: vertical;
 }
@@ -22205,6 +22226,37 @@ input.proto-insp-label::placeholder {
 }
 .effect-way-seen a {
   color: inherit;
+}
+
+/* Settings › Plotter's way: the way as a diagram filling the section, edge to edge under its title row */
+.settings-page .settings-body:has(.way-page) {
+  padding: 0;
+  overflow: hidden;
+}
+.settings-content:has(> .way-page) {
+  max-width: none;
+  height: 100%;
+}
+.way-page {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.way-page-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 24px 28px 14px;
+}
+.settings-page .settings-body .way-page-head h3 {
+  margin: 0;
+}
+.way-page > .wf-panel,
+.way-page-body {
+  flex: 1;
+  min-height: 0;
+  border-left: 0;
+  border-top: 1px solid var(--sand);
 }
 
 /* Settings › Usage: where the plans' tokens went (UsageTab.tsx) */

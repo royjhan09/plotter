@@ -7,7 +7,7 @@ import type { Flow, FlowVersions } from './flow'
 import type { Asset, AssetDraft, AssetKind, MakeStatus, SoundOn } from './assets'
 /** What the window and the main process say to each other. */
 
-import type { FollowChange, FollowRun, ProofRules, Route, WayPiece, Workflow, WorkflowEdit, WorkflowOp, WorkflowSummary } from './workflow'
+import type { FollowChange, FollowRun, ProofRules, Route, WayActs, WayPiece, Workflow, WorkflowEdit, WorkflowOp, WorkflowSummary } from './workflow'
 
 export type Role = 'user' | 'assistant'
 
@@ -483,6 +483,8 @@ export interface WayStep {
   ask?: string
   piece?: WayPiece
   tool?: string
+  /** How Plotter acts on it (unset: offers). */
+  acts?: WayActs
   /** Who works it: Claude Code, you, or Plotter. */
   who?: 'coder' | 'you' | 'plotter'
 }
@@ -2134,6 +2136,8 @@ export interface PlotterApi {
     markWay: (id: string, stepId: string, mark: Omit<WayMark, 'at'> | null) => Promise<ProjectWay | null>
     /** The workflow it follows as its way (null: the one its kinds pick). */
     setWay: (id: string, workflowId: string | null) => Promise<ProjectWay | null>
+    /** Plotter's own ways, as workflows of the user's (a game's and an app's). */
+    ways: () => Promise<{ game?: string; app?: string }>
     /** The Recruiter suggests the team this project needs (again). */
     recruit: (id: string) => Promise<Project>
     /** Adds one of the Recruiter's picks to the project (creating the role first if it is new). */

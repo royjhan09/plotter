@@ -117,8 +117,8 @@ export const VISIBILITY: VisibilityGroup[] = [
         name: 'Plotter’s way',
         now: 'private',
         advice: 'keep-private',
-        why: 'How a project gets made with Plotter, as two workflows of yours (a game’s, an app’s), where a project stands on it read from what it holds, the row over its chat and page, and what its chats are told and suggested from it.',
-        tradeoff: `${MOVED} The public stand-in has no way: no row, nothing sent with a chat, and the usual guess at the next message.`
+        why: 'How a project gets made with Plotter, as two workflows of yours (a game’s, an app’s) shown and edited in Settings › Plotter’s way, how Plotter acts on each step, where a project stands on it read from what it holds, the row over its chat and page, and what its chats are told and suggested from it.',
+        tradeoff: `${MOVED} The public stand-in has no way: no row, no Settings section, nothing sent with a chat, and the usual guess at the next message.`
       },
       {
         name: 'Game stacks',

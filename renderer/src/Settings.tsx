@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { LAB, Lab } from '@private/renderer/pages'
+import { LAB, Lab, WAY, Way } from '@private/renderer/pages'
 import type { AnalysisWarning, ChatMetaPatch, ChatSummary, ConnectorStatus, Features, ImageKeyStatus, LabIdea, MarketTool, PythonStatus, ToolApproval } from '../../shared/api'
 import type { Decision } from '../../shared/decisions'
 import { addTyped, DecidedAdd, DecidedGroups } from './Decided'
@@ -43,7 +43,8 @@ export interface SettingsProps {
 export function Settings(props: SettingsProps): React.JSX.Element {
   const { initialTab = 'account', onClose } = props
   const nav = useNav()
-  const labOn = useFeatures().lab
+  const feats = useFeatures()
+  const labOn = feats.lab
   const [tab, setTab] = useState<Tab>(initialTab)
   const [search, setSearch] = useState('')
   // what Analysis warns about, worked out when Settings opens (a dot by Analysis) and again after Clear
@@ -57,7 +58,8 @@ export function Settings(props: SettingsProps): React.JSX.Element {
   useEffect(() => setTab(initialTab), [initialTab])
   useEffect(() => {
     const esc = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && !(e.target instanceof HTMLInputElement)) onClose()
+      // a diagram in a section (Plotter's way) lets go of what is picked first: Esc leaves Settings only once nothing is
+      if (e.key === 'Escape' && !(e.target instanceof HTMLInputElement) && !document.querySelector('.settings-body :is(.wf-float, .wf-node.sel, .wf-node.picked, .wf-edge.sel)')) onClose()
     }
     window.addEventListener('keydown', esc)
     return () => window.removeEventListener('keydown', esc)
@@ -101,6 +103,11 @@ export function Settings(props: SettingsProps): React.JSX.Element {
           {tab === 'connectors' && <ConnectorsTab onOpenMarket={props.onOpenMarket} />}
           {tab === 'archived' && <ArchivedTab {...props} />}
           {tab === 'visibility' && <VisibilityTab />}
+          {tab === 'way' && WAY && feats.way && (
+            <Suspense fallback={<div className="page-loading" />}>
+              <Way />
+            </Suspense>
+          )}
           {tab === 'lab' && LAB && labOn && (
             <Suspense fallback={<div className="page-loading" />}>
               <Lab embedded onClose={onClose} onOpenChat={props.onOpenChat} onBuild={props.onBuild} />

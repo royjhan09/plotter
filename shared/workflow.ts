@@ -17,6 +17,27 @@ export type WorkflowNodeKind = 'start' | 'step' | 'decision' | 'manual' | 'wait'
  */
 export type WayPiece = 'study' | 'research' | 'flow' | 'screens' | 'look' | 'buildPlan' | 'build' | 'finish' | 'records'
 
+/** What shows a step of Plotter's way done, as the user picks it on the step's card. */
+export const WAY_PIECE_NAMES: Record<WayPiece, string> = {
+  study: 'A study kept',
+  research: 'Research',
+  flow: 'A flow',
+  screens: 'Screens',
+  look: 'A look picked',
+  buildPlan: 'A build plan',
+  build: 'The build finished',
+  finish: 'The Finish list clear',
+  records: 'Records from its app'
+}
+
+/** How Plotter acts on a step of its way: does it itself when the talk reaches it, offers it, or leaves it to the user (unset: offers). */
+export type WayActs = 'auto' | 'offer' | 'you'
+export const WAY_ACTS: { acts: WayActs; name: string; tip: string }[] = [
+  { acts: 'auto', name: 'Does it', tip: 'Plotter does it itself when the talk reaches it' },
+  { acts: 'offer', name: 'Offers', tip: 'Plotter offers it in one line, never again after a no' },
+  { acts: 'you', name: 'Yours', tip: 'Left to you: Plotter helps when you ask' }
+]
+
 export const NODE_KINDS: { kind: WorkflowNodeKind; label: string }[] = [
   { kind: 'start', label: 'Start' },
   { kind: 'step', label: 'Step' },
@@ -132,6 +153,8 @@ export interface WorkflowNode {
   piece?: WayPiece
   /** Plotter's way: what pressing the step sends, as the user's message. */
   ask?: string
+  /** Plotter's way: how Plotter acts on it. */
+  acts?: WayActs
   measures?: WorkflowMeasures
   ideas?: WorkflowIdea[]
   /** Set only when you dragged it: then it stays where you put it. */

@@ -66,6 +66,10 @@ import {
   ruleFor,
   type ProofKind,
   type ProofRule,
+  WAY_ACTS,
+  WAY_PIECE_NAMES,
+  type WayActs,
+  type WayPiece
 } from '../../shared/workflow'
 
 /**
@@ -800,10 +804,12 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
     const sel = `.wf-edge[data-from="${CSS.escape(id)}"], .wf-edge[data-to="${CSS.escape(id)}"]`
     for (const g of stageRef.current?.querySelectorAll(sel) ?? []) g.toggleAttribute('data-hov', on)
   }
+  // Plotter's way is a guide Plotter follows, not work to measure and improve: no stages, no next move, no Follow
+  const isWay = wf?.kind === 'way'
   // stages finished since the panel opened pop their tick once
-  const stages = useMemo(() => (wf && copy ? workflowStages(wf, copy) : []), [wf, copy])
+  const stages = useMemo(() => (wf && copy && !isWay ? workflowStages(wf, copy) : []), [wf, copy, isWay])
   // the next move: a card naming it, and the steps it is about pulsing with a ring (game-like: you always see what to do)
-  const move = useMemo(() => (wf && copy ? nextMove(wf, copy) : null), [wf, copy])
+  const move = useMemo(() => (wf && copy && !isWay ? nextMove(wf, copy) : null), [wf, copy, isWay])
   const [moveAt, setMoveAt] = useState(0)
   const moveKey = move ? `${move.stage}:${move.title}` : ''
   const showMove = !!move
@@ -1445,7 +1451,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
         <span className="canvas-title" title={wf.goal || wf.title}>
           {wf.title}
         </span>
-        {!following && canFollow(copy) && (
+        {!following && !isWay && canFollow(copy) && (
           <FollowButton className="canvas-btn wf-follow" title="Follow it while you work: one step at a time in the chat" label="Follow" ask={{ workflowId: wf.id, copyId: copy.id, ...(wf.chatId ? { chatId: wf.chatId } : {}) }} routes={liveRoutes(wf, copy.id)}>
             <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
               <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" />
@@ -1581,7 +1587,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
           </div>
         )}
       </div>
-      <StageTrack stages={stages} just={just} {...(!!askerOf(target.id) ? { onPick: (st: WorkflowStage) => askerOf(target.id)?.ask(STAGE_ASK[st.key]) } : {})} />
+      {!isWay && <StageTrack stages={stages} just={just} {...(!!askerOf(target.id) ? { onPick: (st: WorkflowStage) => askerOf(target.id)?.ask(STAGE_ASK[st.key]) } : {})} />}
       {/* the next move shows on the diagram itself (a ring on the step to act on, tags on the rest), not as a strip above it */}
       {view === 'compare' ? (
         <Compare wf={wf} onOpen={(id) => (setView('diagram'), onCopy(id))} onRemove={(id) => void apply([{ op: 'removeCopy', copyId: id }]).then(() => id === copy.id && onCopy(wf.copies.find((x) => x.id !== id)!.id))} />
@@ -1700,6 +1706,8 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
               const d = delay(f.nodes, n.id)
               const pulse = delay(f.pulse, n.id)
               const over = stepOverline(n)
+              // on Plotter's way, how Plotter acts on each step leads its line (unset: it offers)
+              const acts = wf.kind === 'way' && n.kind !== 'start' && n.kind !== 'end' ? WAY_ACTS.find((a) => a.acts === (n.acts ?? 'offer')) : undefined
               const goal = n.kind === 'end'
               // the goal shows what the whole path takes, once it is measured
               const m: WorkflowMeasures | undefined = goal ? (t.measured ? { minutes: t.minutes, cost: t.cost, ...(t.quality ? { quality: t.quality } : {}) } : undefined) : n.measures
@@ -1765,7 +1773,17 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
                   )}
                   <StepMark n={n} num={nums.get(n.id)} />
                   <div className="wf-node-body">
-                    {over && <div className="wf-node-over">{over}</div>}
+                    {(over || acts) && (
+                      <div className="wf-node-over">
+                        {acts && (
+                          <span className={`wf-acts ${acts.acts}`} title={acts.tip}>
+                            {acts.name}
+                          </span>
+                        )}
+                        {acts && over ? ' · ' : ''}
+                        {over}
+                      </div>
+                    )}
                     {renaming === n.id ? (
                       <input
                         className="wf-node-input"
@@ -1889,7 +1907,7 @@ export function WorkflowPanel({ target, full = false, onFull, onCopy, onClose }:
               Fit all
             </button>
           </div>
-          {selNode && <Inspector key={`${selNode.id}-${sel?.tab ?? ''}-${selNode.label}`} node={selNode} copy={copy} tried={whole ? { list: crossedOut(whole, selNode.id), shown: reveal, onShow: () => setReveal(!reveal), onBack: (edgeId) => void apply([{ op: 'edge', copyId: copy.id, edgeId, patch: { crossed: null } }]) } : undefined} isPlan={isPlan} onAskIdeas={canAsk ? () => askIdeas(`Ideas for "${selNode.label}": `) : undefined} onTry={(idea) => tryIdea(selNode.id, idea)} onFocusIdea={(ideaId) => setSel({ node: selNode.id, tab: 'ideas', idea: ideaId })} {...(sel?.tab ? { startTab: sel.tab } : {})} {...(sel?.idea ? { focusIdea: sel.idea } : {})} onApply={(patch) => void apply([{ op: 'update', copyId: copy.id, nodeId: selNode.id, patch }])} onRemove={() => (void apply([{ op: 'remove', copyId: copy.id, nodeId: selNode.id }]), setSel(null))} onUnpin={() => void apply([{ op: 'move', copyId: copy.id, nodeId: selNode.id, pos: null }])} onClose={() => setSel(null)} {...(following ? { run: { notes: following.steps[selNode.id]?.notes ?? [], checks: following.steps[selNode.id]?.checks ?? [], here: runAt === selNode.id, go: () => void api.workflow.follow(wf.id, { kind: 'move', runId: following.id, to: selNode.id }) } } : {})} />}
+          {selNode && <Inspector key={`${selNode.id}-${sel?.tab ?? ''}-${selNode.label}`} node={selNode} copy={copy} way={wf.kind === 'way'} tried={whole ? { list: crossedOut(whole, selNode.id), shown: reveal, onShow: () => setReveal(!reveal), onBack: (edgeId) => void apply([{ op: 'edge', copyId: copy.id, edgeId, patch: { crossed: null } }]) } : undefined} isPlan={isPlan} onAskIdeas={canAsk ? () => askIdeas(`Ideas for "${selNode.label}": `) : undefined} onTry={(idea) => tryIdea(selNode.id, idea)} onFocusIdea={(ideaId) => setSel({ node: selNode.id, tab: 'ideas', idea: ideaId })} {...(sel?.tab ? { startTab: sel.tab } : {})} {...(sel?.idea ? { focusIdea: sel.idea } : {})} onApply={(patch) => void apply([{ op: 'update', copyId: copy.id, nodeId: selNode.id, patch }])} onRemove={() => (void apply([{ op: 'remove', copyId: copy.id, nodeId: selNode.id }]), setSel(null))} onUnpin={() => void apply([{ op: 'move', copyId: copy.id, nodeId: selNode.id, pos: null }])} onClose={() => setSel(null)} {...(following ? { run: { notes: following.steps[selNode.id]?.notes ?? [], checks: following.steps[selNode.id]?.checks ?? [], here: runAt === selNode.id, go: () => void api.workflow.follow(wf.id, { kind: 'move', runId: following.id, to: selNode.id }) } } : {})} />}
           {selEdge && (
             <div className="wf-float wf-edgebar">
               <input
@@ -1974,7 +1992,7 @@ function ProofPicks({ node, onApply }: { node: WorkflowNode; onApply: (patch: Pa
   )
 }
 
-function Inspector({ node, copy, tried, isPlan = false, startTab = 'details', focusIdea, onApply, onRemove, onUnpin, onClose, onTry, onFocusIdea, onAskIdeas, run }: { node: WorkflowNode; copy?: WorkflowCopy; tried?: { list: { edge: WorkflowEdge; to?: WorkflowNode }[]; shown: boolean; onShow: () => void; onBack: (edgeId: string) => void } | undefined; isPlan?: boolean; startTab?: 'details' | 'ideas'; focusIdea?: string; onApply: (patch: Partial<WorkflowNode>) => void; onRemove: () => void; onUnpin?: () => void; onClose: () => void; onTry?: (idea: WorkflowIdea) => void; onFocusIdea?: (ideaId: string) => void; onAskIdeas?: (() => void) | undefined; run?: { notes: { text: string; at: number; by: string }[]; checks: StepCheck[]; here: boolean; go: () => void } }): React.JSX.Element {
+function Inspector({ node, copy, way = false, tried, isPlan = false, startTab = 'details', focusIdea, onApply, onRemove, onUnpin, onClose, onTry, onFocusIdea, onAskIdeas, run }: { node: WorkflowNode; copy?: WorkflowCopy; way?: boolean; tried?: { list: { edge: WorkflowEdge; to?: WorkflowNode }[]; shown: boolean; onShow: () => void; onBack: (edgeId: string) => void } | undefined; isPlan?: boolean; startTab?: 'details' | 'ideas'; focusIdea?: string; onApply: (patch: Partial<WorkflowNode>) => void; onRemove: () => void; onUnpin?: () => void; onClose: () => void; onTry?: (idea: WorkflowIdea) => void; onFocusIdea?: (ideaId: string) => void; onAskIdeas?: (() => void) | undefined; run?: { notes: { text: string; at: number; by: string }[]; checks: StepCheck[]; here: boolean; go: () => void } }): React.JSX.Element {
   const roles = useContext(RolesContext).filter((r) => !r.builtin && !r.retired)
   // the step's details, and its ideas on a tab of their own
   const [tab, setTab] = useState<'details' | 'ideas'>(startTab)
@@ -1984,7 +2002,7 @@ function Inspector({ node, copy, tried, isPlan = false, startTab = 'details', fo
     if (focusIdea) cardRef.current?.querySelector(`[data-idea="${focusIdea}"]`)?.scrollIntoView({ block: 'nearest' })
   }, [focusIdea])
   const m = node.measures ?? {}
-  const text = (k: 'label' | 'who' | 'tool' | 'note' | 'doneWhen', v: string): void => {
+  const text = (k: 'label' | 'who' | 'tool' | 'note' | 'doneWhen' | 'ask', v: string): void => {
     if ((node[k] ?? '') !== v.trim()) onApply({ [k]: v.trim() } as Partial<WorkflowNode>)
   }
   const measure = (patch: Partial<WorkflowMeasures>): void => {
@@ -2045,6 +2063,33 @@ function Inspector({ node, copy, tried, isPlan = false, startTab = 'details', fo
           ))}
         </div>
       )}
+      {way && node.kind !== 'start' && node.kind !== 'end' && (
+        <div className="wf-ins-wide wf-ins-way">
+          <span className="wf-ins-lab">Plotter</span>
+          <div className="segmented" role="radiogroup" aria-label="How Plotter acts on it">
+            {WAY_ACTS.map((a) => (
+              <button key={a.acts} role="radio" aria-checked={(node.acts ?? 'offer') === a.acts} className={(node.acts ?? 'offer') === a.acts ? 'on' : ''} title={a.tip} onClick={() => (node.acts ?? 'offer') !== a.acts && onApply({ acts: a.acts as WayActs })}>
+                {a.name}
+              </button>
+            ))}
+          </div>
+          <label>
+            Ticked by
+            <select value={node.piece ?? ''} onChange={(e) => onApply({ piece: (e.target.value || null) as WayPiece })}>
+              <option value="">Only your mark</option>
+              {(Object.keys(WAY_PIECE_NAMES) as WayPiece[]).map((p) => (
+                <option key={p} value={p}>
+                  {WAY_PIECE_NAMES[p]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Do it sends
+            <textarea rows={2} defaultValue={node.ask ?? ''} onBlur={(e) => text('ask', e.target.value)} />
+          </label>
+        </div>
+      )}
       <div className="wf-ins-grid">
         <label>
           Who
@@ -2054,6 +2099,8 @@ function Inspector({ node, copy, tried, isPlan = false, startTab = 'details', fo
           Tool
           <input defaultValue={node.tool ?? ''} placeholder="e.g. pencil, Aseprite" onBlur={(e) => text('tool', e.target.value)} />
         </label>
+        {!way && (
+          <>
         <label>
           <span className="wf-ins-lab">
             Minutes <OriginTag m={m} f="minutes" />
@@ -2085,11 +2132,15 @@ function Inspector({ node, copy, tried, isPlan = false, startTab = 'details', fo
           </span>
           <input type="number" min={1} defaultValue={m.repeats ?? ''} placeholder="1" onBlur={(e) => numIn(e.target.value) !== m.repeats && measure({ repeats: numIn(e.target.value) })} />
         </label>
+          </>
+        )}
       </div>
-      <label className="wf-ins-wide">
-        Why this quality
-        <input defaultValue={m.qualityWhy ?? ''} onBlur={(e) => e.target.value.trim() !== (m.qualityWhy ?? '') && measure({ qualityWhy: e.target.value.trim() || undefined })} />
-      </label>
+      {!way && (
+        <label className="wf-ins-wide">
+          Why this quality
+          <input defaultValue={m.qualityWhy ?? ''} onBlur={(e) => e.target.value.trim() !== (m.qualityWhy ?? '') && measure({ qualityWhy: e.target.value.trim() || undefined })} />
+        </label>
+      )}
       <div className="wf-ins-wide wf-ins-roles">
         <span className="wf-ins-lab">Works it</span>
         <span className="wf-role-picks">
@@ -2126,7 +2177,7 @@ function Inspector({ node, copy, tried, isPlan = false, startTab = 'details', fo
           <input defaultValue={node.doneWhen ?? ''} placeholder="e.g. post drafted, under 100 words" onBlur={(e) => text('doneWhen', e.target.value)} />
         </label>
       )}
-      {node.kind !== 'start' && node.kind !== 'end' && <ProofPicks node={node} onApply={onApply} />}
+      {!way && node.kind !== 'start' && node.kind !== 'end' && <ProofPicks node={node} onApply={onApply} />}
       <label className="wf-ins-wide">
         Note
         <textarea rows={2} defaultValue={node.note ?? ''} onBlur={(e) => text('note', e.target.value)} />

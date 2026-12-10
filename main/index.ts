@@ -9,7 +9,7 @@ import { projectsChanged, setAppEmitter } from './appEvents'
 import { getLibraryItem, listLibrary } from '@private/main/library'
 import { addCustomImageProvider, clearImageKey, imageKeyStatus, imageProviderIcons, refreshImageModels, removeCustomImageProvider, setImageKey, setImageOn, setImageOptions } from '@private/main/images'
 import { createProject, listProjects, removeProject, setProjectDecisions, removeProjectRole, renameProject, setProjectBrand, setProjectKinds, setProjectWay, setRulePick, setProjectKit, setProjectRole, setWayMark } from './projects'
-import { projectWay, waySuggestion } from '@private/main/projectWay'
+import { projectWay, seedWays, waySuggestion } from '@private/main/projectWay'
 import { kindsOf, projectFolder } from './projectKinds'
 import { addWishes, cleanDraft, getRole, grantWish, listRoles, removeRole, saveCombined, saveRole, setRetired } from '@private/main/roles'
 import { addIdeas, adoptIdeas, dismissIdea, linkRole, roleKit } from '@private/main/roleKit'
@@ -695,6 +695,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     projectsChanged()
     return projectWay(String(id))
   },
+  'projects:ways': () => ({ ...seedWays().ways }),
   'projects:setWay': (id: string, workflowId: string | null) => {
     setProjectWay(String(id), workflowId ? String(workflowId) : null)
     projectsChanged()

@@ -303,7 +303,7 @@ const clipStep = (t: string): string => (t.length <= 80 ? t : `${t.slice(0, 79).
  * steps): a start, each step (its whole text and why in its note when the name is cut), and the end.
  */
 /** One step of a straight-line workflow: what it is, and (a build plan's) what done looks like, its proof and who works it. */
-export type LineStep = { step: string; why?: string; doneWhen?: string; proof?: ProofKind; roles?: string[]; rule?: Partial<ProofRule> } & Partial<Pick<WorkflowNode, 'piece' | 'ask' | 'tool' | 'tips'>>
+export type LineStep = { step: string; why?: string; doneWhen?: string; proof?: ProofKind; roles?: string[]; rule?: Partial<ProofRule> } & Partial<Pick<WorkflowNode, 'piece' | 'ask' | 'acts' | 'tool' | 'tips'>>
 
 const lineNode = (id: string, b: LineStep): WorkflowNode => ({
   id,
@@ -316,6 +316,7 @@ const lineNode = (id: string, b: LineStep): WorkflowNode => ({
   ...(b.rule ? { rule: b.rule } : {}),
   ...(b.piece ? { piece: b.piece } : {}),
   ...(b.ask ? { ask: b.ask } : {}),
+  ...(b.acts ? { acts: b.acts } : {}),
   ...(b.tool ? { tool: b.tool } : {}),
   ...(b.tips?.length ? { tips: b.tips } : {})
 })
