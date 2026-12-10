@@ -48,7 +48,7 @@ const WARN = 0.8
 
 /** What Add recording asks of Claude Code (for the model): the part where it fits, the same lines where it does not. */
 const RECORDING_HOW =
-  'part_copy app-records and wire it in as it says (pages opened, features used, paid calls, start-up, slow frames, a daily size). An app not in TypeScript writes the same itself: one JSON object a line, {at, kind, name, n?, ms?, ok?, usd?}, kinds open, use, paid, start, slow, disk, to .plotter/records/events/YYYY-MM-DD.jsonl in the project while it runs from source; .plotter/records/ git-ignored.'
+  'part_copy app-records and wire it in as it says (pages opened, features used, paid calls, start-up, slow frames, a daily size). An app not in TypeScript writes the same itself: one JSON object a line, {at: Unix ms, kind, name, n?, ms?, ok?, usd?}; kinds open and use (name: the page or feature), paid (ok, ms, usd only where the service gives it), slow (name: the page; n slow frames, ms the worst), start (name window or paint; ms from launch), disk (name data; n bytes of its own data), to .plotter/records/events/YYYY-MM-DD.jsonl in the project while it runs from source; .plotter/records/ git-ignored.'
 
 export function Analysis({ project, onNewChat, onOpenChat, warnings = [], onDismiss, onRefresh }: { project?: string; onNewChat?: (seed?: string) => void; /** A project's: opens a fix's chat. */ onOpenChat?: (chatId: string) => void; warnings?: AnalysisWarning[]; onDismiss?: (w: AnalysisWarning) => void; onRefresh?: () => void }): React.JSX.Element {
   const [picked, setSection] = useState<Section>('tokens')
