@@ -869,6 +869,7 @@ ${method}` : WORKFLOW_GUIDE)
   if (way) {
     add('way', way.guide)
     add('way-now', way.now)
+    use('way', way.tools)
   }
   // the user's libraries (effects, kit pieces, speed patterns, parts, skills, roles, tools…): one constant line until a
   // reply needs what they hold, or has something worth keeping; then one tool finds across them and one keeps in any
