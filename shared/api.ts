@@ -894,8 +894,82 @@ export interface Study {
   moments?: StudyMoment[]
   /** Working out the effects: under way, or why it failed (the moments are kept either way). */
   effectsState?: { state: 'working' | 'failed'; why?: string }
+  /** A code study (Claude Code read its code): the map of what it is made of, kept as data rather than in a context. */
+  code?: StudyCode
   createdAt: number
   updatedAt: number
+}
+
+/**
+ * A code study's map, kept as Claude Code reads (study_system after each area), so a later area is read knowing the
+ * earlier ones: its systems with their facts and links, and what is still open.
+ */
+export interface StudyCode {
+  /** Claude Code is reading it, or has covered it */
+  state: 'reading' | 'read'
+  /** The folder Claude Code reads in: its copy of the code (code/) and INVENTORY.md. */
+  run: string
+  systems: StudySystem[]
+  questions: StudyQuestion[]
+  /** What it does well and badly and what the user's own would do, judged from the map, by area. */
+  findings?: StudyFinding[]
+  /** Each area's verdict in a line. */
+  summaries?: Partial<Record<StudyArea, string>>
+}
+
+/** What the user takes from a finding: learn it, do it better, avoid it, or leave it. */
+export type FindingPick = 'learn' | 'better' | 'avoid' | 'skip'
+
+/**
+ * One finding of a code study: what is good, how they did it, what is lacking, and what the user's own would do. Its
+ * lesson for how the user builds (a line for one of their skills, or a change to Plotter) goes to Library › Inbox when
+ * the user picks it.
+ */
+export interface StudyFinding {
+  id: string
+  area: StudyArea
+  title: string
+  /** The systems it is about (ids). */
+  about: string[]
+  good: string
+  how: string
+  lacking: string
+  /** What the user's own would do. */
+  ours: string
+  /** The pick Claude Code would make. */
+  suggest: Exclude<FindingPick, 'skip'>
+  lesson?: { as: 'line'; skill: string; text: string } | { as: 'change'; text: string }
+  pick?: FindingPick
+  /** Its lesson went to Library › Inbox. */
+  sent?: boolean
+}
+
+/** Where a piece of a code study belongs: how it is built, what its people meet, or how it was made. */
+export type StudyArea = 'tech' | 'product' | 'process'
+
+/** One system, content set or practice a code study found, as facts with where each was seen. */
+export interface StudySystem {
+  /** A short slug (rng, saves), the id links use. */
+  id: string
+  name: string
+  area: StudyArea
+  /** What it does, in a line or two. */
+  does: string
+  /** How it is built. */
+  how: string
+  /** Each fact, seen in the code or guessed from it, with where (code/path:line). */
+  facts: { text: string; sure: 'seen' | 'guessed'; at?: string }[]
+  /** The systems it uses or shares state with (one not read yet may be named). */
+  links: { to: string; how: string }[]
+  updatedAt: number
+}
+
+/** A question a code study could not settle yet, about some of its systems, and its answer once found. */
+export interface StudyQuestion {
+  id: string
+  text: string
+  about: string[]
+  answer?: string
 }
 
 /**
@@ -2482,13 +2556,16 @@ export interface PlotterApi {
   studies: {
     list: () => Promise<Study[]>
     remove: (id: string) => Promise<void>
-    /** a project of the user's own from a study: its folder (with STUDY.md), the plan as a workflow, the first task */
     /** Makes the user's own project from a study (the study kept with it), and the first message for a Plotter chat there. */
     startProject: (id: string) => Promise<{ projectId: string; ask: string }>
     /** the windows open on this PC that a study could play (the Android emulator first) */
     windows: () => Promise<{ title: string; app: string }[]>
     /** a played study of a window: its folder and the task for the Claude Code chat that plays it */
     play: (window: string) => Promise<{ folder: string; task: string }>
+    /** a code study of a folder (a build or its source): its folder with the code copied for reading, and Claude Code's task */
+    readCode: (folder: string) => Promise<{ folder: string; task: string }>
+    /** the user's pick on a code study's finding (null takes it back); a picked lesson goes to Library › Inbox */
+    pick: (id: string, findingId: string, pick: FindingPick | null) => Promise<Study>
     /** works out a played study's effects again (after a failure) */
     interpret: (id: string) => Promise<void>
     /** a frame of a moment or an effect, as a data URL */
