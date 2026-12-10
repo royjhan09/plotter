@@ -847,6 +847,8 @@ export interface Part {
   implements?: string[]
   /** offered to a project only where one of these holds (a payment part: paid), never on a guess */
   scope?: ScopeTag[]
+  /** offered only where the project ships through this channel (its kind picks it: a desktop app, the Microsoft Store) */
+  channel?: string
   /** goes up whenever its files change */
   version: number
   /** Plotter's own (kept up to date from Plotter's code) or harvested from a project */
