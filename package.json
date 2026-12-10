@@ -12,6 +12,7 @@
     "start": "node scripts/start.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "deadcode": "node scripts/dead-code.mjs",
+    "release-check": "node scripts/release-check.mjs",
     "budget": "node scripts/start-budget.mjs",
     "test": "vitest run",
     "postinstall": "install-electron"

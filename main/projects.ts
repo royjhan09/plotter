@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { Chat, Project, RoleDeployment, ToolChanges, WayMark } from '../shared/api'
 import { applyDecided, nextDecisionId, type Decision } from '../shared/decisions'
 import { isProjectKind, type ProjectKind } from '../shared/api'
+import { cleanScope, scopeLine, type ProjectScope } from '../shared/scope'
 import { getChat, listChats } from './store'
 import { writeAtomic } from './files'
 
@@ -143,6 +144,35 @@ export function setProjectKinds(id: string, kinds: ProjectKind[] | null): Projec
   })
 }
 
+/**
+ * A project's scope (null: not said). The user's own answers also confirm what the project is: its kinds as guessed
+ * become its own (given as confirmed), so they stop showing as a guess.
+ */
+export function setProjectScope(id: string, scope: ProjectScope | null, confirmKinds?: ProjectKind[]): Project {
+  return update(id, (p) => {
+    const { scope: _old, ...rest } = p
+    const clean = cleanScope(scope)
+    const kinds = !p.kinds?.length && confirmKinds?.length && clean && !clean.guessed ? { kinds: [...new Set(confirmKinds.filter(isProjectKind))] } : {}
+    return clean ? { ...rest, ...kinds, scope: clean } : { ...rest, ...kinds }
+  })
+}
+
+/** The user's word on a release check: it holds (confirmed), or its risk is accepted with why; null takes either back. */
+export function setReleaseWord(id: string, checkId: string, word: { confirmed: boolean } | { risk: string | null }): Project {
+  return update(id, (p) => {
+    const confirmed = { ...(p.release?.confirmed ?? {}) }
+    const risks = { ...(p.release?.risks ?? {}) }
+    if ('confirmed' in word) {
+      if (word.confirmed) confirmed[checkId] = Date.now()
+      else delete confirmed[checkId]
+    } else if (word.risk?.trim()) risks[checkId] = { why: word.risk.trim().slice(0, 300), at: Date.now() }
+    else delete risks[checkId]
+    const { release: _old, ...rest } = p
+    const release = { ...(Object.keys(confirmed).length ? { confirmed } : {}), ...(Object.keys(risks).length ? { risks } : {}) }
+    return Object.keys(release).length ? { ...rest, release } : rest
+  })
+}
+
 /** The workflow a project follows as its way (null: the one its kinds pick). */
 export function setProjectWay(id: string, workflowId: string | null): Project {
   return update(id, (p) => {
@@ -228,7 +258,8 @@ export function projectContext(chat: Pick<Chat, 'id' | 'projectId'>): { project:
     .filter((c) => c.projectId === project.id && c.id !== chat.id && !c.archived)
     .slice(0, 12)
     .map((c) => `- ${c.kind === 'claude' ? 'Claude Code' : 'ChatGPT'}: ${c.title}`)
-  const text = [`This chat is part of the project "${project.name}".`, others.length ? `Other chats in it:\n${others.join('\n')}` : 'It is the only chat in the project so far.'].join('\n')
+  const scope = scopeLine(project.scope, project.kinds)
+  const text = [`This chat is part of the project "${project.name}".`, others.length ? `Other chats in it:\n${others.join('\n')}` : 'It is the only chat in the project so far.', scope && `${scope}. Work only within it: offer nothing it rules out.`].filter(Boolean).join('\n')
   return { project, text }
 }
 

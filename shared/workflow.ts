@@ -15,10 +15,11 @@ export type WorkflowNodeKind = 'start' | 'step' | 'decision' | 'manual' | 'wait'
  * project holds with no model call (a study kept with it, research in its chats, a flow, screens, a look picked, a
  * build plan, its run finished, the Finish list clear, records from its app).
  */
-export type WayPiece = 'study' | 'research' | 'flow' | 'screens' | 'look' | 'buildPlan' | 'build' | 'finish' | 'records'
+export type WayPiece = 'scope' | 'study' | 'research' | 'flow' | 'screens' | 'look' | 'buildPlan' | 'build' | 'finish' | 'records' | 'release'
 
 /** What shows a step of Plotter's way done, as the user picks it on the step's card. */
 export const WAY_PIECE_NAMES: Record<WayPiece, string> = {
+  scope: 'The scope set',
   study: 'A study kept',
   research: 'Research',
   flow: 'A flow',
@@ -27,7 +28,8 @@ export const WAY_PIECE_NAMES: Record<WayPiece, string> = {
   buildPlan: 'A build plan',
   build: 'The build finished',
   finish: 'The Finish list clear',
-  records: 'Records from its app'
+  records: 'Records from its app',
+  release: 'Release checks clear'
 }
 
 /** How Plotter acts on a step of its way: does it itself when the talk reaches it, offers it, or leaves it to the user (unset: offers). */

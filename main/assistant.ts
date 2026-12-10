@@ -3,6 +3,7 @@ import { INSTRUCTIONS_INTRO, INSTRUCTIONS_VISUALS, WEB_INSTRUCTIONS, nextUsageSe
 import { getChat, readFeatures } from './store'
 import { decidedFor } from './decided'
 import { chatDigest, projectContext, roleInProject } from './projects'
+import { scopeTool } from './scopeTool'
 import { deliverToSide } from './appEvents'
 import { effectIndex, listEffects } from '@private/main/effects'
 import { CHAT_KINDS, librariesLine } from '@private/main/intake'
@@ -839,7 +840,11 @@ ${method}` : WORKFLOW_GUIDE)
   }
   if (openPlugins.length) add('plugins-open', `Plugins already open from your last replies (use them; do not open them again):\n\n${openPlugins.join('\n\n')}`)
   const title = chat?.title || 'ChatGPT chat'
-  if (project && can('project', true)) add('project', project.text)
+  if (project && can('project', true)) {
+    add('project', project.text)
+    // who it is for, whether money moves, what it keeps: said in the chat, it rules work out
+    use('scope', [scopeTool(project.project.id)])
+  }
   // the project's to-dos: one line until a reply needs them (adding steps, re-dating, ticking off)
   if (project && can('project', true)) {
     // the line stays the same between calls (it sits in the cached part): what is on the list comes when it is opened

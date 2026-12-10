@@ -1,6 +1,7 @@
 import type { DecidedItem, Decision } from './decisions'
 import type { IdeaBecomes, ItemSource, JoinRecord, KeepKind } from './kinds'
 import type { Board } from './board'
+import type { ProjectScope, ScopeTag } from './scope'
 import type { Device, Prototype, ProtoVersions, SetUpResult } from './prototype'
 import type { IdeaPick, Reference, Research } from './research'
 import type { Flow, FlowVersions } from './flow'
@@ -461,8 +462,60 @@ export interface Project {
   way?: string
   /** The user's word on steps of its way (by step id): skipped, done by hand, done another way. */
   wayMarks?: Record<string, WayMark>
+  /** Who it is for, whether money moves, what it keeps: rules out the guidelines and release checks it does not need. */
+  scope?: ProjectScope
+  /** The user's word on its release checks: the ones they confirmed (by check id, when), and risks they accepted with why. */
+  release?: { confirmed?: Record<string, number>; risks?: Record<string, { why: string; at: number }> }
   createdAt: number
   updatedAt: number
+}
+
+/** What a release check is about, in the order that matters most: legal and security first, after-sales last. */
+export type ReleaseGroup = 'legal' | 'security' | 'money' | 'onboarding' | 'looks' | 'ease' | 'works' | 'support'
+/** A check a program makes: the project's release-check script (secrets, paid APIs in what ships, privacy, audit) or Plotter itself. */
+export type ReleaseRun = 'secrets' | 'paid-hosts' | 'privacy' | 'audit' | 'licences' | 'finish' | 'budget' | 'guards'
+
+/** One thing that must hold before people get the app: the line the builder follows, and how it is checked. */
+export interface ReleaseCheck {
+  id: string
+  group: ReleaseGroup
+  /** A few words on its row. */
+  name: string
+  /** The line the builder follows (the release skill). */
+  text: string
+  /** A program checks it (free, run by Plotter), the AI reviewer by using the app, or the user says it holds. */
+  how: 'program' | 'review' | 'you'
+  run?: ReleaseRun
+  appliesTo?: ProjectKind[]
+  /** The scope it is for (unset: every project). */
+  scope?: ScopeTag[]
+}
+
+/** What a program check found the last time it ran, and the print of what it read. */
+export interface ReleaseResult {
+  state: 'pass' | 'fail' | 'unknown'
+  said: string
+  where?: string[]
+  at: number
+}
+
+/** Where one check stands: passed, holding the release, only warning, not run yet, or a risk the user accepted. */
+export interface ReleaseItem {
+  check: ReleaseCheck
+  state: 'pass' | 'held' | 'warns' | 'not-run' | 'risk'
+  said?: string
+  where?: string[]
+  at?: number
+  risk?: { why: string; at: number }
+}
+
+/** A project's release checks in order, the ones its scope rules out, and how many hold the release. */
+export interface ReleaseStanding {
+  groups: { group: ReleaseGroup; name: string; holds: boolean; items: ReleaseItem[] }[]
+  ruledOut: ReleaseCheck[]
+  held: number
+  /** No project folder yet: program checks have nothing to read. */
+  noFolder?: boolean
 }
 
 /** The user's word on a step of a project's way: it is passed without its made thing, and why. */
@@ -487,6 +540,8 @@ export interface WayStep {
   acts?: WayActs
   /** Who works it: Claude Code, you, or Plotter. */
   who?: 'coder' | 'you' | 'plotter'
+  /** The release step: how many release checks hold it. */
+  held?: number
 }
 
 /** Where a project stands on its way, read from what it holds with no model call. */
@@ -2126,6 +2181,8 @@ export interface PlotterApi {
     setBrand: (id: string, brandId: string | null) => Promise<Project>
     /** What the project is, chosen (null: back to the guess). */
     setKinds: (id: string, kinds: ProjectKind[] | null) => Promise<Project>
+    /** Sets its scope (null: not said); set by the user, it also confirms what the project is (its kinds). */
+    setScope: (id: string, scope: ProjectScope | null) => Promise<Project>
     /** Picks the version of a kit rule it builds with for one topic (null: none picked, the builder picks by the case). */
     pickRule: (id: string, topic: string, ruleId: string | null) => Promise<Project>
     /** What the project is: chosen, or guessed from its folders and name. */
@@ -2138,6 +2195,14 @@ export interface PlotterApi {
     setWay: (id: string, workflowId: string | null) => Promise<ProjectWay | null>
     /** Plotter's own ways, as workflows of the user's (a game's and an app's). */
     ways: () => Promise<{ game?: string; app?: string }>
+    /** Its release checks as they stand (null: none, the feature is off). */
+    release: (id: string) => Promise<ReleaseStanding | null>
+    /** Runs its program checks (all, or these; the slow ones too when asked), each only when what it reads changed. */
+    releaseRun: (id: string, slow: boolean) => Promise<ReleaseStanding | null>
+    /** The user says a check holds (or takes it back). */
+    releaseConfirm: (id: string, checkId: string, yes: boolean) => Promise<ReleaseStanding | null>
+    /** Accepts the risk of a held check, with why (null: takes it back). */
+    releaseRisk: (id: string, checkId: string, why: string | null) => Promise<ReleaseStanding | null>
     /** The Recruiter suggests the team this project needs (again). */
     recruit: (id: string) => Promise<Project>
     /** Adds one of the Recruiter's picks to the project (creating the role first if it is new). */

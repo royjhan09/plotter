@@ -22834,3 +22834,243 @@ input.proto-insp-label::placeholder {
 .lab-predicted-met {
   color: var(--leaf);
 }
+
+/* Scope picker: who a project is for, money, what it keeps, what is out of scope */
+.scope-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.scope-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.scope-label {
+  width: 140px;
+  flex: none;
+  color: var(--muted);
+  font-size: var(--role-label);
+  font-weight: var(--role-label-weight);
+  white-space: nowrap;
+}
+.scope-out {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+.scope-out-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 4px 3px 10px;
+  border-radius: 999px;
+  background: var(--sand);
+  font-size: var(--type-sm);
+  white-space: nowrap;
+}
+.scope-out-chip button {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: var(--type-sm);
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.scope-out-chip button:hover {
+  color: var(--ink);
+  background: var(--paper);
+}
+.scope-out-add {
+  flex: 1;
+  min-width: 160px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: var(--type-sm);
+  color: var(--ink);
+  text-overflow: ellipsis;
+}
+.scope-out-add:hover {
+  border-color: var(--sand);
+}
+.scope-out-add:focus {
+  outline: none;
+  border-color: var(--orange);
+}
+
+/* ---------- release checks (a project's Release tab; the way's release step) ---------- */
+.way-step.held .way-dot {
+  border-color: var(--bad);
+}
+.way-menu-head small.way-held {
+  color: var(--bad);
+  font-weight: 600;
+}
+.relc-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-height: 120px;
+}
+.relc-head {
+  margin-bottom: 0;
+}
+.relc-sum.held {
+  color: var(--bad);
+}
+.relc-sum.clear {
+  color: var(--leaf-text);
+}
+.relc-err {
+  margin: 0;
+  color: var(--bad);
+  font-size: var(--role-desc);
+}
+.relc-group h4 {
+  margin: 0 0 6px;
+  font-size: var(--role-section);
+  font-weight: var(--role-section-weight);
+  color: var(--ink);
+}
+.relc-group ul,
+.relc-out ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.relc-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  transition: background 0.15s;
+}
+.relc-row:hover {
+  background: var(--cream);
+}
+.relc-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 50%;
+  border: 2px solid var(--sand-strong);
+  color: var(--muted);
+}
+.relc-mark.pass {
+  border-color: var(--leaf);
+  background: var(--leaf);
+  color: #fff;
+}
+.relc-mark.held {
+  border-color: var(--bad);
+  background: var(--bad);
+  color: #fff;
+}
+.relc-mark.warns {
+  border-color: var(--plan-warn);
+  color: var(--plan-warn);
+}
+.relc-mark.risk {
+  border-color: var(--sand-strong);
+  color: var(--muted);
+}
+.relc-group.holds .relc-row.not-run .relc-mark {
+  border-color: var(--bad);
+  border-style: dashed;
+}
+.relc-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.relc-name {
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+  color: var(--ink);
+}
+.relc-said {
+  font-size: var(--role-desc);
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.relc-where {
+  font-size: var(--role-desc);
+  color: var(--muted);
+}
+.relc-where summary {
+  cursor: pointer;
+  width: max-content;
+}
+.relc-where li {
+  font-family: 'Cascadia Code', Consolas, monospace;
+  font-size: var(--type-2xs);
+  overflow-wrap: anywhere;
+}
+.relc-risk {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+.relc-risk input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--sand);
+  border-radius: 10px;
+  font: inherit;
+  font-size: var(--role-body);
+}
+.relc-risk input:focus {
+  outline: none;
+  border-color: var(--orange);
+}
+.relc-acts {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+.relc-acts .link,
+.relc-out .link {
+  font-size: var(--role-label);
+}
+.relc-out summary {
+  cursor: pointer;
+  width: max-content;
+  font-size: var(--role-section);
+  font-weight: var(--role-section-weight);
+  color: var(--muted);
+}
+.relc-count {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--cream);
+  font-size: var(--type-2xs);
+}
+.relc-out li {
+  padding: 4px 10px;
+  font-size: var(--role-desc);
+  color: var(--muted);
+}
+.relc-out .link {
+  margin: 6px 10px 0;
+}

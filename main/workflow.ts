@@ -305,7 +305,7 @@ const clipStep = (t: string): string => (t.length <= 80 ? t : `${t.slice(0, 79).
 /** One step of a straight-line workflow: what it is, and (a build plan's) what done looks like, its proof and who works it. */
 export type LineStep = { step: string; why?: string; doneWhen?: string; proof?: ProofKind; roles?: string[]; rule?: Partial<ProofRule> } & Partial<Pick<WorkflowNode, 'piece' | 'ask' | 'acts' | 'tool' | 'tips'>>
 
-const lineNode = (id: string, b: LineStep): WorkflowNode => ({
+export const lineNode = (id: string, b: LineStep): WorkflowNode => ({
   id,
   label: clipStep(b.step),
   kind: 'step',

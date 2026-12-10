@@ -8,8 +8,9 @@ import { authState, cancelSignIn, loadSession, onAuthChange, signIn, signOut } f
 import { projectsChanged, setAppEmitter } from './appEvents'
 import { getLibraryItem, listLibrary } from '@private/main/library'
 import { addCustomImageProvider, clearImageKey, imageKeyStatus, imageProviderIcons, refreshImageModels, removeCustomImageProvider, setImageKey, setImageOn, setImageOptions } from '@private/main/images'
-import { createProject, listProjects, removeProject, setProjectDecisions, removeProjectRole, renameProject, setProjectBrand, setProjectKinds, setProjectWay, setRulePick, setProjectKit, setProjectRole, setWayMark } from './projects'
-import { projectWay, seedWays, waySuggestion } from '@private/main/projectWay'
+import { createProject, listProjects, removeProject, setProjectDecisions, removeProjectRole, renameProject, setProjectBrand, setProjectKinds, setProjectScope, setProjectWay, setReleaseWord, setRulePick, setProjectKit, setProjectRole } from './projects'
+import { markWay, projectWay, seedWays, waySuggestion } from '@private/main/projectWay'
+import { forgetRelease, releaseOf, runRelease } from '@private/main/releaseKit'
 import { kindsOf, projectFolder } from './projectKinds'
 import { addWishes, cleanDraft, getRole, grantWish, listRoles, removeRole, saveCombined, saveRole, setRetired } from '@private/main/roles'
 import { addIdeas, adoptIdeas, dismissIdea, linkRole, roleKit } from '@private/main/roleKit'
@@ -86,6 +87,7 @@ import { ccSetupSizes, claudeCodeAvailable, liveReply, makeProjectFolder, recent
 import { keepRepoRules } from '@private/main/kitRules'
 import { planForecast, planUsage, setPlanEmitter } from './planUsage'
 import { isIdeaBecomes, USAGE_URL, CLAUDE_USAGE_URL, type PlanWho, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type RulePatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type WayMark, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool, type MirrorInput, type DiskSummary, type AnalysisMetric, type AnalysisWarning, type FeaturesSummary, type LabMeasured, type LabPrediction, type AppEvent, type AppDisk, type BudgetCheck, type ProjectAnalysisState, type ProjectFix, type UsagePlan } from '../shared/api'
+import type { ProjectScope } from '../shared/scope'
 import type { ItemSourceBy, KeepKind } from '../shared/kinds'
 
 app.setName('Plotter')
@@ -349,6 +351,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     forgetProjectInKits(String(id))
     forgetProjectTodos(String(id))
     forgetProjectFixes(String(id))
+    forgetRelease(String(id))
     // and the Analysis warnings put away on its page
     const put = readSettings().analysisDismissed
     if (put && Object.keys(put).some((k) => k.startsWith(`project:${id}:`))) updateSettings({ analysisDismissed: Object.fromEntries(Object.entries(put).filter(([k]) => !k.startsWith(`project:${id}:`))) })
@@ -687,15 +690,36 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     projectsChanged()
     return p
   },
+  'projects:setScope': (id: string, scope: ProjectScope | null) => {
+    const p = setProjectScope(String(id), scope && typeof scope === 'object' ? scope : null, kindsOf(String(id)).kinds)
+    projectsChanged()
+    return p
+  },
   'projects:kinds': (id: string) => kindsOf(String(id)),
   'projects:way': (id: string) => projectWay(String(id)),
   'projects:markWay': (id: string, stepId: string, mark: Omit<WayMark, 'at'> | null) => {
     const as = mark?.as
-    setWayMark(String(id), String(stepId), as === 'skipped' || as === 'byHand' || as === 'other' ? { as, ...(mark?.note ? { note: String(mark.note) } : {}), at: Date.now() } : null)
+    markWay(String(id), String(stepId), as === 'skipped' || as === 'byHand' || as === 'other' ? { as, ...(mark?.note ? { note: String(mark.note) } : {}), at: Date.now() } : null)
     projectsChanged()
     return projectWay(String(id))
   },
   'projects:ways': () => ({ ...seedWays().ways }),
+  'projects:release': (id: string) => releaseOf(String(id)),
+  'projects:releaseRun': async (id: string, slow: boolean) => {
+    const s = await runRelease(String(id), slow === true)
+    projectsChanged()
+    return s
+  },
+  'projects:releaseConfirm': (id: string, checkId: string, yes: boolean) => {
+    setReleaseWord(String(id), String(checkId), { confirmed: yes === true })
+    projectsChanged()
+    return releaseOf(String(id))
+  },
+  'projects:releaseRisk': (id: string, checkId: string, why: string | null) => {
+    setReleaseWord(String(id), String(checkId), { risk: typeof why === 'string' ? why : null })
+    projectsChanged()
+    return releaseOf(String(id))
+  },
   'projects:setWay': (id: string, workflowId: string | null) => {
     setProjectWay(String(id), workflowId ? String(workflowId) : null)
     projectsChanged()

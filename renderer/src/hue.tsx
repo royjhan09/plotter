@@ -73,7 +73,8 @@ const ICON = {
   part: 'M5.5 7.5h3.5a2 2 0 1 1 4 0h3.5V11a2 2 0 1 1 0 4v3.5h-11z',
   study: 'M10.5 4.5a6 6 0 1 1 0 12 6 6 0 0 1 0-12zM15 15l4.5 4.5M8 10.5h5M10.5 8v5',
   effect: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10zM19 3v3M17.5 4.5h3',
-  analysis: 'M4.5 19.5h15M7 16v-4.5M12 16V6.5M17 16v-7'
+  analysis: 'M4.5 19.5h15M7 16v-4.5M12 16V6.5M17 16v-7',
+  release: 'M12 3.5 5 6v5.5c0 4.2 3 7.6 7 9 4-1.4 7-4.8 7-9V6l-7-2.5ZM9 12l2.2 2.2 3.8-4'
 } as const
 
 /** One look per kind, the same on every page. */
@@ -124,7 +125,8 @@ export const LOOK = {
   part: { hue: HUE.teal, icon: ICON.part },
   study: { hue: HUE.grape, icon: ICON.study },
   effect: { hue: HUE.pink, icon: ICON.effect },
-  analysis: { hue: HUE.gold, icon: ICON.analysis }
+  analysis: { hue: HUE.gold, icon: ICON.analysis },
+  release: { hue: HUE.grape, icon: ICON.release }
 } satisfies Record<string, Look>
 
 /** each kind of asset in its hue: the library page, its picker and the Library menu */

@@ -8,6 +8,7 @@ import { ClaudeBuddy } from './ClaudeBuddy'
 import { CLAUDE_CODE } from '@private/renderer/ClaudeCode'
 import { TECH_STACK, TechStack } from '@private/renderer/GameTools'
 import { ProjectKit } from '@private/renderer/ProjectKit'
+import { RELEASE, Release } from '@private/renderer/pages'
 import icon from '../../assets/sprout.svg'
 import { WorkflowList } from './Workflow'
 import { addTyped, DecidedAdd, DecidedGroups } from './Decided'
@@ -18,6 +19,7 @@ import { FlowIcon, PrototypeIcon } from './Build'
 import { ResearchIcon } from './boardIcons'
 import { HueTab, LOOK, Tile, type Look } from './hue'
 import { useFeatures } from './features'
+import { ScopePicker } from './ScopePicker'
 
 const WayRow = lazy(() => import('@private/renderer/WayRow').then((m) => ({ default: m.WayRow })))
 
@@ -121,7 +123,7 @@ export function ProjectPage({
   const fail = (e: unknown): void => toast((e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
 
   // the page is in tabs (one kind of thing at a time, not one long page); the last one picked stays
-  type Tab = 'chats' | 'build' | 'todo' | 'workflows' | 'team' | 'decided' | 'stack' | 'design' | 'analysis'
+  type Tab = 'chats' | 'build' | 'todo' | 'workflows' | 'team' | 'decided' | 'stack' | 'design' | 'release' | 'analysis'
   const [tab, setTabState] = useState<Tab>(() => (localStorage.getItem('plotter.project.tab') as Tab | null) ?? 'chats')
   const setTab = (t: Tab): void => (localStorage.setItem('plotter.project.tab', t), setTabState(t))
   const TABS: [Tab, string, number | null, Look][] = [
@@ -133,6 +135,7 @@ export function ProjectPage({
     ['decided', 'Decided', project.decisions?.length ?? 0, LOOK.decided],
     ['stack', 'Tech stack', null, LOOK.stack],
     ...(kits.length || brands.length ? ([['design', 'Design', null, LOOK.design]] as [Tab, string, null, Look][]) : []),
+    ...(RELEASE ? ([['release', 'Release', null, LOOK.release]] as [Tab, string, null, Look][]) : []),
     ['analysis', 'Analysis', null, LOOK.analysis]
   ]
   const shown: Tab = TABS.some(([t]) => t === tab) ? tab : 'chats'
@@ -184,7 +187,7 @@ export function ProjectPage({
         {/* Plotter's way: where the project stands; a step's Do it opens a chat here with its ask waiting */}
         {feats.way && (
           <Suspense fallback={<div className="way-row" />}>
-            <WayRow projectId={project.id} busy={false} onAsk={(s) => s.ask && onNewChat('chatgpt', s.ask)} />
+            <WayRow projectId={project.id} busy={false} onAsk={(s) => s.ask && onNewChat('chatgpt', s.ask)} onRelease={() => setTab('release')} />
           </Suspense>
         )}
       </header>
@@ -335,6 +338,27 @@ export function ProjectPage({
           </section>
         )}
 
+        {shown === 'stack' && (
+          <section className="project-section">
+            <div className="project-section-head">
+              <h3>
+                Who it’s for
+                {project.scope?.guessed && (
+                  <span className="kind-guessed" title="Filled in from what was said in its chats: pick to set it yourself">
+                    Guessed
+                  </span>
+                )}
+              </h3>
+              {project.scope?.guessed && (
+                <button className="link muted" onClick={() => void api.projects.setScope(project.id, { ...project.scope, guessed: false }).catch(fail)}>
+                  Confirm
+                </button>
+              )}
+            </div>
+            <ScopePicker scope={project.scope} onChange={(next) => void api.projects.setScope(project.id, next).catch(fail)} />
+          </section>
+        )}
+
         {TECH_STACK && shown === 'stack' && (
           <section className="project-section">
             <TechStack
@@ -344,6 +368,14 @@ export function ProjectPage({
                 { key: 'chatgpt', name: 'ChatGPT', does: 'Talks it through, plans, writes', icon: <img src={icon} alt="" width={30} height={30} />, on: inProject.some((c) => c.kind !== 'claude'), onAdd: () => onNewChat('chatgpt') }
               ]}
             />
+          </section>
+        )}
+
+        {shown === 'release' && (
+          <section className="project-section">
+            <Suspense fallback={<div className="relc-tab" />}>
+              <Release projectId={project.id} onScope={() => setTab('stack')} />
+            </Suspense>
           </section>
         )}
 
