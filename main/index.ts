@@ -16,7 +16,7 @@ import { activeCompanyId, combineSuggestions, createCompany, setCompanyAbout, di
 import { addPieceFromReply } from '@private/main/kitOps'
 import { BROWSER, captureUrl, capturePage, saveMarkup, setupBrowser } from '@private/main/browser'
 import { debugPlay, endAllPlays, endPlay, playReady } from '@private/main/play'
-import { FIX_TRIES, forgetProjectFixes, listFixes, startFix, type Finding } from '@private/main/fixRun'
+import { FIX_TRIES, forgetProjectFixes, judgeTurn, listFixes, startFix, type Finding } from '@private/main/fixRun'
 import { closeAllTerminals, closeTerminal, listTerminals, openTerminal, resizeTerminal, setTerminalEmitter, writeTerminal } from '@private/main/terminal'
 import { startProject } from '@private/main/ideaTools'
 import { keepByHand, keepItems, keepWaiting, runKeep, undoJoin } from '@private/main/intake'
@@ -457,6 +457,8 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'play:ready': (folder: string, chatId?: string) => (typeof folder === 'string' && folder ? playReady(folder, typeof chatId === 'string' ? chatId : undefined) : { ready: false, kind: 'missing', why: 'No folder.' }),
   'debug:play': (folder: string, actions: unknown) => (BROWSER_ONLY ? debugPlay(String(folder ?? ''), actions) : null),
   'debug:playEnd': (folder: string) => void (BROWSER_ONLY && endPlay(String(folder ?? ''))),
+  // dev only: Fix it's verdict on a folder as it stands (its checks, then the figure), as if a fix had ended there
+  'debug:fixCheck': (folder: string, metric: AnalysisMetric, to: number, base?: string) => (BROWSER_ONLY ? judgeTurn(String(folder ?? ''), metric, Number(to), typeof base === 'string' ? base : undefined) : null),
   'debug:usageClear': () => {
     if (BROWSER_ONLY) usageLog.length = 0
   },
