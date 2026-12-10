@@ -21988,15 +21988,6 @@ input.proto-insp-label::placeholder {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.study-sys-does {
-  display: -webkit-box;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: var(--role-desc);
-  line-height: 1.45;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
 .study-sys-meta {
   color: var(--muted);
   font-size: var(--role-label);
@@ -22038,46 +22029,6 @@ input.proto-insp-label::placeholder {
 .study-sys-card p {
   margin: 8px 0 0;
 }
-.study-sys-card .study-sys-how {
-  color: var(--muted);
-}
-.study-facts {
-  margin: 12px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.study-facts li {
-  display: flex;
-  gap: 10px;
-  padding: 6px 0;
-  border-top: 1px solid var(--sand);
-}
-.study-facts li.is-guessed > span:first-child {
-  color: var(--muted);
-}
-.study-fact-where {
-  display: flex;
-  flex: none;
-  gap: 6px;
-  align-items: flex-start;
-  max-width: 45%;
-  margin-left: auto;
-}
-.study-fact-where em {
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--cream);
-  color: var(--muted);
-  font-size: var(--role-label);
-  font-style: normal;
-}
-.study-fact-where code {
-  overflow: hidden;
-  color: var(--muted);
-  font: var(--type-2xs)/1.6 'Cascadia Code', Consolas, monospace;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
 .study-links {
   display: flex;
   flex-wrap: wrap;
@@ -22108,23 +22059,131 @@ input.proto-insp-label::placeholder {
 .study-link:hover:not(:disabled) {
   border-color: var(--kind);
 }
-.study-link span {
-  margin-left: 6px;
-  color: var(--muted);
-}
 .study-link.is-ghost {
   border-style: dashed;
   color: var(--muted);
   cursor: default;
 }
-.study-question {
-  padding: 8px 10px;
-  border-radius: 10px;
+/* How it works: the systems by group, a plain line each; one opens in place with the builder's detail */
+.study-works-head {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+.study-group .mk2-h {
+  margin-top: 20px;
+}
+.study-rows {
+  border: 1px solid var(--sand);
+  border-radius: 16px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.study-row + .study-row {
+  border-top: 1px solid var(--sand);
+}
+.study-row-head {
+  display: grid;
+  grid-template-columns: minmax(140px, 220px) 1fr 18px;
+  gap: 16px;
+  align-items: baseline;
+  width: 100%;
+  padding: 10px 16px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.study-row-head:hover {
   background: var(--cream);
 }
-.study-question span {
-  display: block;
+.study-row-head b {
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+}
+.study-row-head > span {
   color: var(--muted);
+  font-size: var(--role-desc);
+  line-height: 1.45;
+}
+.study-row-chev {
+  align-self: center;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.15s;
+}
+.study-row.on .study-row-chev {
+  transform: rotate(90deg);
+}
+.study-row.on .study-row-head b {
+  color: var(--kind);
+}
+.study-row .study-detail {
+  padding: 0 16px 14px calc(16px + min(220px, 30%) + 16px);
+}
+.study-patterns {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--role-body);
+}
+.study-patterns li {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  padding: 5px 0;
+}
+.study-patterns li + li {
+  border-top: 1px solid var(--sand);
+}
+.study-patterns b {
+  font-weight: 500;
+}
+.study-patterns li > span span {
+  color: var(--muted);
+}
+.study-patterns code {
+  flex: none;
+  max-width: 45%;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--muted);
+  font: var(--type-2xs)/1.6 'Cascadia Code', Consolas, monospace;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.study-note {
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--cream);
+  font-size: var(--role-desc);
+}
+.study-not-read {
+  margin-top: 20px;
+}
+.study-area .mk2-h {
+  margin-top: 24px;
+}
+.study-more {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--role-label);
+  cursor: pointer;
+}
+.study-more:hover {
+  color: var(--ink);
 }
 .study-open {
   margin: 0;

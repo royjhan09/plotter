@@ -939,10 +939,11 @@ export interface StudyFinding {
   title: string
   /** The systems it is about (ids). */
   about: string[]
+  /** What is good, in a line. */
   good: string
-  how: string
+  /** What to watch: what is lacking there, in a line. */
   lacking: string
-  /** What the user's own would do. */
+  /** What the user's own would do, in a line or two. */
   ours: string
   /** The pick Claude Code would make. */
   suggest: Exclude<FindingPick, 'skip'>
@@ -955,21 +956,33 @@ export interface StudyFinding {
 /** Where a piece of a code study belongs: how it is built, what its people meet, or how it was made. */
 export type StudyArea = 'tech' | 'product' | 'process'
 
-/** One system, content set or practice a code study found, as facts with where each was seen. */
+/**
+ * One system, content set or practice a code study found: for the user, its group and what it does in a plain line;
+ * for the builder, the kinds of logic it uses with where each is (it opens the code there), and only what the code at
+ * those places does not make plain.
+ */
 export interface StudySystem {
   /** A short slug (rng, saves), the id links use. */
   id: string
+  /** A short plain name (Saves, Dungeon generation). */
   name: string
-  area: StudyArea
-  /** What it does, in a line or two. */
+  /** What it is for in the product, a few plain words shared by systems alike (Runs and saves, Combat, How it was made). */
+  group: string
+  /** What it does, one plain line. */
   does: string
-  /** How it is built. */
-  how: string
-  /** Each fact, seen in the code or guessed from it, with where (code/path:line). */
-  facts: { text: string; sure: 'seen' | 'guessed'; at?: string }[]
+  /** The kinds of logic it uses (seeded random stack, write to a temp file then swap), what each is for, where (path:line in code/). */
+  patterns: StudyPattern[]
+  /** What the code at those places does not make plain (a catch found across files), a line each. */
+  notes: string[]
   /** The systems it uses or shares state with (one not read yet may be named). */
   links: { to: string; how: string }[]
   updatedAt: number
+}
+
+export interface StudyPattern {
+  kind: string
+  for?: string
+  at?: string
 }
 
 /** A question a code study could not settle yet, about some of its systems, and its answer once found. */
