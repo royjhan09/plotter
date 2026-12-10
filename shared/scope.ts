@@ -39,6 +39,9 @@ const TAG_OF: Record<ScopeTag, (s: ScopeFacts) => boolean | undefined> = {
  * Does something for these scope tags fit a project? It fits when it is for no scope in particular, when one of its
  * tags holds, or when an answer one of its tags depends on is not given yet (nothing is ruled out unsaid).
  */
+/** Does one of these tags hold for a project, as said or found (what is offered only to projects that need it)? */
+export const holdsScope = (tags: ScopeTag[], scope: ScopeFacts | undefined): boolean => tags.some((t) => TAG_OF[t](scope ?? {}) === true)
+
 export function fitsScope(tags: ScopeTag[] | undefined, scope: ScopeFacts | undefined): boolean {
   if (!tags?.length) return true
   return tags.some((t) => TAG_OF[t](scope ?? {}) !== false)

@@ -845,6 +845,8 @@ export interface Part {
   test?: string
   /** names of the performance kit's patterns it implements */
   implements?: string[]
+  /** offered to a project only where one of these holds (a payment part: paid), never on a guess */
+  scope?: ScopeTag[]
   /** goes up whenever its files change */
   version: number
   /** Plotter's own (kept up to date from Plotter's code) or harvested from a project */
