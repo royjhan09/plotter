@@ -129,7 +129,8 @@ export function Analysis({ project, onNewChat, onOpenChat, warnings = [], onDism
       {section === 'features' && !silent && (
         <Suspense fallback={<div className="page-loading" />}>{project ? <AppFeatures projectId={project} days={days} /> : <Features days={days} />}</Suspense>
       )}
-      {section === 'costs' && !silent && (
+      {/* the paid services its code calls are known before it records anything */}
+      {section === 'costs' && (
         <Suspense fallback={<div className="page-loading" />}>
           <Costs days={days} project={project} />
         </Suspense>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { costsOf } from './costs'
+import { costsOf, withFound } from './costs'
 import { rollEvents } from './eventSummary'
 
 describe('costs', () => {
@@ -22,5 +22,17 @@ describe('costs', () => {
       { day: '2026-12-09', calls: 1, usd: 0 }
     ])
     expect(s.claude).toEqual({ usd: 42, tokens: 9 })
+  })
+
+  it('lists the paid services found in its code: joined to what was recorded, else with no calls yet', () => {
+    const recorded = { services: [{ id: 'openai', name: 'openai', calls: 3, fails: 0, ms: 900, slowest: 1200, usd: 0 }], perDay: [], claude: { usd: 0, tokens: 0 } }
+    const found = [
+      { id: 'openai', name: 'OpenAI', site: 'https://openai.com/api/pricing', where: ['server/ai.ts'], server: true },
+      { id: 'elevenlabs', name: 'ElevenLabs', site: 'https://elevenlabs.io/pricing', where: ['src/voice.ts'], server: false }
+    ]
+    expect(withFound(recorded, found).services).toEqual([
+      { ...recorded.services[0], where: ['server/ai.ts'], site: 'https://openai.com/api/pricing' },
+      { id: 'elevenlabs', name: 'ElevenLabs', site: 'https://elevenlabs.io/pricing', calls: 0, fails: 0, ms: 0, slowest: 0, usd: 0, where: ['src/voice.ts'] }
+    ])
   })
 })

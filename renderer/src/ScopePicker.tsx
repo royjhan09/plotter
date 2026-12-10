@@ -1,18 +1,18 @@
 import { useState } from 'react'
-import { SCOPE_ASKS, type ProjectScope } from '../../shared/scope'
-
-type Ask = keyof typeof SCOPE_ASKS
+import { answerOf, SCOPE_ASKS, type ProjectScope, type ScopeAsk } from '../../shared/scope'
 
 /**
- * Who a project is for, whether money moves, what it keeps, and what is out of scope: each answer a segmented row,
- * saved as it is picked. An answer the AI filled in from the talk shows Guessed until the user confirms it.
+ * Who a project is for, in the questions apps commonly ask: each a segmented row saved as it is picked, a pick again
+ * clears it (every answer is optional), then what is out of scope as chips.
  */
 export function ScopePicker({ scope, onChange }: { scope: ProjectScope | undefined; onChange: (next: ProjectScope) => void }): React.JSX.Element {
   const s = scope ?? {}
   const [adding, setAdding] = useState('')
-  const value = (k: Ask): string | undefined => (k === 'metered' ? (s.metered === undefined ? undefined : s.metered ? 'yes' : 'no') : s[k])
-  // a pick is the user's own word: the whole scope stops being a guess
-  const pick = (k: Ask, id: string): void => onChange({ ...s, [k]: k === 'metered' ? id === 'yes' : id, guessed: false })
+  const pick = (k: ScopeAsk, id: string): void => {
+    const { [k]: _was, ...rest } = s
+    if (answerOf(s, k) === id) return onChange(rest)
+    onChange({ ...rest, [k]: k === 'signIn' ? id === 'yes' : id })
+  }
   const out = s.out ?? []
   const add = (): void => {
     const line = adding.trim()
@@ -21,15 +21,18 @@ export function ScopePicker({ scope, onChange }: { scope: ProjectScope | undefin
   }
   return (
     <div className="scope-picker">
-      {(Object.keys(SCOPE_ASKS) as Ask[]).map((k) => (
+      {(Object.keys(SCOPE_ASKS) as ScopeAsk[]).map((k) => (
         <div key={k} className="scope-row">
           <span className="scope-label">{SCOPE_ASKS[k].label}</span>
           <div className="segmented" role="radiogroup" aria-label={SCOPE_ASKS[k].label}>
-            {SCOPE_ASKS[k].options.map((o) => (
-              <button key={o.id} role="radio" aria-checked={value(k) === o.id} className={value(k) === o.id ? 'on' : ''} onClick={() => pick(k, o.id)}>
-                {o.label}
-              </button>
-            ))}
+            {SCOPE_ASKS[k].options.map((o) => {
+              const on = answerOf(s, k) === o.id
+              return (
+                <button key={o.id} role="radio" aria-checked={on} className={on ? 'on' : ''} onClick={() => pick(k, o.id)}>
+                  {o.label}
+                </button>
+              )
+            })}
           </div>
         </div>
       ))}

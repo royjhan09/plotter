@@ -341,19 +341,7 @@ export function ProjectPage({
         {shown === 'stack' && (
           <section className="project-section">
             <div className="project-section-head">
-              <h3>
-                Who it’s for
-                {project.scope?.guessed && (
-                  <span className="kind-guessed" title="Filled in from what was said in its chats: pick to set it yourself">
-                    Guessed
-                  </span>
-                )}
-              </h3>
-              {project.scope?.guessed && (
-                <button className="link muted" onClick={() => void api.projects.setScope(project.id, { ...project.scope, guessed: false }).catch(fail)}>
-                  Confirm
-                </button>
-              )}
+              <h3>Who it’s for</h3>
             </div>
             <ScopePicker scope={project.scope} onChange={(next) => void api.projects.setScope(project.id, next).catch(fail)} />
           </section>

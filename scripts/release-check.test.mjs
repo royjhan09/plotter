@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { findKeys, findPaidCalls, runChecks } from './release-check.mjs'
+import { findKeys, findPaidCalls, findServices, runChecks } from './release-check.mjs'
 
 // a key in a known shape, built at run time so this file holds none
 const KEY = ['sk', 'proj', 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4'].join('-')
@@ -28,6 +28,8 @@ describe('what it finds', () => {
     expect(findPaidCalls("fetch('https://api.openai.com/v1/responses')")).toEqual(['api.openai.com'])
     expect(findPaidCalls("import Anthropic from '@anthropic-ai/sdk'")).toEqual(['@anthropic-ai/sdk'])
     expect(findPaidCalls("import { open } from './openai-free'")).toEqual([])
+    expect(findPaidCalls(['from openai import OpenAI', 'import anthropic'].join('\n'))).toEqual(['openai', 'anthropic'])
+    expect(findPaidCalls("import OpenAI from 'openai/index.mjs'")).toEqual(['openai'])
   })
 })
 
@@ -42,6 +44,16 @@ describe('a project', () => {
   it('passes a paid API called only from its server', () => {
     const root = project({ 'server/ai.ts': "fetch('https://api.openai.com/v1/responses')", 'src/app.ts': "fetch('/api/ai')" })
     expect(result(runChecks(root, { only: ['paid-hosts'] }), 'paid-hosts').state).toBe('pass')
+  })
+
+  it('lists every paid service its code calls, in the app or its server, and where', () => {
+    const root = project({ 'server/ai.ts': "import OpenAI from 'openai'", 'src/voice.ts': "fetch('https://api.elevenlabs.io/v1/tts')", 'src/a.test.ts': "import Anthropic from '@anthropic-ai/sdk'" })
+    const r = findServices(root)
+    expect(r.services).toEqual([
+      { id: 'openai', name: 'OpenAI', site: 'https://openai.com/api/pricing', where: ['server/ai.ts'], server: true },
+      { id: 'elevenlabs', name: 'ElevenLabs', site: 'https://elevenlabs.io/pricing', where: ['src/voice.ts'], server: false }
+    ])
+    expect(findServices(root, { since: r.print })).toEqual({ print: r.print, same: true, services: [] })
   })
 
   it('wants a privacy page and terms', () => {

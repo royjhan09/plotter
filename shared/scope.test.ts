@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanScope, fitsScope, scopeLine, scopeSet } from './scope'
+import { cleanScope, fitsScope, oldScope, scopeLine, scopeSet } from './scope'
 
 describe('fitsScope', () => {
   it('keeps what is for no scope in particular, and everything while nothing is said', () => {
@@ -7,35 +7,45 @@ describe('fitsScope', () => {
     expect(fitsScope(['public', 'paid'], undefined)).toBe(true)
   })
 
-  it('rules out what the scope says no to, and keeps it while that answer is not given', () => {
+  it('maps the answers to tags: anything people pay for is paid, not decided rules nothing out', () => {
     expect(fitsScope(['known', 'public'], { who: 'me' })).toBe(false)
     expect(fitsScope(['known', 'public'], { who: 'known' })).toBe(true)
-    expect(fitsScope(['metered'], { who: 'me' })).toBe(true)
-    expect(fitsScope(['metered'], { metered: false })).toBe(false)
-    expect(fitsScope(['paid'], { money: 'free' })).toBe(false)
+    expect(fitsScope(['paid'], { pay: 'free' })).toBe(false)
+    expect(fitsScope(['paid'], { pay: 'subscription' })).toBe(true)
+    expect(fitsScope(['paid'], { pay: 'undecided' })).toBe(true)
+    expect(fitsScope(['business', 'public'], { purpose: 'fun', who: 'me' })).toBe(false)
+    expect(fitsScope(['accounts'], { signIn: false })).toBe(false)
   })
 
-  it('fits when any of its tags holds (a privacy page: accounts, or anyone)', () => {
-    expect(fitsScope(['accounts', 'public'], { who: 'me', data: 'accounts' })).toBe(true)
-    expect(fitsScope(['accounts', 'public'], { who: 'me', data: 'device' })).toBe(false)
+  it('takes metered from what was found in the code, never from an answer', () => {
+    expect(fitsScope(['metered'], { who: 'me' })).toBe(true)
+    expect(fitsScope(['metered'], { who: 'me', metered: false })).toBe(false)
+    expect(fitsScope(['metered'], { who: 'me', metered: true })).toBe(true)
   })
 })
 
 describe('the scope as said', () => {
   it('keeps only known answers and a few short out-of-scope lines', () => {
-    expect(cleanScope({ who: 'family', money: 'free', out: [' no phone ', 'no phone', ''] })).toEqual({ money: 'free', out: ['no phone'] })
-    expect(cleanScope({ guessed: true })).toBeNull()
+    expect(cleanScope({ who: 'family', pay: 'free', out: [' no phone ', 'no phone', ''] })).toEqual({ pay: 'free', out: ['no phone'] })
+    expect(cleanScope({ out: [] })).toBeNull()
   })
 
-  it('is set only when every answer is given and not a guess', () => {
-    const all = { who: 'me', money: 'free', metered: false, data: 'none' } as const
-    expect(scopeSet(all)).toBe(true)
-    expect(scopeSet({ ...all, guessed: true })).toBe(false)
+  it('converts a scope saved before these questions', () => {
+    const old = { who: 'me', money: 'they-pay', metered: true, data: 'accounts', guessed: true }
+    expect(oldScope(old)).toBe(true)
+    expect(cleanScope(old)).toEqual({ who: 'me', pay: 'undecided', signIn: true })
+    expect(cleanScope({ money: 'free', data: 'device' })).toEqual({ pay: 'free', signIn: false })
+    expect(oldScope({ who: 'me', pay: 'free' })).toBe(false)
+  })
+
+  it('is set once who uses it and how people pay are given', () => {
+    expect(scopeSet({ who: 'me', pay: 'free' })).toBe(true)
     expect(scopeSet({ who: 'me' })).toBe(false)
   })
 
-  it('reads as one line for the model, with its platforms and what is not said yet', () => {
-    expect(scopeLine({ who: 'known', money: 'free', out: ['a phone version'] }, ['desktop', 'app'])).toBe('Scope: people I know · desktop · free · out of scope: a phone version (not said yet: metered, data)')
+  it('reads as one line for the model, with its platforms', () => {
+    expect(scopeLine({ purpose: 'business', who: 'public', pay: 'subscription', signIn: true, out: ['a phone version'] }, ['desktop', 'app'])).toBe('Scope: business · anyone · desktop · subscription · people sign in · out of scope: a phone version')
+    expect(scopeLine({ who: 'known', pay: 'undecided' })).toBe('Scope: friends & family · how people pay not decided')
     expect(scopeLine(undefined)).toBe('')
   })
 })

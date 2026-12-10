@@ -7,6 +7,7 @@
 // Run: npm run release-check                  (report; exits with 1 when something fails)
 //      npm run release-check -- --json        (results as JSON, for Plotter)
 //      --only secrets,paid-hosts              (some of them)   --since <print>   (nothing read again when unchanged)
+//      npm run release-check -- --services    (every paid service its code calls, app or server, and where)
 // Where to look comes from package.json "checks": ships (folders that reach users: sources and build output),
 // server (folders that run only on a server you run) and release (the checks a plain run makes: all by default; an app
 // for yourself leaves out privacy). A part of the starters as it is.
@@ -20,9 +21,25 @@ export const CHECKS = ['secrets', 'paid-hosts', 'privacy', 'audit']
 
 /** Keys in a known shape: OpenAI and Anthropic, Stripe, GitHub, Slack, AWS, Google, GitLab, Hugging Face. */
 const KEY = /(?<![\w-])(sk-(?:proj-|ant-)?[A-Za-z0-9_-]{24,}|[sr]k_(?:live|test)_[A-Za-z0-9]{16,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_\w{40,}|xox[abposr]-[A-Za-z0-9-]{16,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{20,}|hf_[A-Za-z0-9]{30,})(?![\w-])/g
-/** Paid APIs whose key must stay on a server, and the packages that call them. */
-const PAID_HOSTS = ['api.openai.com', 'api.anthropic.com', 'generativelanguage.googleapis.com', 'api.elevenlabs.io', 'api.pixellab.ai', 'api.meshy.ai', 'api.replicate.com', 'api.stability.ai', 'api.mistral.ai', 'api.groq.com', 'openrouter.ai/api', 'api.deepseek.com', 'api.together.xyz']
-const PAID_PACKAGES = ['openai', '@anthropic-ai/sdk', '@google/generative-ai', '@google/genai', 'elevenlabs', 'replicate', 'groq-sdk', '@mistralai/mistralai']
+/**
+ * Paid APIs (each use costs whoever's key it is), found by their address, their JavaScript package or their Python
+ * module; site: where the service shows its prices (no price is kept here).
+ */
+export const SERVICES = [
+  { id: 'openai', name: 'OpenAI', site: 'https://openai.com/api/pricing', hosts: ['api.openai.com'], packages: ['openai'], py: ['openai'] },
+  { id: 'anthropic', name: 'Anthropic', site: 'https://www.anthropic.com/pricing', hosts: ['api.anthropic.com'], packages: ['@anthropic-ai/sdk'], py: ['anthropic'] },
+  { id: 'gemini', name: 'Google Gemini', site: 'https://ai.google.dev/pricing', hosts: ['generativelanguage.googleapis.com'], packages: ['@google/generative-ai', '@google/genai'], py: ['google.generativeai', 'google.genai'] },
+  { id: 'elevenlabs', name: 'ElevenLabs', site: 'https://elevenlabs.io/pricing', hosts: ['api.elevenlabs.io'], packages: ['elevenlabs', '@elevenlabs/elevenlabs-js'], py: ['elevenlabs'] },
+  { id: 'pixellab', name: 'PixelLab', site: 'https://www.pixellab.ai', hosts: ['api.pixellab.ai'], packages: [], py: ['pixellab'] },
+  { id: 'meshy', name: 'Meshy', site: 'https://www.meshy.ai/pricing', hosts: ['api.meshy.ai'], packages: [], py: [] },
+  { id: 'replicate', name: 'Replicate', site: 'https://replicate.com/pricing', hosts: ['api.replicate.com'], packages: ['replicate'], py: ['replicate'] },
+  { id: 'stability', name: 'Stability AI', site: 'https://platform.stability.ai/pricing', hosts: ['api.stability.ai'], packages: [], py: ['stability_sdk'] },
+  { id: 'mistral', name: 'Mistral', site: 'https://mistral.ai/pricing', hosts: ['api.mistral.ai'], packages: ['@mistralai/mistralai'], py: ['mistralai'] },
+  { id: 'groq', name: 'Groq', site: 'https://groq.com/pricing', hosts: ['api.groq.com'], packages: ['groq-sdk'], py: ['groq'] },
+  { id: 'openrouter', name: 'OpenRouter', site: 'https://openrouter.ai/models', hosts: ['openrouter.ai/api'], packages: ['@openrouter/sdk'], py: [] },
+  { id: 'deepseek', name: 'DeepSeek', site: 'https://api-docs.deepseek.com/quick_start/pricing', hosts: ['api.deepseek.com'], packages: [], py: [] },
+  { id: 'together', name: 'Together AI', site: 'https://www.together.ai/pricing', hosts: ['api.together.xyz'], packages: ['together-ai'], py: ['together'] }
+]
 const TEXT = /\.(m?[jt]sx?|cjs|json|html?|css|md|mdx|txt|ya?ml|toml|env|ini|cfg|gd|cs|py|go|rs|java|kt|swift|vue|svelte|map)$/i
 const CODE = /\.(m?[jt]sx?|cjs|html?|gd|cs|py|vue|svelte)$/i
 const SKIP = new Set(['node_modules', '.git', '.plotter', '.claude', 'coverage'])
@@ -33,12 +50,17 @@ const NOT_APP = /\.(test|spec)\.|(^|\/)(__fixtures__|fixtures)\/|(^|\/)release-c
 /** The keys in a text, shown cut short so the report never repeats one. */
 export const findKeys = (text) => [...new Set([...text.matchAll(KEY)].map((m) => `${m[1].slice(0, 6)}…`))]
 
-/** The paid APIs a piece of code calls, by their address or their package. */
-export function findPaidCalls(text) {
-  const hosts = PAID_HOSTS.filter((h) => text.includes(h))
-  const pkgs = PAID_PACKAGES.filter((p) => new RegExp(`(from\\s+|require\\(\\s*|import\\(\\s*)['"]${p.replace(/[/@.-]/g, '\\$&')}['"]`).test(text))
-  return [...hosts, ...pkgs]
+const esc = (s) => s.replace(/[/@.-]/g, '\\$&')
+const usesPackage = (text, p) => new RegExp(`(from\\s+|require\\(\\s*|import\\(\\s*)['"]${esc(p)}(/[^'"]*)?['"]`).test(text)
+const usesModule = (text, m) => new RegExp(`^\\s*(import\\s+${esc(m)}\\b|from\\s+${esc(m)}(\\.\\w+)*\\s+import\\b)`, 'm').test(text)
+
+/** The paid APIs a piece of code calls, as what gave each away (its address, package or module), each with its service. */
+function paidIn(text) {
+  return SERVICES.flatMap((s) => [...s.hosts.filter((h) => text.includes(h)), ...s.packages.filter((p) => usesPackage(text, p)), ...s.py.filter((m) => usesModule(text, m))].map((how) => ({ how, id: s.id })))
 }
+
+/** The paid APIs a piece of code calls, by their address, their package or their module. */
+export const findPaidCalls = (text) => paidIn(text).map((x) => x.how)
 
 function walk(dir, root, out) {
   let names
@@ -131,6 +153,25 @@ export function runChecks(root, { cfg = {}, only = CHECKS, since } = {}) {
   return { print, results }
 }
 
+/**
+ * Every paid service the project's code calls, wherever it is (the app or its server): its name, its prices page,
+ * the files it is in, and whether it is called only from the server.
+ */
+export function findServices(root, { cfg = {}, since } = {}) {
+  root = resolve(root)
+  const files = filesOf(root, cfg)
+  const print = printOf(files.tracked, 'services')
+  if (since && since === print) return { print, same: true, services: [] }
+  const where = new Map()
+  for (const f of files.tracked.filter((x) => CODE.test(x.path) && !NOT_APP.test(x.path)))
+    for (const id of new Set(paidIn(read(root, f)).map((x) => x.id))) where.set(id, [...(where.get(id) ?? []), f.path])
+  const services = SERVICES.filter((s) => where.has(s.id)).map((s) => {
+    const paths = where.get(s.id)
+    return { id: s.id, name: s.name, site: s.site, where: paths.slice(0, 20), server: paths.every((p) => inServer(p, cfg)) }
+  })
+  return { print, services }
+}
+
 /** npm audit, counting only what ships (high and critical); unknown without a lock file or the network. */
 function audit(root) {
   if (!existsSync(join(root, 'package-lock.json'))) return { id: 'audit', state: 'unknown', said: 'No package-lock.json to audit' }
@@ -162,6 +203,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     cfg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).checks ?? {}
   } catch {
     /* a project not run by npm: the whole folder ships */
+  }
+  if (process.argv.includes('--services')) {
+    const s = findServices(root, { cfg, since: arg('--since') })
+    console.log(process.argv.includes('--json') ? JSON.stringify(s) : s.services.map((x) => `${x.name}${x.server ? ' (server only)' : ''}: ${x.where.join(', ')}`).join('\n') || 'No paid services in its code')
+    process.exit(0)
   }
   const only = (arg('--only')?.split(',') ?? cfg.release ?? CHECKS).filter((c) => CHECKS.includes(c))
   const r = runChecks(root, { cfg, only, since: arg('--since') })

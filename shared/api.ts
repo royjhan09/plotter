@@ -3006,9 +3006,18 @@ export interface FeaturesSummary {
 }
 /** Analysis › Costs: paid services by name (dollars only where their answer gave them), per day, and Claude Code's API-price estimate. */
 export interface CostsSummary {
-  services: { id: string; name: string; site?: string; calls: number; fails: number; ms: number; slowest: number; usd: number }[]
+  /** where: the files its project's code calls it from (a service found in the code). */
+  services: { id: string; name: string; site?: string; calls: number; fails: number; ms: number; slowest: number; usd: number; where?: string[] }[]
   perDay: { day: string; calls: number; usd: number }[]
   claude: { usd: number; tokens: number }
+}
+/** A paid service a project's code calls, found in its files: where (the files), and whether only its server calls it. */
+export interface FoundService {
+  id: string
+  name: string
+  site: string
+  where: string[]
+  server: boolean
 }
 /** A part of Plotter's data folder by what it is: your work, caches, downloaded tools, sign-ins and site data, the other copy's. */
 export interface DiskGroup {

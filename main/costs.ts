@@ -1,4 +1,4 @@
-import type { CostsSummary } from '../shared/api'
+import type { CostsSummary, FoundService } from '../shared/api'
 import { addDays, type EventDay } from './eventSummary'
 
 /**
@@ -22,4 +22,20 @@ export function costsOf(days: { day: string; r: EventDay }[], range: string[], s
     return { day, calls: paid.reduce((n, [, x]) => n + x.n, 0), usd: paid.reduce((n, [, x]) => n + x.usd, 0) }
   })
   return { services, perDay, claude }
+}
+
+const plain = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]/g, '')
+
+/**
+ * The paid services found in a project's code joined to what its app recorded: a recorded one (named by the app,
+ * matched loosely: openai, OpenAI) gains where it is called; one never recorded yet is listed with no calls.
+ */
+export function withFound(s: CostsSummary, found: FoundService[]): CostsSummary {
+  const same = (x: { id: string; name: string }, f: FoundService): boolean => [x.id, x.name].some((n) => plain(n).includes(f.id) || plain(n).includes(plain(f.name)))
+  const services = s.services.map((x) => {
+    const f = found.find((f) => same(x, f))
+    return f ? { ...x, where: f.where, site: x.site ?? f.site } : x
+  })
+  const unrecorded = found.filter((f) => !s.services.some((x) => same(x, f))).map((f) => ({ id: f.id, name: f.name, site: f.site, calls: 0, fails: 0, ms: 0, slowest: 0, usd: 0, where: f.where }))
+  return { ...s, services: [...services, ...unrecorded] }
 }

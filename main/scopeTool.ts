@@ -4,39 +4,35 @@ import { getProject, setProjectScope } from './projects'
 import { cleanScope, scopeLine } from '../shared/scope'
 
 /**
- * scope_set: what the user said about who a project is for, whether money moves and what it keeps, recorded from the
- * chat. Kept as guessed until the user confirms it on the project page, unless they stated it plainly; answers not
- * given keep what was there.
+ * scope_set: what the user said about who a project is for (what it is for, who uses it, how people pay, whether
+ * they sign in, what is out), recorded from the chat. Only what they said: answers not given keep what was there.
  */
 export function scopeTool(projectId: string): LocalTool {
   return {
     name: 'scope_set',
-    description:
-      "Record the project's scope, only what the user said. known: family, friends. metered: each use costs the user (an AI or paid API on their key). out: what they ruled out, a few words each. stated: said plainly, not guessed.",
+    description: "Record what the user said about who the project is for; only what they said, never a guess. known: friends, family. out: what they ruled out, a few words each.",
     parameters: {
       type: 'object',
       properties: {
+        purpose: { type: 'string', enum: ['fun', 'personal', 'business'] },
         who: { type: 'string', enum: ['me', 'known', 'public'] },
-        money: { type: 'string', enum: ['free', 'they-pay'] },
-        metered: { type: 'boolean' },
-        data: { type: 'string', enum: ['none', 'device', 'accounts'] },
-        out: { type: 'array', items: { type: 'string' } },
-        stated: { type: 'boolean' }
+        pay: { type: 'string', enum: ['free', 'once', 'subscription', 'in-app', 'undecided'] },
+        signIn: { type: 'boolean' },
+        out: { type: 'array', items: { type: 'string' } }
       }
     },
     final: true,
-    label: () => 'Noting the scope…',
+    label: () => 'Noting who it’s for…',
     run: async (args) => {
       const p = getProject(projectId)
       if (!p) return { output: 'The project is gone.' }
       const had = p.scope ?? {}
       const given = cleanScope(args) ?? {}
       const out = [...new Set([...(had.out ?? []), ...(given.out ?? [])])]
-      const next = cleanScope({ ...had, ...given, ...(out.length ? { out } : {}), guessed: args['stated'] !== true })
-      const saved = setProjectScope(projectId, next)
+      const saved = setProjectScope(projectId, { ...had, ...given, ...(out.length ? { out } : {}) })
       projectsChanged()
       const line = scopeLine(saved.scope, saved.kinds)
-      return { output: line || 'Nothing to record.', run: { kind: 'todo', title: 'Noted the scope', output: line } }
+      return { output: line || 'Nothing to record.', run: { kind: 'todo', title: 'Noted who it’s for', output: line } }
     }
   }
 }

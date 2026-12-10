@@ -8,7 +8,8 @@ const api = window.plotter
 /**
  * Analysis › Costs: what the paid services were called for over the range (calls, failures, their time, and dollars
  * only where the service's answer gave them, so no price list is kept in the app), each with its own page for the
- * bill, the calls per day, and Claude Code's estimate at API prices beside them (on a plan it is not billed).
+ * bill, the calls per day, and Claude Code's estimate at API prices beside them (on a plan it is not billed). A
+ * project's also lists the paid services its code calls that recorded nothing yet, so a cost is seen before it runs.
  */
 export function AnalysisCosts({ days, project }: { days: number; project?: string }): React.JSX.Element {
   const [s, setS] = useState<CostsSummary | null>(null)
@@ -25,7 +26,8 @@ export function AnalysisCosts({ days, project }: { days: number; project?: strin
   const fails = s.services.reduce((n, x) => n + x.fails, 0)
   const usd = s.services.reduce((n, x) => n + x.usd, 0)
   const priced = s.services.filter((x) => x.usd > 0)
-  const unpriced = s.services.filter((x) => x.usd === 0)
+  // a service found in its code but never called yet gave no price to miss
+  const unpriced = s.services.filter((x) => x.calls > 0 && x.usd === 0)
 
   return (
     <>
@@ -67,12 +69,20 @@ export function AnalysisCosts({ days, project }: { days: number; project?: strin
             <tbody>
               {s.services.map((x) => (
                 <tr key={x.id}>
-                  <td>{x.name}</td>
-                  <td className="n">{x.calls}</td>
-                  <td className="n">{x.fails || '—'}</td>
-                  <td className="n">{x.ms ? dur(x.ms) : '—'}</td>
-                  <td className="n">{x.slowest ? dur(x.slowest) : '—'}</td>
-                  <td className="n">{x.usd ? money(x.usd) : <span className="an-muted" title="Its answers give no price">Not reported</span>}</td>
+                  <td title={x.where ? `In its code: ${x.where.join(', ')}` : undefined}>{x.name}</td>
+                  {x.calls ? (
+                    <>
+                      <td className="n">{x.calls}</td>
+                      <td className="n">{x.fails || '—'}</td>
+                      <td className="n">{x.ms ? dur(x.ms) : '—'}</td>
+                      <td className="n">{x.slowest ? dur(x.slowest) : '—'}</td>
+                      <td className="n">{x.usd ? money(x.usd) : <span className="an-muted" title="Its answers give no price">Not reported</span>}</td>
+                    </>
+                  ) : (
+                    <td colSpan={5} className="n an-muted">
+                      In its code, no calls recorded yet
+                    </td>
+                  )}
                   <td className="n">
                     {x.site && (
                       <button className="link" onClick={() => void api.analysis.openSite(x.site!)}>

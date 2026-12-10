@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { Chat, Project, RoleDeployment, ToolChanges, WayMark } from '../shared/api'
 import { applyDecided, nextDecisionId, type Decision } from '../shared/decisions'
 import { isProjectKind, type ProjectKind } from '../shared/api'
-import { cleanScope, scopeLine, type ProjectScope } from '../shared/scope'
+import { cleanScope, oldScope, scopeLine, type ProjectScope } from '../shared/scope'
 import { getChat, listChats } from './store'
 import { writeAtomic } from './files'
 
@@ -22,9 +22,18 @@ export function listProjects(): Project[] {
   } catch {
     return []
   }
-  // projects once kept a shared memory of notes: they become the project's decisions under Notes, once
-  if (!list.some((p) => p.notes?.length)) return list
-  return write(list.map(notesToDecisions))
+  // projects once kept a shared memory of notes: they become the project's decisions under Notes, once; and a scope
+  // saved before its questions were the common ones is converted, once
+  if (!list.some((p) => p.notes?.length || oldScope(p.scope))) return list
+  return write(list.map(notesToDecisions).map(scopeNow))
+}
+
+/** A project's scope as its questions are now (see cleanScope). */
+function scopeNow<P extends Project>(p: P): P {
+  if (!oldScope(p.scope)) return p
+  const { scope, ...rest } = p
+  const now = cleanScope(scope)
+  return (now ? { ...rest, scope: now } : rest) as P
 }
 
 interface OldNote {
@@ -152,7 +161,7 @@ export function setProjectScope(id: string, scope: ProjectScope | null, confirmK
   return update(id, (p) => {
     const { scope: _old, ...rest } = p
     const clean = cleanScope(scope)
-    const kinds = !p.kinds?.length && confirmKinds?.length && clean && !clean.guessed ? { kinds: [...new Set(confirmKinds.filter(isProjectKind))] } : {}
+    const kinds = !p.kinds?.length && confirmKinds?.length && clean ? { kinds: [...new Set(confirmKinds.filter(isProjectKind))] } : {}
     return clean ? { ...rest, ...kinds, scope: clean } : { ...rest, ...kinds }
   })
 }

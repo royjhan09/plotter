@@ -41,7 +41,8 @@ import { windowEvent } from './appRecord'
 import { appFeaturesOf, budgetState, checkBudget, dataPerDay, folderParts, recordsOf } from './projectAnalysis'
 import { addDays, type EventDay } from './eventSummary'
 import { featureUse } from './featureUse'
-import { costsOf } from './costs'
+import { costsOf, withFound } from './costs'
+import { forgetPaidFound, paidFound } from './paidFound'
 import { speedOf } from './speed'
 import { diskPerDay, measureDisk, snapshotOf, type DiskPlaces } from './disk'
 import { budgetMs, measureOver, rangeDaysOf, warningsOf, wholeDaysSince } from './analysisWatch'
@@ -344,6 +345,8 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'todos:save': (t: Partial<Todo> & { title?: string }) => saveTodo(t ?? {}),
   'todos:remove': (id: string) => removeTodo(String(id)),
   'projects:remove': (id: string) => {
+    const folder = projectFolder(String(id))
+    if (folder) forgetPaidFound(folder)
     // its chats stay, outside any project
     for (const c of listChats()) if (c.projectId === id) updateChatMeta(c.id, { projectId: null })
     const list = removeProject(String(id))
@@ -1042,10 +1045,12 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     return { ...summarize(p.days, d, now, pick), ...(p.countedFrom ? { countedFrom: p.countedFrom } : {}) }
   },
   'analysis:projectFeatures': (id: string, days: number) => appFeaturesOf(appDays(String(id), rangeDays(days)).days),
-  'analysis:projectCosts': (id: string, days: number) => {
+  'analysis:projectCosts': async (id: string, days: number) => {
     const a = appDays(String(id), rangeDays(days))
     const claude = projectPlans(String(id), rangeDays(days)).find((p) => p.who === 'claude')
-    return costsOf(a.days, a.range, paidService, { usd: claude?.costUsd ?? 0, tokens: claude?.tokens ?? 0 })
+    const s = costsOf(a.days, a.range, paidService, { usd: claude?.costUsd ?? 0, tokens: claude?.tokens ?? 0 })
+    const folder = projectFolder(String(id))
+    return folder ? withFound(s, await paidFound(folder)) : s
   },
   'analysis:projectSpeed': (id: string, days: number) => {
     const a = appDays(String(id), rangeDays(days))
