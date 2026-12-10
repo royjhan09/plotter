@@ -177,6 +177,19 @@ export function createWorkflow(input: { chatId?: string; projectId?: string; tit
   return wf
 }
 
+/** Sets what made a workflow and its type of work, outside its log (no step changes). */
+function markWorkflow(wf: Workflow, mark: Pick<Workflow, 'kind' | 'area'>): Workflow {
+  const next = { ...wf, ...mark }
+  write(next)
+  return next
+}
+
+/** Whether a workflow is a coding AI's build plan (those made before plans were marked are known by their title). */
+export const isBuildPlan = (wf: Pick<Workflow, 'kind' | 'title'>): boolean => wf.kind === 'build' || (!wf.kind && wf.title.startsWith('Build: '))
+
+/** Every workflow, newest first (for what reads across them, such as where a project stands on its way). */
+export const allWorkflows = (): Workflow[] => all()
+
 export function removeWorkflow(id: string): void {
   rmSync(fileOf(id), { force: true })
   rmSync(undoFile(id), { force: true })
@@ -290,7 +303,7 @@ const clipStep = (t: string): string => (t.length <= 80 ? t : `${t.slice(0, 79).
  * steps): a start, each step (its whole text and why in its note when the name is cut), and the end.
  */
 /** One step of a straight-line workflow: what it is, and (a build plan's) what done looks like, its proof and who works it. */
-export type LineStep = { step: string; why?: string; doneWhen?: string; proof?: ProofKind; roles?: string[]; rule?: Partial<ProofRule> }
+export type LineStep = { step: string; why?: string; doneWhen?: string; proof?: ProofKind; roles?: string[]; rule?: Partial<ProofRule> } & Partial<Pick<WorkflowNode, 'piece' | 'ask' | 'tool' | 'tips'>>
 
 const lineNode = (id: string, b: LineStep): WorkflowNode => ({
   id,
@@ -300,11 +313,16 @@ const lineNode = (id: string, b: LineStep): WorkflowNode => ({
   ...(b.doneWhen ? { doneWhen: b.doneWhen } : {}),
   ...(b.proof ? { proof: b.proof } : {}),
   ...(b.roles?.length ? { roles: b.roles } : {}),
-  ...(b.rule ? { rule: b.rule } : {})
+  ...(b.rule ? { rule: b.rule } : {}),
+  ...(b.piece ? { piece: b.piece } : {}),
+  ...(b.ask ? { ask: b.ask } : {}),
+  ...(b.tool ? { tool: b.tool } : {}),
+  ...(b.tips?.length ? { tips: b.tips } : {})
 })
 
-export function createLineWorkflow(input: { projectId?: string; chatId?: string; title: string; goal: string; start: string; end: string; steps: LineStep[] }): Workflow {
-  const wf = createWorkflow({ ...(input.projectId ? { projectId: input.projectId } : {}), ...(input.chatId ? { chatId: input.chatId } : {}), title: input.title, goal: input.goal })
+export function createLineWorkflow(input: { projectId?: string; chatId?: string; title: string; goal: string; start: string; end: string; steps: LineStep[]; kind?: Workflow['kind']; area?: string }): Workflow {
+  const made = createWorkflow({ ...(input.projectId ? { projectId: input.projectId } : {}), ...(input.chatId ? { chatId: input.chatId } : {}), title: input.title, goal: input.goal })
+  const wf = input.kind || input.area ? markWorkflow(made, { ...(input.kind ? { kind: input.kind } : {}), ...(input.area ? { area: input.area } : {}) }) : made
   const ids = ['s1', ...input.steps.map((_, i) => `s${i + 2}`), `s${input.steps.length + 2}`]
   const nodes: WorkflowEdit[] = [
     { op: 'add', copyId: 'c1', node: { id: ids[0]!, label: clipStep(input.start), kind: 'start' } },

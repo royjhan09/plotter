@@ -114,6 +114,13 @@ export const VISIBILITY: VisibilityGroup[] = [
         tradeoff: `${MOVED} The public stand-in has no pixel editor, and Claude Code chats get no pixel tools.`
       },
       {
+        name: 'Plotter’s way',
+        now: 'private',
+        advice: 'keep-private',
+        why: 'How a project gets made with Plotter, as two workflows of yours (a game’s, an app’s), where a project stands on it read from what it holds, the row over its chat and page, and what its chats are told and suggested from it.',
+        tradeoff: `${MOVED} The public stand-in has no way: no row, nothing sent with a chat, and the usual guess at the next message.`
+      },
+      {
         name: 'Game stacks',
         now: 'private',
         advice: 'keep-private',

@@ -10,6 +10,13 @@ export { YOU, CODER, PROOF_DEFAULTS, proofKindOf, ruleFor, placeChecked, waysOut
 
 export type WorkflowNodeKind = 'start' | 'step' | 'decision' | 'manual' | 'wait' | 'end'
 
+/**
+ * Plotter's way (how a project gets made with Plotter): the made thing that shows a step was done, read from what the
+ * project holds with no model call (a study kept with it, research in its chats, a flow, screens, a look picked, a
+ * build plan, its run finished, the Finish list clear, records from its app).
+ */
+export type WayPiece = 'study' | 'research' | 'flow' | 'screens' | 'look' | 'buildPlan' | 'build' | 'finish' | 'records'
+
 export const NODE_KINDS: { kind: WorkflowNodeKind; label: string }[] = [
   { kind: 'start', label: 'Start' },
   { kind: 'step', label: 'Step' },
@@ -121,6 +128,10 @@ export interface WorkflowNode {
   rule?: Partial<ProofRule>
   tool?: string
   note?: string
+  /** Plotter's way: what made thing shows it done (unset: only the user's mark does). */
+  piece?: WayPiece
+  /** Plotter's way: what pressing the step sends, as the user's message. */
+  ask?: string
   measures?: WorkflowMeasures
   ideas?: WorkflowIdea[]
   /** Set only when you dragged it: then it stays where you put it. */
@@ -188,6 +199,8 @@ export interface Workflow {
   goal: string
   /** The type of work it is a tree for ("Mobile game"): the Market groups by it, and the mapper reuses one in use. */
   area?: string
+  /** What made it, when not drawn by hand or by the mapper: a coding AI's build plan, or one of Plotter's ways. */
+  kind?: 'build' | 'way'
   chatId?: string
   projectId?: string
   companyId?: string

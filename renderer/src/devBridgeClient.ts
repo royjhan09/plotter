@@ -168,6 +168,9 @@ export function installDevBridge(): void {
       setKinds: (id, kinds) => call('projects:setKinds', id, kinds),
       pickRule: (id, topic, ruleId) => call('projects:pickRule', id, topic, ruleId),
       kinds: (id) => call('projects:kinds', id),
+      way: (id) => call('projects:way', id),
+      markWay: (id, stepId, mark) => call('projects:markWay', id, stepId, mark),
+      setWay: (id, workflowId) => call('projects:setWay', id, workflowId),
       setRole: (id, deployment) => call('projects:setRole', id, deployment),
       recruit: (id) => call('projects:recruit', id),
       hire: (id, pick) => call('projects:hire', id, pick),
@@ -491,7 +494,7 @@ export function installDevBridge(): void {
       update: (id, patch) => call('chats:update', id, patch),
       onNeedsYou: (l) => (listeners.needsYou.add(l), () => void listeners.needsYou.delete(l)),
       title: (userText, replyText) => call('chats:title', userText, replyText),
-      suggest: (kind, userText, replyText) => call('chats:suggest', kind, userText, replyText),
+      suggest: (kind, userText, replyText, chatId) => call('chats:suggest', kind, userText, replyText, chatId),
     },
     workflow: {
       list: (filter) => call('workflow:list', filter),

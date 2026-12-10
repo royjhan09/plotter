@@ -1166,7 +1166,7 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
       <ApprovalPrompt />
       {kitsOpen && !settingsOpen && !marketOpen && (
         <Suspense fallback={<div className="page-loading" />}>
-          <Kits key={JSON.stringify(kitsStart ?? {})} {...(kitsStart ? { start: kitsStart } : {})} onClose={() => (setKitsOpen(false), setKitsStart(null))} onLibrary={openLibrary} onBuild={buildIdea} onSkill={(skill) => (closePages(), setMarketStart({ page: 'skills', skill }), setMarketOpen(true))} onChat={(go) => ('chatId' in go ? openChat(go.chatId) : (setKitsOpen(false), setSideNew(side, 'chatgpt', go.text, undefined, undefined, undefined, { send: !go.draft }), setSideId(side, null)))} />
+          <Kits key={JSON.stringify(kitsStart ?? {})} {...(kitsStart ? { start: kitsStart } : {})} onClose={() => (setKitsOpen(false), setKitsStart(null))} onLibrary={openLibrary} onBuild={buildIdea} onSkill={(skill) => (closePages(), setMarketStart({ page: 'skills', skill }), setMarketOpen(true))} onChat={(go) => ('chatId' in go ? openChat(go.chatId) : (setKitsOpen(false), setSideNew(side, 'chatgpt', go.text, go.projectId, undefined, undefined, { send: !go.draft }), setSideId(side, null)))} />
         </Suspense>
       )}
       {companyOpen && !settingsOpen && !marketOpen && !kitsOpen && !openProject && (

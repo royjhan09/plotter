@@ -48,6 +48,7 @@ const FollowOffers = lazy(() => import('./Follow').then((m) => ({ default: m.Fol
 const BoardPanel = lazy(() => import('./Board').then((m) => ({ default: m.BoardPanel })))
 const ResearchPanel = lazy(() => import('./Research').then((m) => ({ default: m.ResearchPanel })))
 const AskedTools = lazy(() => import('@private/renderer/GameTools').then((m) => ({ default: m.AskedTools })))
+const WayRow = lazy(() => import('@private/renderer/WayRow').then((m) => ({ default: m.WayRow })))
 
 const api = window.plotter
 const newId = (): string => crypto.randomUUID().replace(/-/g, '')
@@ -313,7 +314,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     if (last.role !== 'assistant' || !last.text || last.error || chat.cc?.study) return
     const user = [...msgs].reverse().find((m) => m.role === 'user')
     void api.chats
-      .suggest(isClaude ? 'claude' : 'chatgpt', user?.text ?? '', last.text)
+      .suggest(isClaude ? 'claude' : 'chatgpt', user?.text ?? '', last.text, chat.id)
       .then((t) => {
         const now = chatRef.current?.messages
         if (t && now?.[now.length - 1]?.id === last.id) setSuggestion(t)
@@ -2272,6 +2273,17 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       </header>
       )}
 
+      {/* Plotter's way: where the project stands and what helps next, a guide the user steers */}
+      {!p.bubble && !isClaude && !team && feats.way && chat?.projectId && !chat.parentId && (
+        <Suspense fallback={<div className="way-row" />}>
+          <WayRow
+            projectId={chat.projectId}
+            busy={!!pending}
+            onAsk={(s) => (s.who === 'coder' && CLAUDE_CODE ? void callCoder(s.ask) : s.ask && askBuild(s.ask))}
+            onOpenMap={(id) => workflow.open(id)}
+          />
+        </Suspense>
+      )}
       {/* what was decided: a strip pinned over the messages, unfolding over them */}
       {!p.bubble && !isClaude && (
         <DecidedStrip

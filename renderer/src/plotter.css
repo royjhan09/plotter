@@ -15746,6 +15746,195 @@ button.todos-group-head {
   min-height: 0;
 }
 /* ---------------------------------------------------------------- Decided: a strip pinned over the chat's messages */
+/* Plotter's way over a project's chat: a dot per step, the one now ringed and named, each opening a small menu */
+.way-row {
+  position: relative;
+  z-index: 6;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 30px;
+  padding: 2px 16px 0;
+  min-width: 0;
+}
+/* on a project's page: under its title, lined up with its tile */
+.project-page .way-row {
+  margin-top: 6px;
+  padding-left: 0;
+}
+.way-steps {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  flex: none;
+}
+.way-step {
+  display: flex;
+  align-items: center;
+}
+.way-step + .way-step::before {
+  content: '';
+  width: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--sand);
+}
+.way-step.done::before,
+.way-step.marked::before,
+.way-step.now::before {
+  background: var(--leaf);
+}
+.way-dot {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  box-sizing: border-box;
+  border: 2px solid var(--sand-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.15s;
+}
+.way-dot:hover,
+.way-step.open .way-dot {
+  border-color: var(--leaf);
+  transform: scale(1.15);
+}
+.way-step.done .way-dot,
+.way-step.byHand .way-dot,
+.way-step.other .way-dot {
+  border-color: var(--leaf);
+  background: var(--leaf);
+}
+/* passed by the user's word without its made thing: a hollow tick (by hand, another way) or a struck dot (skipped) */
+.way-step.byHand .way-dot,
+.way-step.other .way-dot {
+  background: var(--surface);
+  color: var(--leaf);
+}
+.way-step.skipped .way-dot {
+  border-style: dashed;
+  background: linear-gradient(var(--sand-strong), var(--sand-strong)) center / 8px 2px no-repeat var(--surface);
+}
+/* the step now: a still ring (nothing loops at rest) */
+.way-step.now .way-dot {
+  border-color: var(--leaf);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--leaf) 22%, transparent);
+}
+.way-now {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--leaf-text);
+  font: inherit;
+  font-size: var(--role-label);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.way-now:hover {
+  background: color-mix(in srgb, var(--leaf) 10%, transparent);
+}
+.way-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 12px;
+  display: flex;
+  flex-direction: column;
+  width: 240px;
+  padding: 6px;
+  border: 1px solid var(--sand);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
+}
+.way-menu-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px 8px;
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+  color: var(--ink);
+}
+.way-menu-head small {
+  font-size: var(--role-label);
+  font-weight: 400;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.way-item {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--role-body);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.way-item:hover:not(:disabled) {
+  background: var(--cream);
+}
+.way-item.go {
+  color: var(--orange);
+  font-weight: 600;
+}
+.way-item.quiet {
+  color: var(--muted);
+}
+.way-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.way-note {
+  display: flex;
+  gap: 6px;
+  padding: 2px 2px 4px;
+}
+.way-note input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--sand-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--role-body);
+}
+.way-note input:focus {
+  outline: none;
+  border-color: var(--orange);
+}
+.way-note-ok {
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--orange);
+  color: #fff;
+  font: inherit;
+  font-size: var(--role-label);
+  font-weight: 600;
+  cursor: pointer;
+}
 .decided-strip {
   position: relative;
   z-index: 5;
@@ -22550,7 +22739,7 @@ input.proto-insp-label::placeholder {
 .an-fix.checking .an-fix-mark {
   background: none;
   border: 2px solid var(--line);
-  border-top-color: var(--accent);
+  border-top-color: var(--orange);
   animation: an-fix-spin 0.9s linear infinite;
 }
 .an-fix.done .an-fix-mark {

@@ -17,6 +17,9 @@ import type { AnalysisWarning, BuildItem } from '../../shared/api'
 import { FlowIcon, PrototypeIcon } from './Build'
 import { ResearchIcon } from './boardIcons'
 import { HueTab, LOOK, Tile, type Look } from './hue'
+import { useFeatures } from './features'
+
+const WayRow = lazy(() => import('@private/renderer/WayRow').then((m) => ({ default: m.WayRow })))
 
 // the Analysis tab loads the first time it is opened
 const Analysis = lazy(() => import('./Analysis').then((m) => ({ default: m.Analysis })))
@@ -71,6 +74,7 @@ export function ProjectPage({
   toast: (m: string) => void
 }): React.JSX.Element {
   const [name, setName] = useState(project.name)
+  const feats = useFeatures()
   const [confirmDelete, setConfirmDelete] = useState(false)
   // the project's own actions (delete) sit in a menu by its name, not on every tab
   const [menuOpen, setMenuOpen] = useState(false)
@@ -177,6 +181,12 @@ export function ProjectPage({
             )}
           </span>
         </div>
+        {/* Plotter's way: where the project stands; a step's Do it opens a chat here with its ask waiting */}
+        {feats.way && (
+          <Suspense fallback={<div className="way-row" />}>
+            <WayRow projectId={project.id} busy={false} onAsk={(s) => s.ask && onNewChat('chatgpt', s.ask)} />
+          </Suspense>
+        )}
       </header>
 
       <nav className="kit-tabs co-tabs project-tabs hue-tabs" role="tablist" aria-label="This project">

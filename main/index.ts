@@ -8,7 +8,8 @@ import { authState, cancelSignIn, loadSession, onAuthChange, signIn, signOut } f
 import { projectsChanged, setAppEmitter } from './appEvents'
 import { getLibraryItem, listLibrary } from '@private/main/library'
 import { addCustomImageProvider, clearImageKey, imageKeyStatus, imageProviderIcons, refreshImageModels, removeCustomImageProvider, setImageKey, setImageOn, setImageOptions } from '@private/main/images'
-import { createProject, listProjects, removeProject, setProjectDecisions, removeProjectRole, renameProject, setProjectBrand, setProjectKinds, setRulePick, setProjectKit, setProjectRole } from './projects'
+import { createProject, listProjects, removeProject, setProjectDecisions, removeProjectRole, renameProject, setProjectBrand, setProjectKinds, setProjectWay, setRulePick, setProjectKit, setProjectRole, setWayMark } from './projects'
+import { projectWay, waySuggestion } from '@private/main/projectWay'
 import { kindsOf, projectFolder } from './projectKinds'
 import { addWishes, cleanDraft, getRole, grantWish, listRoles, removeRole, saveCombined, saveRole, setRetired } from '@private/main/roles'
 import { addIdeas, adoptIdeas, dismissIdea, linkRole, roleKit } from '@private/main/roleKit'
@@ -84,7 +85,7 @@ import { answerApproval, builtinApprovals, setBuiltinApproval } from '@private/m
 import { ccSetupSizes, claudeCodeAvailable, liveReply, makeProjectFolder, recentFolders, suggestProjectFolder, sendMember, sendShared, sendToClaude, forgetGroup, settleStale, stopAllClaude, stopClaude } from '@private/main/claudeCode'
 import { keepRepoRules } from '@private/main/kitRules'
 import { planForecast, planUsage, setPlanEmitter } from './planUsage'
-import { isIdeaBecomes, USAGE_URL, CLAUDE_USAGE_URL, type PlanWho, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type RulePatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool, type MirrorInput, type DiskSummary, type AnalysisMetric, type AnalysisWarning, type FeaturesSummary, type LabMeasured, type LabPrediction, type AppEvent, type AppDisk, type BudgetCheck, type ProjectAnalysisState, type ProjectFix, type UsagePlan } from '../shared/api'
+import { isIdeaBecomes, USAGE_URL, CLAUDE_USAGE_URL, type PlanWho, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type RulePatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type WayMark, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool, type MirrorInput, type DiskSummary, type AnalysisMetric, type AnalysisWarning, type FeaturesSummary, type LabMeasured, type LabPrediction, type AppEvent, type AppDisk, type BudgetCheck, type ProjectAnalysisState, type ProjectFix, type UsagePlan } from '../shared/api'
 import type { ItemSourceBy, KeepKind } from '../shared/kinds'
 
 app.setName('Plotter')
@@ -687,6 +688,18 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     return p
   },
   'projects:kinds': (id: string) => kindsOf(String(id)),
+  'projects:way': (id: string) => projectWay(String(id)),
+  'projects:markWay': (id: string, stepId: string, mark: Omit<WayMark, 'at'> | null) => {
+    const as = mark?.as
+    setWayMark(String(id), String(stepId), as === 'skipped' || as === 'byHand' || as === 'other' ? { as, ...(mark?.note ? { note: String(mark.note) } : {}), at: Date.now() } : null)
+    projectsChanged()
+    return projectWay(String(id))
+  },
+  'projects:setWay': (id: string, workflowId: string | null) => {
+    setProjectWay(String(id), workflowId ? String(workflowId) : null)
+    projectsChanged()
+    return projectWay(String(id))
+  },
   'projects:pickRule': (id: string, topic: string, ruleId: string | null) => {
     const p = setRulePick(String(id), String(topic ?? ''), ruleId ? String(ruleId) : null)
     projectsChanged()
@@ -815,7 +828,13 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     return listChats()
   },
   'chats:title': (userText: string, replyText: string) => generateTitle(userText, replyText),
-  'chats:suggest': (kind: string, userText: string, replyText: string) => generateSuggestion(kind === 'claude' ? 'claude' : 'chatgpt', String(userText ?? ''), String(replyText ?? '')),
+  'chats:suggest': (kind: string, userText: string, replyText: string, chatId?: string) => {
+    // in a project's Plotter chat: the next step of its way when one just finished, with no model call; else the guess, told the step
+    const chat = kind === 'claude' || !chatId ? null : getChat(String(chatId))
+    const way = chat?.projectId && !chat.parentId ? waySuggestion(chat.projectId) : null
+    if (way?.ask) return way.ask
+    return generateSuggestion(kind === 'claude' ? 'claude' : 'chatgpt', String(userText ?? ''), String(replyText ?? ''), way?.hint)
+  },
   'ui:put': (html: string, dark: boolean, live?: boolean) => putUiFrame(String(html), !!dark, !!live),
 
   'features:get': () => readFeatures(),

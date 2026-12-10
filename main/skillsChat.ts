@@ -5,11 +5,12 @@ import { enabledSkills, getSkill, listSkills, readSkillFile, recordSkillUse } fr
 import { SKILL_PICK, runSkillPick } from '@private/main/skillSave'
 import { IDEA_BUILT, runIdeaBuilt, whatTheUserHas } from '@private/main/ideaTools'
 import { keepSpec, LIBRARY_FIND, runFind, runKeep } from '@private/main/intake'
+import { getChat } from './store'
 import { researchBrief, researchSaveTool } from './research'
 import { listPlugins, savePlugin } from '@private/main/plugins'
 import { listRoles } from '@private/main/roles'
 import { listMarket } from '@private/main/market'
-import { runStudyTool, studyBrief, studyToolSpecs } from '@private/main/studies'
+import { linkStudy, runStudyTool, studyBrief, studyToolSpecs } from '@private/main/studies'
 import { methodTools } from '@private/main/studyMethods'
 import { capabilitySpecs, foundNote, piecesByName, runWorkflowSave, WORKFLOW_SAVE } from '@private/main/capability'
 
@@ -125,8 +126,14 @@ function capabilityTools(chatId: string | undefined): LocalTool[] {
   }))
 }
 
-/** The tools a study method brings: study_scan (a folder's make-up) and study_save (ends the reply with the study kept). */
-function studyTools(): LocalTool[] {
+/** The card a kept study leaves on its reply: after it, the chat is no longer a study (it gets the normal set-up). */
+export const STUDY_KEPT = 'Kept a study in Library › Studies'
+
+/**
+ * The tools a study method brings: study_scan (a folder's make-up) and study_save (ends the reply with the study kept).
+ * A study saved in a project's chat belongs to that project (its way's Study step is then done).
+ */
+function studyTools(chatId?: string): LocalTool[] {
   return studyToolSpecs().map((t) => ({
     name: t.name,
     description: t.description,
@@ -137,9 +144,12 @@ function studyTools(): LocalTool[] {
     run: async (args: Record<string, unknown>) => {
       const output = runStudyTool(t.name, args)
       const saved = t.final && !output.includes('"error"')
+      const projectId = saved && chatId ? getChat(chatId)?.projectId : undefined
+      const id = projectId ? (JSON.parse(output) as { id?: string }).id : undefined
+      if (projectId && id) linkStudy(id, projectId)
       // the save carries the reply and ends it: writing those few lines was a round of its own (about 14k input tokens)
       const say = saved && t.ends ? String(args['reply'] ?? '').slice(0, 1500) : ''
-      return { output, ...(say ? { say } : {}), ...(saved ? { run: { kind: 'skill' as const, title: 'Kept a study in Library › Studies', output: String(args['name'] ?? '') } } : {}) }
+      return { output, ...(say ? { say } : {}), ...(saved ? { run: { kind: 'skill' as const, title: STUDY_KEPT, output: String(args['name'] ?? '') } } : {}) }
     }
   }))
 }
@@ -307,7 +317,7 @@ ${whatTheUserHas()}`
         // a study method: the folder scan, the save that ends the reply, the method's own tools (playing a game through its
         // window) and the parts library for its plan (handed over now)
         if (s.name.startsWith('study-') || s.name === 'decompile-build') {
-          addTools.push(...studyTools(), ...methodTools(s.name))
+          addTools.push(...studyTools(chatId), ...methodTools(s.name))
           extra = studyBrief()
         }
         // modding a game unpacks its build first (the study's unpack tool, without the rest of a study)

@@ -29,6 +29,9 @@ const api: PlotterApi = {
     setKinds: (id, kinds) => ipcRenderer.invoke('projects:setKinds', id, kinds),
     pickRule: (id, topic, ruleId) => ipcRenderer.invoke('projects:pickRule', id, topic, ruleId),
     kinds: (id) => ipcRenderer.invoke('projects:kinds', id),
+    way: (id) => ipcRenderer.invoke('projects:way', id),
+    markWay: (id, stepId, mark) => ipcRenderer.invoke('projects:markWay', id, stepId, mark),
+    setWay: (id, workflowId) => ipcRenderer.invoke('projects:setWay', id, workflowId),
     setRole: (id, deployment) => ipcRenderer.invoke('projects:setRole', id, deployment),
     recruit: (id) => ipcRenderer.invoke('projects:recruit', id),
     hire: (id, pick) => ipcRenderer.invoke('projects:hire', id, pick),
@@ -379,7 +382,7 @@ const api: PlotterApi = {
       ipcRenderer.on('chats:needsYou', handler)
       return () => ipcRenderer.removeListener('chats:needsYou', handler)
     },
-    suggest: (kind, userText, replyText) => ipcRenderer.invoke('chats:suggest', kind, userText, replyText),
+    suggest: (kind, userText, replyText, chatId) => ipcRenderer.invoke('chats:suggest', kind, userText, replyText, chatId),
   },
   workflow: {
     list: (filter) => ipcRenderer.invoke('workflow:list', filter),

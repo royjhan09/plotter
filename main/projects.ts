@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Chat, Project, RoleDeployment, ToolChanges } from '../shared/api'
+import type { Chat, Project, RoleDeployment, ToolChanges, WayMark } from '../shared/api'
 import { applyDecided, nextDecisionId, type Decision } from '../shared/decisions'
 import { isProjectKind, type ProjectKind } from '../shared/api'
 import { getChat, listChats } from './store'
@@ -140,6 +140,25 @@ export function setProjectKinds(id: string, kinds: ProjectKind[] | null): Projec
     const { kinds: _old, ...rest } = p
     const clean = [...new Set((kinds ?? []).filter(isProjectKind))]
     return clean.length ? { ...rest, kinds: clean } : rest
+  })
+}
+
+/** The workflow a project follows as its way (null: the one its kinds pick). */
+export function setProjectWay(id: string, workflowId: string | null): Project {
+  return update(id, (p) => {
+    const { way: _old, ...rest } = p
+    return workflowId ? { ...rest, way: workflowId } : rest
+  })
+}
+
+/** The user's word on a step of a project's way (null: taken back). */
+export function setWayMark(id: string, stepId: string, mark: WayMark | null): Project {
+  return update(id, (p) => {
+    const marks = { ...(p.wayMarks ?? {}) }
+    if (mark) marks[stepId] = { as: mark.as, ...(mark.note?.trim() ? { note: mark.note.trim().slice(0, 300) } : {}), at: mark.at }
+    else delete marks[stepId]
+    const { wayMarks: _old, ...rest } = p
+    return Object.keys(marks).length ? { ...rest, wayMarks: marks } : rest
   })
 }
 

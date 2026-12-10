@@ -14,7 +14,8 @@ const OWN: Record<keyof Features, { parts: string[]; events: string[] }> = {
   mapper: { parts: ['guests', 'workflow', 'workflow-role', 'follow', 'follow-now', 'follow-check'], events: ['use|feature:workflow'] },
   prototypes: { parts: ['flow', 'prototype'], events: ['use|feature:build', 'use|feature:board'] },
   lab: { parts: ['lab'], events: ['open|settings:lab'] },
-  pixel: { parts: ['pixel'], events: ['open|library:sprites'] }
+  pixel: { parts: ['pixel'], events: ['open|library:sprites'] },
+  way: { parts: ['way'], events: ['use|feature:way'] }
 }
 
 export function featureUse(features: Features, parts: UsagePart[], events: EventDay, since?: string): FeaturesSummary {

@@ -17,9 +17,10 @@ import { listParts, partToolSpecs } from '@private/main/parts'
 import { BROWSER_GUIDE, browserToolSpecs, frontTab, paneVideo } from '@private/main/browserControl'
 import { TERMINAL, hasTerminals, readTerminal } from '@private/main/terminal'
 import { approveCall, browserRisk, builtinApprovals } from '@private/main/approvals'
-import { buildTools, findTool, keepTool, KEEPS_SKILLS, skillSetup } from './skillsChat'
+import { buildTools, findTool, keepTool, KEEPS_SKILLS, skillSetup, STUDY_KEPT } from './skillsChat'
 import { pluginPieces } from '@private/main/plugins'
 import { buildBrief } from '@private/main/ideaTools'
+import { projectWayParts } from '@private/main/projectWay'
 import { getSkill } from '@private/main/skills'
 import { addWishes, bumpRole, getRole, listRoles, workflowMapper } from '@private/main/roles'
 import { STACK_GUIDE, stackChatTools, stackNow } from '@private/main/gameStack'
@@ -657,7 +658,8 @@ export async function buildSetup(req: SendRequest, lab?: LabReply): Promise<{ pa
   const building = !lab && chat?.build ? getIdea(chat.build) : undefined
   // a chat the Study box started plays the thing as its people do: with Python it solved a puzzle game's boards in code
   // and entered each answer at once, so the moves where the game answers (a cat landing, a wrong tap) went unwatched
-  const study = (req.history.length ? req.history : (chat?.messages ?? [])).find((h) => h.role === 'user')?.text.startsWith(STUDY_ASK) ?? false
+  // it stays one only until its study is kept: after that it talks about making their own, with the usual set-up
+  const study = ((req.history.length ? req.history : (chat?.messages ?? [])).find((h) => h.role === 'user')?.text.startsWith(STUDY_ASK) ?? false) && !(chat?.messages ?? []).some((m) => m.toolRuns?.some((r) => r.title === STUDY_KEPT))
   // a study reads through the browser its method brings, so it gets no web search; elsewhere it is on from the first
   // round where it is clearly wanted (the Search mode, research, a decide build) or where this chat's searches make
   // keeping it cheaper than opening it again (keepSearching), and otherwise offered as a capability a reply opens
@@ -862,6 +864,12 @@ ${method}` : WORKFLOW_GUIDE)
   // in a project with Claude Code not in the chat yet: the real build is its job, so a "build it" never becomes a
   // whole game written in the reply (one such reply opened every guideline skill and ran to 382k tokens)
   else if (stack.length && !chat?.team && !role) add('build-real', BUILD_REAL_NOTE)
+  // Plotter's way: a fixed guide, and where the project stands (after the conversation), in its own chats only
+  const way = project && f.way && !chat?.team && !role && !study && !checking && !lab && !chat?.parentId ? projectWayParts(project.project.id) : null
+  if (way) {
+    add('way', way.guide)
+    add('way-now', way.now)
+  }
   // the user's libraries (effects, kit pieces, speed patterns, parts, skills, roles, tools…): one constant line until a
   // reply needs what they hold, or has something worth keeping; then one tool finds across them and one keeps in any
   lazy.push({
@@ -1070,7 +1078,7 @@ function treesFor(req: SendRequest, chat: Chat | undefined): string {
  * Set-up parts that change between messages: sent after the history (as a note for this reply), not in the
  * instructions, so the fixed instructions and the history stay one cached prefix. Each is still measured by name.
  */
-const CHANGING_PARTS = new Set(['trees', 'follow-now', 'follow-check', 'skills-open', 'plugins-open', 'project', 'side', 'team', 'build', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page', 'research', 'coder'])
+const CHANGING_PARTS = new Set(['way-now', 'trees', 'follow-now', 'follow-check', 'skills-open', 'plugins-open', 'project', 'side', 'team', 'build', 'decided-now', 'board-now', 'picked', 'canvas-now', 'page', 'research', 'coder'])
 
 /** Set-up notes used by writing a block in the reply rather than calling a tool: the part and its block. */
 const TEXT_USES: [part: string, block: RegExp][] = [

@@ -7,7 +7,7 @@ import type { Flow, FlowVersions } from './flow'
 import type { Asset, AssetDraft, AssetKind, MakeStatus, SoundOn } from './assets'
 /** What the window and the main process say to each other. */
 
-import type { FollowChange, FollowRun, ProofRules, Route, Workflow, WorkflowEdit, WorkflowOp, WorkflowSummary } from './workflow'
+import type { FollowChange, FollowRun, ProofRules, Route, WayPiece, Workflow, WorkflowEdit, WorkflowOp, WorkflowSummary } from './workflow'
 
 export type Role = 'user' | 'assistant'
 
@@ -457,8 +457,44 @@ export interface Project {
   tools?: ToolChanges
   /** Which version of a kit rule it builds with, per topic (topicKey → rule id); a topic with no pick: the builder picks by the case. */
   rulePicks?: Record<string, string>
+  /** The workflow it follows as Plotter's way (unset: the way its kinds pick). */
+  way?: string
+  /** The user's word on steps of its way (by step id): skipped, done by hand, done another way. */
+  wayMarks?: Record<string, WayMark>
   createdAt: number
   updatedAt: number
+}
+
+/** The user's word on a step of a project's way: it is passed without its made thing, and why. */
+export interface WayMark {
+  as: 'skipped' | 'byHand' | 'other'
+  note?: string
+  at: number
+}
+
+/** A step of a project's way as it stands: done (its made thing is there), marked by the user, the one now, or open. */
+export interface WayStep {
+  id: string
+  label: string
+  state: 'done' | 'marked' | 'now' | 'open'
+  mark?: WayMark
+  /** What showed it done, in a few words ("Pocket Catnap flow, 9 screens"). */
+  by?: string
+  ask?: string
+  piece?: WayPiece
+  tool?: string
+  /** Who works it: Claude Code, you, or Plotter. */
+  who?: 'coder' | 'you' | 'plotter'
+}
+
+/** Where a project stands on its way, read from what it holds with no model call. */
+export interface ProjectWay {
+  workflowId: string
+  title: string
+  steps: WayStep[]
+  /** The step now (the first open one after the furthest done or marked), and the one after it. */
+  now?: string
+  next?: string
 }
 
 /** A project's changes to its automatic tool set (tool ids from the Market's making tools). */
@@ -1546,7 +1582,8 @@ export const PLUGIN_GRANTS: Record<PluginGrant, string> = { 'project-files': "Re
 export type PluginCall = { kind: 'tool'; name: string; args: Record<string, unknown> } | { kind: 'get'; key: string } | { kind: 'set'; key: string; value: unknown } | { kind: 'read'; path: string; chatId?: string } | { kind: 'write'; path: string; text: string; chatId?: string }
 
 /** Plotter's own features, listed with the plugins as built in, each with an off switch (a Features key). */
-export const BUILTIN_PLUGINS: { key: 'mapper' | 'prototypes' | 'lab' | 'pixel'; name: string; short: string }[] = [
+export const BUILTIN_PLUGINS: { key: 'mapper' | 'prototypes' | 'lab' | 'pixel' | 'way'; name: string; short: string }[] = [
+  { key: 'way', name: 'Plotter’s way', short: 'What helps next, step by step' },
   { key: 'mapper', name: 'Workflow mapper', short: 'Map and improve a workflow' },
   { key: 'prototypes', name: 'Prototypes', short: 'Flow, then a clickable prototype' },
   { key: 'lab', name: 'Lab', short: 'Ideas to test, things to build' },
@@ -1791,9 +1828,10 @@ export interface Features {
   prototypes: boolean
   lab: boolean
   pixel: boolean
+  way: boolean
 }
 
-export const DEFAULT_FEATURES: Features = { webSearch: true, memory: true, python: true, canvas: true, mapper: true, prototypes: true, lab: true, pixel: true }
+export const DEFAULT_FEATURES: Features = { webSearch: true, memory: true, python: true, canvas: true, mapper: true, prototypes: true, lab: true, pixel: true, way: true }
 
 export type ConnectorId = 'google' | 'notion'
 
@@ -2090,6 +2128,12 @@ export interface PlotterApi {
     pickRule: (id: string, topic: string, ruleId: string | null) => Promise<Project>
     /** What the project is: chosen, or guessed from its folders and name. */
     kinds: (id: string) => Promise<{ kinds: ProjectKind[]; guessed: boolean }>
+    /** Where the project stands on Plotter's way (null: the feature is off, or no way to follow). */
+    way: (id: string) => Promise<ProjectWay | null>
+    /** The user's word on a step of its way: skipped, done by hand, another way (null: taken back). */
+    markWay: (id: string, stepId: string, mark: Omit<WayMark, 'at'> | null) => Promise<ProjectWay | null>
+    /** The workflow it follows as its way (null: the one its kinds pick). */
+    setWay: (id: string, workflowId: string | null) => Promise<ProjectWay | null>
     /** The Recruiter suggests the team this project needs (again). */
     recruit: (id: string) => Promise<Project>
     /** Adds one of the Recruiter's picks to the project (creating the role first if it is new). */
@@ -2366,7 +2410,8 @@ export interface PlotterApi {
     list: () => Promise<Study[]>
     remove: (id: string) => Promise<void>
     /** a project of the user's own from a study: its folder (with STUDY.md), the plan as a workflow, the first task */
-    startProject: (id: string) => Promise<{ projectId: string; folder: string; workflowId?: string; task: string }>
+    /** Makes the user's own project from a study (the study kept with it), and the first message for a Plotter chat there. */
+    startProject: (id: string) => Promise<{ projectId: string; ask: string }>
     /** the windows open on this PC that a study could play (the Android emulator first) */
     windows: () => Promise<{ title: string; app: string }[]>
     /** a played study of a window: its folder and the task for the Claude Code chat that plays it */
@@ -2458,7 +2503,8 @@ export interface PlotterApi {
     /** A followed step started or stopped waiting for you (needs: what it needs; open: you clicked its notification). */
     onNeedsYou: (listener: (e: { chatId: string; needs: string | null; open?: boolean }) => void) => () => void
     /** A one-line guess at the user's next message, shown greyed out in an empty message box (Tab fills it in). */
-    suggest: (kind: ChatKind, userText: string, replyText: string) => Promise<string>
+    /** A guess at the next message after a reply in this chat: the next step of Plotter's way when one just finished (no model call), else a quick model guess. */
+    suggest: (kind: ChatKind, userText: string, replyText: string, chatId?: string) => Promise<string>
   }
   /** Workflow diagrams (the Workflow mapper's, or made by hand). */
   workflow: {

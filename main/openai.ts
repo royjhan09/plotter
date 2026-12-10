@@ -608,11 +608,11 @@ export async function generateTitle(userText: string, replyText: string): Promis
 }
 
 /** A greyed-out suggestion for the user's next message (Tab fills it in): one short line from a quick, low-effort request. */
-export async function generateSuggestion(kind: 'chatgpt' | 'claude', userText: string, replyText: string): Promise<string> {
+export async function generateSuggestion(kind: 'chatgpt' | 'claude', userText: string, replyText: string, way?: string): Promise<string> {
   const model = await primaryModel()
   const effort = model.efforts.find((e) => e.effort === 'minimal' || e.effort === 'low')?.effort ?? model.defaultEffort
   const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n)}…` : s)
-  const prompt = `The user's last message:\n${clip(userText, 1200)}\n\nThe reply (the end of it):\n${clip(replyText.slice(-1500), 1500)}`
+  const prompt = `The user's last message:\n${clip(userText, 1200)}\n\nThe reply (the end of it):\n${clip(replyText.slice(-1500), 1500)}${way ? `\n\n${way}` : ''}`
   let out = ''
   await streamRound(
     {
