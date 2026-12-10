@@ -21857,6 +21857,56 @@ input.proto-insp-label::placeholder {
 .study-box-error {
   flex-basis: 100%;
 }
+/* readers a code study needs that are not set up: one row each (name, what it gives back, Install) */
+.study-readers {
+  flex-basis: 100%;
+  display: grid;
+  gap: 6px;
+  max-width: 720px;
+  padding: 12px 16px;
+  border: 1px solid var(--sand);
+  border-radius: 16px;
+  background: var(--surface);
+  margin: 0 0 16px;
+}
+.study-box .study-readers {
+  margin: 0;
+}
+.study-readers-head {
+  font-size: var(--role-section);
+  font-weight: var(--role-section-weight);
+  color: var(--muted);
+}
+.study-reader {
+  display: grid;
+  grid-template-columns: minmax(100px, auto) 1fr auto;
+  column-gap: 10px;
+  align-items: baseline;
+}
+.study-reader-name {
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+}
+.study-reader-why {
+  font-size: var(--role-desc);
+  color: var(--muted);
+}
+.study-reader-needs {
+  grid-column: 2;
+  grid-row: 2;
+  font-size: var(--type-2xs);
+  color: var(--muted);
+}
+.study-reader-acts,
+.study-readers-acts {
+  display: flex;
+  gap: 6px;
+}
+.study-reader-acts {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
 /* a played study's effects being worked out, or why they could not be */
 .study-effects-state {
   display: flex;

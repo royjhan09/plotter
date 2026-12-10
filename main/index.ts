@@ -748,7 +748,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'studies:startProject': (id: string) => startProjectFromStudy(String(id)),
   'studies:windows': () => listWindows(),
   'studies:play': (window: string) => startStudyPlay(String(window ?? '')),
-  'studies:readCode': (folder: string) => startCodeStudy(String(folder ?? '')),
+  'studies:readCode': (folder: string, without?: boolean) => startCodeStudy(String(folder ?? ''), without === true),
   'studies:pick': (id: string, findingId: string, pick: FindingPick | null) => pickFinding(String(id ?? ''), String(findingId ?? ''), pick ?? null),
   'studies:interpret': (id: string) => interpretStudy(String(id ?? '')),
   'studies:frame': (name: string) => frameData(String(name ?? '')),

@@ -915,6 +915,14 @@ export interface StudyCode {
   findings?: StudyFinding[]
   /** Each area's verdict in a line. */
   summaries?: Partial<Record<StudyArea, string>>
+  /** Readers Claude Code asked for while reading (a Reading code tool's id), each a card on the study page until set up. */
+  asks?: { tool: string; why: string; at: number }[]
+}
+
+/** A reader a code study needs that is not set up (a Reading code tool's id), and what it gives back. */
+export interface ReaderNeed {
+  id: string
+  why: string
 }
 
 /** What the user takes from a finding: learn it, do it better, avoid it, or leave it. */
@@ -2563,7 +2571,8 @@ export interface PlotterApi {
     /** a played study of a window: its folder and the task for the Claude Code chat that plays it */
     play: (window: string) => Promise<{ folder: string; task: string }>
     /** a code study of a folder (a build or its source): its folder with the code copied for reading, and Claude Code's task */
-    readCode: (folder: string) => Promise<{ folder: string; task: string }>
+    /** reads a build's code into a map: without, even when a reader it needs is missing (else those come back as needs) */
+    readCode: (folder: string, without?: boolean) => Promise<{ folder: string; task: string } | { needs: ReaderNeed[]; unknown?: string }>
     /** the user's pick on a code study's finding (null takes it back); a picked lesson goes to Library › Inbox */
     pick: (id: string, findingId: string, pick: FindingPick | null) => Promise<Study>
     /** works out a played study's effects again (after a failure) */
