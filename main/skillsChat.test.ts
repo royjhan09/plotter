@@ -23,7 +23,7 @@ vi.mock('./research', () => ({ researchBrief: () => '', researchSaveTool: () => 
 vi.mock('@private/main/plugins', () => ({ listPlugins: () => [], savePlugin: () => undefined }))
 vi.mock('@private/main/roles', () => ({ listRoles: () => [] }))
 vi.mock('@private/main/market', () => ({ listMarket: () => [] }))
-vi.mock('@private/main/studies', () => ({ linkStudy: () => undefined, runStudyTool: () => '', studyBrief: () => '', studyToolSpecs: [] }))
+vi.mock('@private/main/studies', () => ({ linkStudy: () => undefined, runStudyTool: () => '', studyBrief: () => '', deeperChat: () => false, studyToolSpecs: [] }))
 vi.mock('./store', () => ({ getChat: () => null }))
 vi.mock('@private/main/studyMethods', () => ({ methodTools: () => [] }))
 vi.mock('@private/main/capability', () => ({ capabilitySpecs: [], foundNote: () => '', piecesByName: () => [], runWorkflowSave: () => '', WORKFLOW_SAVE: { name: 'workflow_save' } }))

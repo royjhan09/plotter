@@ -23727,6 +23727,134 @@ input.proto-insp-label::placeholder {
 .bd-judge.is-missing::before {
   background: var(--bad);
 }
+/* a feature's reference standard (the deeper study): its moments, each with its verdict as a dot and a decision pill */
+.bd-standard {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+  padding: 8px 0 0 26px;
+  border-top: 1px solid var(--sand);
+}
+.bd-moment {
+  display: grid;
+  grid-template-columns: 6px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+  padding: 8px 0;
+  transition: opacity 0.15s;
+}
+.bd-moment.is-skipped {
+  opacity: 0.5;
+}
+.bd-verdict {
+  width: 6px;
+  height: 6px;
+  margin-top: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.bd-moment.is-well .bd-verdict {
+  background: var(--leaf);
+}
+.bd-moment.is-better .bd-verdict {
+  background: var(--plan-warn);
+}
+.bd-moment.is-missing .bd-verdict {
+  background: var(--bad);
+}
+.bd-moment-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.bd-moment-text > b {
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+}
+.bd-moment-text > span,
+.bd-moment-text > i {
+  font-size: var(--role-desc);
+  color: var(--muted);
+}
+.bd-moment-text > i {
+  font-style: normal;
+}
+.bd-moment-text > .bd-idea {
+  color: var(--ink);
+}
+.bd-idea::before {
+  content: 'Ours: ';
+  color: var(--muted);
+}
+.bd-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 2px 0;
+}
+.bd-standard > .bd-numbers {
+  margin-bottom: 4px;
+}
+.bd-num {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--cream);
+  color: var(--muted);
+  font-size: var(--role-label);
+  white-space: nowrap;
+}
+.bd-num b {
+  color: var(--ink);
+  font-weight: 600;
+}
+/* a guessed number is drawn dashed: it is not seen or measured */
+.bd-num.is-guessed {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--sand-strong);
+}
+.bd-decide-at {
+  position: relative;
+}
+.bd-decide {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--sand);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--role-label);
+  white-space: nowrap;
+  transition: background 0.15s;
+}
+.bd-decide:hover {
+  background: var(--cream);
+}
+.bd-decide i {
+  font-style: normal;
+  color: var(--muted);
+}
+.bd-decide-menu {
+  width: 260px;
+}
+.bd-decide-name {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  font-size: var(--role-body);
+}
+.bd-decide-name span {
+  font-size: var(--role-desc);
+  color: var(--muted);
+}
 .bd-parts-wrap {
   overflow-x: auto;
 }

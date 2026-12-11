@@ -136,6 +136,19 @@ The aim is not a copy. Each moment of the standard gets a verdict and a decision
 
 You see the decisions with the standard and can change any. Only Follow, Compare, Improve and Add go to the feel work.
 
+**As built (step 3):** Study what's ticked asks the study-game method's deeper study (B), which saves with
+`study_standard`, one call for every feature it studied: each moment's trigger, what changes in order with times,
+its targets as numbers (measured, seen or guessed), the feeling, the source, a verdict (done well, could be better,
+missing, not wanted), an effect id where a kept effect already does it, and our idea for Improve or Add; plus each
+feature's numbers, the build plan and what is still to try. The program sets each decision from the verdict (done
+well: Follow, or Compare with an effect; could be better: Improve; missing: Add; not wanted: Skip) and marks the
+feature studied to its depth. The standard shows inside the feature's row on the study page, each moment's decision a
+pill with a menu; a decision the user changed is kept when the feature is studied again. STUDY.md, which a project
+started from the study gets, carries every moment not skipped with its targets. The deeper study's chat is handed
+the library's effects index and offered only study_scan and study_standard (a quick study keeps study_save and
+study_breakdown). Not yet: Compare judged by the Overseer (step 4 of the order below), and a played study's moments
+feeding the standard (Study level on a game that runs on this PC still goes through Play a window).
+
 ## 5. Feel work, per feature
 
 Starts per feature once its MVP track and its standard are both ready; other features carry on meanwhile.
@@ -227,7 +240,7 @@ ChatGPT calls, and your judgement of the result. The target is less of the first
 
 1. Breakdown as data, the quick-study method and the pick table with depth levels.
 2. Parallel tracks: worktrees, the limit, universal-first order, merging. (Built.)
-3. Reference standard and the benchmark verdicts.
+3. Reference standard and the benchmark verdicts. (Built.)
 4. Gap list, feel work and per-feature checks with the stop rules.
 5. Free stand-in assets and CREDITS.md.
 6. The rebuild test, measured.

@@ -928,6 +928,48 @@ export interface BreakdownFeature {
   picked: boolean
   /** Features it cannot work without (capture needs the battle): its track waits for theirs. */
   needs?: string[]
+  /** The deeper study's reference standard: its moments, each judged, with what the user's own does about it. */
+  standard?: StandardMoment[]
+  /** Its rules' numbers that matter (damage, curves, drop rates), each measured, seen or guessed. */
+  numbers?: StandardNumber[]
+}
+
+/** A number of a reference, and how it is known. */
+export interface StandardNumber {
+  what: string
+  value: string
+  how: 'measured' | 'seen' | 'guessed'
+}
+
+/** What the reference does with a moment: done well, could be better, missing (it should have had it), or not wanted. */
+export type StandardVerdict = 'well' | 'better' | 'missing' | 'unwanted'
+
+/**
+ * What the user's own does about a moment: catch up to it (Follow), weigh it against a way the library keeps (Compare),
+ * aim past it its own way (Improve), add its own idea (Add), or leave it out (Skip). Only Skip stays out of the feel work.
+ */
+export type StandardDecision = 'follow' | 'compare' | 'improve' | 'add' | 'skip'
+
+/** One moment of a feature's reference standard: what sets it off, what changes and when, and the feeling it is for. */
+export interface StandardMoment {
+  id: string
+  trigger: string
+  /** What changes, in order, each with its time where measured. */
+  changes: string[]
+  /** Its targets as numbers (hit-stop 80 ms; the result 0.4 s after the last hit). */
+  targets: StandardNumber[]
+  /** The feeling it is for. */
+  feeling: string
+  verdict: StandardVerdict
+  /** Set from the verdict; the user may change it (decidedBy), and a later study keeps their choice. */
+  decision: StandardDecision
+  decidedBy?: 'you'
+  /** A kept effect whose ways do the same (what Compare weighs it against). */
+  effectId?: string
+  /** Our own way, for Improve or Add, in a line. */
+  idea?: string
+  /** Where it was seen (a video, at a second). */
+  source?: { url?: string; title: string; at?: number }
 }
 
 /** A part features are made of; one that serves more than one ticked feature is shared (built once, first). */
@@ -946,8 +988,8 @@ export interface StudyBreakdown {
   parts: BreakdownPart[]
 }
 
-/** A tick or a depth the user changed on a breakdown. */
-export type BreakdownChange = { feature: string; picked?: boolean; depth?: StudyDepth } | { part: string; picked: boolean }
+/** A tick or a depth the user changed on a breakdown, or their decision on a moment of a feature's standard. */
+export type BreakdownChange = { feature: string; picked?: boolean; depth?: StudyDepth } | { part: string; picked: boolean } | { feature: string; moment: string; decision: StandardDecision }
 
 /**
  * Where a track stands: waiting for room or for the tracks it needs; Claude Code building it; its checks running; being

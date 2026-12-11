@@ -10,7 +10,7 @@ import { researchBrief, researchSaveTool } from './research'
 import { listPlugins, savePlugin } from '@private/main/plugins'
 import { listRoles } from '@private/main/roles'
 import { listMarket } from '@private/main/market'
-import { linkStudy, runStudyTool, studyBrief, studyToolSpecs } from '@private/main/studies'
+import { deeperChat, linkStudy, runStudyTool, studyBrief, studyToolSpecs } from '@private/main/studies'
 import { methodTools } from '@private/main/studyMethods'
 import { capabilitySpecs, foundNote, piecesByName, runWorkflowSave, WORKFLOW_SAVE } from '@private/main/capability'
 
@@ -135,7 +135,11 @@ export const STUDY_KEPT = 'Kept a study in Library › Studies'
  * A study saved in a project's chat belongs to that project (its way's Study step is then done).
  */
 function studyTools(chatId?: string, method?: string): LocalTool[] {
-  return studyToolSpecs().filter((t) => t.name !== 'study_breakdown' || method === 'study-game').map((t) => ({
+  // a game's breakdown and its standard are study-game's alone, and its deeper study saves only the standard
+  const deeper = method === 'study-game' && deeperChat(chatId)
+  const offered = (name: string): boolean =>
+    name === 'study_scan' || (deeper ? name === 'study_standard' : name === 'study_save' || (name === 'study_breakdown' && method === 'study-game'))
+  return studyToolSpecs().filter((t) => offered(t.name)).map((t) => ({
     name: t.name,
     description: t.description,
     parameters: t.parameters,
@@ -319,7 +323,7 @@ ${whatTheUserHas()}`
         // window) and the parts library for its plan (handed over now)
         if (s.name.startsWith('study-') || s.name === 'decompile-build') {
           addTools.push(...studyTools(chatId, s.name), ...methodTools(s.name))
-          extra = studyBrief()
+          extra = studyBrief(s.name, chatId)
         }
         // modding a game unpacks its build first (the study's unpack tool, without the rest of a study)
         if (s.name === 'mod-game') addTools.push(...methodTools(s.name))
