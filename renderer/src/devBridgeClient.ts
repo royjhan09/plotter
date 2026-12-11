@@ -1,5 +1,5 @@
 import type { FollowRun, WorkflowOp } from '../../shared/workflow'
-import { MIRROR_BRIDGE_BACK, type ApprovalAsk, type AuthState, type BrowserMirror, type ChatMessage, type ClaudeCodeUpdate, type PlanUsage, type PlotterApi, type ProjectFix, type PythonStatus, type ReplyEvent, type SideDelivery, type SpeechStatus, type TerminalSession } from '../../shared/api'
+import { MIRROR_BRIDGE_BACK, type ApprovalAsk, type AuthState, type BrowserMirror, type ChatMessage, type ClaudeCodeUpdate, type PlanUsage, type PlotterApi, type ProjectFix, type TrackBuild, type PythonStatus, type ReplyEvent, type SideDelivery, type SpeechStatus, type TerminalSession } from '../../shared/api'
 
 /**
  * Development only: when the UI is opened in an ordinary browser (no Electron preload), stand in for
@@ -64,6 +64,7 @@ const listeners = {
   workflowRun: new Set<(e: { workflowId: string; run: FollowRun }) => void>(),
   needsYou: new Set<(e: { chatId: string; needs: string | null; open?: boolean }) => void>(),
   fix: new Set<(f: ProjectFix) => void>(),
+  tracks: new Set<(b: TrackBuild) => void>(),
   assets: new Set<() => void>()
 }
 
@@ -141,6 +142,7 @@ export function installDevBridge(): void {
   events.addEventListener('workflow:ops', (e) => listeners.workflow.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('workflow:run', (e) => listeners.workflowRun.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('chats:needsYou', (e) => listeners.needsYou.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
+  events.addEventListener('tracks:changed', (e) => listeners.tracks.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('analysis:fix', (e) => listeners.fix.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('speech:status', (e) => listeners.speech.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
 
@@ -422,6 +424,13 @@ export function installDevBridge(): void {
       files: (id) => call('parts:files', id),
       remove: (id) => call('parts:remove', id),
       openFolder: (id) => call('parts:openFolder', id)
+    },
+    tracks: {
+      plan: (studyId) => call('tracks:plan', studyId),
+      start: (studyId) => call('tracks:start', studyId),
+      get: (id) => call('tracks:get', id),
+      again: (id, trackId) => call('tracks:again', id, trackId),
+      onChanged: (l) => (listeners.tracks.add(l), () => void listeners.tracks.delete(l))
     },
     studies: {
       list: () => call('studies:list'),

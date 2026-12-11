@@ -76,7 +76,7 @@ export function failLines(out: string): Set<string> {
 }
 
 /** Runs a check, its program found by tool id when it names one this PC has. */
-async function runGuard(g: Guard, cwd: string, tool?: ToolPath): Promise<{ code: number; out: string }> {
+export async function runGuard(g: Guard, cwd: string, tool?: ToolPath): Promise<{ code: number; out: string }> {
   const found = g.cmd === 'npm' ? null : await tool?.(g.cmd)
   return run(found ?? g.cmd, g.args, cwd, GUARD_TIMEOUT_MS)
 }

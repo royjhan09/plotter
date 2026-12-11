@@ -15784,6 +15784,116 @@ button.todos-group-head {
   margin-top: 6px;
   padding-left: 0;
 }
+
+/* a build in tracks: a Claude Code mascot per track not merged yet (bobbing at work, resting while it waits) */
+.track-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  min-height: 44px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.track {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.track-mascot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 180px;
+  padding: 2px 8px 2px 2px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.track-mascot:hover:not(:disabled) {
+  background: var(--soft);
+}
+.track-mascot:disabled {
+  cursor: default;
+}
+.track-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--role-label);
+  font-weight: var(--role-label-weight);
+}
+/* waiting for a track it needs, or for room: it rests, greyed */
+.track.waiting .track-mascot {
+  opacity: 0.5;
+}
+.track.waiting .track-name {
+  color: var(--muted);
+}
+.track-mark {
+  position: absolute;
+  top: 0;
+  left: 20px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--bad);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+/* merged: it hops up and away */
+.track.leaving {
+  animation: track-leave 0.7s ease-in forwards;
+}
+@keyframes track-leave {
+  30% {
+    transform: translateY(-6px);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-18px) scale(0.8);
+    opacity: 0;
+  }
+}
+.track-count {
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: var(--role-label);
+}
+.track-error {
+  flex-basis: 100%;
+  color: var(--ink);
+  font-size: var(--role-desc);
+}
+.track-error::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--bad);
+  vertical-align: middle;
+}
+.track-confirm code {
+  display: block;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  font-size: var(--type-xs);
+}
+@media (prefers-reduced-motion: reduce) {
+  .track.leaving {
+    animation: none;
+    opacity: 0;
+  }
+}
 .way-steps {
   display: flex;
   align-items: center;

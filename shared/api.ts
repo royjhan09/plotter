@@ -249,6 +249,8 @@ export interface Chat {
   parentId?: string
   /** Claude Code working in this chat: its replies come here, its steps go to its log chat (nested under this one). */
   coder?: ChatCoder
+  /** The track build shown in this chat (its tracks' chats nest under it). */
+  tracks?: string
   /** A followed step waits for the user: what it needs (written by the main process, kept over window saves). */
   needsYou?: string
 }
@@ -924,6 +926,8 @@ export interface BreakdownFeature {
   studied: StudyDepth
   /** The user wants it in their own (ticked). */
   picked: boolean
+  /** Features it cannot work without (capture needs the battle): its track waits for theirs. */
+  needs?: string[]
 }
 
 /** A part features are made of; one that serves more than one ticked feature is shared (built once, first). */
@@ -944,6 +948,54 @@ export interface StudyBreakdown {
 
 /** A tick or a depth the user changed on a breakdown. */
 export type BreakdownChange = { feature: string; picked?: boolean; depth?: StudyDepth } | { part: string; picked: boolean }
+
+/**
+ * Where a track stands: waiting for room or for the tracks it needs; Claude Code building it; its checks running; being
+ * merged into the project; merged; or waiting for the user (blocked, out of tries, or Plotter closed under it).
+ */
+export type TrackState = 'waiting' | 'running' | 'checking' | 'merging' | 'done' | 'needs'
+
+/** One track of a build: the project's set-up, a part several features share, or one feature, built by its own Claude Code. */
+export interface BuildTrack {
+  id: string
+  name: string
+  kind: 'setup' | 'shared' | 'feature'
+  /** What it is, in a line (the feature's or part's own). */
+  what: string
+  /** Tracks it waits for (their ids). */
+  needs: string[]
+  state: TrackState
+  /** Its Claude Code chat (nested under the build chat). */
+  chatId?: string
+  /** Its worktree and branch (the set-up works in the project's folder itself). */
+  dir?: string
+  branch?: string
+  /** The commit it started from (its work is what came after). */
+  from?: string
+  tries: number
+  /** Why it waits for you, or what its checks said. */
+  note?: string
+  startedAt?: number
+  endedAt?: number
+}
+
+/** A project built from a study's ticked breakdown, in tracks side by side, each merged when its checks pass. */
+export interface TrackBuild {
+  id: string
+  projectId: string
+  studyId: string
+  /** The chat it shows in, the tracks' chats nested under it. */
+  chatId: string
+  /** The project's folder and the branch tracks merge into. */
+  folder: string
+  base: string
+  tracks: BuildTrack[]
+  /** How many may run at once now, and why no more (the PC, or the plan's window). */
+  room: { most: number; why: string }
+  /** Built into a project that already had code (its folder as it was), not a new one. */
+  existing?: boolean
+  at: number
+}
 
 /**
  * A code study's map, kept as Claude Code reads (study_system after each area), so a later area is read knowing the
@@ -1536,6 +1588,8 @@ export interface ClaudeChatConfig {
   study?: boolean
   /** Fix it's run (a ProjectFix's id): judged by its checks, its turns recorded as claude-code:fix. */
   fix?: string
+  /** A track of a build (TrackBuild's and its track's id): it works in a worktree, never the project's folder. */
+  track?: { build: string; id: string }
 }
 
 /** "Send to Claude Code": edit = may change files; plan = reads and answers only. */
@@ -2618,6 +2672,16 @@ export interface PlotterApi {
     remove: (id: string) => Promise<void>
     /** opens the library's folder (an item's, given its id) in the file explorer */
     openFolder: (id?: string) => Promise<void>
+  }
+  tracks: {
+    /** the folder a study's build would go in, and how many features it would build (for the ask before it starts) */
+    plan: (studyId: string) => Promise<{ folder: string; features: number; most: number }>
+    /** builds a study's ticked features in tracks, in a new project: the chat it shows in */
+    start: (studyId: string) => Promise<{ chatId: string; projectId: string }>
+    get: (buildId: string) => Promise<TrackBuild | null>
+    /** a track that waits for the user goes on (a fresh try) */
+    again: (buildId: string, trackId: string) => Promise<TrackBuild>
+    onChanged: (listener: (build: TrackBuild) => void) => () => void
   }
   studies: {
     list: () => Promise<Study[]>

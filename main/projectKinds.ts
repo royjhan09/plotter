@@ -100,14 +100,14 @@ export function projectText(projectId?: string): string {
   return [p.name, ...(p.decisions ?? []).map((d) => d.text), ...firsts].join('\n')
 }
 
-/** The project's folder: its Claude Code chats' (the most recent first), if it is still there. */
+/** The project's folder: its Claude Code chats' (the most recent first), if it is still there; a track's worktree never counts. */
 export function projectFolder(projectId: string): string | null {
   const chats = listChats()
     .filter((c) => c.projectId === projectId && c.kind === 'claude')
     .sort((a, b) => b.updatedAt - a.updatedAt)
   for (const c of chats) {
-    const f = getChat(c.id)?.cc?.folder
-    if (f && existsSync(f)) return f
+    const cc = getChat(c.id)?.cc
+    if (cc?.folder && !cc.track && existsSync(cc.folder)) return cc.folder
   }
   return null
 }
@@ -120,8 +120,8 @@ export function kindsOf(projectId?: string, folder?: string): { kinds: ProjectKi
   if (p)
     for (const c of listChats())
       if (c.projectId === p.id && c.kind === 'claude') {
-        const f = getChat(c.id)?.cc?.folder
-        if (f) folders.add(f)
+        const cc = getChat(c.id)?.cc
+        if (cc?.folder && !cc.track) folders.add(cc.folder)
       }
   const text = projectText(projectId)
   return { kinds: withParentKinds(guessKinds([...folders], text)), guessed: true }

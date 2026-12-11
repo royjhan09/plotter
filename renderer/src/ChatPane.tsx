@@ -49,6 +49,7 @@ const BoardPanel = lazy(() => import('./Board').then((m) => ({ default: m.BoardP
 const ResearchPanel = lazy(() => import('./Research').then((m) => ({ default: m.ResearchPanel })))
 const AskedTools = lazy(() => import('@private/renderer/GameTools').then((m) => ({ default: m.AskedTools })))
 const WayRow = lazy(() => import('@private/renderer/WayRow').then((m) => ({ default: m.WayRow })))
+const Tracks = lazy(() => import('@private/renderer/Tracks').then((m) => ({ default: m.Tracks })))
 
 const api = window.plotter
 const newId = (): string => crypto.randomUUID().replace(/-/g, '')
@@ -2323,6 +2324,12 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             onAsk={(s) => (s.who === 'coder' && CLAUDE_CODE ? void callCoder(s.ask) : s.ask && askBuild(s.ask))}
             onOpenMap={(id) => workflow.open(id)}
           />
+        </Suspense>
+      )}
+      {/* a build in tracks: a Claude Code mascot per track still at work or waiting */}
+      {!p.bubble && chat?.tracks && (
+        <Suspense fallback={<div className="track-row" />}>
+          <Tracks buildId={chat.tracks} onOpen={(id) => p.onChatId(id)} />
         </Suspense>
       )}
       {/* what was decided: a strip pinned over the messages, unfolding over them */}

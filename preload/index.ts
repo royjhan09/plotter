@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { AuthState, BrowserMirror, ChatMessage, ClaudeCodeUpdate, PlanUsage, PlotterApi, PythonStatus, ReplyEvent, SideDelivery, SpeechStatus } from '../shared/api'
+import type { AuthState, TrackBuild, BrowserMirror, ChatMessage, ClaudeCodeUpdate, PlanUsage, PlotterApi, PythonStatus, ReplyEvent, SideDelivery, SpeechStatus } from '../shared/api'
 
 const fromBase64 = (b64: string): Uint8Array => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
 
@@ -303,6 +303,17 @@ const api: PlotterApi = {
     files: (id) => ipcRenderer.invoke('parts:files', id),
     remove: (id) => ipcRenderer.invoke('parts:remove', id),
     openFolder: (id) => ipcRenderer.invoke('parts:openFolder', id)
+  },
+  tracks: {
+    plan: (studyId) => ipcRenderer.invoke('tracks:plan', studyId),
+    start: (studyId) => ipcRenderer.invoke('tracks:start', studyId),
+    get: (id) => ipcRenderer.invoke('tracks:get', id),
+    again: (id, trackId) => ipcRenderer.invoke('tracks:again', id, trackId),
+    onChanged: (listener) => {
+      const handler = (_e: unknown, build: TrackBuild): void => listener(build)
+      ipcRenderer.on('tracks:changed', handler)
+      return () => ipcRenderer.removeListener('tracks:changed', handler)
+    }
   },
   studies: {
     list: () => ipcRenderer.invoke('studies:list'),

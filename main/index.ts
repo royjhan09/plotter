@@ -19,6 +19,7 @@ import { addPieceFromReply } from '@private/main/kitOps'
 import { BROWSER, captureUrl, capturePage, saveMarkup, setupBrowser } from '@private/main/browser'
 import { debugPlay, endAllPlays, endPlay, playReady } from '@private/main/play'
 import { FIX_TRIES, forgetProjectFixes, judgeTurn, listFixes, startFix, type Finding } from '@private/main/fixRun'
+import { forgetProjectTracks, getTracks, startTracks, trackAgain, trackPlan } from '@private/main/tracks'
 import { closeAllTerminals, closeTerminal, listTerminals, openTerminal, resizeTerminal, setTerminalEmitter, writeTerminal } from '@private/main/terminal'
 import { startProject } from '@private/main/ideaTools'
 import { keepByHand, keepItems, keepWaiting, runKeep, undoJoin } from '@private/main/intake'
@@ -359,6 +360,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     forgetProjectInKits(String(id))
     forgetProjectTodos(String(id))
     forgetProjectFixes(String(id))
+    forgetProjectTracks(String(id))
     forgetRelease(String(id))
     // and the Analysis warnings put away on its page
     const put = readSettings().analysisDismissed
@@ -750,6 +752,10 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'studies:list': () => listStudies(),
   'studies:remove': (id: string) => removeStudy(String(id)),
   'studies:startProject': (id: string) => startProjectFromStudy(String(id)),
+  'tracks:plan': (studyId: string) => trackPlan(String(studyId ?? '')),
+  'tracks:start': (studyId: string) => startTracks(String(studyId ?? ''), (u) => emit('claudeCode:update', u)),
+  'tracks:get': (id: string) => getTracks(String(id ?? '')),
+  'tracks:again': (id: string, trackId: string) => trackAgain(String(id ?? ''), String(trackId ?? ''), (u) => emit('claudeCode:update', u)),
   'studies:windows': () => listWindows(),
   'studies:play': (window: string) => startStudyPlay(String(window ?? '')),
   'studies:readCode': (folder: string, without?: boolean) => startCodeStudy(String(folder ?? ''), without === true),

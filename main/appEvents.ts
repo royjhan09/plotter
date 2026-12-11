@@ -1,4 +1,4 @@
-import type { ProjectFix, SideDelivery } from '../shared/api'
+import type { ProjectFix, SideDelivery, TrackBuild } from '../shared/api'
 import type { FollowRun, Route, WorkflowOp } from '../shared/workflow'
 
 /** Events the main process sends to the window from deep inside a reply (set up once by index.ts). */
@@ -79,3 +79,6 @@ export const needsYou = (e: { chatId: string; needs: string | null; open?: boole
 
 /** A project's fix changed (Fix it on its Analysis tab). */
 export const fixChanged = (fix: ProjectFix): void => emitter('analysis:fix', fix)
+
+/** A track build changed (a track started, was checked, merged or waits for the user). */
+export const tracksChanged = (build: TrackBuild): void => emitter('tracks:changed', build)
