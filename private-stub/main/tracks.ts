@@ -9,4 +9,5 @@ export const trackPlan = (_studyId: string): { folder: string; features: number;
 export const startTracks = async (_studyId: string, _emit: (u: ClaudeCodeUpdate) => void): Promise<{ chatId: string; projectId: string }> => none()
 export const getTracks = (_buildId: string): TrackBuild | null => null
 export const trackAgain = async (_buildId: string, _trackId: string, _emit: (u: ClaudeCodeUpdate) => void): Promise<TrackBuild> => none()
+export const leaveTrack = async (_buildId: string, _trackId: string, _emit: (u: ClaudeCodeUpdate) => void): Promise<TrackBuild> => none()
 export const forgetProjectTracks = (_projectId: string): void => undefined

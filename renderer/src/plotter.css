@@ -15785,16 +15785,23 @@ button.todos-group-head {
   padding-left: 0;
 }
 
-/* a build in tracks: a Claude Code mascot per track not merged yet (bobbing at work, resting while it waits) */
+/* a build in tracks, on one line: a Claude Code mascot per track at work or waiting for you; the rest as a count */
 .track-row {
   flex: none;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 14px;
-  min-height: 44px;
-  padding: 6px 16px;
-  border-bottom: 1px solid var(--line);
+  gap: 6px 12px;
+  min-height: 40px;
+  padding: 4px 16px;
+  border-bottom: 1px solid var(--sand);
+}
+.track-live {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
 }
 .track {
   display: inline-flex;
@@ -15807,7 +15814,7 @@ button.todos-group-head {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  max-width: 180px;
+  max-width: 200px;
   padding: 2px 8px 2px 2px;
   border: 0;
   border-radius: 999px;
@@ -15818,7 +15825,7 @@ button.todos-group-head {
   transition: background 0.15s;
 }
 .track-mascot:hover:not(:disabled) {
-  background: var(--soft);
+  background: var(--cream);
 }
 .track-mascot:disabled {
   cursor: default;
@@ -15830,12 +15837,35 @@ button.todos-group-head {
   font-size: var(--role-label);
   font-weight: var(--role-label-weight);
 }
-/* waiting for a track it needs, or for room: it rests, greyed */
-.track.waiting .track-mascot {
-  opacity: 0.5;
-}
-.track.waiting .track-name {
+/* the tracks waiting their turn: a quiet count; its menu says what each waits for */
+.track-waiting {
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
   color: var(--muted);
+  font: inherit;
+  font-size: var(--role-label);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.track-waiting:hover,
+.track-waiting[aria-expanded='true'] {
+  background: var(--cream);
+  color: var(--ink);
+}
+.track-menu {
+  width: 280px;
+}
+.track-menu .pop-title {
+  overflow-wrap: anywhere;
+}
+.track-reason + .track-reason {
+  border-top: 1px solid var(--sand);
+}
+.track-names {
+  padding: 0 10px 8px;
+  font-size: var(--role-desc);
 }
 .track-mark {
   position: absolute;
@@ -15862,7 +15892,6 @@ button.todos-group-head {
   }
 }
 .track-count {
-  margin-left: auto;
   white-space: nowrap;
   color: var(--muted);
   font-size: var(--role-label);

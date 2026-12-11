@@ -309,6 +309,7 @@ const api: PlotterApi = {
     start: (studyId) => ipcRenderer.invoke('tracks:start', studyId),
     get: (id) => ipcRenderer.invoke('tracks:get', id),
     again: (id, trackId) => ipcRenderer.invoke('tracks:again', id, trackId),
+    leave: (id, trackId) => ipcRenderer.invoke('tracks:leave', id, trackId),
     onChanged: (listener) => {
       const handler = (_e: unknown, build: TrackBuild): void => listener(build)
       ipcRenderer.on('tracks:changed', handler)

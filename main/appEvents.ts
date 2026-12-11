@@ -1,4 +1,4 @@
-import type { ProjectFix, SideDelivery, TrackBuild } from '../shared/api'
+import type { ClaudeCodeUpdate, ProjectFix, SideDelivery, TrackBuild } from '../shared/api'
 import type { FollowRun, Route, WorkflowOp } from '../shared/workflow'
 
 /** Events the main process sends to the window from deep inside a reply (set up once by index.ts). */
@@ -23,6 +23,16 @@ export const onKitsChanged = (fn: () => void): (() => void) => (kitWatchers.add(
 export const kitsChanged = (kitId: string): void => {
   emitter('kits:changed', { kitId })
   for (const w of kitWatchers) w()
+}
+
+/** A Claude Code run reported (for runs started with no click to report through: a build's feel work its standard woke). */
+export const claudeCodeUpdated = (u: ClaudeCodeUpdate): void => emitter('claudeCode:update', u)
+
+/** A study's reference standard was saved: a build's feel work waiting on it may start. */
+const standardWatchers = new Set<(studyId: string) => void>()
+export const onStandardSaved = (fn: (studyId: string) => void): (() => void) => (standardWatchers.add(fn), () => void standardWatchers.delete(fn))
+export const standardSaved = (studyId: string): void => {
+  for (const w of standardWatchers) w(studyId)
 }
 
 /** A role was made, changed or grew. */

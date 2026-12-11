@@ -992,16 +992,48 @@ export interface StudyBreakdown {
 export type BreakdownChange = { feature: string; picked?: boolean; depth?: StudyDepth } | { part: string; picked: boolean } | { feature: string; moment: string; decision: StandardDecision }
 
 /**
- * Where a track stands: waiting for room or for the tracks it needs; Claude Code building it; its checks running; being
- * merged into the project; merged; or waiting for the user (blocked, out of tries, or Plotter closed under it).
+ * Where a track stands: waiting for room or for the tracks it needs; Claude Code building it; its checks running; the
+ * Overseer playing it (feel work, the whole game); being merged into the project; merged; or waiting for the user
+ * (blocked, out of tries, moments set aside, or Plotter closed under it).
  */
-export type TrackState = 'waiting' | 'running' | 'checking' | 'merging' | 'done' | 'needs'
+export type TrackState = 'waiting' | 'running' | 'checking' | 'playing' | 'merging' | 'done' | 'needs'
 
-/** One track of a build: the project's set-up, a part several features share, or one feature, built by its own Claude Code. */
+/** How a moment of the standard came out in the Overseer's check of a feature (near: close to its targets, not there). */
+export type GapResult = 'pass' | 'near' | 'fail'
+
+/**
+ * One moment of a feature's standard in its feel work: what the build does there now, the way built for it, each check's
+ * score, and, when it waits for the user, why (stopped: out of tries or not rising; assets: none it can get free, with
+ * the options; unsure: the Overseer could not tell whether ours beats the kept way it was compared with).
+ */
+export interface FeelGap {
+  /** The standard moment's id (the whole game's check names its own). */
+  moment: string
+  trigger: string
+  decision: StandardDecision
+  /** What changes, in order, and the targets, as the standard says. */
+  changes: string[]
+  targets: StandardNumber[]
+  feeling: string
+  /** Our idea (Improve, Add) and the kept effect it is weighed against (Compare). */
+  idea?: string
+  effectId?: string
+  /** What the build did there before the feel work, and the way built for it (Claude Code, in the gap file). */
+  now?: string
+  way?: string
+  /** Each check's score, oldest first: the figure measured beside the target. */
+  scores: { result: GapResult; measured?: string; why: string; at: number }[]
+  aside?: { why: 'stopped' | 'assets' | 'unsure'; note: string; options?: string[] }
+}
+
+/**
+ * One track of a build: the project's set-up, a part several features share, one feature, a feature's feel work (its
+ * standard's moments, built and checked by the Overseer), or the whole game's check once every feature passes.
+ */
 export interface BuildTrack {
   id: string
   name: string
-  kind: 'setup' | 'shared' | 'feature'
+  kind: 'setup' | 'shared' | 'feature' | 'feel' | 'game'
   /** What it is, in a line (the feature's or part's own). */
   what: string
   /** Tracks it waits for (their ids). */
@@ -1017,6 +1049,8 @@ export interface BuildTrack {
   tries: number
   /** Why it waits for you, or what its checks said. */
   note?: string
+  /** Feel work and the whole game's check: the moments it checks (a feel track's come with its feature's standard). */
+  gaps?: FeelGap[]
   startedAt?: number
   endedAt?: number
 }
@@ -2723,6 +2757,8 @@ export interface PlotterApi {
     get: (buildId: string) => Promise<TrackBuild | null>
     /** a track that waits for the user goes on (a fresh try) */
     again: (buildId: string, trackId: string) => Promise<TrackBuild>
+    /** the moments a feel track set aside for the user stay as they are: the track is done */
+    leave: (buildId: string, trackId: string) => Promise<TrackBuild>
     onChanged: (listener: (build: TrackBuild) => void) => () => void
   }
   studies: {

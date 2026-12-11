@@ -183,6 +183,24 @@ runs only for a gap no named method covers, and what it settles is kept with its
   moves on to the next gap.
 - A gap blocked on you waits; the other features don't.
 
+**As built (step 4):** every build plans a feel track per ticked feature (after its own track) and a Whole game track
+(after them all); a build planned before gets them when read. A feel track starts once its feature is merged and its
+standard is in (it waits, saying so, and starts when the deeper study saves); its moments are taken from the standard
+as it stands then, Skip left out (all Skip: nothing to tune). Its Claude Code gets the moments as
+`.plotter/feel/<feature>.json` in its worktree, with play: it writes `now` (measured with play) and `way` for each, or
+`assets` (why and options) for one it cannot get free, and commits the file with the code. When its turn passes the
+project's checks, Plotter first finds whether the game can be played (no model call), then the Overseer plays the open
+moments in one headless call (`checkFeel`: play and `score_moments` only) and scores each pass, near or fail with the
+figure measured; what is not there goes back with its score and try. Each moment gets 3 tries (the rule of 2 without a
+rise is kept, though with 3 tries it can only bite on the third); a stopped moment, one needing assets, or a Compare
+the Overseer is unsure of is set aside. With nothing open the track merges; with moments set aside it then waits for
+you with them in its tooltip: Try again (fresh tries for those) or Leave as is. The Whole game track runs in the
+project's folder: the Overseer plays the loop across features first, and only what it finds goes to Claude Code, then
+it is played again (the track's own 3 tries). Not yet: a change to a shared part re-checking the features it serves
+(shared parts merge before features start, so only a later Try again can change one), the gap list measured by
+Plotter itself rather than by Claude Code with play, and the asset options' choice acted on (Try again or Leave as is
+only).
+
 ## Assets: famous free sets as stand-ins
 
 Stand-ins make progress easy to see and judge, as the session using real creature sprites showed. They are free, well
@@ -241,6 +259,6 @@ ChatGPT calls, and your judgement of the result. The target is less of the first
 1. Breakdown as data, the quick-study method and the pick table with depth levels.
 2. Parallel tracks: worktrees, the limit, universal-first order, merging. (Built.)
 3. Reference standard and the benchmark verdicts. (Built.)
-4. Gap list, feel work and per-feature checks with the stop rules.
+4. Gap list, feel work and per-feature checks with the stop rules. (Built.)
 5. Free stand-in assets and CREDITS.md.
 6. The rebuild test, measured.
