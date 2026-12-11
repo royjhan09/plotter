@@ -86,12 +86,13 @@ Shall I start?`)
     expect(first).not.toContain('not done yet')
     expect(first).not.toContain('records')
     const again = stepBrief({ label: 'Title screen', n: 2, of: 5, why: 'Tapping Play does nothing', missing: ['Play opens the room'], by: 'overseer', shots: ['C:\refs\checks\r1-1.jpg'] })
-    expect(again).toContain('The Overseer played it and says it is not done yet: Tapping Play does nothing. Missing: Play opens the room. What it saw: C:\refs\checks\r1-1.jpg (open them). Fix that.')
+    expect(again).toContain('The Overseer played it and says it is not done yet: Tapping Play does nothing. Missing: Play opens the room. What it saw: C:\refs\checks\r1-1.jpg (open them). Fix that for a player: never change the game only so a capture shows it.')
     expect(stepBrief({ label: 'A', n: 1, of: 2, why: 'too dark', missing: [], by: 'you' })).toContain('The user says it is not done yet: too dark.')
+    expect(stepBrief({ label: 'A', n: 1, of: 2, why: 'too dark', missing: [], by: 'you' })).not.toContain('capture')
     expect(stepBrief({ label: 'A', n: 1, of: 2, why: 'no SDK', missing: [], by: 'blocked' })).toContain('Last time it was blocked: no SDK.')
     // a verdict that ends its own sentence gets no second full stop
     const ended = stepBrief({ label: 'Board', n: 1, of: 3, doneWhen: 'it draws.', why: 'The board is blank.', missing: ['the board drawn.'], by: 'overseer' })
-    expect(ended).toContain('Try it: it draws. The Overseer played it and says it is not done yet: The board is blank. Missing: the board drawn. Fix that.')
+    expect(ended).toContain('Try it: it draws. The Overseer played it and says it is not done yet: The board is blank. Missing: the board drawn. Fix that for a player: never change the game only so a capture shows it.')
   })
 
   it('sends it to make the way in first when the Overseer cannot use what it built, with the contract to open', () => {

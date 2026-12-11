@@ -231,6 +231,15 @@ describe('following a workflow', () => {
     expect(checks[0]!.shots).toEqual(['C:/c/1.jpg', 'C:/c/2.jpg'])
     expect(checks[1]!.seen).toEqual(['data:c'])
   })
+
+  it('a pass keeps what the Overseer could not confirm, for you to look at, and tells its next check', () => {
+    const w = wf()
+    const c = w.copies[0]!
+    c.nodes[1] = { ...c.nodes[1]!, roles: [CODER], proof: 'play' }
+    const r = judgeRun(newRun('r1', c, 1), c, { verdict: 'done', why: 'Ripples and gusts move.', unconfirmed: ['the hit pose held between flash and release', ' '] }, 2, () => '9')
+    expect(r.steps['s2']).toMatchObject({ wait: 'you', checks: [{ verdict: 'done', unconfirmed: ['the hit pose held between flash and release'] }] })
+    expect(checkBrief(w, r, (id) => id)).toContain('Could not confirm: the hit pose held between flash and release.')
+  })
   it('a not yet on a step you work by hand counts no tries', () => {
     const c = copy()
     let r = moveRun(moveRun(newRun('r1', c, 1), c, { state: 'done', now: 2 }), c, { state: 'done', way: 'e3', now: 3 })

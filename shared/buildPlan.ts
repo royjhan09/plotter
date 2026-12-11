@@ -78,7 +78,9 @@ export function stepBrief(input: { label: string; n: number; of: number; doneWhe
   const done = input.doneWhen ? ` Try it: ${ended(input.doneWhen)}` : ''
   const saw = input.shots?.length ? ` What it saw: ${input.shots.join(', ')} (open them).` : ''
   const who = input.by === 'you' ? 'The user says it is not done yet' : input.by === 'blocked' ? 'Last time it was blocked' : 'The Overseer played it and says it is not done yet'
-  const again = input.why ? ` ${who}: ${ended(input.why)}${input.missing?.length ? ` Missing: ${ended(input.missing.map((x) => x.trim().replace(/[.!?]+$/, '')).join('; '))}` : ''}${saw} Fix that.` : ''
+  // the Overseer judges from captures: a fix is for what a player gets, never a game reshaped so a capture shows it
+  const fix = input.by === 'you' || input.by === 'blocked' ? 'Fix that.' : 'Fix that for a player: never change the game only so a capture shows it.'
+  const again = input.why ? ` ${who}: ${ended(input.why)}${input.missing?.length ? ` Missing: ${ended(input.missing.map((x) => x.trim().replace(/[.!?]+$/, '')).join('; '))}` : ''}${saw} ${fix}` : ''
   return `${head}${done}${again} Do only this step, check it works, then end your answer: the Overseer plays it next, from an empty save (if a player only gets here after a while, give it a place to start).`
 }
 

@@ -376,7 +376,7 @@ function CrossCard({ label, start, busy, onCross, onSkip, onClose }: { label: st
   )
 }
 
-/** The Overseer's word on a step: Not yet with what is missing, Changed with why, or what to sort out before this step. */
+/** The Overseer's word on a step: Not yet with what is missing, Changed with why, or what to sort out before this step; under it, what its check could not confirm for you to look at. */
 function Verdict({ check }: { check: StepCheck }): React.JSX.Element {
   const items = check.verdict === 'not_yet' ? (check.missing ?? []) : check.verdict === 'done' ? (check.beforeNext ?? []) : []
   return (
@@ -394,6 +394,16 @@ function Verdict({ check }: { check: StepCheck }): React.JSX.Element {
           ))}
         </ul>
       )}
+      {check.unconfirmed?.length ? (
+        <div className="follow-verdict-unsure">
+          <span>Check yourself</span>
+          <ul>
+            {check.unconfirmed.map((t, i) => (
+              <li key={i}>{t}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </div>
   )
 }

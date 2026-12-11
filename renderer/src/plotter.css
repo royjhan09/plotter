@@ -21215,6 +21215,17 @@ input.proto-insp-label::placeholder {
   margin: 0;
   padding-left: 18px;
 }
+/* what the judge's check could not show it (too quick or small to capture): the user's to look at, quieter than the verdict */
+.follow-verdict-unsure {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--muted);
+}
+.follow-verdict-unsure > span {
+  font-size: var(--role-label);
+  font-weight: var(--role-label-weight);
+}
 /* what the Overseer saw playing the step: a row of small pictures, one grown out of the row on a click */
 .follow-seen {
   display: flex;

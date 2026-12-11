@@ -343,6 +343,8 @@ export interface StepCheck {
   missing?: string[]
   /** What to sort out before the next step. */
   beforeNext?: string[]
+  /** What its check could not show it (too quick or small for play's captures): the user looks, the step is not held for it. */
+  unconfirmed?: string[]
   /** Your own word, not the Overseer's. */
   by?: 'you'
   /** Asked how it is going mid-step (Check): a not yet then is no try, and nothing is sent back to rework. */
@@ -419,6 +421,7 @@ export interface Judgement {
   why: string
   missing?: string[]
   beforeNext?: string[]
+  unconfirmed?: string[]
   /** At a decision (or to reroute): the way to go on by. */
   way?: string
   /** Reroute: skip ahead to this step. */
@@ -646,7 +649,7 @@ export function judgeRun(run: FollowRun, c: WorkflowCopy, j: Judgement, now: num
   const at = run.at
   if (!at) return run
   const list = (v?: string[]): string[] | undefined => (v?.length ? v.map((x) => x.trim().slice(0, 200)).filter(Boolean).slice(0, 8) : undefined)
-  const check: StepCheck = { verdict: j.verdict, why: j.why.trim().slice(0, 600), ...(list(j.missing) ? { missing: list(j.missing)! } : {}), ...(list(j.beforeNext) ? { beforeNext: list(j.beforeNext)! } : {}), ...(j.progress ? { progress: true } : {}), ...(j.blocked ? { blocked: true } : {}), ...(j.blocked && j.onYou ? { onYou: true } : {}), ...(j.seen?.length ? { seen: j.seen.slice(0, 4) } : {}), ...(j.shots?.length ? { shots: j.shots.slice(0, 4) } : {}), at: now }
+  const check: StepCheck = { verdict: j.verdict, why: j.why.trim().slice(0, 600), ...(list(j.missing) ? { missing: list(j.missing)! } : {}), ...(list(j.beforeNext) ? { beforeNext: list(j.beforeNext)! } : {}), ...(list(j.unconfirmed) ? { unconfirmed: list(j.unconfirmed)! } : {}), ...(j.progress ? { progress: true } : {}), ...(j.blocked ? { blocked: true } : {}), ...(j.blocked && j.onYou ? { onYou: true } : {}), ...(j.seen?.length ? { seen: j.seen.slice(0, 4) } : {}), ...(j.shots?.length ? { shots: j.shots.slice(0, 4) } : {}), at: now }
   let next: FollowRun = clone(run)
   delete next.ask
   const st = next.steps[at] ?? { state: 'doing' as const }
@@ -723,6 +726,7 @@ export const PLAY_GUIDE = `This step was built by Claude Code, the engineer: tru
 - A few actions a call, look at the end; watch where something should move.
 - First the step's Try it, then a player's pass over what you saw: text cut off, overlapping or too small; a tap that does nothing; art missing, stretched or a plain box; animation frozen, jumping or too fast; a hitch while moving or right after a tap (the slowest frame play reports); a screen far from its mockup (mockup shows it, when there is one: the look to aim for, not a pixel match); errors it printed, also ones never shown on screen (one thing each, as when it happens: it prints an error each time a habit is saved), unless plainly harmless (a missing page icon).
 - Stop once you can judge (a few calls). judge_step in a player's words (Tapping Play does nothing; the level title runs off the right edge), missing as what a player would notice, one thing each.
+- Your captures are small and a few frames apart: what they cannot show (a pose held a few frames, a shift of a pixel or two, a moment between two captures) is a limit of your check, not a flaw. When what you saw shows it working as a player would see it, it is done, with that in unconfirmed for the user to look at. not_yet is only for what a player would notice is wrong or absent: never for proof play cannot give, never to have the game changed so a capture shows it.
 - It cannot be used at all: not_yet, with why. play says it cannot do an action (its way in lacks it): judge from what it can.`
 
 /** A chat message as far as proof goes (shared/api ChatMessage has these). */
@@ -754,7 +758,7 @@ function stepBrief(n: WorkflowNode | { label: string; roles?: string[]; doneWhen
   return `"${n.label}"${kind}. Done by: ${doers.length ? doers.join(', ') : 'Plotter'}${n.who ? `, with ${n.who}` : ''}${n.tool ? `. Tool: ${n.tool}` : ''}.${n.doneWhen ? ` Done when: ${n.doneWhen}.` : ''}`
 }
 
-const checkLine = (k: StepCheck): string => `${k.verdict === 'done' ? 'done' : k.verdict === 'not_yet' ? 'not yet' : 'change'}: ${k.why}${k.missing?.length ? ` Missing: ${k.missing.join('; ')}.` : ''}`
+const checkLine = (k: StepCheck): string => `${k.verdict === 'done' ? 'done' : k.verdict === 'not_yet' ? 'not yet' : 'change'}: ${k.why}${k.missing?.length ? ` Missing: ${k.missing.join('; ')}.` : ''}${k.unconfirmed?.length ? ` Could not confirm: ${k.unconfirmed.join('; ')}.` : ''}`
 
 /**
  * What a chat following a workflow is told each reply: where it is and what comes next, never the whole map (it is
