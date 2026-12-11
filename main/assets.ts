@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { writeAtomic } from './files'
+import { saveRecords } from './assetRecords'
 import { assetsChanged } from './appEvents'
 import { oneJson } from './openai'
 import { paid } from './eventRecord'
@@ -468,21 +469,5 @@ export function copyAssets(ids: string[], folder: string, to = 'assets'): { id: 
   return out
 }
 
-/** Where a project keeps what it copied from the library, each with its licence (its release checks read the licences). */
-const COPIES = join('.plotter', 'assets.json')
-
-/** Adds copies to the project's list (a path copied again takes its new licence). */
-function noteCopies(root: string, copied: { id: string; path: string; license: string }[]): void {
-  if (!copied.length) return
-  const file = join(root, COPIES)
-  let kept: { id: string; path: string; license: string; at: number }[] = []
-  try {
-    kept = JSON.parse(readFileSync(file, 'utf8')) as typeof kept
-  } catch {
-    /* the first copy */
-  }
-  const at = Date.now()
-  const paths = new Set(copied.map((c) => c.path))
-  mkdirSync(join(root, '.plotter'), { recursive: true })
-  writeAtomic(file, JSON.stringify([...kept.filter((k) => !paths.has(k.path)), ...copied.map((c) => ({ ...c, at }))]))
-}
+/** Adds copies to the project's records (a path copied again takes its new licence), and its CREDITS.md. */
+const noteCopies = (root: string, copied: { id: string; path: string; license: string }[]): void => void saveRecords(root, copied)

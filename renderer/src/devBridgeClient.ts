@@ -431,6 +431,7 @@ export function installDevBridge(): void {
       get: (id) => call('tracks:get', id),
       again: (id, trackId) => call('tracks:again', id, trackId),
       leave: (id, trackId) => call('tracks:leave', id, trackId),
+      findAssets: (id) => call('tracks:findAssets', id),
       onChanged: (l) => (listeners.tracks.add(l), () => void listeners.tracks.delete(l))
     },
     studies: {

@@ -1070,6 +1070,10 @@ export interface TrackBuild {
   room: { most: number; why: string }
   /** Built into a project that already had code (its folder as it was), not a new one. */
   existing?: boolean
+  /** The chat where stand-ins are found with the user, once opened. */
+  hunt?: string
+  /** How many stand-ins its tracks still need (and feel moments set aside for assets): read from its folder, never stored. */
+  toFind?: number
   at: number
 }
 
@@ -2759,6 +2763,8 @@ export interface PlotterApi {
     again: (buildId: string, trackId: string) => Promise<TrackBuild>
     /** the moments a feel track set aside for the user stay as they are: the track is done */
     leave: (buildId: string, trackId: string) => Promise<TrackBuild>
+    /** the chat where the build's stand-ins are found with the user (opened, or sent what is still to find) */
+    findAssets: (buildId: string) => Promise<{ chatId: string }>
     onChanged: (listener: (build: TrackBuild) => void) => () => void
   }
   studies: {

@@ -215,6 +215,19 @@ Each asset's licence is recorded when it is copied in (the asset library already
 from those records (nothing writes it today), and the release check's licence rule already holds anything
 non-commercial. Sprites from commercial games are not used: they are not free.
 
+**As built (step 5):** stand-ins are found with you, not fetched by Plotter on its own (Kenney's packs come through a
+signed link behind a donation prompt, so they have no fixed address). Feature tracks use what the project already has
+(assets/, the asset library) or plain shapes, never draw art or fetch files, and list what each should get in
+`.plotter/asset-needs/<track>.json`. The tracks row counts them ("2 stand-ins to find", plus feel moments set aside for
+assets, whose menu gains Find assets together); a click opens one Stand-ins chat: Claude Code in the project's folder
+with the browser beside it, sent the list and following the find-assets skill: a few places per need (Kenney,
+Tuxemon, OpenGameArt, itch.io's free packs, music sets), options shown in the browser with their licences, you pick
+and press Download yourself, it copies only the files used. Every file brought in is recorded with `asset_record`
+(licence, source, author, title, the need it fills, which it crosses off); library copies go in the same records
+(`.plotter/assets.json`), and CREDITS.md is written from them by licence, those asking for credit first. The release
+check holds a licence that is missing or non-commercial, a missing CREDITS.md, or an asset asking for credit with no
+author. Not yet: the art rules' counts (palette, outlines, sun side) on stand-ins from different sets.
+
 **Art rules that make mixed and AI-made art agree** (kept as 2D-game lines of the kit, from Midnight Game Devs'
 shorts): one cell size for every sprite; one palette fixed from a finished small screen, as per-material ramps, with
 off-palette colours remapped within their ramp by brightness; outlines by role, fixed from the transparent edge; one
@@ -260,5 +273,5 @@ ChatGPT calls, and your judgement of the result. The target is less of the first
 2. Parallel tracks: worktrees, the limit, universal-first order, merging. (Built.)
 3. Reference standard and the benchmark verdicts. (Built.)
 4. Gap list, feel work and per-feature checks with the stop rules. (Built.)
-5. Free stand-in assets and CREDITS.md.
+5. Free stand-in assets and CREDITS.md. (Built: found with you, see Assets.)
 6. The rebuild test, measured.

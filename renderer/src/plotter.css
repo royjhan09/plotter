@@ -15809,11 +15809,16 @@ button.todos-group-head {
   gap: 6px;
   min-width: 0;
 }
+/* a menu's anchor keeps its size elsewhere; a mascot's name shortens in a narrow row */
+.track-live > .track {
+  flex: 0 1 auto;
+}
 .track-mascot {
   position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   max-width: 200px;
   padding: 2px 8px 2px 2px;
   border: 0;
@@ -15837,7 +15842,7 @@ button.todos-group-head {
   font-size: var(--role-label);
   font-weight: var(--role-label-weight);
 }
-/* the tracks waiting their turn: a quiet count; its menu says what each waits for */
+/* the tracks waiting their turn, and the stand-ins still to find: quiet counts (the first one's menu says what each waits for) */
 .track-waiting {
   padding: 3px 8px;
   border: 0;

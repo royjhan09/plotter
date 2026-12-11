@@ -35,6 +35,13 @@ export const standardSaved = (studyId: string): void => {
   for (const w of standardWatchers) w(studyId)
 }
 
+/** Files brought into a project were recorded with their licences: a build's stand-ins to find may have changed. */
+const recordWatchers = new Set<(folder: string) => void>()
+export const onAssetsRecorded = (fn: (folder: string) => void): (() => void) => (recordWatchers.add(fn), () => void recordWatchers.delete(fn))
+export const assetsRecorded = (folder: string): void => {
+  for (const w of recordWatchers) w(folder)
+}
+
 /** A role was made, changed or grew. */
 export const rolesChanged = (): void => emitter('roles:changed', {})
 
