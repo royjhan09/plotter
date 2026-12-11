@@ -93,6 +93,10 @@ import type { ProjectScope } from '../shared/scope'
 import type { ItemSourceBy, KeepKind } from '../shared/kinds'
 
 app.setName('Plotter')
+// A window covered by another one still draws when something in it changes (an AI's reply, a page it reads): with
+// Windows' occlusion tracking it counted as hidden, so pictures of the pane's pages waited minutes for a paint. Covered
+// is not minimised: minimised still stops drawing, and at rest nothing draws anyway.
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
 // Interactive previews live on their own scheme/origin (see uiFrames.ts). Must be registered before ready.
 protocol.registerSchemesAsPrivileged([
   { scheme: 'plotter-ui', privileges: { standard: true, secure: true } },

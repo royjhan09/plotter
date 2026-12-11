@@ -2322,8 +2322,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             <h2>{chat?.follow && fl.wf ? fl.wf.title : team ? 'Team chat' : role ? role.name : isClaude ? 'What shall we build?' : 'What shall we grow today?'}</h2>
             {chat?.follow && fl.wf && fl.run && (
               <Suspense fallback={null}>
-                <FollowOffers run={fl.run} busy={!!pending || teamBusy} onAct={followAct} />
-                <NextStep wf={fl.wf} run={fl.run} roles={roles} rules={proofRules} busy={!!pending || teamBusy} onAct={followAct} />
+                <FollowOffers run={fl.run} busy={!!pending || teamBusy || coderBusy} onAct={followAct} />
+                <NextStep wf={fl.wf} run={fl.run} roles={roles} rules={proofRules} busy={!!pending || teamBusy || coderBusy} onAct={followAct} />
               </Suspense>
             )}
             {team && (
@@ -2485,8 +2485,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
             })()}
             {chat?.follow && fl.wf && fl.run && (
               <Suspense fallback={null}>
-                <FollowOffers run={fl.run} busy={!!pending || teamBusy} onAct={followAct} />
-                <NextStep wf={fl.wf} run={fl.run} roles={roles} rules={proofRules} busy={!!pending || teamBusy} onAct={followAct} />
+                <FollowOffers run={fl.run} busy={!!pending || teamBusy || coderBusy} onAct={followAct} />
+                <NextStep wf={fl.wf} run={fl.run} roles={roles} rules={proofRules} busy={!!pending || teamBusy || coderBusy} onAct={followAct} />
               </Suspense>
             )}
             {opening && <div className="team-status working">Opening it for the Overseer…</div>}

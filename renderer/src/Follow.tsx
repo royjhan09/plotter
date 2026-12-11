@@ -102,6 +102,12 @@ export function NextStep({ wf, run, roles, rules, busy, onAct }: { wf: Workflow;
   const [why, setWhy] = useState(false)
   // crossing out the way this step was done: proposed (filled in from what was recorded), confirmed by you
   const [crossing, setCrossing] = useState<{ why: string; unless: string; skip: boolean } | null>(null)
+  // a box opened on one step closes when the run moves on (Not yet… on step 5 never stays open on step 6)
+  useEffect(() => {
+    setNoting(false)
+    setWhy(false)
+    setNote('')
+  }, [run.at])
   const c: WorkflowCopy | undefined = copyOf(wf, run.copyId)
   if (!c) return null
   const { node, detour } = runPlace(run, c)
@@ -155,6 +161,13 @@ export function NextStep({ wf, run, roles, rules, busy, onAct }: { wf: Workflow;
   // only your word passes it: no Overseer to ask
   const yoursOnly = rule?.signOff === 'only'
   const typing = noting || why
+  const sendNote = (): void => {
+    if (!note.trim()) return
+    onAct(why ? { kind: 'notGood', text: note.trim() } : { kind: 'note', text: note.trim() })
+    setNote('')
+    setNoting(false)
+    setWhy(false)
+  }
   // what the cross-out card starts with: the last check's why, and what a Blocked report said it needs
   const proposeCross = (skip: boolean): void => {
     const k = check ?? lastCheck(run)
@@ -298,21 +311,24 @@ export function NextStep({ wf, run, roles, rules, busy, onAct }: { wf: Workflow;
         />
       )}
       {typing && (
-        <input
-          className="follow-note-in"
-          autoFocus
-          placeholder={why ? 'What is not right yet?' : `A note on "${step.label}"`}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') (setNoting(false), setWhy(false))
-            if (e.key !== 'Enter' || !note.trim()) return
-            onAct(why ? { kind: 'notGood', text: note.trim() } : { kind: 'note', text: note.trim() })
-            setNote('')
-            setNoting(false)
-            setWhy(false)
-          }}
-        />
+        <div className="follow-note-row">
+          <input
+            className="follow-note-in"
+            autoFocus
+            placeholder={why ? 'What is not right yet?' : `A note on "${step.label}"`}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') (setNoting(false), setWhy(false))
+              if (e.key === 'Enter') sendNote()
+            }}
+          />
+          {note.trim() && (
+            <button className="btn small primary" onClick={sendNote}>
+              Send
+            </button>
+          )}
+        </div>
       )}
     </div>
   )

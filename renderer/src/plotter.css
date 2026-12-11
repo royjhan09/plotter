@@ -21165,7 +21165,14 @@ input.proto-insp-label::placeholder {
   opacity: 0.5;
   cursor: default;
 }
+.follow-note-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
 .follow-note-in {
+  flex: 1;
+  min-width: 0;
   font: inherit;
   font-size: var(--type-sm);
   padding: 6px 10px;
