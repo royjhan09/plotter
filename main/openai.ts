@@ -415,7 +415,8 @@ export async function streamRound(req: RoundRequest, handlers: StreamHandlers, s
             ms: Date.now() - started,
             parts: { ...m?.parts, ...(m?.parts ? {} : { instructions: req.instructions.length }) },
             tools: m?.tools ?? toolSizes(req.tools, {}),
-            used: usedIn(ev.response?.output ?? [], m?.packOf ?? {})
+            // the plan endpoint's completed event can carry an empty output list: then what streamed is what it did
+            used: usedIn(ev.response?.output?.length ? ev.response.output : items, m?.packOf ?? {})
           })
           chatgptSpent()
         }
