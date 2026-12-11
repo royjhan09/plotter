@@ -285,3 +285,28 @@ export function guestOfferIn(text: string): { guest: 'workflow'; why: string } |
     return null
   }
 }
+
+/** The longest a coding AI's report is read in a check: how it was made is not what the Overseer judges. */
+const CHECK_REPORT_CHARS = 2000
+
+/** A chat message as far as a check's reading goes. */
+export type SpanMessage = { role: string; text: string; speaker?: string; step?: unknown; cc?: unknown }
+
+/**
+ * What the Overseer reads of a step's span when it checks: only the latest report of the coding AI (shortened, without
+ * its list of files) and the latest step brief sent to it, none of its own earlier replies (its brief carries its
+ * earlier checks), and everything the user wrote. Every round of a check sends this again, and the plan's service
+ * caches none of it: step 6 of a Godot build re-sent 16,240 characters a round, 10,559 of them old reports.
+ */
+export function checkSpan<T extends SpanMessage>(span: T[], checker: string): T[] {
+  const report = span.findLastIndex((m) => m.speaker === 'claude')
+  const brief = span.findLastIndex((m) => m.role === 'user' && !!m.step)
+  return span.flatMap((m, i) => {
+    if (m.speaker === checker) return []
+    if (m.role === 'user') return m.step && i !== brief ? [] : [m]
+    if (m.speaker !== 'claude') return [m]
+    if (i !== report) return []
+    const text = m.text.length > CHECK_REPORT_CHARS ? `${m.text.slice(0, m.text.lastIndexOf(' ', CHECK_REPORT_CHARS) + 1 || CHECK_REPORT_CHARS).trimEnd()}… (shortened)` : m.text
+    return [{ ...m, text, cc: undefined }]
+  })
+}

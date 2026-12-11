@@ -300,7 +300,8 @@ export async function streamRound(req: RoundRequest, handlers: StreamHandlers, s
       ...(req.toolChoice ? { tool_choice: req.toolChoice } : {}),
       reasoning: { effort: req.effort, ...(req.summary ? { summary: 'auto' } : {}) },
       text: { verbosity: req.verbosity },
-      // Reasoning is handed back between tool rounds (store:false keeps nothing on OpenAI's side).
+      // Reasoning is handed back between tool rounds (store:false keeps nothing on OpenAI's side; the plan's service
+      // refuses store:true with HTTP 400 "Store must be set to false", so storing cannot turn its cache on).
       include: ['reasoning.encrypted_content'],
       // several tool calls in one round when they don't depend on each other (fewer rounds, each re-sends the whole input)
       ...(req.tools.length && !req.toolChoice ? { parallel_tool_calls: true } : {}),

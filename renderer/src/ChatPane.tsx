@@ -26,7 +26,7 @@ import { guestOfferIn } from '../../shared/workflowRun'
 import { TAKEAWAYS_ASK, TakeawaysIcon } from './Takeaways'
 import { FOLLOW_EVENT, stepAiRoles, takePendingFollow, useFollowRun, useProofRules, type FollowAction, type FollowAsk } from './followRun'
 import { asSeen } from './Figure'
-import { aiWorked, CODER, copyOf as wfCopyOf, crossedOut, liveCopy, moveRun, noteRun, offerStateRun, placeChecked, proofOf, retryRun, ruleFor, runPlace, waysOut, wayLabel, yourWordRun, YOU } from '../../shared/workflowRun'
+import { aiWorked, checkSpan, CODER, copyOf as wfCopyOf, crossedOut, liveCopy, moveRun, noteRun, offerStateRun, placeChecked, proofOf, retryRun, ruleFor, runPlace, waysOut, wayLabel, yourWordRun, YOU } from '../../shared/workflowRun'
 import type { FollowRun, WorkflowCopy } from '../../shared/workflow'
 import { applyDecided, decidedIn, routeDecided, type DecidedScope, type Decision } from '../../shared/decisions'
 import { DecidedStrip } from './Decided'
@@ -1618,7 +1618,8 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       }
       return chatRef.current?.messages.find((m) => m.id === msg.id)?.text ?? ''
     }
-    const hist = check ? groupHistory({ ...cur, messages: spanOf(cur) }) : groupHistory(cur)
+    // a check reads the latest report and brief only: each of its rounds sends this again, and nothing of it is cached
+    const hist = check ? groupHistory({ ...cur, messages: checkSpan(spanOf(cur), roleId) }) : groupHistory(cur)
     // a check carries what Plotter recorded in the step (runs, Claude Code's commands, pictures): proof, not claims
     const found = check ? proofOf(spanOf(cur)) : undefined
     // a drawn picture is an SVG, which the model cannot see: it goes as a JPEG drawn here

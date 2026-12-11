@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { applyEdit, checkBrief, CODER, coderChecked, followNote, judgeRun, lastCheck, lessonLine, moveRun, newRun, noteRun, offerRun, offerStateRun, offMapRun, proofKindOf, proofOf, retryRun, ruleFor, runStepId, yourWordRun, YOU, type Workflow, type WorkflowCopy } from './workflow'
+import { checkSpan } from './workflowRun'
 
 const copy = (): WorkflowCopy => ({
   id: 'c1',
@@ -230,6 +231,26 @@ describe('following a workflow', () => {
     expect(checks[0]!.seen).toBeUndefined()
     expect(checks[0]!.shots).toEqual(['C:/c/1.jpg', 'C:/c/2.jpg'])
     expect(checks[1]!.seen).toEqual(['data:c'])
+  })
+
+  it('a check reads the latest report and brief, shortened, with everything the user wrote and none of its own replies', () => {
+    const long = `Built it. ${'The marsh ripples and the reeds sway at both edges. '.repeat(60)}`
+    const span = [
+      { role: 'user', text: 'Build step 6 of 6.', step: { n: 6 } },
+      { role: 'assistant', speaker: 'claude', text: 'First try.', cc: { steps: [] } },
+      { role: 'assistant', speaker: 'ov', text: 'Not yet: no ripples.' },
+      { role: 'user', text: 'Make the reeds greener.' },
+      { role: 'user', text: 'Build step 6 of 6. The Overseer says not yet.', step: { n: 6 } },
+      { role: 'assistant', speaker: 'claude', text: long, cc: { steps: [{ kind: 'tool', text: 'Edit scenes/marsh.gd' }] } },
+      { role: 'assistant', speaker: 'plotter', text: 'It is being checked.' }
+    ]
+    const read = checkSpan(span, 'ov')
+    expect(read.map((m) => m.text.slice(0, 24))).toEqual(['Make the reeds greener.', 'Build step 6 of 6. The O', 'Built it. The marsh ripp', 'It is being checked.'])
+    const report = read[2]!
+    expect(report.text.length).toBeLessThanOrEqual(2000 + 14)
+    expect(report.text).toMatch(/\w\.?… \(shortened\)$/)
+    expect(report.cc).toBeUndefined()
+    expect(checkSpan([{ role: 'assistant', speaker: 'claude', text: 'Short.' }], 'ov')[0]!.text).toBe('Short.')
   })
 
   it('a pass keeps what the Overseer could not confirm, for you to look at, and tells its next check', () => {
