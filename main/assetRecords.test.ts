@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterAll, describe, expect, it } from 'vitest'
-import { creditsText, readNeeds, readRecords, recordAssets, saveRecords } from './assetRecords'
+import { creditsFile, readNeeds, readRecords, recordAssets, saveRecords } from './assetRecords'
 
 const root = mkdtempSync(join(tmpdir(), 'asset-records-'))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
@@ -48,6 +48,27 @@ describe('asset records', () => {
   it('takes a path copied again with its new terms', () => {
     saveRecords(root, [{ id: 'a1', path: 'assets/tiles.png', license: 'MIT' }])
     expect(readRecords(root).filter((r) => r.path === 'assets/tiles.png').map((r) => r.license)).toEqual(['MIT'])
-    expect(creditsText([])).toContain('# Credits')
+  })
+
+  it('writes only its own part of CREDITS.md, the project’s own work last and unthanked', () => {
+    const rec = (path: string, license: string) => ({ path, license, at: 1 })
+    const list = [rec('art/coil.png', 'Own work (drawn for the game)'), rec('art/tiles.png', 'CC0')]
+    // a new file gets a title
+    const first = creditsFile(null, list)
+    expect(first.startsWith('# Credits\n\n<!-- Plotter writes')).toBe(true)
+    expect(first.indexOf('## CC0')).toBeLessThan(first.indexOf('## Own work'))
+    expect(first).toContain('## Own work (drawn for the game)\n\n- `art/coil.png`')
+    // what someone else wrote stays, before and after Plotter's part, and its part is put back in place
+    const theirs = `# Credits\n\n## Godot Engine\n\nMIT licence text.\n\n${first.slice(first.indexOf('<!--'))}\n## Thanks\n\nPlaytesters.\n`
+    const again = creditsFile(theirs, [rec('art/tiles.png', 'CC0')])
+    expect(again).toContain('## Godot Engine\n\nMIT licence text.')
+    expect(again).toContain('## Thanks\n\nPlaytesters.')
+    expect(again).not.toContain('coil.png')
+    expect(again.match(/<!-- Plotter writes/g)).toHaveLength(1)
+    // a file with none of Plotter's part gets it after what is there
+    expect(creditsFile('# Credits\n\nGodot: MIT.\n', list).startsWith('# Credits\n\nGodot: MIT.\n\n<!-- Plotter writes')).toBe(true)
+    // one Plotter wrote whole before is all Plotter's
+    const old = '# Credits\n\nPictures made by others.\n\n<!-- Written by Plotter from .plotter/assets.json: record an asset again to change it. -->\n'
+    expect(creditsFile(old, list)).not.toContain('made by others')
   })
 })

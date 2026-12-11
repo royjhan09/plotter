@@ -9,7 +9,7 @@ import { oneJson } from './openai'
 import { paid } from './eventRecord'
 import { generateWithKey, imageKeyStatus } from '@private/main/images'
 import { toolKey } from '@private/main/gameStack'
-import { ASSET_KINDS, BUILT_IN, GAME_MOMENTS, kindOfFile, searchAssets, type Asset, type AssetDraft, type AssetKind, type MakeStatus, type SoundOn } from '../shared/assets'
+import { ASSET_KINDS, BUILT_IN, GAME_MOMENTS, kindOfFile, nearestAssets, searchAssets, type Asset, type AssetDraft, type AssetKind, type MakeStatus, type SoundOn } from '../shared/assets'
 
 /**
  * The asset library on disk (userData/assets): each imported or kept file once (files/<hash>.<ext>), and a small index
@@ -426,7 +426,8 @@ export async function aiFindAssets(query: string, kind?: AssetKind): Promise<Ass
 /** The files in the library (pictures, sounds, music, voice) matching a search, as a builder reads them. */
 export function libraryFiles(query: string, kind?: AssetKind): { id: string; kind: AssetKind; name: string; area: string; tags: string[]; about: string; type: string; license: string }[] {
   const files = stored().filter((a) => a.file && (!kind || a.kind === kind))
-  return searchAssets(files, String(query ?? ''), kind)
+  const strict = searchAssets(files, String(query ?? ''), kind)
+  return (strict.length ? strict : nearestAssets(files, String(query ?? ''), kind))
     .slice(0, 40)
     .map((a) => ({ id: a.id, kind: a.kind, name: a.name, area: a.area, tags: a.tags, about: a.about, type: (a.file ?? '').split('.').pop() ?? '', license: a.license ?? 'not recorded' }))
 }

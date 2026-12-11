@@ -306,7 +306,7 @@ const api: PlotterApi = {
   },
   tracks: {
     plan: (studyId) => ipcRenderer.invoke('tracks:plan', studyId),
-    start: (studyId) => ipcRenderer.invoke('tracks:start', studyId),
+    start: (studyId, again) => ipcRenderer.invoke('tracks:start', studyId, again),
     get: (id) => ipcRenderer.invoke('tracks:get', id),
     again: (id, trackId) => ipcRenderer.invoke('tracks:again', id, trackId),
     leave: (id, trackId) => ipcRenderer.invoke('tracks:leave', id, trackId),

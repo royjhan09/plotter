@@ -41,7 +41,7 @@ export function readRecords(root: string): AssetRecord[] {
   }
 }
 
-/** Adds records (a path recorded again takes its new terms) and writes CREDITS.md from them all. */
+/** Adds records (a path recorded again takes its new terms) and puts them all in CREDITS.md, keeping what else it holds. */
 export function saveRecords(root: string, added: Omit<AssetRecord, 'at'>[]): AssetRecord[] {
   if (!added.length) return readRecords(root)
   const at = Date.now()
@@ -49,7 +49,8 @@ export function saveRecords(root: string, added: Omit<AssetRecord, 'at'>[]): Ass
   const list = [...readRecords(root).filter((r) => !paths.has(r.path)), ...added.map((a) => ({ ...a, at }))]
   mkdirSync(join(root, '.plotter'), { recursive: true })
   writeAtomic(join(root, RECORDS), JSON.stringify(list))
-  writeAtomic(join(root, CREDITS), creditsText(list))
+  const file = join(root, CREDITS)
+  writeAtomic(file, creditsFile(existsSync(file) ? readFileSync(file, 'utf8') : null, list))
   return list
 }
 
@@ -58,24 +59,39 @@ export const asksCredit = (license: string): boolean => /\bBY\b|attribution/i.te
 /** A licence that rules out selling what uses it. */
 export const nonCommercial = (license: string): boolean => /\bNC\b|non-?commercial|personal use only|not for (commercial|resale)/i.test(license)
 
-/** CREDITS.md: the records by licence, those that ask for credit first, each with its title, author and source. */
-export function creditsText(list: AssetRecord[]): string {
+const START = '<!-- Plotter writes from here to its end mark, from .plotter/assets.json: record an asset again to change it. -->'
+const END = '<!-- End of what Plotter writes. -->'
+/** A CREDITS.md Plotter wrote whole before it kept to its own part (it ended with this line): all of it is Plotter's. */
+const WHOLE_BEFORE = '<!-- Written by Plotter from .plotter/assets.json'
+
+/** A licence that is the project's own work: listed with no thanks to makers. */
+export const ownWork = (license: string): boolean => /\bown work\b|\boriginal work\b/i.test(license)
+
+/**
+ * Plotter's part of CREDITS.md: the records by licence, those that ask for credit first and the project's own work
+ * last, each with its title, author and source; between marks, so the rest of the file stays as it was written.
+ */
+export function creditsPart(list: AssetRecord[]): string {
   const groups = new Map<string, AssetRecord[]>()
   for (const r of [...list].sort((a, b) => a.path.localeCompare(b.path))) groups.set(r.license, [...(groups.get(r.license) ?? []), r])
-  const order = [...groups.keys()].sort((a, b) => Number(asksCredit(b)) - Number(asksCredit(a)) || a.localeCompare(b))
+  const rank = (l: string): number => (asksCredit(l) ? 0 : ownWork(l) ? 2 : 1)
+  const order = [...groups.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
   const line = (r: AssetRecord): string => {
     const what = [r.title ? `"${r.title}"` : '', r.author ? `by ${r.author}` : ''].filter(Boolean).join(' ')
     return `- \`${r.path}\`${what ? `: ${what}` : ''}${r.source ? ` (${r.source})` : ''}`
   }
-  return [
-    '# Credits',
-    '',
-    'Pictures, sounds and music in this project made by others, by licence.',
-    '',
-    ...order.flatMap((l) => [`## ${l}`, '', ...(asksCredit(l) ? [] : ['No credit needed; thanks to their makers.', '']), ...groups.get(l)!.map(line), '']),
-    '<!-- Written by Plotter from .plotter/assets.json: record an asset again to change it. -->',
-    ''
-  ].join('\n')
+  const note = (l: string): string[] => (rank(l) === 1 ? ['No credit needed; thanks to their makers.', ''] : [])
+  return [START, '', ...order.flatMap((l) => [`## ${l}`, '', ...note(l), ...groups.get(l)!.map(line), '']), END].join('\n')
+}
+
+/** CREDITS.md with Plotter's part put in: in place of the last one, else after what is there, else under a title. */
+export function creditsFile(had: string | null, list: AssetRecord[]): string {
+  const part = creditsPart(list)
+  const from = had?.indexOf(START) ?? -1
+  const to = had?.indexOf(END) ?? -1
+  if (had && from >= 0 && to > from) return had.slice(0, from) + part + had.slice(to + END.length)
+  if (had?.trim() && !had.includes(WHOLE_BEFORE)) return `${had.trimEnd()}\n\n${part}\n`
+  return `# Credits\n\n${part}\n`
 }
 
 /** A path inside the project, with forward slashes, or null when it leaves the folder. */

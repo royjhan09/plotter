@@ -15916,6 +15916,13 @@ button.todos-group-head {
   background: var(--bad);
   vertical-align: middle;
 }
+/* the build's ask: room for Open its build beside Build again, each on one line */
+.project-menu .pop.track-confirm {
+  width: 320px;
+}
+.track-confirm .btn {
+  white-space: nowrap;
+}
 .track-confirm code {
   display: block;
   margin-top: 4px;

@@ -181,6 +181,17 @@ export function searchAssets(all: Asset[], query: string, kind?: AssetKind): Ass
   return scored.sort((x, y) => y.score - x.score || y.a.addedAt - x.a.addedAt).map((x) => x.a)
 }
 
+/**
+ * A builder's search names the whole need (a flame-type cub's arena sprite), so an asset lacking one of its words
+ * still fits when it has the rest: the assets holding the most of its words first (for when none holds them all).
+ */
+export function nearestAssets(all: Asset[], query: string, kind?: AssetKind): Asset[] {
+  const asked = [...new Set(words(query).filter((w) => w.length > 2))]
+  const hits = new Map<Asset, number>()
+  for (const w of asked) for (const a of searchAssets(all, w, kind)) hits.set(a, (hits.get(a) ?? 0) + 1)
+  return [...hits].sort((x, y) => y[1] - x[1] || y[0].addedAt - x[0].addedAt).map(([a]) => a)
+}
+
 /** The kind of asset a file is, by its type and name (null: not one the library keeps). */
 export function kindOfFile(mime: string, name: string): AssetKind | null {
   if (/^image\/(png|jpe?g|gif|webp|svg\+xml)$/.test(mime) || /\.(png|jpe?g|gif|webp|svg)$/i.test(name)) return 'picture'

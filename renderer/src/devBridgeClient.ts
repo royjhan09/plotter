@@ -427,7 +427,7 @@ export function installDevBridge(): void {
     },
     tracks: {
       plan: (studyId) => call('tracks:plan', studyId),
-      start: (studyId) => call('tracks:start', studyId),
+      start: (studyId, again) => call('tracks:start', studyId, again),
       get: (id) => call('tracks:get', id),
       again: (id, trackId) => call('tracks:again', id, trackId),
       leave: (id, trackId) => call('tracks:leave', id, trackId),

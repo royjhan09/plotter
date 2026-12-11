@@ -753,7 +753,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'studies:remove': (id: string) => removeStudy(String(id)),
   'studies:startProject': (id: string) => startProjectFromStudy(String(id)),
   'tracks:plan': (studyId: string) => trackPlan(String(studyId ?? '')),
-  'tracks:start': (studyId: string) => startTracks(String(studyId ?? ''), (u) => emit('claudeCode:update', u)),
+  'tracks:start': (studyId: string, again?: boolean) => startTracks(String(studyId ?? ''), (u) => emit('claudeCode:update', u), again === true),
   'tracks:get': (id: string) => getTracks(String(id ?? '')),
   'tracks:again': (id: string, trackId: string) => trackAgain(String(id ?? ''), String(trackId ?? ''), (u) => emit('claudeCode:update', u)),
   'tracks:leave': (id: string, trackId: string) => leaveTrack(String(id ?? ''), String(trackId ?? ''), (u) => emit('claudeCode:update', u)),

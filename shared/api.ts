@@ -2754,10 +2754,12 @@ export interface PlotterApi {
     openFolder: (id?: string) => Promise<void>
   }
   tracks: {
-    /** the folder a study's build would go in, and how many features it would build (for the ask before it starts) */
-    plan: (studyId: string) => Promise<{ folder: string; features: number; most: number }>
-    /** builds a study's ticked features in tracks, in a new project: the chat it shows in */
-    start: (studyId: string) => Promise<{ chatId: string; projectId: string }>
+    /** the folder a study's build would go in, how many features it would build, and the chat of its build so far if it
+     * has one (then the folder is a new one, for building it again) */
+    plan: (studyId: string) => Promise<{ folder: string; features: number; most: number; built?: string }>
+    /** builds a study's ticked features in tracks, in its project (again: in a new project and folder beside the first,
+     * the study's link kept): the chat it shows in */
+    start: (studyId: string, again?: boolean) => Promise<{ chatId: string; projectId: string }>
     get: (buildId: string) => Promise<TrackBuild | null>
     /** a track that waits for the user goes on (a fresh try) */
     again: (buildId: string, trackId: string) => Promise<TrackBuild>
