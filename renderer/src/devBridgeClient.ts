@@ -431,6 +431,7 @@ export function installDevBridge(): void {
       play: (window) => call('studies:play', window),
       readCode: (folder, without) => call('studies:readCode', folder, without),
       pick: (id, findingId, pick) => call('studies:pick', id, findingId, pick),
+      breakdown: (id, change) => call('studies:breakdown', id, change),
       interpret: (id) => call('studies:interpret', id),
       frame: (name) => call('studies:frame', name)
     },

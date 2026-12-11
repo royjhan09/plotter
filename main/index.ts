@@ -26,7 +26,7 @@ import { debugBrowserTool, setBrowserEmitter, setBrowserState, mirrorInput, setM
 import { compareKitChange, dropOwnKitChange, mergeKitChangeWithAI, offerKitChange, projectKit, skipKitChange, takeKitChange } from '@private/main/kits'
 import { getPerfKit, removePerfItem, savePerfBudget, savePerfPattern, savePerfRule } from '@private/main/perfKit'
 import { listParts, partFiles, partsFolder, removePart } from '@private/main/parts'
-import { listStudies, removeStudy } from '@private/main/studies'
+import { changeStudyBreakdown, listStudies, removeStudy } from '@private/main/studies'
 import { startProjectFromStudy } from '@private/main/studyProject'
 import { interpretStudy, listWindows, startStudyPlay } from '@private/main/studyRun'
 import { pickFinding, startCodeStudy } from '@private/main/studyCode'
@@ -88,7 +88,7 @@ import { answerApproval, builtinApprovals, setBuiltinApproval } from '@private/m
 import { ccSetupSizes, claudeCodeAvailable, liveReply, makeProjectFolder, recentFolders, suggestProjectFolder, sendMember, sendShared, sendToClaude, forgetGroup, settleStale, stopAllClaude, stopClaude } from '@private/main/claudeCode'
 import { keepRepoRules } from '@private/main/kitRules'
 import { planForecast, planUsage, setPlanEmitter } from './planUsage'
-import { isIdeaBecomes, USAGE_URL, CLAUDE_USAGE_URL, type PlanWho, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type RulePatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type WayMark, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool, type MirrorInput, type DiskSummary, type AnalysisMetric, type AnalysisWarning, type FeaturesSummary, type LabMeasured, type LabPrediction, type AppEvent, type AppDisk, type BudgetCheck, type ProjectAnalysisState, type ProjectFix, type UsagePlan, type FindingPick } from '../shared/api'
+import { isIdeaBecomes, USAGE_URL, CLAUDE_USAGE_URL, type PlanWho, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type RulePatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type WayMark, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool, type MirrorInput, type DiskSummary, type AnalysisMetric, type AnalysisWarning, type FeaturesSummary, type LabMeasured, type LabPrediction, type AppEvent, type AppDisk, type BudgetCheck, type ProjectAnalysisState, type ProjectFix, type UsagePlan, type FindingPick, type BreakdownChange } from '../shared/api'
 import type { ProjectScope } from '../shared/scope'
 import type { ItemSourceBy, KeepKind } from '../shared/kinds'
 
@@ -754,6 +754,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'studies:play': (window: string) => startStudyPlay(String(window ?? '')),
   'studies:readCode': (folder: string, without?: boolean) => startCodeStudy(String(folder ?? ''), without === true),
   'studies:pick': (id: string, findingId: string, pick: FindingPick | null) => pickFinding(String(id ?? ''), String(findingId ?? ''), pick ?? null),
+  'studies:breakdown': (id: string, change: BreakdownChange) => changeStudyBreakdown(String(id ?? ''), change),
   'studies:interpret': (id: string) => interpretStudy(String(id ?? '')),
   'studies:frame': (name: string) => frameData(String(name ?? '')),
   'effects:list': () => listEffects(),

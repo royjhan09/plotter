@@ -23487,3 +23487,185 @@ input.proto-insp-label::placeholder {
 .relc-out .link {
   margin: 6px 10px 0;
 }
+
+/* A study's breakdown (StudyBreakdown.tsx): each feature with its tick, judgement and how deep to study it, then the
+   parts against the features they serve (the overlap table), shared ones first */
+.bd-features {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bd-feature {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 16px;
+  align-items: center;
+  padding: 12px 16px;
+  border: 1px solid var(--sand);
+  border-radius: 16px;
+  background: var(--surface);
+  transition: opacity 0.15s;
+}
+.bd-feature.is-off,
+.bd-parts tr.is-off,
+.bd-parts .is-off {
+  opacity: 0.45;
+}
+.bd-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  cursor: pointer;
+}
+.bd-pick input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--leaf);
+}
+.bd-feature-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.bd-feature-text b {
+  font-size: var(--role-name);
+  font-weight: var(--role-name-weight);
+}
+.bd-feature-text span {
+  overflow: hidden;
+  font-size: var(--role-desc);
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bd-depth {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.bd-depth .segmented button {
+  position: relative;
+  white-space: nowrap;
+}
+.bd-depth .segmented button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+/* the depth the quick study suggests: a small dot over its name */
+.bd-depth .segmented button.is-suggested::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 6px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--orange);
+}
+.bd-studied {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px;
+}
+.bd-studied-bar {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--leaf) var(--bd-done, 25%), var(--sand) var(--bd-done, 25%));
+}
+.bd-studied-text {
+  font-size: var(--type-2xs);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.bd-judged {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-left: 26px;
+}
+.bd-judge {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 100%;
+  padding: 2px 10px;
+  border-radius: 12px;
+  background: var(--cream);
+  font-size: var(--role-label);
+}
+.bd-judge::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  transform: translateY(-1px);
+}
+.bd-judge.is-well::before {
+  background: var(--leaf);
+}
+.bd-judge.is-weak::before {
+  background: var(--plan-warn);
+}
+.bd-judge.is-missing::before {
+  background: var(--bad);
+}
+.bd-parts-wrap {
+  overflow-x: auto;
+}
+.bd-parts {
+  border-collapse: collapse;
+  font-size: var(--role-body);
+}
+.bd-parts th,
+.bd-parts td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--sand);
+}
+.bd-parts thead th {
+  min-width: 72px;
+  max-width: 120px;
+  font-size: var(--role-label);
+  font-weight: var(--role-label-weight);
+  color: var(--muted);
+  vertical-align: bottom;
+}
+.bd-parts tbody th {
+  font-weight: 400;
+  text-align: left;
+}
+.bd-parts td {
+  text-align: center;
+}
+.bd-part-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bd-part-kind {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--cream);
+  font-size: var(--type-2xs);
+  color: var(--muted);
+}
+.bd-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.bd-go {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+}

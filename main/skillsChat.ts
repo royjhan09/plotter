@@ -130,11 +130,12 @@ function capabilityTools(chatId: string | undefined): LocalTool[] {
 export const STUDY_KEPT = 'Kept a study in Library › Studies'
 
 /**
- * The tools a study method brings: study_scan (a folder's make-up) and study_save (ends the reply with the study kept).
+ * The tools a study method brings: study_scan (a folder's make-up) and study_save (ends the reply with the study kept);
+ * study-game also its quick study's study_breakdown.
  * A study saved in a project's chat belongs to that project (its way's Study step is then done).
  */
-function studyTools(chatId?: string): LocalTool[] {
-  return studyToolSpecs().map((t) => ({
+function studyTools(chatId?: string, method?: string): LocalTool[] {
+  return studyToolSpecs().filter((t) => t.name !== 'study_breakdown' || method === 'study-game').map((t) => ({
     name: t.name,
     description: t.description,
     parameters: t.parameters,
@@ -317,7 +318,7 @@ ${whatTheUserHas()}`
         // a study method: the folder scan, the save that ends the reply, the method's own tools (playing a game through its
         // window) and the parts library for its plan (handed over now)
         if (s.name.startsWith('study-') || s.name === 'decompile-build') {
-          addTools.push(...studyTools(chatId), ...methodTools(s.name))
+          addTools.push(...studyTools(chatId, s.name), ...methodTools(s.name))
           extra = studyBrief()
         }
         // modding a game unpacks its build first (the study's unpack tool, without the rest of a study)

@@ -312,6 +312,7 @@ const api: PlotterApi = {
     play: (window) => ipcRenderer.invoke('studies:play', window),
     readCode: (folder, without) => ipcRenderer.invoke('studies:readCode', folder, without),
     pick: (id, findingId, pick) => ipcRenderer.invoke('studies:pick', id, findingId, pick),
+    breakdown: (id, change) => ipcRenderer.invoke('studies:breakdown', id, change),
     interpret: (id) => ipcRenderer.invoke('studies:interpret', id),
     frame: (name) => ipcRenderer.invoke('studies:frame', name)
   },

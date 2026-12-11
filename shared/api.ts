@@ -896,9 +896,54 @@ export interface Study {
   effectsState?: { state: 'working' | 'failed'; why?: string }
   /** A code study (Claude Code read its code): the map of what it is made of, kept as data rather than in a context. */
   code?: StudyCode
+  /** The quick study's breakdown: its features and their parts, with what the user ticked and how deep to study each. */
+  breakdown?: StudyBreakdown
   createdAt: number
   updatedAt: number
 }
+
+/** How thoroughly a feature is studied: 1 Glance, 2 Look, 3 Study, 4 Deep (STUDY_DEPTHS). */
+export type StudyDepth = 1 | 2 | 3 | 4
+
+/** What a part of a feature is. */
+export type BreakdownPartKind = 'rules' | 'content' | 'look' | 'motion' | 'sound' | 'music' | 'ui'
+
+/** A feature of the thing studied: a system its players meet (the battle, capture), judged rather than copied. */
+export interface BreakdownFeature {
+  id: string
+  name: string
+  /** What it is, in a line. */
+  what: string
+  /** What it does well, could do better, and lacks (first impressions; the deeper study firms them up). */
+  well: string[]
+  weak: string[]
+  missing: string[]
+  /** The depth the quick study suggests, the depth the user set, and how deep it has been studied so far. */
+  suggested: StudyDepth
+  depth: StudyDepth
+  studied: StudyDepth
+  /** The user wants it in their own (ticked). */
+  picked: boolean
+}
+
+/** A part features are made of; one that serves more than one ticked feature is shared (built once, first). */
+export interface BreakdownPart {
+  id: string
+  name: string
+  kind: BreakdownPartKind
+  what: string
+  /** The features it serves (their ids). */
+  features: string[]
+  picked: boolean
+}
+
+export interface StudyBreakdown {
+  features: BreakdownFeature[]
+  parts: BreakdownPart[]
+}
+
+/** A tick or a depth the user changed on a breakdown. */
+export type BreakdownChange = { feature: string; picked?: boolean; depth?: StudyDepth } | { part: string; picked: boolean }
 
 /**
  * A code study's map, kept as Claude Code reads (study_system after each area), so a later area is read knowing the
@@ -2588,6 +2633,8 @@ export interface PlotterApi {
     readCode: (folder: string, without?: boolean) => Promise<{ folder: string; task: string } | { needs: ReaderNeed[]; unknown?: string }>
     /** the user's pick on a code study's finding (null takes it back); a picked lesson goes to Library › Inbox */
     pick: (id: string, findingId: string, pick: FindingPick | null) => Promise<Study>
+    /** a tick or depth the user changed on a study's breakdown */
+    breakdown: (id: string, change: BreakdownChange) => Promise<Study>
     /** works out a played study's effects again (after a failure) */
     interpret: (id: string) => Promise<void>
     /** a frame of a moment or an effect, as a data URL */
