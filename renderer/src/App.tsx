@@ -43,6 +43,16 @@ const WorkflowPanel = lazy(() => import('./Workflow').then((m) => ({ default: m.
 
 const api = window.plotter
 const EFFORT_KEY = 'plotter.effort'
+/** Where the user was: the chats on screen and the feature open beside them, so a restart opens there again. */
+const PLACE_KEY = 'plotter.place'
+type Place = { left?: string; right?: string; split?: boolean; feature?: ChatFeature }
+function keptPlace(): Place {
+  try {
+    return JSON.parse(localStorage.getItem(PLACE_KEY) ?? '{}') as Place
+  } catch {
+    return {}
+  }
+}
 
 type SignedIn = Extract<AuthState, { signedIn: true }>
 
@@ -138,9 +148,10 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
   const [accountMenu, setAccountMenu] = useState(false)
 
   // Two sides: the left chat always; the right one when split. Each can show any chat, of either kind.
-  const [leftId, setLeftId] = useState<string | null>(null)
-  const [rightId, setRightId] = useState<string | null>(null)
-  const [split, setSplit] = useState(false)
+  const place = useMemo(keptPlace, [])
+  const [leftId, setLeftId] = useState<string | null>(place.left ?? null)
+  const [rightId, setRightId] = useState<string | null>(place.split ? (place.right ?? null) : null)
+  const [split, setSplit] = useState(!!place.split && !!place.right)
   const [focus, setFocus] = useState<'left' | 'right'>('left')
   const [dropSide, setDropSide] = useState<'left' | 'right' | 'side' | null>(null)
   const side = split ? focus : 'left'
@@ -510,6 +521,21 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
     refreshList()
     loadModel()
   }, [refreshList, loadModel])
+  // the place kept from last time: a chat deleted since is let go once the list is in, and the feature that was open
+  // beside a chat opens again in it (Build at its best step, the brainstorm)
+  useEffect(() => {
+    void api.chats.list().then((list) => {
+      const gone = (id?: string): boolean => !!id && !list.some((c) => c.id === id)
+      if (gone(place.left)) setLeftId((id) => (id === place.left ? null : id))
+      if (gone(place.right)) (setRightId((id) => (id === place.right ? null : id)), setSplit(false))
+      const f = place.feature
+      if (f && (f.key === place.left || f.key === place.right) && !gone(f.key)) askFeature(f.key, { kind: f.kind }, true)
+    })
+  }, [place])
+  useEffect(() => {
+    const kept: Place = { ...(leftId ? { left: leftId } : {}), ...(split && rightId ? { right: rightId, split: true } : {}), ...(feature && !feature.key.startsWith('new:') ? { feature } : {}) }
+    localStorage.setItem(PLACE_KEY, JSON.stringify(kept))
+  }, [leftId, rightId, split, feature])
 
   const setEffort = (e: string): void => {
     setEffortState(e)

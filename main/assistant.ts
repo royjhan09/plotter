@@ -588,7 +588,7 @@ const webMode = (allowed: boolean, wanted: boolean, messages: Chat['messages']):
   wanted || (allowed && keepSearching(messages)) ? 'on' : allowed ? 'open' : 'off'
 
 const CAPABILITIES_PROMPT = (caps: Capability[]): string =>
-  `Capabilities: open with open_capability (once per reply, before you need it):
+  `Capabilities: open with open_capability before you need it, all this reply needs at once (with its skills): each step resends everything:
 ${caps.map((c) => `- ${c.name}: ${c.brief}.`).join('\n')}`
 
 /** Opens a capability: returns its guide, and its tools become callable for the rest of the reply. */
@@ -996,7 +996,8 @@ You can read it; only Workflow mapper changes it. When the user wants it changed
   if ((f.canvas || req.canvas) && !req.guest && !study && !checking) add('canvas', CANVAS_INSTRUCTIONS)
   if (!lab && !study && !checking && f.lab && labCapture()) add('lab', LAB_NOTE)
   // a plain chat may offer to call in the Workflow mapper (one stable line, cached with the rest)
-  if (!lab && !study && !role && !chat?.team && !req.page && f.mapper) add('guests', GUEST_OFFER)
+  // (not once the chat has a workflow: the mapper is already in it)
+  if (!lab && !study && !role && !chat?.team && !req.page && f.mapper && !chat?.workflows?.length) add('guests', GUEST_OFFER)
   // what the chat settles is noted for the Decided panel (a stable line, cached); the list so far goes near the end
   if (!lab && !req.page && !study && !checking) {
     add('decide', DECIDE_NOTE)

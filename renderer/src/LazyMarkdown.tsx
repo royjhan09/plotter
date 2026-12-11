@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
 import type { ToolRun } from '../../shared/api'
+import { plainOf } from '../../shared/plainText'
 
 /**
  * Replies drawn as rich Markdown, loaded after the first screen: the renderer brings KaTeX, highlight.js, marked and
@@ -11,7 +12,7 @@ const Real = lazy(() => load().then((m) => ({ default: m.Markdown })))
 
 export function Markdown(p: { text: string; streaming?: boolean; runs?: ToolRun[]; answer?: string | null }): React.JSX.Element {
   return (
-    <Suspense fallback={<div className="md md-plain">{p.text}</div>}>
+    <Suspense fallback={<div className="md md-plain">{plainOf(p.text)}</div>}>
       <Real {...p} />
     </Suspense>
   )

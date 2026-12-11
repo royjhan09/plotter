@@ -980,27 +980,50 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
   }, [from])
   const follow = useRef(true)
   const [away, setAway] = useState(false)
+  // a glide down keeps following while it runs: what grows meanwhile (the step card, a picture) is below where it aimed
+  const gliding = useRef(false)
   const toBottom = (smooth = false): void => {
     const el = scroller.current
     if (!el) return
     follow.current = true
+    gliding.current = smooth
     setAway(false)
     el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
   }
   useEffect(() => {
     const el = scroller.current
     if (!el) return
+    // only a move up stops following: a drop to the bottom whose scroll event lands after something grew below (the
+    // step card drawn in) finds the view where it was put, not moved, and goes on down
+    let lastTop = el.scrollTop
     const onScroll = (): void => {
       const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+      const up = el.scrollTop < lastTop - 1
+      lastTop = el.scrollTop
+      if (gliding.current && !near) return
+      if (follow.current && !near && !up) return void (el.scrollTop = el.scrollHeight)
       follow.current = near
       setAway(!near)
     }
+    // the glide ends at the very bottom, however much grew while it ran; the reader's own wheel or press stops it
+    const landed = (): void => {
+      if (!gliding.current) return
+      gliding.current = false
+      el.scrollTop = el.scrollHeight
+    }
+    const stop = (): void => void (gliding.current = false)
     el.addEventListener('scroll', onScroll, { passive: true })
+    el.addEventListener('scrollend', landed)
+    el.addEventListener('wheel', stop, { passive: true })
+    el.addEventListener('pointerdown', stop)
     // what grows after it is drawn (a chart, a picture, a diagram) stays in view while following
     const grow = new ResizeObserver(() => follow.current && (el.scrollTop = el.scrollHeight))
     if (el.firstElementChild) grow.observe(el.firstElementChild)
     return () => {
       el.removeEventListener('scroll', onScroll)
+      el.removeEventListener('scrollend', landed)
+      el.removeEventListener('wheel', stop)
+      el.removeEventListener('pointerdown', stop)
       grow.disconnect()
     }
   }, [chat?.id, !!chat?.messages.length])
@@ -1818,6 +1841,23 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     started.current.add(key)
     void coderStepRef.current()
   }, [onStep, coderBusy, pending, teamBusy, fl.runRef, fl.wfRef])
+  // Claude Code changed what it built after the step's last check (asked in the chat, not as the step's own turn): that
+  // verdict was on what came before, so the Overseer plays it again (answers finished while this chat is open, each once)
+  const coderAnswer = chat?.messages.findLast((m) => m.speaker === 'claude' && !m.partial)
+  const rechecked = useRef<string | null>(null)
+  useEffect(() => {
+    const cur = chatRef.current
+    const run = fl.runRef.current
+    const wf = fl.wfRef.current
+    const c = run && wf ? wfCopyOf(wf, run.copyId) : undefined
+    if (!coderAnswer || coderAnswer.error || coderAnswer.at < opened.current || rechecked.current === coderAnswer.id || pending || teamBusy) return
+    if (!cur?.follow || !run?.at || !c || (placeChecked(run, c)?.roles ?? []).find((r) => r !== YOU) !== CODER) return
+    if (cur.messages[cur.messages.findIndex((m) => m.id === coderAnswer.id) - 1]?.step) return
+    const last = run.steps[run.at]?.checks?.at(-1)
+    if (!last || last.at > coderAnswer.at || !coderAnswer.cc?.steps.some((s) => s.kind === 'tool' && /^(Edit|Write) /.test(s.text))) return
+    rechecked.current = coderAnswer.id
+    void checkRef.current()
+  }, [coderAnswer, pending, teamBusy, fl.runRef, fl.wfRef])
   /** Where a build plan's card stands: proposed, being built (its step), built, or replaced by a later plan. */
   const planView = (m: ChatMessage, i: number): PlanView | undefined => {
     const id = m.toolRuns?.find((r) => r.kind === 'plan')?.plan?.workflowId

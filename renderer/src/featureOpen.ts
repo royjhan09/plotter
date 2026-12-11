@@ -13,8 +13,9 @@ export type FeatureAsk = { kind: FeatureKind; step?: BuildStep; tab?: BrainTab }
 export const FEATURE_ASKED = 'plotter-feature-asked'
 const wanted = new Map<string, FeatureAsk>()
 
-export function askFeature(key: string, ask: FeatureAsk): void {
-  track('use', `feature:${ask.kind}`)
+/** again: opened as it was left at the last start, not a use of the feature. */
+export function askFeature(key: string, ask: FeatureAsk, again = false): void {
+  if (!again) track('use', `feature:${ask.kind}`)
   wanted.set(key, ask)
   window.dispatchEvent(new CustomEvent(FEATURE_ASKED))
 }
