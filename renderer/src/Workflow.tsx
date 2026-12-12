@@ -70,7 +70,8 @@ import {
   WAY_ACTS,
   WAY_PIECE_NAMES,
   type WayActs,
-  type WayPiece
+  type WayPiece,
+  type WorkflowCheck
 } from '../../shared/workflow'
 
 /**
@@ -2383,7 +2384,95 @@ function Compare({ wf, onOpen, onRemove }: { wf: Workflow; onOpen: (id: string) 
 }
 
 /** A project's or company's workflows, as cards: each opens beside its chat. And a way to open a saved file. */
-export function WorkflowList({ filter, projectId, onOpen, empty }: { filter: { projectId?: string; companyId?: string }; projectId?: string; onOpen: (w: WorkflowSummary) => void; empty?: string }): React.JSX.Element {
+/** The workflow check: one press checks every workflow for steps to merge or split; each change waits for Apply or Dismiss. */
+function WorkflowCheckPanel(): React.JSX.Element {
+  const [check, setCheck] = useState<WorkflowCheck | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    const load = (): void => void api.workflow.check().then(setCheck).catch(() => undefined)
+    load()
+    return api.workflow.onOps(load)
+  }, [])
+  const clean = (e: unknown): string => (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+  const run = async (): Promise<void> => {
+    setBusy(true)
+    setError('')
+    try {
+      setCheck(await api.workflow.runCheck())
+    } catch (e) {
+      setError(clean(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  // the card goes at once; the change is made (or dropped) after, and comes back if that fails
+  const act = async (id: string, yes: boolean): Promise<void> => {
+    setError('')
+    setCheck((c) => c && { ...c, changes: c.changes.filter((x) => x.id !== id) })
+    try {
+      setCheck(await (yes ? api.workflow.applyChange(id) : api.workflow.dismissChange(id)))
+    } catch (e) {
+      setError(clean(e))
+      void api.workflow.check().then(setCheck).catch(() => undefined)
+    }
+  }
+  const changes = check?.changes ?? []
+  return (
+    <div className="wf-check">
+      <div className="wf-check-head">
+        <button className="btn small" onClick={() => void run()} disabled={busy}>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 7h6M4 17h6M14 7h6M14 17h6M10 7c2 0 2 10 4 10M10 17c2 0 2-10 4-10" />
+          </svg>
+          {busy ? 'Checking…' : 'Check steps'}
+        </button>
+        {check && !busy && !changes.length && <span className="wf-check-none">Nothing to merge or split</span>}
+      </div>
+      {error && <p className="wf-check-error">{error}</p>}
+      {changes.length > 0 && (
+        <div className="wf-check-list">
+          {changes.map((ch) => (
+            <div key={ch.id} className="wf-change" data-kind={ch.kind}>
+              <span className="wf-change-kind">{ch.kind === 'merge' ? 'Merge' : 'Split'}</span>
+              <div className="wf-change-main">
+                <span className="wf-change-steps">
+                  {ch.steps.map((x) => (
+                    <span key={x.id} className="wf-change-step was">
+                      {x.label}
+                    </span>
+                  ))}
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M5 12h14M13 6l6 6-6 6" />
+                  </svg>
+                  {ch.into.map((x, i) => (
+                    <span key={i} className="wf-change-step" title={x.doneWhen ? `Done when: ${x.doneWhen}` : undefined}>
+                      {x.label}
+                      {x.tips.length > 0 && <small>{x.tips.length} {x.tips.length === 1 ? 'tip' : 'tips'}</small>}
+                    </span>
+                  ))}
+                </span>
+                <span className="wf-change-why">
+                  <b>{ch.workflowTitle}</b> · {ch.why}
+                </span>
+              </div>
+              <div className="wf-change-acts">
+                <button className="btn small primary" onClick={() => void act(ch.id, true)}>
+                  Apply
+                </button>
+                <button className="btn small ghost" onClick={() => void act(ch.id, false)}>
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function WorkflowList({ filter, projectId, onOpen, empty, check }: { filter: { projectId?: string; companyId?: string }; projectId?: string; onOpen: (w: WorkflowSummary) => void; empty?: string; check?: boolean }): React.JSX.Element {
   const [list, setList] = useState<WorkflowSummary[] | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const key = JSON.stringify(filter)
@@ -2402,6 +2491,8 @@ export function WorkflowList({ filter, projectId, onOpen, empty }: { filter: { p
     }
   }
   return (
+    <>
+    {check && !!list?.length && <WorkflowCheckPanel />}
     <div className="wf-list">
       {list && !list.length && <p className="muted">{empty ?? 'No workflows yet'}</p>}
       {(list ?? []).map((w) => {
@@ -2471,5 +2562,6 @@ export function WorkflowList({ filter, projectId, onOpen, empty }: { filter: { p
         Open a workflow file…
       </button>
     </div>
+    </>
   )
 }

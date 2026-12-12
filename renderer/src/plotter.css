@@ -15988,6 +15988,107 @@ a.pop-item {
   align-items: center;
   gap: 6px;
 }
+/* the workflow check: a button over the list, and each suggested change as a row: what it was, an arrow, what it becomes */
+.wf-check {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.wf-check-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.wf-check-head .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.wf-check-none {
+  color: var(--muted);
+  font-size: var(--role-desc);
+}
+.wf-check-error {
+  margin: 0;
+  color: var(--bad);
+  font-size: var(--role-desc);
+}
+.wf-check-list {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--sand);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.wf-change {
+  --kind: #f08c00;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--sand);
+}
+.wf-change[data-kind='split'] {
+  --kind: #1c7ed6;
+}
+.wf-change:first-child {
+  border-top: 0;
+}
+.wf-change-kind {
+  flex: none;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--kind) 14%, var(--surface));
+  color: color-mix(in srgb, var(--kind) 80%, var(--ink));
+  font-size: var(--role-label);
+  font-weight: var(--role-label-weight, 600);
+}
+.wf-change-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.wf-change-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+.wf-change-step {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--kind) 10%, var(--surface));
+  color: var(--ink);
+  font-size: var(--role-body);
+}
+.wf-change-step.was {
+  background: var(--cream);
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--muted) 50%, transparent);
+}
+.wf-change-step small {
+  color: var(--muted);
+  font-size: var(--type-2xs);
+}
+.wf-change-why {
+  color: var(--muted);
+  font-size: var(--role-desc);
+}
+.wf-change-why b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.wf-change-acts {
+  flex: none;
+  display: flex;
+  gap: 6px;
+}
 /* a workflow card's steps as dots (measured ones filled), its time, cost and copies as chips */
 .wf-card-steps {
   display: inline-flex;

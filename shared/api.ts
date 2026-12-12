@@ -8,7 +8,7 @@ import type { Flow, FlowVersions } from './flow'
 import type { Asset, AssetDraft, AssetKind, MakeStatus, SoundOn } from './assets'
 /** What the window and the main process say to each other. */
 
-import type { FollowChange, FollowRun, ProofRules, Route, WayActs, WayPiece, Workflow, WorkflowEdit, WorkflowOp, WorkflowSummary } from './workflow'
+import type { FollowChange, FollowRun, ProofRules, Route, WorkflowCheck, WayActs, WayPiece, Workflow, WorkflowEdit, WorkflowOp, WorkflowSummary } from './workflow'
 
 export type Role = 'user' | 'assistant'
 
@@ -3075,6 +3075,13 @@ export interface PlotterApi {
     note: (id: string, seen: number, copyId?: string, point?: { copyId: string; ids: string[] }) => Promise<{ note: string; version: number }>
     /** Opens a .plotter-workflow.json file as a new workflow. */
     importFile: (text: string, projectId?: string) => Promise<Workflow>
+    /** The last workflow check (steps to merge or split), with only the changes still waiting. */
+    check: () => Promise<WorkflowCheck | null>
+    /** Checks every workflow at once (one ChatGPT call). */
+    runCheck: () => Promise<WorkflowCheck>
+    /** Makes one suggested change (undoable on the workflow) or drops it. */
+    applyChange: (id: string) => Promise<WorkflowCheck | null>
+    dismissChange: (id: string) => Promise<WorkflowCheck | null>
     /** Following it: start a run, move on, note, go off the map, end. Returns the run as it is now. */
     follow: (id: string, change: FollowChange) => Promise<FollowRun>
     onRun: (listener: (e: { workflowId: string; run: FollowRun; routes?: Route[] }) => void) => () => void

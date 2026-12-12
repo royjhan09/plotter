@@ -1662,3 +1662,25 @@ export const lessonLine = (raw: unknown): { kind: 'line'; skill: string; text: s
   if (!text || !GUIDELINES.includes(skill)) return undefined
   return { kind: 'line', skill, text, ...(area ? { area } : {}) }
 }
+
+/** A change the workflow check suggests: two steps in a row made one, or one step made two or three. */
+export interface StepChange {
+  id: string
+  workflowId: string
+  workflowTitle: string
+  /** The workflow's version it was made for: any later edit drops it. */
+  version: number
+  kind: 'merge' | 'split'
+  /** The steps it changes, in order (merge: two; split: one). */
+  steps: { id: string; label: string }[]
+  /** What they become: each new step's name, what it is done when, and its tips (by number on the old steps, from 1). */
+  into: { label: string; doneWhen?: string; tips: number[] }[]
+  why: string
+}
+
+/** The last workflow check: when it ran, over how many workflows, and the changes still waiting for a yes. */
+export interface WorkflowCheck {
+  at: number
+  workflows: number
+  changes: StepChange[]
+}

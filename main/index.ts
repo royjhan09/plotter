@@ -54,6 +54,7 @@ import { dayOf, daysFrom } from './callRecord'
 import { draftCombinedRole, draftRole, forgetModel, roleInterview, suggestRoleKit, suggestRoleTools, generateSuggestion, generateTitle, primaryModel, ReplyError } from './openai'
 import { buildSetup, reply } from './assistant'
 import { forgetProjectTodos, listTodos, removeTodo, saveTodo } from './todos'
+import { applyStepChange, dismissStepChange, runStepCheck, stepCheck } from './workflowCheck'
 import { createWorkflow, editWorkflow, followWorkflow, getWorkflow, importWorkflow, listWorkflows, removeWorkflow, undoInfo, undoWorkflow, workflowNote } from './workflow'
 import type { FollowChange, ProofRules, WorkflowEdit } from '../shared/workflow'
 import { hire, runRecruit, worthRecruiting } from './recruit'
@@ -1044,6 +1045,10 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
       point && Array.isArray(point.ids) ? { copyId: String(point.copyId ?? ''), ids: point.ids.map(String).slice(0, 30) } : undefined
     ),
   'workflow:follow': (id: string, change: FollowChange) => followWorkflow(String(id), change),
+  'workflow:check': () => stepCheck(),
+  'workflow:runCheck': () => runStepCheck(),
+  'workflow:applyChange': (id: string) => applyStepChange(String(id)),
+  'workflow:dismissChange': (id: string) => dismissStepChange(String(id)),
   'workflow:import': (text: string, projectId?: string) => importWorkflow(String(text ?? ''), projectId ? String(projectId) : undefined),
 
   'reply:send': (req: SendRequest) => {
