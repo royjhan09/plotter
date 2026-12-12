@@ -1773,6 +1773,8 @@ export interface ClaudeChatConfig {
   projectSeenAt?: number
   /** When the design kit was last sent to this session (sent again only after it changes). */
   kitSeenAt?: number
+  /** Plotter's tools as this session last had them (name → a print of what it was told of each): one changed since is named to it. */
+  toolSigs?: Record<string, string>
   /** When how to build and what was settled in Build were last sent to this session (sent again only after Build changes). */
   buildSeenAt?: number
   /** For the log of Claude Code in a Plotter chat: the time of the last message of that chat it was given. */
