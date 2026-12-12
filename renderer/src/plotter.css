@@ -21968,6 +21968,10 @@ input.proto-insp-label::placeholder {
 .study-target:focus {
   border-color: var(--sand-strong);
 }
+/* the one part to study, beside what to study */
+.study-part {
+  flex: 0 1 200px;
+}
 .study-body {
   max-width: 720px;
   color: var(--ink);

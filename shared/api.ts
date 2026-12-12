@@ -1086,6 +1086,8 @@ export interface StudyCode {
   state: 'reading' | 'read'
   /** The folder Claude Code reads in: its copy of the code (code/) and INVENTORY.md. */
   run: string
+  /** The part the user asked to study (battle system, map…): only it and what it leans on are read. */
+  part?: string
   systems: StudySystem[]
   questions: StudyQuestion[]
   /** What it does well and badly and what the user's own would do, judged from the map, by area. */
@@ -1252,6 +1254,8 @@ export const EFFECT_WAYS_CAP = 12
 export const STUDY_CAP = 200
 /** How the Study box starts a study (its chat follows a study method, never the learning skill as well). */
 export const STUDY_ASK = 'Study this so I can make my own: '
+/** The Study box's ask: what to study and the one part the user wants from it. */
+export const studyAsk = (target: string, part: string): string => `${STUDY_ASK}${target} (the part: ${part})`
 
 export interface KitRule {
   id: string
@@ -2777,10 +2781,10 @@ export interface PlotterApi {
     /** the windows open on this PC that a study could play (the Android emulator first) */
     windows: () => Promise<{ title: string; app: string }[]>
     /** a played study of a window: its folder and the task for the Claude Code chat that plays it */
-    play: (window: string) => Promise<{ folder: string; task: string }>
+    play: (window: string, part: string) => Promise<{ folder: string; task: string }>
     /** a code study of a folder (a build or its source): its folder with the code copied for reading, and Claude Code's task */
-    /** reads a build's code into a map: without, even when a reader it needs is missing (else those come back as needs) */
-    readCode: (folder: string, without?: boolean) => Promise<{ folder: string; task: string } | { needs: ReaderNeed[]; unknown?: string }>
+    /** reads the part asked for of a build's code into a map: without, even when a reader it needs is missing (else those come back as needs) */
+    readCode: (folder: string, part: string, without?: boolean) => Promise<{ folder: string; task: string } | { needs: ReaderNeed[]; unknown?: string }>
     /** the user's pick on a code study's finding (null takes it back); a picked lesson goes to Library › Inbox */
     pick: (id: string, findingId: string, pick: FindingPick | null) => Promise<Study>
     /** a tick or depth the user changed on a study's breakdown */
