@@ -2507,6 +2507,13 @@ export type AnalysisWarning = { id: string; mark: string } & (
   /** A project's app had frames over 50 ms this week: the page with the most. */
   | { kind: 'slow'; page: string; frames: number; worst: number }
 )
+/** An item's pictures, clip and sound, copied into Plotter when it was offered (read with lab.media). */
+export interface LabShow {
+  pictures?: string[]
+  clip?: string
+  sound?: string
+}
+
 export interface LabIdea {
   id: string
   at: number
@@ -2526,6 +2533,8 @@ export interface LabIdea {
   drafts?: Record<string, unknown>[]
   /** Waiting to be kept: the item already kept it would add to, or (version) become the next version of. */
   adds?: { name: string; version?: boolean }
+  /** What shows it, so it is judged at a glance: pictures (several play in turn), a short clip, a sound (names in Plotter's store). */
+  show?: LabShow
   /** A suggestion: what it would become, and how it would be built. */
   becomes?: IdeaBecomes
   how?: string
@@ -2537,7 +2546,8 @@ export interface LabIdea {
   plan?: IdeaPlan
   /** What was made from it. */
   built?: { becomes: IdeaBecomes; name: string; at: number; chatId?: string; projectId?: string; /** Buy or build: what was chosen. */ decision?: string }
-  status: 'new' | 'running' | 'done' | 'failed' | 'dismissed' | 'built'
+  /** suggested: offered from a project's work, waiting on that project's For the library tab before it goes to the inbox (new). */
+  status: 'suggested' | 'new' | 'running' | 'done' | 'failed' | 'dismissed' | 'built'
   test?: LabTest
   /** While running: what it is doing. */
   progress?: string
@@ -2828,6 +2838,10 @@ export interface PlotterApi {
     keep: (id: string, draft?: Record<string, unknown>) => Promise<{ kept: string; where: string }>
     /** Keeps an item added by hand (the Keep form on a library's page). */
     keepNew: (kind: KeepKind, draft: Record<string, unknown>) => Promise<{ kept: string; where: string }>
+    /** Items suggested on a project's For the library tab, sent on to the inbox for a yes. */
+    toInbox: (ids: string[]) => Promise<LabState>
+    /** A picture, clip or sound an item shows, as a data address (loaded when it is shown or played). */
+    media: (name: string) => Promise<string | null>
     /** Takes back an item that joined one already kept. */
     undo: (joinId: string) => Promise<LabState>
     onChanged: (listener: () => void) => () => void

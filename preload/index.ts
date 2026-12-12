@@ -284,6 +284,8 @@ const api: PlotterApi = {
     stop: (id) => ipcRenderer.invoke('lab:stop', id),
     keep: (id, draft) => ipcRenderer.invoke('lab:keep', id, draft),
     keepNew: (kind, draft) => ipcRenderer.invoke('lab:keepNew', kind, draft),
+    toInbox: (ids) => ipcRenderer.invoke('lab:toInbox', ids),
+    media: (name) => ipcRenderer.invoke('lab:media', name),
     undo: (joinId) => ipcRenderer.invoke('lab:undo', joinId),
     onChanged: (listener) => {
       const handler = (): void => listener()

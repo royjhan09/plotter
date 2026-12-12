@@ -24291,6 +24291,189 @@ button.inbox-from:hover {
 .inbox-tool.bad:hover {
   color: var(--bad);
 }
+/* what shows an item waiting for a yes (ItemShow): its picture, clip, sound, live piece or video moment, in a box of its
+   final size; a count of pictures that play while pointed at, play and sound buttons over it */
+.item-show {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--kind, var(--muted)) 8%, var(--cream));
+}
+.item-show.is-card {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+}
+.item-show.is-thumb {
+  width: 88px;
+  height: 56px;
+  border-radius: 8px;
+}
+.item-show > img,
+.item-show > video,
+.item-show > .effect-frame,
+.item-show > .effect-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.item-show > .clip-home {
+  width: 100%;
+  height: 100%;
+}
+.item-show-live {
+  width: 200%;
+  height: 200%;
+  border: 0;
+  background: var(--surface);
+  transform: scale(0.5);
+  transform-origin: 0 0;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.item-show-none {
+  color: color-mix(in srgb, var(--kind, var(--muted)) 55%, var(--surface));
+  font-size: var(--type-h2);
+}
+.item-show-n {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: var(--type-2xs);
+  font-weight: 700;
+  line-height: 18px;
+}
+.item-show-play,
+.item-show-sound {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.item-show-play {
+  width: 40px;
+  height: 40px;
+}
+.item-show-sound {
+  right: 6px;
+  bottom: 6px;
+  width: 30px;
+  height: 30px;
+}
+.item-show-play:hover,
+.item-show-sound:hover,
+.item-show-sound.on {
+  background: var(--kind, var(--orange));
+}
+.item-show-play svg {
+  width: 18px;
+  height: 18px;
+}
+.item-show-sound svg {
+  width: 16px;
+  height: 16px;
+}
+.is-thumb .item-show-play {
+  width: 26px;
+  height: 26px;
+}
+.is-thumb .item-show-play svg {
+  width: 12px;
+  height: 12px;
+}
+.is-thumb .item-show-sound {
+  right: 3px;
+  bottom: 3px;
+  width: 22px;
+  height: 22px;
+}
+.is-thumb .item-show-sound svg {
+  width: 12px;
+  height: 12px;
+}
+/* a project's For the library tab (ProjectSuggest): cards that show each item over its words, grouped by library */
+.suggest-page {
+  display: grid;
+  gap: 26px;
+  min-height: 120px;
+}
+.suggest-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+}
+.suggest-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 10px 12px;
+  border: 1px solid var(--sand);
+  border-radius: 18px;
+  background: var(--surface);
+  transition: border-color 0.15s;
+}
+.suggest-card:hover {
+  border-color: color-mix(in srgb, var(--kind) 35%, var(--sand));
+}
+.suggest-show {
+  display: grid;
+}
+.suggest-body {
+  flex: 1;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 0 4px;
+}
+.suggest-words {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--role-body);
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+}
+.suggest-words.open {
+  display: block;
+}
+.suggest-acts {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 4px;
+}
+.suggest-no {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--role-label);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.suggest-no:hover {
+  color: var(--ink);
+}
 .effect-ways-head {
   display: flex;
   align-items: center;

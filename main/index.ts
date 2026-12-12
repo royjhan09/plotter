@@ -68,7 +68,8 @@ import { startDevBridge } from './devBridge'
 import { getUiFrame, pluginScreenCsp, putUiFrame, UI_FRAME_CSP } from './uiFrames'
 import { showInExplorer } from './frontExplorer'
 import { pdfHandlers } from '@private/main/pdf'
-import { addIdea, getIdea, markBuilt, readLab, removeIdea, setLabCapture, updateIdea } from '@private/main/lab'
+import { addIdea, getIdea, markBuilt, readLab, removeIdea, setLabCapture, toInbox, updateIdea } from '@private/main/lab'
+import { mediaData } from '@private/main/labMedia'
 import { dismissAsk, waitingOn, findTools, forgetFoundTool, foundTools, gameTools, godotPath, keepFoundTool, saveToolKey, toolIcons, toolSet, useTool } from '@private/main/gameStack'
 import { appPanel, coverOf, restartApp, startApp, stopApp, type Runners } from './appPanel'
 import { createPrototype, getPrototype, paintScreen, setUpPrototype, prototypesOf, prototypeVersions, renameVersion as renameProtoVersion, restoreVersion as restoreProtoVersion, savePrototype, saveVersion as saveProtoVersion } from './prototype'
@@ -661,6 +662,8 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'lab:stop': (id: string) => stopLab(String(id)),
   'lab:keep': (id: string, draft?: Record<string, unknown>) => keepWaiting(String(id), draft && typeof draft === 'object' ? draft : undefined),
   'lab:keepNew': (kind: KeepKind, draft: Record<string, unknown>) => keepByHand(kind, draft ?? {}),
+  'lab:toInbox': (ids: string[]) => toInbox(Array.isArray(ids) ? ids.map(String) : []),
+  'lab:media': (name: string) => mediaData(String(name ?? '')),
   'lab:undo': (joinId: string) => {
     undoJoin(String(joinId))
     return readLab()

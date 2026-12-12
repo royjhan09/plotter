@@ -414,6 +414,8 @@ export function installDevBridge(): void {
       stop: (id) => call('lab:stop', id),
       keep: (id, draft) => call('lab:keep', id, draft),
       keepNew: (kind, draft) => call('lab:keepNew', kind, draft),
+      toInbox: (ids) => call('lab:toInbox', ids),
+      media: (name) => call('lab:media', name),
       undo: (joinId) => call('lab:undo', joinId),
       onChanged: (l) => {
         listeners.lab.add(l)

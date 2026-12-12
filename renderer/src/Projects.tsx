@@ -25,6 +25,7 @@ import { useFeatures } from './features'
 import { ScopePicker } from './ScopePicker'
 
 const WayRow = lazy(() => import('@private/renderer/WayRow').then((m) => ({ default: m.WayRow })))
+const ProjectSuggest = lazy(() => import('@private/renderer/ProjectSuggest'))
 
 // the Analysis tab loads the first time it is opened
 const Analysis = lazy(() => import('./Analysis').then((m) => ({ default: m.Analysis })))
@@ -126,7 +127,16 @@ export function ProjectPage({
   const fail = (e: unknown): void => toast((e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
 
   // the page is in tabs (one kind of thing at a time, not one long page); the last one picked stays
-  type Tab = 'chats' | 'build' | 'todo' | 'workflows' | 'team' | 'decided' | 'stack' | 'design' | 'release' | 'analysis'
+  type Tab = 'chats' | 'build' | 'todo' | 'workflows' | 'team' | 'decided' | 'stack' | 'design' | 'library' | 'release' | 'analysis'
+  // what this project's work offered the shared libraries, waiting here before the inbox
+  const [suggested, setSuggested] = useState(0)
+  useEffect(() => {
+    const lab = window.plotter.lab
+    if (!lab) return
+    const load = (): void => void lab.get().then((s) => setSuggested(s.ideas.filter((i) => i.status === 'suggested' && i.source?.projectId === project.id).length), () => setSuggested(0))
+    load()
+    return lab.onChanged(load)
+  }, [project.id])
   const [tab, setTabState] = useState<Tab>(() => (localStorage.getItem('plotter.project.tab') as Tab | null) ?? 'chats')
   const setTab = (t: Tab): void => (localStorage.setItem('plotter.project.tab', t), setTabState(t))
   const TABS: [Tab, string, number | null, Look][] = [
@@ -138,6 +148,7 @@ export function ProjectPage({
     ['decided', 'Decided', project.decisions?.length ?? 0, LOOK.decided],
     ['stack', 'Tech stack', null, LOOK.stack],
     ...(kits.length || brands.length ? ([['design', 'Design', null, LOOK.design]] as [Tab, string, null, Look][]) : []),
+    ...(window.plotter.lab ? ([['library', 'For the library', suggested, LOOK.inbox]] as [Tab, string, number, Look][]) : []),
     ...(RELEASE ? ([['release', 'Release', null, LOOK.release]] as [Tab, string, null, Look][]) : []),
     ['analysis', 'Analysis', null, LOOK.analysis]
   ]
@@ -363,6 +374,14 @@ export function ProjectPage({
                 { key: 'chatgpt', name: 'ChatGPT', does: 'Talks it through, plans, writes', icon: <img src={icon} alt="" width={30} height={30} />, on: inProject.some((c) => c.kind !== 'claude'), onAdd: () => onNewChat('chatgpt') }
               ]}
             />
+          </section>
+        )}
+
+        {shown === 'library' && (
+          <section className="project-section">
+            <Suspense fallback={<div className="suggest-page" />}>
+              <ProjectSuggest projectId={project.id} onOpenChat={onOpenChat} />
+            </Suspense>
           </section>
         )}
 
