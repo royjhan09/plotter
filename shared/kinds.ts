@@ -109,6 +109,8 @@ export const draftName = (draft: Record<string, unknown>): string => String(draf
 
 /** How an item reached a library. */
 export type ItemSourceBy = 'study' | 'learned' | 'searched' | 'built' | 'tested' | 'chat' | 'you'
+/** Routes whose items were only seen or read, never tried: they wait for the user's yes whatever a chat said. */
+export const UNTRIED: ItemSourceBy[] = ['learned', 'searched']
 /** Where an item came from, kept with it in every library. */
 export interface ItemSource {
   by: ItemSourceBy

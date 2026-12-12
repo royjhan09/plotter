@@ -2524,6 +2524,8 @@ export interface LabIdea {
   source?: ItemSource
   /** Waiting to be kept: the item itself, as each route gave it (an effect seen again adds a way). */
   drafts?: Record<string, unknown>[]
+  /** Waiting to be kept: the item already kept it would add to, or (version) become the next version of. */
+  adds?: { name: string; version?: boolean }
   /** A suggestion: what it would become, and how it would be built. */
   becomes?: IdeaBecomes
   how?: string

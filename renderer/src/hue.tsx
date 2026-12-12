@@ -126,6 +126,8 @@ export const LOOK = {
   study: { hue: HUE.grape, icon: ICON.study },
   effect: { hue: HUE.pink, icon: ICON.effect },
   analysis: { hue: HUE.gold, icon: ICON.analysis },
+  inbox: { hue: HUE.amber, icon: 'M4 13l2.5-7.5A2 2 0 0 1 8.4 4h7.2a2 2 0 0 1 1.9 1.5L20 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 13h4.5l1.5 2.5h4l1.5-2.5H20' },
+  refs: { hue: HUE.cyan, icon: 'M10.5 4.5a6 6 0 1 1 0 12 6 6 0 0 1 0-12zM15 15l5 5M8 9.5h5M8 12.5h3.5' },
   release: { hue: HUE.grape, icon: ICON.release }
 } satisfies Record<string, Look>
 

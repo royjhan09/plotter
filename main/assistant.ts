@@ -881,7 +881,7 @@ ${method}` : WORKFLOW_GUIDE)
   lazy.push({
     name: 'libraries',
     brief: "the user's libraries of kept pieces (effects, guideline lines, speed budgets and patterns, kit pieces, parts, skills, roles, tools): find what they have before planning or making, or keep something reusable",
-    guide: `Find with library_find before planning or making something they may have (a moment's effect, a module, a pattern): say which effect each moment should have and which way fits it, in the user's own art. Keep with library_keep what is worth reusing: talk it through first; what adds to an item they have (a way to an effect, by its id) joins it, anything new waits in their inbox, or is kept at once with agreed when they said yes here. Never keep a second item for one they have.`,
+    guide: `Find with library_find before planning or making something they may have (a moment's effect, a module, a pattern): say which effect each moment should have and which way fits it, in the user's own art. Keep with library_keep what is worth reusing: talk it through first; everything waits in their inbox for their yes (what adds to an item they have names it by its id), unless their own words here asked to keep it (agreed). Never keep a second item for one they have.`,
     tools: [
       findTool(),
       keepTool(CHAT_KINDS, req.chatId)

@@ -5767,34 +5767,83 @@ a.recipe-by:hover {
   font-size: var(--role-page-title);
   font-weight: var(--role-page-title-weight);
 }
-/* Design kits | Brands: two page titles, the other one greyed */
-.kits-views {
+/* the Library's pages as one Hub strip over the open page (LibraryTitles): three named groups of chips and the Inbox
+   apart, each group a grey track; it takes a line of its own in the page's head row, and whole groups wrap */
+.lib-strip {
+  flex: 1 0 100%;
+  order: -1;
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 18px;
+  align-items: flex-end;
+  gap: 8px 14px;
 }
-/* a title never breaks: the row moves whole titles to a new line instead */
-.kits-views button {
+.lib-group {
+  display: grid;
+  gap: 4px;
+}
+.lib-group-label {
+  min-height: 16px;
+  padding-left: 6px;
+  color: var(--placeholder);
+  font-size: var(--role-label);
   white-space: nowrap;
 }
-.kits-views button {
+.lib-track {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 13px;
+  background: var(--cream);
+}
+.lib-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 10px 0 5px;
   border: 0;
-  padding: 0;
+  border-radius: 10px;
   background: none;
+  color: var(--muted);
   font: inherit;
+  font-size: var(--role-label);
+  font-weight: var(--role-label-weight);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.lib-chip:hover {
+  background: color-mix(in srgb, var(--kind) 9%, transparent);
+  color: var(--ink);
+}
+.lib-chip.on {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.08), 0 0 0 1px var(--sand);
+  cursor: default;
+}
+.lib-chip-n {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--kind);
+  color: #fff;
+  font-size: var(--type-2xs);
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+.lib-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
   font-size: var(--role-page-title);
   font-weight: var(--role-page-title-weight);
-  color: var(--muted);
-  opacity: 0.55;
-  cursor: pointer;
-  transition: opacity 0.15s;
+  white-space: nowrap;
 }
-.kits-views button:hover {
-  opacity: 0.8;
-}
-.kits-views button.on {
-  color: var(--ink);
-  opacity: 1;
+.kits-title-row > .lib-title {
+  margin-right: auto;
 }
 .brands-switch {
   margin-bottom: 16px;
@@ -8639,6 +8688,12 @@ a.recipe-by:hover {
   margin: 0 0 3px;
   font-size: var(--role-name);
   font-weight: var(--role-name-weight);
+}
+.lab-untried {
+  display: inline-block;
+  border: 1px solid color-mix(in srgb, var(--plan-warn) 60%, var(--surface));
+  color: color-mix(in srgb, var(--plan-warn) 70%, var(--ink));
+  font-weight: var(--role-label-weight);
 }
 .lab-claim {
   margin: 0 0 6px;
@@ -23976,33 +24031,6 @@ input.proto-insp-label::placeholder {
   flex: 1;
 }
 /* an item waiting in the inbox, in short: its fields as quiet rows */
-.keep-draft {
-  display: grid;
-  gap: 8px;
-  margin: 6px 0;
-}
-.keep-draft-rows {
-  display: grid;
-  gap: 2px;
-  margin: 0;
-}
-.keep-draft-rows > div {
-  display: grid;
-  grid-template-columns: 110px minmax(0, 1fr);
-  gap: 8px;
-}
-.keep-draft-rows dt {
-  color: var(--muted);
-  font-size: var(--role-label);
-}
-.keep-draft-rows dd {
-  margin: 0;
-  font-size: var(--role-desc);
-}
-.keep-draft-n {
-  font-weight: 600;
-  font-size: var(--role-label);
-}
 .keep-draft-code {
   margin: 4px 0 0;
   padding: 8px 10px;
@@ -24013,79 +24041,255 @@ input.proto-insp-label::placeholder {
   font-size: var(--type-xs);
   white-space: pre-wrap;
 }
-/* Library › Inbox: what waits for a yes, then what joined lately with Undo */
+/* Library › Inbox: what waits for a yes, grouped by where it came from, each item one compact row (InboxItem); then
+   suggestions to build, then what a yes joined lately with Undo */
 .inbox-page {
   display: grid;
-  gap: 16px;
+  gap: 26px;
   min-height: 120px;
 }
-.inbox-together {
+.inbox-error {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 8px 14px;
-  border-radius: 12px;
-  background: var(--soft);
+  gap: 8px;
+  margin: 0;
+  color: var(--ink);
   font-size: var(--role-desc);
 }
-.inbox-together > span {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.inbox-error i {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--bad);
 }
-.inbox-joined {
-  display: grid;
-  gap: 2px;
-  margin-top: 24px;
-}
-.inbox-joined h3 {
-  margin: 0 0 8px;
-  font-size: var(--role-section);
-  font-weight: var(--role-section-weight);
-}
-.inbox-row {
+.inbox-group-head {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 8px 10px;
-  border-radius: 12px;
+  gap: 8px;
+  min-height: 30px;
+  margin: 0 0 8px;
+  padding: 0 4px;
 }
-.inbox-row:hover {
-  background: var(--soft);
-}
-.inbox-row-text {
-  flex: 1;
+.inbox-group-name {
   min-width: 0;
-  display: grid;
-}
-.inbox-row-name,
-.inbox-row-from {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.inbox-row-name {
+  color: var(--ink);
   font-size: var(--role-name);
   font-weight: var(--role-name-weight);
 }
-.inbox-row-into,
-.inbox-row-from {
-  color: var(--muted);
-  font-weight: 400;
+button.inbox-group-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
 }
-.inbox-row-from {
+button.inbox-group-name:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.inbox-keep-all {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.inbox-list {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--sand);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.inbox-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--sand);
+  transition: background 0.15s;
+}
+.inbox-item:first-child {
+  border-top: 0;
+}
+.inbox-item:hover {
+  background: color-mix(in srgb, var(--kind) 4%, var(--surface));
+}
+.inbox-item.focus {
+  box-shadow: inset 3px 0 0 var(--kind);
+}
+.inbox-item-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.inbox-item-words {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--role-body);
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+}
+.inbox-item-words.static {
+  -webkit-line-clamp: 1;
+}
+.inbox-item.open .inbox-item-words {
+  display: block;
+}
+.inbox-item-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+.inbox-kind,
+.inbox-chip,
+.inbox-adds,
+.lab-untried {
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: var(--role-label);
+  line-height: 20px;
+  white-space: nowrap;
+}
+.inbox-kind {
+  background: color-mix(in srgb, var(--kind) 13%, var(--surface));
+  color: color-mix(in srgb, var(--kind) 80%, var(--ink));
+  font-weight: var(--role-label-weight);
+}
+.inbox-chip {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: var(--cream);
+  color: var(--muted);
+}
+.inbox-from {
+  max-width: 220px;
+  border: 0;
+  font-family: inherit;
+}
+button.inbox-from {
+  cursor: pointer;
+  transition: color 0.15s;
+}
+button.inbox-from:hover {
+  color: var(--ink);
+}
+.inbox-adds {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border: 1px solid var(--sand);
+  color: var(--ink);
+  font-weight: 600;
+}
+.inbox-adds svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: var(--kind);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.inbox-when {
+  color: var(--placeholder);
+  font-size: var(--role-label);
+  white-space: nowrap;
+}
+.inbox-item-more {
+  display: grid;
+  gap: 8px;
+}
+.inbox-item-body {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--role-desc);
+  line-height: 1.5;
+}
+.inbox-item-fields {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.inbox-item-fields > div {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 10px;
+}
+.inbox-item-fields dt {
+  color: var(--muted);
+  font-size: var(--role-label);
+}
+.inbox-item-fields dd {
+  margin: 0;
+  color: var(--ink);
   font-size: var(--role-desc);
 }
-.inbox-row .btn {
-  white-space: nowrap;
+.inbox-item-ways {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: var(--role-desc);
+}
+.inbox-item-acts {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.inbox-item-tools {
+  display: inline-flex;
+  gap: 2px;
   opacity: 0;
   transition: opacity 0.15s;
 }
-.inbox-row:hover .btn,
-.inbox-row .btn:focus-visible {
+.inbox-item:hover .inbox-item-tools,
+.inbox-item-tools:focus-within {
   opacity: 1;
+}
+.inbox-tool {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.inbox-tool svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.inbox-tool:hover {
+  background: var(--cream);
+  color: var(--ink);
+}
+.inbox-tool.bad:hover {
+  color: var(--bad);
 }
 .effect-ways-head {
   display: flex;
