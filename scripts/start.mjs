@@ -1,6 +1,7 @@
 // `npm start` (and the desktop shortcut): the app as a built app, not the dev server. Builds first only when
-// the code changed since the last build (about 3 s), then starts Electron on the build and exits. The folders the
-// build reads come from package.json "checks.sources" (a part of the desktop starter as it is).
+// the code changed since the last build (about 3 s), showing scripts/splash.cjs meanwhile so the click is answered at
+// once (the app closes it: SPLASH_PID), then starts Electron on the build and exits. The folders the build reads come
+// from package.json "checks.sources" (a part of the desktop starter as it is).
 // The dev server (`npm run dev`) runs React's development build, unbundled, and restarts whenever a main-process
 // file changes; the built app is minified and stays put while its code is being edited.
 import { spawn, spawnSync } from 'node:child_process'
@@ -50,20 +51,31 @@ const overwritten = ['main', 'preload'].some((d) => {
   }
   return names.some((n) => statSync(join(root, 'out', d, n)).mtimeMs > built + 2000)
 })
+const electron = createRequire(import.meta.url)('electron')
+let splash
 if (overwritten || newest() > built) {
+  // the build takes seconds: a small window with the app's icon shows meanwhile (the app closes it once it is ready)
+  if (existsSync(join(root, 'scripts', 'splash.cjs'))) {
+    splash = spawn(electron, [join(root, 'scripts', 'splash.cjs')], { cwd: root, detached: true, stdio: 'ignore', windowsHide: false })
+    splash.unref()
+  }
   const started = Date.now()
   const r = spawnSync('npx electron-vite build', { cwd: root, shell: true, windowsHide: true, encoding: 'utf8' })
   if (r.status === 0) writeFileSync(stamp, new Date().toISOString())
   else {
     // a broken build: the last good one starts (if there is one), and why is kept here
     appendFileSync(log, `${new Date().toISOString()} build failed\n${(r.stdout ?? '').slice(-4000)}\n${(r.stderr ?? '').slice(-4000)}\n`)
-    if (!built) process.exit(1)
+    if (!built) {
+      if (splash?.pid) process.kill(splash.pid)
+      process.exit(1)
+    }
   }
   if (r.status === 0) appendFileSync(log, `${new Date().toISOString()} built in ${Date.now() - started} ms\n`)
 }
 
-const electron = createRequire(import.meta.url)('electron')
 const env = { ...process.env }
 delete env['ELECTRON_RENDERER_URL']
 delete env['ELECTRON_RUN_AS_NODE']
+delete env['SPLASH_PID']
+if (splash?.pid) env['SPLASH_PID'] = String(splash.pid)
 spawn(electron, ['.'], { cwd: root, env, detached: true, stdio: 'ignore', windowsHide: false }).unref()

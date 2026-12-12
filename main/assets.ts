@@ -9,7 +9,7 @@ import { oneJson } from './openai'
 import { paid } from './eventRecord'
 import { generateWithKey, imageKeyStatus } from '@private/main/images'
 import { toolKey } from '@private/main/gameStack'
-import { ASSET_KINDS, BUILT_IN, GAME_MOMENTS, kindOfFile, nearestAssets, searchAssets, type Asset, type AssetDraft, type AssetKind, type MakeStatus, type SoundOn } from '../shared/assets'
+import { ASSET_KINDS, BUILT_IN, GAME_MOMENTS, kindOfFile, nearestAssets, searchAssets, type Asset, type AssetDraft, type AssetKind, type MakeStatus, type PixelFacing, type SoundOn } from '../shared/assets'
 
 /**
  * The asset library on disk (userData/assets): each imported or kept file once (files/<hash>.<ext>), and a small index
@@ -256,11 +256,22 @@ const PIXEL_SIZE = 128
 /** A picture as PixelLab takes it: its bytes in base64, no data: prefix. */
 const pixelImage = (dataUrl: string): { type: 'base64'; base64: string } => ({ type: 'base64', base64: dataUrl.replace(/^data:[^,]*,/, '') })
 
+/** How a drawing is made beyond its words: on a clear background or filling it, which way it faces, what it must not have. */
+export interface PixelHow {
+  clear?: boolean
+  facing?: PixelFacing
+  /** what not to draw (a colour or part the style picture keeps bringing in) */
+  without?: string
+}
+
 /** A picture from PixelLab, and the dollars its answer says it cost (when it says). */
-async function drawWithPixelLab(description: string, style: { data: string } | null): Promise<{ data: string; usd?: number }> {
+async function drawWithPixelLab(description: string, style: { data: string } | null, size: { w: number; h: number } = { w: PIXEL_SIZE, h: PIXEL_SIZE }, how: PixelHow = {}): Promise<{ data: string; usd?: number }> {
   const key = toolKey('pixellab')
   if (!key) throw new Error('Drawing with PixelLab needs its key: add it on PixelLab’s page in the Market (Generative AI).')
-  const body: Record<string, unknown> = { description: description.slice(0, 1900), image_size: { width: PIXEL_SIZE, height: PIXEL_SIZE }, no_background: true }
+  const body: Record<string, unknown> = { description: description.slice(0, 1900), image_size: { width: size.w, height: size.h }, no_background: how.clear !== false }
+  // words alone do not turn it or keep a colour out: the style picture wins over them
+  if (how.facing) body['direction'] = how.facing
+  if (how.without) body['negative_description'] = how.without.slice(0, 600)
   if (style) {
     // the picture lends its look, not its shape: at 60 a chest drawn like a key took the key's bow and stem
     body['style_image'] = pixelImage(style.data)
@@ -276,6 +287,21 @@ async function drawWithPixelLab(description: string, style: { data: string } | n
   if (!b64) throw new Error('PixelLab sent no picture back.')
   const usd = typeof j.usage?.usd === 'number' && j.usage.usd > 0 ? j.usage.usd : undefined
   return { data: b64.startsWith('data:') ? b64 : `data:image/${j.image?.format ?? 'png'};base64,${b64}`, ...(usd ? { usd } : {}) }
+}
+
+/** The sizes PixelLab draws, each side (past 200 its background is no longer clear). */
+export const PIXEL_SIDES = { min: 16, max: 200 }
+
+/** A side PixelLab draws: within its sizes (64 when none is given). */
+export const pixelSide = (n: number): number => Math.max(PIXEL_SIDES.min, Math.min(PIXEL_SIDES.max, Math.round(n) || 64))
+
+/**
+ * Pixel art from PixelLab for a builder: what to draw, a picture whose look (not shape) it takes, at exactly the size
+ * drawn, its size and how (see PixelHow); billed to the user's PixelLab account and recorded as a paid call.
+ */
+export async function pixelDraw(description: string, style: Buffer | null, w: number, h: number, how: PixelHow = {}): Promise<{ png: Buffer; usd?: number }> {
+  const r = await paid('pixellab', () => drawWithPixelLab(description, style ? { data: `data:image/png;base64,${style.toString('base64')}` } : null, { w: pixelSide(w), h: pixelSide(h) }, how), (x) => (x.usd ? { usd: x.usd } : {}))
+  return { png: Buffer.from(r.data.replace(/^data:[^,]*,/, ''), 'base64'), ...(r.usd ? { usd: r.usd } : {}) }
 }
 
 const shortName = (about: string): string => about.replace(/[.!?].*$/, '').trim().replace(/^./, (c) => c.toUpperCase()).slice(0, 40) || 'Made by AI'

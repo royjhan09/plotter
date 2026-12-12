@@ -15,6 +15,9 @@ import { addTyped, DecidedAdd, DecidedGroups } from './Decided'
 import type { Decision } from '../../shared/decisions'
 import type { WorkflowSummary } from '../../shared/workflow'
 import type { AnalysisWarning, BuildItem } from '../../shared/api'
+import type { Prototype } from '../../shared/prototype'
+import { ScreenThumb } from './protoShape'
+import { CountChip } from './viz'
 import { FlowIcon, PrototypeIcon } from './Build'
 import { ResearchIcon } from './boardIcons'
 import { HueTab, LOOK, Tile, type Look } from './hue'
@@ -140,6 +143,10 @@ export function ProjectPage({
   ]
   const shown: Tab = TABS.some(([t]) => t === tab) ? tab : 'chats'
 
+  // the app's newest screenshot as the page's picture (else the project's tile)
+  const [cover, setCover] = useState<string | null>(null)
+  useEffect(() => void api.app.covers([project.id]).then((c) => setCover(c[project.id] ?? null), () => setCover(null)), [project.id])
+
   const setDecided = (next: Decision[]): void => void api.projects.setDecisions(project.id, next).catch(fail)
 
   return (
@@ -147,7 +154,7 @@ export function ProjectPage({
       <div className="market-inner project-inner">
       <header className="market-head">
         <div className="project-title-row">
-          <Tile look={LOOK.project} size="lg" />
+          {cover ? <img className="project-cover" src={cover} alt="" draggable={false} /> : <Tile look={LOOK.project} size="lg" />}
           <input
             className="project-name"
             value={name}
@@ -637,9 +644,46 @@ function Recruiter({ project }: { project: Project }): React.JSX.Element | null 
   )
 }
 
+/** A made thing's picture: a prototype's first screen drawn small, a research's first stills, else its kind's tile. */
+function BuildPic({ item }: { item: BuildItem }): React.JSX.Element {
+  const [proto, setProto] = useState<Prototype | null>(null)
+  const [stills, setStills] = useState<string[]>([])
+  useEffect(() => {
+    let live = true
+    if (item.kind === 'prototype') void api.prototype.get(item.id).then((p) => live && setProto(p), () => undefined)
+    if (item.kind === 'research')
+      void api.research.refs().then(async (refs) => {
+        const names = refs.filter((r) => r.researchId === item.id && r.ref.frames[0]).slice(0, 3).map((r) => r.ref.frames[0]!)
+        const urls = (await Promise.all(names.map((n) => api.research.still(n).catch(() => null)))).filter((u): u is string => !!u)
+        if (live) setStills(urls)
+      }, () => undefined)
+    return () => void (live = false)
+  }, [item.id, item.kind])
+  const first = proto?.screens[0]
+  if (proto && first)
+    return (
+      <span className="build-card-pic">
+        <ScreenThumb screen={first} proto={proto} />
+      </span>
+    )
+  if (stills.length)
+    return (
+      <span className="build-card-pic stills">
+        {stills.map((u) => (
+          <img key={u.slice(-40)} src={u} alt="" draggable={false} />
+        ))}
+      </span>
+    )
+  return (
+    <span className={`build-card-pic blank k-${item.kind}`}>
+      {item.kind === 'research' ? <ResearchIcon size={28} /> : item.kind === 'flow' ? <FlowIcon size={28} /> : <PrototypeIcon size={28} />}
+    </span>
+  )
+}
+
 /**
- * What the project's chats have made to try: each flow and prototype as a row (its kind's tile, its name, how many
- * screens and which chat), newest first; a click opens it in its chat, with the Build panel at it.
+ * What the project's chats have made to try: each research, flow and prototype as a card with its picture (a screen,
+ * stills, else its kind), its name and its count, newest first; a click opens it in its chat, with the Build panel at it.
  */
 function BuildList({ projectId, chats, onOpen, onBuild }: { projectId: string; chats: ChatSummary[]; onOpen: (item: BuildItem) => void; onBuild?: () => void }): React.JSX.Element {
   const [items, setItems] = useState<BuildItem[] | null>(null)
@@ -668,23 +712,20 @@ function BuildList({ projectId, chats, onOpen, onBuild }: { projectId: string; c
       {items && !items.length ? (
         <p className="project-empty">Nothing made yet</p>
       ) : (
-        <div className="project-chats">
+        <div className="build-cards">
           {(items ?? []).map((i) => {
             const chat = chats.find((c) => c.id === i.chatId)
             return (
-              <div key={i.id} className="project-chat" onClick={() => i.chatId && onOpen(i)} title={chat ? `Opens in “${chat.title}”` : undefined}>
-                <span className={`build-row-icon k-${i.kind}`} aria-hidden="true">
-                  {i.kind === 'research' ? <ResearchIcon size={14} /> : i.kind === 'flow' ? <FlowIcon size={14} /> : <PrototypeIcon size={14} />}
+              <button key={i.id} className="build-card" onClick={() => i.chatId && onOpen(i)} title={chat ? `Opens in “${chat.title}”` : undefined}>
+                <BuildPic item={i} />
+                <span className="build-card-row">
+                  <span className={`build-row-icon k-${i.kind}`} aria-hidden="true">
+                    {i.kind === 'research' ? <ResearchIcon size={14} /> : i.kind === 'flow' ? <FlowIcon size={14} /> : <PrototypeIcon size={14} />}
+                  </span>
+                  <b>{i.title}</b>
+                  <CountChip look={i.kind === 'research' ? LOOK.idea : LOOK.design} n={i.screens} name={i.kind === 'research' ? (i.screens === 1 ? 'reference' : 'references') : i.screens === 1 ? 'screen' : 'screens'} />
                 </span>
-                <span className="project-chat-title">
-                  {i.title}
-                  <small className="build-row-meta">
-                    {i.kind === 'research' ? `Research · ${i.screens} reference${i.screens === 1 ? '' : 's'}` : `${i.kind === 'flow' ? 'Map' : 'Screens'} · ${i.screens} screen${i.screens === 1 ? '' : 's'}`}
-                    {chat ? ` · ${chat.title}` : ''}
-                  </small>
-                </span>
-                <span className="project-chat-when">{when(i.updatedAt)}</span>
-              </div>
+              </button>
             )
           })}
         </div>

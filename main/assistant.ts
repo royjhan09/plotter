@@ -15,7 +15,7 @@ import { brandFor, kitBrief, kitFor } from '@private/main/kits'
 import { KIT_GUIDE, KIT_TAGS_GUIDE, kitToolSpecs, runKitTool } from '@private/main/kitOps'
 import { getPerfKit, perfBrief, perfToolSpecs } from '@private/main/perfKit'
 import { listParts, partToolSpecs } from '@private/main/parts'
-import { BROWSER_GUIDE, browserToolSpecs, frontTab, paneVideo } from '@private/main/browserControl'
+import { BROWSER_GUIDE, browserToolSpecs, forChat, frontTab, paneVideo } from '@private/main/browserControl'
 import { TERMINAL, hasTerminals, readTerminal } from '@private/main/terminal'
 import { approveCall, browserRisk, builtinApprovals } from '@private/main/approvals'
 import { buildTools, findTool, keepTool, KEEPS_SKILLS, skillSetup, STUDY_KEPT } from './skillsChat'
@@ -61,8 +61,8 @@ const READS = ['browser_open', 'browser_read', 'browser_scroll', 'browser_video'
 const READING_METHODS = ['learn-from-source', 'research-product', 'study-game', 'study-app', 'mod-game']
 
 /** The browser tools each method brings with it for this reply (none when the browser is off): one new tab for its pages. */
-function lendBrowser(browserTools: LocalTool[]): Record<string, LocalTool[]> {
-  const inTab = oneNewTab(frontTab)
+function lendBrowser(browserTools: LocalTool[], chatId?: string): Record<string, LocalTool[]> {
+  const inTab = oneNewTab(() => frontTab(chatId))
   const reads = browserTools.filter((t) => READS.includes(t.name)).map(inTab)
   return { ...Object.fromEntries(READING_METHODS.map((m) => [m, reads])), 'study-website': browserTools.map(inTab) }
 }
@@ -743,7 +743,7 @@ ${method}` : WORKFLOW_GUIDE)
       // clicking and typing ask first when the browser's approval level says so (Market › Plugins › Browser)
       const ok = await approveCall(builtinApprovals()['browser'], browserRisk(t.name), { who: role?.name ?? 'ChatGPT', tool: 'Browser', what: t.label(args), args: JSON.stringify(args, null, 2).slice(0, 2000) }, signal)
       if (!ok) return { output: 'The user did not allow this.' }
-      const out = await t.run(args, 'ChatGPT', progress)
+      const out = await forChat(req.chatId, () => t.run(args, 'ChatGPT', progress))
       return { output: out.text, ...(out.images?.length ? { images: out.images } : {}) }
     }
   }))
@@ -755,7 +755,7 @@ ${method}` : WORKFLOW_GUIDE)
       guide: BROWSER_GUIDE,
       // the video the pane shows comes read (a question about it is why it is opened): no round of its own to read it
       now: async () => {
-        const seen = await paneVideo(role?.name ?? 'ChatGPT')
+        const seen = await forChat(req.chatId, () => paneVideo(role?.name ?? 'ChatGPT'))
         return seen ? { text: `The video open in the pane, read now (browser_video gave this; read another one only if the user means it):\n${seen.text}`, ...(seen.images?.length ? { images: seen.images } : {}) } : ''
       },
       tools: browserTools
@@ -802,7 +802,7 @@ ${method}` : WORKFLOW_GUIDE)
   if (stack.length && !chat?.team && !role) for (const id of GUIDELINE_SKILLS) refuse[id] = BUILD_REAL_REFUSED
   // a study carries only what a study uses (its methods; no design kit, pictures, canvas, Lab, guests, Decided or
   // connected apps): each part was sent again on every one of a study reply's ~13 rounds
-  const skills = skillSetup(study ? STUDY_SKILLS : role?.skillIds?.length ? (roleSkills ?? []) : can('skills', true) ? undefined : [], role?.skillIds?.length ? skip : [...skip, ...pieces.skills], study ? undefined : kitSkills, req.chatId, refuse, lendBrowser(browserTools))
+  const skills = skillSetup(study ? STUDY_SKILLS : role?.skillIds?.length ? (roleSkills ?? []) : can('skills', true) ? undefined : [], role?.skillIds?.length ? skip : [...skip, ...pieces.skills], study ? undefined : kitSkills, req.chatId, refuse, lendBrowser(browserTools, req.chatId))
   if (skills) {
     add('skills-always', skills.always)
     add('skills', skills.instructions)

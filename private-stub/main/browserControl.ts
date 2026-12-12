@@ -26,6 +26,7 @@ export async function debugBrowserTool(_name: string, _args: Record<string, unkn
 export async function runBrowserTool(_name: string, _args: Record<string, unknown>, _who: string): Promise<BrowserResult> {
   return { text: 'The browser pane is not part of this build.' }
 }
+export const forChat = <T>(_chat: string | undefined, run: () => Promise<T>): Promise<T> => run()
 export async function paneVideo(_who: string): Promise<BrowserResult | null> {
   return null
 }

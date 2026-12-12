@@ -2,10 +2,10 @@ import { registerPageActions } from './pageChat'
 import { runLibraryTool } from './libraryTools'
 import { app, BrowserWindow, dialog, ipcMain, shell, nativeImage, nativeTheme, protocol, screen, session, webContents } from 'electron'
 import { join } from 'node:path'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { authState, cancelSignIn, loadSession, onAuthChange, signIn, signOut } from './auth'
-import { projectsChanged, setAppEmitter } from './appEvents'
+import { appChanged, projectsChanged, setAppEmitter } from './appEvents'
 import { getLibraryItem, listLibrary } from '@private/main/library'
 import { addCustomImageProvider, clearImageKey, imageKeyStatus, imageProviderIcons, refreshImageModels, removeCustomImageProvider, setImageKey, setImageOn, setImageOptions } from '@private/main/images'
 import { createProject, listProjects, removeProject, setProjectDecisions, removeProjectRole, renameProject, setProjectBrand, setProjectKinds, setProjectScope, setProjectWay, setReleaseWord, setRulePick, setProjectKit, setProjectRole } from './projects'
@@ -16,10 +16,10 @@ import { addWishes, cleanDraft, getRole, grantWish, listRoles, removeRole, saveC
 import { addIdeas, adoptIdeas, dismissIdea, linkRole, roleKit } from '@private/main/roleKit'
 import { activeCompanyId, combineSuggestions, createCompany, setCompanyAbout, dismissCombo, getCompany, listCompanies, removeCompany, switchCompany, labelLine, linkRoles, mergeTradeoff, noteHandoff, placeRole, renameCompany, replaceInChart, setPrefer, unlinkRoles } from '@private/main/company'
 import { addPieceFromReply } from '@private/main/kitOps'
-import { BROWSER, captureUrl, capturePage, saveMarkup, setupBrowser } from '@private/main/browser'
+import { BROWSER, answerDownload, browserDownloads, captureUrl, capturePage, dismissDownload, downloadSites, removeDownloadSite, saveMarkup, setupBrowser, setupDownloads, showDownload } from '@private/main/browser'
 import { debugPlay, endAllPlays, endPlay, playReady } from '@private/main/play'
 import { FIX_TRIES, forgetProjectFixes, judgeTurn, listFixes, startFix, type Finding } from '@private/main/fixRun'
-import { findStandIns, forgetProjectTracks, getTracks, leaveTrack, startTracks, trackAgain, trackPlan } from '@private/main/tracks'
+import { findStandIns, forgetProjectTracks, getTracks, leaveTrack, startTracks, trackAgain, trackPlan, tracksOfFolder } from '@private/main/tracks'
 import { closeAllTerminals, closeTerminal, listTerminals, openTerminal, resizeTerminal, setTerminalEmitter, writeTerminal } from '@private/main/terminal'
 import { startProject } from '@private/main/ideaTools'
 import { keepByHand, keepItems, keepWaiting, runKeep, undoJoin } from '@private/main/intake'
@@ -30,7 +30,8 @@ import { listParts, partFiles, partsFolder, removePart } from '@private/main/par
 import { changeStudyBreakdown, listStudies, removeStudy } from '@private/main/studies'
 import { startProjectFromStudy } from '@private/main/studyProject'
 import { interpretStudy, listWindows, startStudyPlay } from '@private/main/studyRun'
-import { pickFinding, startCodeStudy } from '@private/main/studyCode'
+import { downloadedBuilds, pickFinding, startCodeStudy } from '@private/main/studyCode'
+import { studyAsset, studyAssets } from '@private/main/studyAssets'
 import { frameData, listEffects, removeEffect, removeWay, setEffectsEmitter } from '@private/main/effects'
 import { capabilityBuild } from '@private/main/capability'
 import { addUseWhen, forgetProjectInKits, createBrand, createKit, getBrand, getKit, kitFolder, listBrands, removeBrand, removeBrandRule, saveBrandRule, setDefaultBrand, updateBrand, kitFor, listKits, listUsage, removeComponent, removeKit, removeRule, restoreVersion, saveComponent, saveRule, setDefaultKit, updateKit, versionCode } from '@private/main/kits'
@@ -69,7 +70,7 @@ import { showInExplorer } from './frontExplorer'
 import { pdfHandlers } from '@private/main/pdf'
 import { addIdea, getIdea, markBuilt, readLab, removeIdea, setLabCapture, updateIdea } from '@private/main/lab'
 import { dismissAsk, waitingOn, findTools, forgetFoundTool, foundTools, gameTools, godotPath, keepFoundTool, saveToolKey, toolIcons, toolSet, useTool } from '@private/main/gameStack'
-import { runApp } from './runApp'
+import { appPanel, coverOf, restartApp, startApp, stopApp, type Runners } from './appPanel'
 import { createPrototype, getPrototype, paintScreen, setUpPrototype, prototypesOf, prototypeVersions, renameVersion as renameProtoVersion, restoreVersion as restoreProtoVersion, savePrototype, saveVersion as saveProtoVersion } from './prototype'
 import type { Device, Prototype } from '../shared/prototype'
 import { getSample } from './sample'
@@ -109,6 +110,26 @@ if (process.platform === 'win32') app.setAppUserModelId('com.plotter.app')
 
 /** `npm run dev:browser`: no Electron window; the UI runs in a browser and talks to this process over the dev bridge. */
 const BROWSER_ONLY = process.env['PLOTTER_BROWSER_ONLY'] === '1' && !!process.env['ELECTRON_RENDERER_URL']
+/** A screenshot made small for the App panel, kept while the file is unchanged (capped). */
+const panelThumbs = new Map<string, string>()
+const panelThumb = (path: string, width: number): string | null => {
+  try {
+    const st = statSync(path)
+    const key = `${path}|${width}|${st.size}|${st.mtimeMs}`
+    const kept = panelThumbs.get(key)
+    if (kept) return kept
+    const img = nativeImage.createFromPath(path)
+    if (img.isEmpty()) return null
+    const url = `data:image/jpeg;base64,${(img.getSize().width > width ? img.resize({ width, quality: 'good' }) : img).toJPEG(78).toString('base64')}`
+    if (panelThumbs.size >= 40) panelThumbs.delete(panelThumbs.keys().next().value!)
+    panelThumbs.set(key, url)
+    return url
+  } catch {
+    return null
+  }
+}
+/** What runs a built app: Godot from the tech stack; Electron from the project, else Plotter's own while it runs from source. */
+const RUNNERS: Runners = { godot: godotPath, electron: () => (app.isPackaged ? null : process.execPath) }
 /** Analysis' ranges: today, a week or four weeks (a week when asked for anything else). */
 const rangeDays = (days: unknown): number => ([1, 7, 28].includes(Number(days)) ? Number(days) : 7)
 /** The chats in a project and the Claude Code logs under them: what building it cost is theirs. */
@@ -200,6 +221,20 @@ async function clearCaches(): Promise<void> {
 }
 
 const iconPath = join(__dirname, '../../assets/icon.ico')
+/** The repo's rules files are written this long after start-up (after the window has shown and drawn). */
+const REPO_RULES_AFTER_MS = 4000
+
+/** The launcher's splash (scripts/splash.cjs, shown while it rebuilt) goes once the window is ready. */
+function closeSplash(): void {
+  const pid = Number(process.env['SPLASH_PID'])
+  delete process.env['SPLASH_PID']
+  if (pid)
+    try {
+      process.kill(pid)
+    } catch {
+      /* already gone */
+    }
+}
 let win: BrowserWindow | null = null
 
 const windowBackground = (): string => (nativeTheme.shouldUseDarkColors ? '#212121' : '#ffffff')
@@ -226,11 +261,23 @@ function createWindow(): void {
       webviewTag: BROWSER // the browser pane's pages (locked down in setupBrowser)
     }
   })
+  // pinned to the taskbar from its window, it keeps Plotter's name and icon and starts the way the desktop shortcut
+  // does; without this, Windows pins bare electron.exe, which opens an empty Electron window
+  if (process.platform === 'win32') {
+    const root = join(__dirname, '../..')
+    win.setAppDetails({
+      appId: 'com.plotter.app',
+      appIconPath: iconPath,
+      relaunchCommand: `"${join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'wscript.exe')}" "${join(root, 'scripts', 'plotter.vbs')}"`,
+      relaunchDisplayName: 'Plotter'
+    })
+  }
   if (BROWSER) setupBrowser(win, (url) => emit('browser:open', { url }), () => emit('browser:mark', {}))
   // it opens as it was left: its size and place, maximized or not
   const shown = win
   shown.once('ready-to-show', () => {
     showAsLeft(shown, left)
+    closeSplash()
     // start-up, in the event record: from the process's start to the first window ready (its first paint follows)
     if (!startNoted) {
       note({ kind: 'start', name: 'window', ms: Math.round(process.uptime() * 1000) })
@@ -761,10 +808,13 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'studies:windows': () => listWindows(),
   'studies:play': (window: string, part: string) => startStudyPlay(String(window ?? ''), String(part ?? '')),
   'studies:readCode': (folder: string, part: string, without?: boolean) => startCodeStudy(String(folder ?? ''), String(part ?? ''), without === true),
+  'studies:downloaded': () => downloadedBuilds(),
   'studies:pick': (id: string, findingId: string, pick: FindingPick | null) => pickFinding(String(id ?? ''), String(findingId ?? ''), pick ?? null),
   'studies:breakdown': (id: string, change: BreakdownChange) => changeStudyBreakdown(String(id ?? ''), change),
   'studies:interpret': (id: string) => interpretStudy(String(id ?? '')),
   'studies:frame': (name: string) => frameData(String(name ?? '')),
+  'studies:assets': (id: string) => studyAssets(String(id ?? '')),
+  'studies:asset': (id: string, path: string) => studyAsset(String(id ?? ''), String(path ?? '')),
   'effects:list': () => listEffects(),
   'effects:remove': (id: string) => removeEffect(String(id ?? '')),
   'effects:removeWay': (id: string, wayId: string) => removeWay(String(id ?? ''), String(wayId ?? '')),
@@ -810,6 +860,12 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'browser:saveMarkup': (dataUrl: string) => saveMarkup(String(dataUrl)),
   'browser:show': (url: string) => void (/^https?:\/\//.test(String(url)) && emit('browser:open', { url: String(url) })),
   'browser:state': (s: BrowserState) => setBrowserState(s),
+  'browser:downloadList': () => browserDownloads(),
+  'browser:downloadAnswer': (id: string, ok: boolean, always?: boolean) => answerDownload(String(id), !!ok, !!always),
+  'browser:downloadSites': () => downloadSites(),
+  'browser:downloadSiteRemove': (host: string) => removeDownloadSite(String(host)),
+  'browser:downloadDismiss': (id: string) => dismissDownload(String(id)),
+  'browser:downloadShow': (id: string) => showDownload(String(id)),
   'browser:mirrorSize': (w: number, h: number, scale: number) => setMirrorSize(Number(w), Number(h), Number(scale)),
   'browser:mirrorInput': (input: MirrorInput) => mirrorInput(input),
   'kits:addFromReply': (projectId: string | null, piece: KitPieceOffer, chatTitle?: string) => {
@@ -948,7 +1004,22 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
   'claudeCode:folderExists': (path: string) => !!path && existsSync(String(path)),
   'claudeCode:stop': (chatId: string) => stopClaude(String(chatId)),
   'claudeCode:live': (messageId: string) => liveReply(String(messageId)),
-  'claudeCode:run': (folder: string) => (typeof folder === 'string' && folder ? runApp(folder, godotPath) : { how: 'none', why: 'No folder.' }),
+  'app:panel': (chatId: unknown, projectId: unknown) => {
+    const chat = typeof chatId === 'string' && chatId ? getChat(chatId) : null
+    const folder = chat?.coder?.folder ?? chat?.cc?.folder ?? (typeof projectId === 'string' && projectId ? projectFolder(projectId) : null)
+    return folder && existsSync(folder) ? appPanel(folder, tracksOfFolder(folder), panelThumb) : null
+  },
+  'app:start': (folder: unknown, launch: unknown) => (typeof folder === 'string' && folder ? startApp(folder, RUNNERS, typeof launch === 'string' ? launch : undefined, appChanged) : { how: 'none', why: 'No folder.' }),
+  'app:covers': (ids: unknown) => {
+    const out: Record<string, string | null> = {}
+    for (const id of Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string').slice(0, 60) : []) {
+      const folder = projectFolder(id)
+      out[id] = folder && existsSync(folder) ? coverOf(folder, panelThumb) : null
+    }
+    return out
+  },
+  'app:stop': (folder: unknown) => typeof folder === 'string' && stopApp(folder, appChanged),
+  'app:restart': (folder: unknown) => (typeof folder === 'string' && folder ? restartApp(folder, RUNNERS, appChanged) : { how: 'none', why: 'No folder.' }),
   'claudeCode:openFolder': async (folder: string) => {
     if (typeof folder !== 'string' || !folder) return
     if (BROWSER_ONLY) return showInExplorer(folder)
@@ -1209,8 +1280,11 @@ if (!single) {
     if (process.env['ELECTRON_RENDERER_URL']) startDevBridge(handlers, (e) => emitters.add(e), (n) => {
       if (!n) void mirrorInput({ kind: 'watch', id: '', on: false })
     })
-    // run from this folder (built or dev), its .claude/rules get the kits’ rules too (for the Claude Code that builds Plotter)
-    if (!app.isPackaged) keepRepoRules(app.getAppPath())
+    // run from this folder (built or dev), its .claude/rules get the kits’ rules too (for the Claude Code that builds
+    // Plotter): after the window has shown and settled, since reading the kits and the repo takes 0.5–0.8 s
+    if (!app.isPackaged) setTimeout(() => keepRepoRules(app.getAppPath()), BROWSER_ONLY ? 0 : REPO_RULES_AFTER_MS)
+    // the pane's downloads (also the dev view's page, which has no window)
+    if (BROWSER) setupDownloads((list) => emit('browser:downloads', list))
     if (!BROWSER_ONLY) createWindow()
   })
   app.on('before-quit', () => {

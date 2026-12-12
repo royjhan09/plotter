@@ -7,6 +7,10 @@
 
 import type { ElementKind } from './prototype'
 
+/** The ways PixelLab draws a creature facing (its own names). */
+export const PIXEL_FACINGS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'] as const
+export type PixelFacing = (typeof PIXEL_FACINGS)[number]
+
 export type AssetKind = 'piece' | 'picture' | 'sound' | 'music' | 'voice'
 export const ASSET_KINDS: { id: AssetKind; label: string }[] = [
   { id: 'piece', label: 'Pieces' },

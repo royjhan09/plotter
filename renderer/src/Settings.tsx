@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { LAB, Lab, WAY, Way } from '@private/renderer/pages'
-import type { AnalysisWarning, ChatMetaPatch, ChatSummary, ConnectorStatus, Features, ImageKeyStatus, LabIdea, MarketTool, PythonStatus, ToolApproval } from '../../shared/api'
+import type { AnalysisWarning, ChatMetaPatch, ChatSummary, ConnectorStatus, DownloadSite, Features, ImageKeyStatus, LabIdea, MarketTool, PythonStatus, ToolApproval } from '../../shared/api'
 import type { Decision } from '../../shared/decisions'
 import { addTyped, DecidedAdd, DecidedGroups } from './Decided'
 import type { Theme } from './theme'
@@ -102,6 +102,7 @@ export function Settings(props: SettingsProps): React.JSX.Element {
           {tab === 'memory' && <AboutYouTab />}
           {tab === 'connectors' && <ConnectorsTab onOpenMarket={props.onOpenMarket} />}
           {tab === 'archived' && <ArchivedTab {...props} />}
+          {tab === 'downloads' && <DownloadsTab />}
           {tab === 'visibility' && <VisibilityTab />}
           {tab === 'way' && WAY && feats.way && (
             <Suspense fallback={<div className="page-loading" />}>
@@ -217,6 +218,36 @@ function ArchivedTab({ chats, onOpenChat, onUpdateChat, onDeleteChat }: Settings
               </button>
               <button className="btn ghost danger-text" onClick={() => onDeleteChat(c)}>
                 Delete
+              </button>
+            </div>
+          </div>
+        ))
+      )}
+    </>
+  )
+}
+
+/** The sites allowed to download from the browser pane without asking (Always allow in a download's bar), each removable. */
+function DownloadsTab(): React.JSX.Element {
+  const [sites, setSites] = useState<DownloadSite[] | null>(null)
+  useEffect(() => void api.browser.downloadSites().then(setSites), [])
+  if (!sites) return <div className="muted">Loading…</div>
+  return (
+    <>
+      <h3>Downloads</h3>
+      <p className="settings-lead">Sites that download without asking, an AI’s downloads too. Each still saves to Downloads › Plotter and shows in the browser’s bar.</p>
+      {sites.length === 0 ? (
+        <div className="empty-box">No sites yet: Always allow in a download’s bar adds one.</div>
+      ) : (
+        sites.map((s) => (
+          <div key={s.host} className="setting-row">
+            <div className="setting-text">
+              <div className="setting-name">{s.host}</div>
+              <div className="setting-desc">Allowed {new Date(s.at).toLocaleDateString()}</div>
+            </div>
+            <div className="row-actions">
+              <button className="btn ghost danger-text" onClick={() => void api.browser.removeDownloadSite(s.host).then(setSites)}>
+                Remove
               </button>
             </div>
           </div>

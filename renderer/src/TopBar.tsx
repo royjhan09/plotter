@@ -36,6 +36,15 @@ const KINDS: { kind: FeatureKind; title: string; add: string; look: Look }[] = [
  * menu of its items (several per project, each made in one of its chats) with + New; then the browser, the terminal
  * and the app's light or dark.
  */
+/** The app panel's icon: a window with a play mark. */
+function AppIcon(): React.JSX.Element {
+  return (
+    <svg viewBox="0 0 24 24" width={17} height={17} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4.5 4.5h15A1.5 1.5 0 0 1 21 6v12a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V6a1.5 1.5 0 0 1 1.5-1.5zM3 8.5h18M10.5 11.5v5l4-2.5z" />
+    </svg>
+  )
+}
+
 export function TopBar(p: {
   side: 'left' | 'right'
   /** The chat being worked in (none: a new chat). */
@@ -51,6 +60,8 @@ export function TopBar(p: {
   onToggleBrowser: () => void
   terminalOpen: boolean
   onToggleTerminal: () => void
+  appOpen: boolean
+  onToggleApp: () => void
   theme: Theme
   setTheme: (t: Theme) => void
 }): React.JSX.Element {
@@ -188,6 +199,9 @@ export function TopBar(p: {
             <TerminalIcon />
           </button>
         )}
+        <button className={`theme-btn topbar-icon ${p.appOpen ? 'on' : ''}`} style={hueStyle(HUE.purple)} title={p.appOpen ? 'Close the app panel' : 'The app: start it, what is ready'} onClick={p.onToggleApp}>
+          <AppIcon />
+        </button>
         <ThemeButton theme={p.theme} onChange={p.setTheme} />
       </div>
     </header>

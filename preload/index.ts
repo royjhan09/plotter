@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { AuthState, TrackBuild, BrowserMirror, ChatMessage, ClaudeCodeUpdate, PlanUsage, PlotterApi, PythonStatus, ReplyEvent, SideDelivery, SpeechStatus } from '../shared/api'
+import type { AuthState, TrackBuild, BrowserDownload, BrowserMirror, ChatMessage, ClaudeCodeUpdate, PlanUsage, PlotterApi, PythonStatus, ReplyEvent, SideDelivery, SpeechStatus } from '../shared/api'
 
 const fromBase64 = (b64: string): Uint8Array => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
 
@@ -116,10 +116,26 @@ const api: PlotterApi = {
     captureUrl: (url, width, height) => ipcRenderer.invoke('browser:captureUrl', url, width, height),
     saveMarkup: (dataUrl) => ipcRenderer.invoke('browser:saveMarkup', dataUrl),
     show: (url) => ipcRenderer.invoke('browser:show', url),
+    onDownloads: (listener) => {
+      const handler = (_e: unknown, list: BrowserDownload[]): void => listener(list)
+      ipcRenderer.on('browser:downloads', handler)
+      return () => ipcRenderer.removeListener('browser:downloads', handler)
+    },
+    downloads: () => ipcRenderer.invoke('browser:downloadList'),
+    answerDownload: (id, ok, always) => ipcRenderer.invoke('browser:downloadAnswer', id, ok, always),
+    downloadSites: () => ipcRenderer.invoke('browser:downloadSites'),
+    removeDownloadSite: (host) => ipcRenderer.invoke('browser:downloadSiteRemove', host),
+    dismissDownload: (id) => ipcRenderer.invoke('browser:downloadDismiss', id),
+    showDownload: (id) => ipcRenderer.invoke('browser:downloadShow', id),
     onOpen: (listener) => {
-      const handler = (_e: unknown, p: { url: string }): void => listener(p.url)
+      const handler = (_e: unknown, p: { url: string; chatId?: string | null }): void => listener(p.url, p.chatId ?? null)
       ipcRenderer.on('browser:open', handler)
       return () => ipcRenderer.removeListener('browser:open', handler)
+    },
+    onWork: (listener) => {
+      const handler = (_e: unknown, p: { chatId: string }): void => listener(p.chatId)
+      ipcRenderer.on('browser:work', handler)
+      return () => ipcRenderer.removeListener('browser:work', handler)
     },
     report: (state) => ipcRenderer.invoke('browser:state', state),
     onMarkShortcut: (listener) => {
@@ -304,6 +320,18 @@ const api: PlotterApi = {
     remove: (id) => ipcRenderer.invoke('parts:remove', id),
     openFolder: (id) => ipcRenderer.invoke('parts:openFolder', id)
   },
+  app: {
+    panel: (chatId, projectId) => ipcRenderer.invoke('app:panel', chatId, projectId),
+    start: (folder, launch) => ipcRenderer.invoke('app:start', folder, launch),
+    stop: (folder) => ipcRenderer.invoke('app:stop', folder),
+    restart: (folder) => ipcRenderer.invoke('app:restart', folder),
+    covers: (ids) => ipcRenderer.invoke('app:covers', ids),
+    onChanged: (listener) => {
+      const handler = (_e: unknown, folder: string): void => listener(folder)
+      ipcRenderer.on('app:changed', handler)
+      return () => ipcRenderer.removeListener('app:changed', handler)
+    }
+  },
   tracks: {
     plan: (studyId) => ipcRenderer.invoke('tracks:plan', studyId),
     start: (studyId, again) => ipcRenderer.invoke('tracks:start', studyId, again),
@@ -324,10 +352,13 @@ const api: PlotterApi = {
     windows: () => ipcRenderer.invoke('studies:windows'),
     play: (window, part) => ipcRenderer.invoke('studies:play', window, part),
     readCode: (folder, part, without) => ipcRenderer.invoke('studies:readCode', folder, part, without),
+    downloaded: () => ipcRenderer.invoke('studies:downloaded'),
     pick: (id, findingId, pick) => ipcRenderer.invoke('studies:pick', id, findingId, pick),
     breakdown: (id, change) => ipcRenderer.invoke('studies:breakdown', id, change),
     interpret: (id) => ipcRenderer.invoke('studies:interpret', id),
-    frame: (name) => ipcRenderer.invoke('studies:frame', name)
+    frame: (name) => ipcRenderer.invoke('studies:frame', name),
+    assets: (id) => ipcRenderer.invoke('studies:assets', id),
+    asset: (id, path) => ipcRenderer.invoke('studies:asset', id, path)
   },
   effects: {
     list: () => ipcRenderer.invoke('effects:list'),
@@ -534,7 +565,6 @@ const api: PlotterApi = {
     sendMember: (chatId, messageId, roleId, by) => ipcRenderer.invoke('claudeCode:sendMember', chatId, messageId, roleId, by),
     stop: (chatId) => ipcRenderer.invoke('claudeCode:stop', chatId),
     openFolder: (folder) => ipcRenderer.invoke('claudeCode:openFolder', folder),
-    run: (folder) => ipcRenderer.invoke('claudeCode:run', folder),
     suggestFolder: (name) => ipcRenderer.invoke('claudeCode:suggestFolder', name),
     makeFolder: (path) => ipcRenderer.invoke('claudeCode:makeFolder', path),
     folderExists: (path) => ipcRenderer.invoke('claudeCode:folderExists', path),

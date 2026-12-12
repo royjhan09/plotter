@@ -14,6 +14,7 @@ import { MenuIcon } from './PlusMenu'
 import { effortLabel } from './Composer'
 import { ClaudeTurn } from '@private/renderer/ClaudeCode'
 import { memberKey } from '../../shared/mentions'
+import { StepDots } from './viz'
 import icon from '../../assets/sprout.svg'
 
 function siteName(url: string): string {
@@ -155,9 +156,8 @@ function OpenApp({ onOpen }: { onOpen: () => void }): React.JSX.Element {
 /** A build plan's card as the chat shows it: proposed (Start building), being built (which step), or replaced. */
 export interface PlanView {
   state: 'proposed' | 'building' | 'built' | 'replaced'
-  /** While building: the step being worked, counted from 1, of how many. */
+  /** While building: the step being worked, counted from 1. */
   step?: number
-  of?: number
   onStart?: () => void
   onOpen?: () => void
 }
@@ -172,7 +172,9 @@ function PlanCard({ steps, title, view }: { steps: string[]; title: string; view
     <div className={`plan-card ${view.state}`}>
       <div className="plan-head">
         <b>{title}</b>
-        <span className="plan-count">{steps.length} steps</span>
+        <span className="plan-count" title={at !== undefined ? `Step ${at} of ${steps.length}` : `${steps.length} steps`}>
+          <StepDots steps={steps.map((s, i) => ({ name: s, state: view.state === 'built' || (at !== undefined && i + 1 < at) ? 'done' : at === i + 1 ? 'now' : 'next' }))} />
+        </span>
         {view.onOpen && (
           <button className="plan-open" title="Its steps as a diagram, beside the chats" onClick={view.onOpen}>
             Open
@@ -193,9 +195,7 @@ function PlanCard({ steps, title, view }: { steps: string[]; title: string; view
           </button>
         )}
         {view.state === 'building' && (
-          <span className="plan-state">
-            Building · step {view.step} of {view.of}
-          </span>
+          <span className="plan-state">Building</span>
         )}
         {view.state === 'built' && <span className="plan-state done">Built</span>}
         {view.state === 'replaced' && <span className="plan-state">Replaced by a newer plan</span>}

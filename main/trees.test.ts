@@ -8,7 +8,7 @@ vi.mock('electron', () => ({ app: { getPath: () => home }, BrowserWindow: { getA
 vi.mock('./store', () => ({ getChat: () => undefined, listChats: () => [], readSettings: () => ({}), writeChatFile: () => undefined }))
 vi.mock('./files', () => ({ writeAtomic: (f: string, t: string) => writeFileSync(f, t) }))
 vi.mock('./projects', () => ({ listProjects: () => [] }))
-vi.mock('./appEvents', () => ({ needsYou: () => undefined, workflowOps: () => undefined, workflowRun: () => undefined }))
+vi.mock('./appEvents', async (actual) => ({ ...(await actual<object>()), needsYou: () => undefined, workflowOps: () => undefined, workflowRun: () => undefined }))
 vi.mock('@private/main/company', () => ({ companyIdOf: () => 'co' }))
 vi.mock('@private/main/roles', () => ({ listRoles: () => [] }))
 

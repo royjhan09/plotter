@@ -67,8 +67,8 @@ function decidingKind(side: HTMLElement): FeatureKind | null {
     build: !!side.querySelector(':scope > .feature-slot > .build'),
     workflow: !!side.querySelector(':scope > .pane-slot'),
     board: !!side.querySelector(':scope > .feature-slot > .board'),
-    browser: !!side.querySelector(':scope > .side-stack:not(.terminal-only)'),
-    terminal: !!side.querySelector(':scope > .side-stack.terminal-only')
+    browser: !!side.querySelector(':scope > .side-stack:not(.no-browser)'),
+    terminal: !!side.querySelector(':scope > .side-stack.no-browser')
   }
   return FEATURES.find((k) => open[k]) ?? null
 }

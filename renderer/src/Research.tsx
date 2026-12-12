@@ -81,6 +81,33 @@ export function RefGrid({ refs, lit, from }: { refs: Reference[]; lit?: string |
  * A kept reference: its still, then a click plays its moment in the card, looped with its own short timeline, and
  * opens it big (a page opens at that moment instead).
  */
+/** A reference's stills, read once a session and kept (capped), so its card and its chips share one read. */
+const stills = new Map<string, Promise<string | null>>()
+function stillOf(name: string): Promise<string | null> {
+  let p = stills.get(name)
+  if (!p) {
+    p = api.research.still(name).catch(() => null)
+    stills.set(name, p)
+    if (stills.size > 120) stills.delete(stills.keys().next().value as string)
+  }
+  return p
+}
+
+/** A reference as a tiny picture: its first still, else its kind's mark. */
+function RefThumb({ r }: { r: Reference }): React.JSX.Element {
+  const [src, setSrc] = useState<string | null>(null)
+  useEffect(() => {
+    const name = r.frames[0]
+    if (!name) return
+    let live = true
+    void stillOf(name).then((x) => live && setSrc(x))
+    return () => {
+      live = false
+    }
+  }, [r.frames])
+  return <span className="research-ref-pic">{src ? <img src={src} alt="" /> : r.kind === 'sound' ? '♪' : r.kind === 'video' ? '▶' : '◧'}</span>
+}
+
 export function ReferenceCard({ ref_: r, lit, from }: { ref_: Reference; lit?: boolean; from?: string | undefined }): React.JSX.Element {
   const box = useRef<HTMLDivElement>(null)
   const [still, setStill] = useState<string | null>(null)
@@ -93,7 +120,7 @@ export function ReferenceCard({ ref_: r, lit, from }: { ref_: Reference; lit?: b
     const seen = new IntersectionObserver((e) => {
       if (!e.some((x) => x.isIntersecting)) return
       seen.disconnect()
-      void api.research.still(name).then(setStill, () => undefined)
+      void stillOf(name).then(setStill)
     })
     seen.observe(el)
     return () => seen.disconnect()
@@ -156,8 +183,9 @@ function RefChips({ ids, research, onRef }: { ids?: string[] | undefined; resear
   return (
     <span className="research-refs">
       {refs.map((r) => (
-        <button key={r.id} className="research-ref" title={r.shows || r.title} onClick={() => onRef(r.id)}>
-          {r.kind === 'sound' ? '♪' : r.kind === 'video' ? '▶' : '◧'} {r.title}
+        <button key={r.id} className="research-ref" title={[r.title, r.shows].filter(Boolean).join('\n')} onClick={() => onRef(r.id)}>
+          <RefThumb r={r} />
+          <span>{r.title}</span>
         </button>
       ))}
     </span>

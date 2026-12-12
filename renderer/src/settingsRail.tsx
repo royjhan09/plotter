@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { LAB, WAY } from '@private/renderer/pages'
+import { BROWSER_PANE, LAB, WAY } from '@private/renderer/pages'
 import type { ConnectorStatus, Features } from '../../shared/api'
 import { setFeatures, useFeatures } from './features'
 
@@ -10,7 +10,7 @@ import { setFeatures, useFeatures } from './features'
 
 const api = window.plotter
 
-export type Tab = 'account' | 'analysis' | 'general' | 'features' | 'checking' | 'images' | 'memory' | 'connectors' | 'way' | 'lab' | 'archived' | 'visibility'
+export type Tab = 'account' | 'analysis' | 'general' | 'features' | 'checking' | 'images' | 'memory' | 'connectors' | 'way' | 'lab' | 'archived' | 'downloads' | 'visibility'
 
 export const FEATURE_INFO: { key: keyof Features; name: string; text: string }[] = [
   { key: 'webSearch', name: 'Web search', text: 'Search the web and open links you give. Your question is sent to the web search.' },
@@ -123,6 +123,12 @@ export function NavIcon({ tab }: { tab: Tab | 'back' }): React.JSX.Element {
           <path d="M9.5 3.5h5M10.5 3.5v6L5 19a1.5 1.5 0 0 0 1.3 2h11.4a1.5 1.5 0 0 0 1.3-2l-5.5-9.5v-6M7.5 14.5h9" />
         </svg>
       )
+    case 'downloads':
+      return (
+        <svg {...p}>
+          <path d="M12 4v11m-5-5 5 5 5-5M5 20h14" />
+        </svg>
+      )
     case 'archived':
       return (
         <svg {...p}>
@@ -158,6 +164,7 @@ export const NAV: { group: string; items: { tab: Tab; label: string; words: stri
     group: 'Data',
     items: [
       { tab: 'archived', label: 'Archived chats', words: 'archive unarchive delete chats' },
+      ...(BROWSER_PANE ? [{ tab: 'downloads' as Tab, label: 'Downloads', words: 'download downloads allow allowed sites browser files always ask' }] : []),
       { tab: 'visibility', label: 'Public & private', words: 'public private github open source repo code visibility privacy' }
     ]
   }

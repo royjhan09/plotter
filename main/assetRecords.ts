@@ -64,6 +64,11 @@ const END = '<!-- End of what Plotter writes. -->'
 /** A CREDITS.md Plotter wrote whole before it kept to its own part (it ended with this line): all of it is Plotter's. */
 const WHOLE_BEFORE = '<!-- Written by Plotter from .plotter/assets.json'
 
+/**
+ * A studied game's own file brought in to learn from (an experiment build): recorded under this, kept out of git,
+ * and the release check holds until it is replaced.
+ */
+
 /** A licence that is the project's own work: listed with no thanks to makers. */
 export const ownWork = (license: string): boolean => /\bown work\b|\boriginal work\b/i.test(license)
 

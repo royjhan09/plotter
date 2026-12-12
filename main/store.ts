@@ -2,7 +2,7 @@ import { app, safeStorage } from 'electron'
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeAtomic } from './files'
-import { DEFAULT_FEATURES, type Chat, type ChatMetaPatch, type ChatSummary, type Features, type ReplyUsage } from '../shared/api'
+import { DEFAULT_FEATURES, type Chat, type ChatMetaPatch, type ChatSummary, type DownloadSite, type Features, type ReplyUsage } from '../shared/api'
 import { nextDecisionId, type Decision } from '../shared/decisions'
 import type { ProofRules } from '../shared/workflow'
 import type { WindowState } from './windowState'
@@ -53,6 +53,8 @@ export interface Settings {
   window?: WindowState
   /** Analysis warnings put away, by id: the mark each had (it shows again once its mark changes). */
   analysisDismissed?: Record<string, string>
+  /** Sites the user allowed to download from the browser pane without asking (Always allow in its bar), newest first. */
+  downloadSites?: DownloadSite[]
 }
 
 const settingsPath = (): string => join(root(), 'settings.json')

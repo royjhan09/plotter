@@ -14,6 +14,9 @@ export const assetsChanged = (): void => emitter('assets:changed', {})
 /** One chat sent something to the chat beside it. */
 export const deliverToSide = (d: SideDelivery): void => emitter('side:deliver', d)
 
+/** An app Plotter started in a folder began or ended. */
+export const appChanged = (folder: string): void => emitter('app:changed', folder)
+
 /** A project's chats or decisions changed. */
 export const projectsChanged = (): void => emitter('projects:changed', {})
 

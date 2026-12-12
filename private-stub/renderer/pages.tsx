@@ -8,6 +8,7 @@ export { PIXEL } from './Pixel'
 export { KITS } from './Kits'
 export { WAY } from './WayPage'
 export { RELEASE } from './ReleaseTab'
+export const BROWSER_PANE = false
 export const Market = lazy(() => import('./Market').then((m) => ({ default: m.Market })))
 export const Company = lazy(() => import('./Company').then((m) => ({ default: m.Company })))
 export const Lab = lazy(() => import('./Lab').then((m) => ({ default: m.Lab })))

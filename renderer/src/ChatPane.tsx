@@ -33,6 +33,7 @@ import { DecidedStrip } from './Decided'
 import { applyBoard, boardIn, type Board } from '../../shared/board'
 import { BUILD_ASK, BuildPanel, type BuildStep } from './Build'
 import { FEATURE_ASKED, PANE_ASKED, takeFeature, type BrainTab, type PaneAsk } from './featureOpen'
+import { showRun } from './appRun'
 import { ResearchIcon } from './boardIcons'
 import { useFeatureSlot } from './paneSlot'
 import { makeDraftBox, onDraft, takeDraft, useDraftValue } from './draft'
@@ -1871,7 +1872,7 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
       const steps = c.nodes.filter((n) => n.kind === 'step')
       if (!run.at || run.endedAt) return { state: 'built', onOpen }
       const { node, from } = runPlace(run, c)
-      return { state: 'building', step: Math.max(1, steps.findIndex((x) => x.id === (node ?? from)?.id) + 1), of: steps.length, onOpen }
+      return { state: 'building', step: Math.max(1, steps.findIndex((x) => x.id === (node ?? from)?.id) + 1), onOpen }
     }
     return { state: 'proposed', onOpen, ...(chat?.coder ? { onStart: () => void startFollow(id) } : {}) }
   }
@@ -2202,18 +2203,13 @@ export function ChatPane(p: ChatPaneProps): React.JSX.Element {
     const id = chatRef.current?.coder?.chatId
     if (id) void api.claudeCode.stop(id)
   }, [])
-  // Open the app: what the coding AI built, run as its kind runs (Godot starts; a web app's script in the terminal; a
-  // page in the browser pane; else its folder)
+  // Open the app: the App panel's Start (Godot and Electron apps run as processes Plotter keeps; a web app's script in
+  // the terminal; a page in the browser pane; else its folder)
   const openApp = useCallback(() => {
     const folder = chatRef.current?.coder?.folder ?? chatRef.current?.cc?.folder
     if (!folder) return
-    void api.claudeCode.run(folder).then(
-      (r) => {
-        if (r.how === 'terminal') askTerminal({ folder, command: r.command })
-        else if (r.how === 'page') void api.browser.show(`file:///${r.file.replace(/\\/g, '/')}`)
-        else if (r.how === 'folder') void api.claudeCode.openFolder(folder)
-        else if (r.how === 'none') toast(r.why)
-      },
+    void api.app.start(folder).then(
+      (r) => showRun(r, folder, toast),
       (e: unknown) => toast(`Could not open the app: ${cleanError(e)}`)
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps

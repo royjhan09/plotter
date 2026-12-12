@@ -1,5 +1,5 @@
 import type { FollowRun, WorkflowOp } from '../../shared/workflow'
-import { MIRROR_BRIDGE_BACK, type ApprovalAsk, type AuthState, type BrowserMirror, type ChatMessage, type ClaudeCodeUpdate, type PlanUsage, type PlotterApi, type ProjectFix, type TrackBuild, type PythonStatus, type ReplyEvent, type SideDelivery, type SpeechStatus, type TerminalSession } from '../../shared/api'
+import { MIRROR_BRIDGE_BACK, type ApprovalAsk, type AuthState, type BrowserDownload, type BrowserMirror, type ChatMessage, type ClaudeCodeUpdate, type PlanUsage, type PlotterApi, type ProjectFix, type TrackBuild, type PythonStatus, type ReplyEvent, type SideDelivery, type SpeechStatus, type TerminalSession } from '../../shared/api'
 
 /**
  * Development only: when the UI is opened in an ordinary browser (no Electron preload), stand in for
@@ -54,8 +54,10 @@ const listeners = {
   plan: new Set<(u: PlanUsage) => void>(),
   terminalData: new Set<(d: { id: string; data: string }) => void>(),
   terminalExit: new Set<(d: { id: string }) => void>(),
-  browserOpen: new Set<(url: string) => void>(),
+  browserOpen: new Set<(url: string, chat: string | null) => void>(),
+  browserWork: new Set<(chat: string) => void>(),
   browserAgent: new Set<(a: { who: string; what: string }) => void>(),
+  browserDownloads: new Set<(list: BrowserDownload[]) => void>(),
   browserMirror: new Set<(m: BrowserMirror) => void>(),
   skills: new Set<() => void>(),
   plugins: new Set<() => void>(),
@@ -65,6 +67,7 @@ const listeners = {
   needsYou: new Set<(e: { chatId: string; needs: string | null; open?: boolean }) => void>(),
   fix: new Set<(f: ProjectFix) => void>(),
   tracks: new Set<(b: TrackBuild) => void>(),
+  app: new Set<(folder: string) => void>(),
   assets: new Set<() => void>()
 }
 
@@ -131,8 +134,13 @@ export function installDevBridge(): void {
     shells.delete(ev.id)
     listeners.terminalExit.forEach((l) => l(ev))
   })
-  events.addEventListener('browser:open', (e) => listeners.browserOpen.forEach((l) => l(JSON.parse((e as MessageEvent).data).url)))
+  events.addEventListener('browser:open', (e) => {
+    const p = JSON.parse((e as MessageEvent).data) as { url: string; chatId?: string | null }
+    listeners.browserOpen.forEach((l) => l(p.url, p.chatId ?? null))
+  })
+  events.addEventListener('browser:work', (e) => listeners.browserWork.forEach((l) => l(String(JSON.parse((e as MessageEvent).data).chatId))))
   events.addEventListener('browser:agent', (e) => listeners.browserAgent.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
+  events.addEventListener('browser:downloads', (e) => listeners.browserDownloads.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('browser:mirror', (e) => listeners.browserMirror.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('skills:changed', () => listeners.skills.forEach((l) => l()))
   events.addEventListener('plugins:changed', () => listeners.plugins.forEach((l) => l()))
@@ -142,6 +150,7 @@ export function installDevBridge(): void {
   events.addEventListener('workflow:ops', (e) => listeners.workflow.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('workflow:run', (e) => listeners.workflowRun.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('chats:needsYou', (e) => listeners.needsYou.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
+  events.addEventListener('app:changed', (e) => listeners.app.forEach((l) => l(String(JSON.parse((e as MessageEvent).data)))))
   events.addEventListener('tracks:changed', (e) => listeners.tracks.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('analysis:fix', (e) => listeners.fix.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
   events.addEventListener('speech:status', (e) => listeners.speech.forEach((l) => l(JSON.parse((e as MessageEvent).data))))
@@ -252,9 +261,23 @@ export function installDevBridge(): void {
       captureUrl: (url, width, height) => call('browser:captureUrl', url, width, height),
       saveMarkup: (dataUrl) => call('browser:saveMarkup', dataUrl),
       show: (url) => call('browser:show', url),
+      onDownloads: (l) => {
+        listeners.browserDownloads.add(l)
+        return () => listeners.browserDownloads.delete(l)
+      },
+      downloads: () => call('browser:downloadList'),
+      answerDownload: (id, ok, always) => call('browser:downloadAnswer', id, ok, always),
+      downloadSites: () => call('browser:downloadSites'),
+      removeDownloadSite: (host) => call('browser:downloadSiteRemove', host),
+      dismissDownload: (id) => call('browser:downloadDismiss', id),
+      showDownload: (id) => call('browser:downloadShow', id),
       onOpen: (l) => {
         listeners.browserOpen.add(l)
         return () => listeners.browserOpen.delete(l)
+      },
+      onWork: (l) => {
+        listeners.browserWork.add(l)
+        return () => listeners.browserWork.delete(l)
       },
       report: (state) => call('browser:state', state),
       // dev mode: pages are iframes, whose keys the pane listens to itself
@@ -425,6 +448,14 @@ export function installDevBridge(): void {
       remove: (id) => call('parts:remove', id),
       openFolder: (id) => call('parts:openFolder', id)
     },
+    app: {
+      panel: (chatId, projectId) => call('app:panel', chatId, projectId),
+      start: (folder, launch) => call('app:start', folder, launch),
+      stop: (folder) => call('app:stop', folder),
+      restart: (folder) => call('app:restart', folder),
+      covers: (ids) => call('app:covers', ids),
+      onChanged: (l) => (listeners.app.add(l), () => void listeners.app.delete(l))
+    },
     tracks: {
       plan: (studyId) => call('tracks:plan', studyId),
       start: (studyId, again) => call('tracks:start', studyId, again),
@@ -441,10 +472,13 @@ export function installDevBridge(): void {
       windows: () => call('studies:windows'),
       play: (window, part) => call('studies:play', window, part),
       readCode: (folder, part, without) => call('studies:readCode', folder, part, without),
+      downloaded: () => call('studies:downloaded'),
       pick: (id, findingId, pick) => call('studies:pick', id, findingId, pick),
       breakdown: (id, change) => call('studies:breakdown', id, change),
       interpret: (id) => call('studies:interpret', id),
-      frame: (name) => call('studies:frame', name)
+      frame: (name) => call('studies:frame', name),
+      assets: (id) => call('studies:assets', id),
+      asset: (id, path) => call('studies:asset', id, path)
     },
     effects: {
       list: () => call('effects:list'),
@@ -644,7 +678,6 @@ export function installDevBridge(): void {
       sendMember: (chatId, messageId, roleId, by) => call('claudeCode:sendMember', chatId, messageId, roleId, by),
       stop: (chatId) => call('claudeCode:stop', chatId),
       openFolder: (folder) => call('claudeCode:openFolder', folder),
-      run: (folder) => call('claudeCode:run', folder),
       suggestFolder: (name) => call('claudeCode:suggestFolder', name),
       makeFolder: (path) => call('claudeCode:makeFolder', path),
       folderExists: (path) => call('claudeCode:folderExists', path),

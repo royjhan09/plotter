@@ -30,6 +30,7 @@ import type { AssetKind } from '../../shared/assets'
 import type { LibraryPage } from './LibraryTitles'
 import { warmMarkdown } from './LazyMarkdown'
 import { track } from './track'
+import { onClaudeProgress } from './ccLive'
 // the asset library's page loads the first time it opens
 const AssetsPage = lazy(() => import('./AssetsPage').then((m) => ({ default: m.AssetsPage })))
 const ReferencesPage = lazy(() => import('./ReferencesPage').then((m) => ({ default: m.ReferencesPage })))
@@ -37,6 +38,7 @@ const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Setti
 const BrowserPane = lazy(() => import('@private/renderer/Browser').then((m) => ({ default: m.BrowserPane })))
 // the terminal panel and xterm.js: loaded the first time it opens
 const TerminalPane = lazy(() => import('@private/renderer/Terminal').then((m) => ({ default: m.TerminalPane })))
+const AppPane = lazy(() => import('./AppPane').then((m) => ({ default: m.AppPane })))
 const ProjectPage = lazy(() => import('./Projects').then((m) => ({ default: m.ProjectPage })))
 const CanvasPanel = lazy(() => import('./Canvas').then((m) => ({ default: m.CanvasPanel })))
 const WorkflowPanel = lazy(() => import('./Workflow').then((m) => ({ default: m.WorkflowPanel })))
@@ -274,9 +276,9 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
   browserOpenRef.current = browserOpen
   useEffect(() => {
     if (!BROWSER) return
-    const offOpen = api.browser.onOpen((url) => {
+    const offOpen = api.browser.onOpen((url, chat) => {
       if (browserOpenRef.current) return
-      queueBrowserOpen(url)
+      queueBrowserOpen(url, chat)
       setBrowserOpen(true)
     })
     // the dev browser mode: a chat opened a page off screen; the pane opens on its tab
@@ -288,6 +290,8 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
   }, [])
   // the terminal beside the chat: opened by its top bar button or a reply's Run button (it takes their asks itself)
   const [terminalOpen, setTerminalOpen] = useState(false)
+  const [appOpen, setAppOpen] = useState(() => localStorage.getItem('plotter-app-open') === '1')
+  useEffect(() => localStorage.setItem('plotter-app-open', appOpen ? '1' : '0'), [appOpen])
   useEffect(() => {
     if (!TERMINAL) return
     const open = (): void => setTerminalOpen(true)
@@ -374,6 +378,18 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
   const refreshList = useCallback(() => void api.chats.list().then(setChats), [])
   // a chat moved into a project by the main process (a Claude Code chat placed in one on its first run)
   useEffect(() => api.projects.onChanged(refreshList), [refreshList])
+  // a chat the main process started (a code study's reader, nested under its lead) joins the list on its first progress
+  const listed = useRef(new Set<string>())
+  useEffect(() => void (listed.current = new Set(chats.map((c) => c.id))), [chats])
+  useEffect(
+    () =>
+      onClaudeProgress((p) => {
+        if (listed.current.has(p.chatId)) return
+        listed.current.add(p.chatId)
+        refreshList()
+      }),
+    [refreshList]
+  )
   // a followed step waits for you (a dot on its chat); its notification clicked: open that chat
   const openChatRef = useRef<(id: string) => void>(() => undefined)
   useEffect(
@@ -463,6 +479,7 @@ function ChatApp({ auth, setAuth }: { auth: SignedIn; setAuth: (s: AuthState) =>
   useEffect(() => track('open', pageNow), [pageNow])
   useEffect(() => void (panel && track('use', `panel:${panel}`)), [panel])
   useEffect(() => void (terminalOpen && track('use', 'terminal')), [terminalOpen])
+  useEffect(() => void (appOpen && track('use', 'app-panel')), [appOpen])
   const showToast = useCallback((m: string) => setToast(m), [])
   const backProject = marketBack?.project ? projects.find((x) => x.id === marketBack.project) : undefined
   const backChat = marketBack?.chat ? chats.find((x) => x.id === marketBack.chat) : undefined
@@ -1365,6 +1382,8 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
           onToggleBrowser={() => setBrowserOpen((o) => !o)}
           terminalOpen={terminalOpen}
           onToggleTerminal={() => (terminalOpen ? setTerminalOpen(false) : askPane(side, 'terminal'))}
+          appOpen={appOpen}
+          onToggleApp={() => setAppOpen((o) => !o)}
           theme={theme}
           setTheme={setTheme}
         />
@@ -1391,16 +1410,21 @@ First tell me exactly what you will make and wait for my yes; when it is done, c
               </div>
             )}
             <div className="feature-slot" ref={setFeatureSlot} />
-            {((BROWSER && browserOpen) || (TERMINAL && terminalOpen)) && (
-              <div className={`side-stack ${BROWSER && browserOpen ? '' : 'terminal-only'}`}>
+            {((BROWSER && browserOpen) || (TERMINAL && terminalOpen) || appOpen) && (
+              <div className={`side-stack ${BROWSER && browserOpen ? '' : 'no-browser'}`}>
                 {BROWSER && browserOpen && (
                   <Suspense fallback={<aside className="browser-pane" />}>
-                    <BrowserPane onClose={() => setBrowserOpen(false)} />
+                    <BrowserPane chatId={side === 'left' ? leftId : rightId} onClose={() => setBrowserOpen(false)} />
                   </Suspense>
                 )}
                 {TERMINAL && terminalOpen && (
                   <Suspense fallback={<aside className="terminal-pane" />}>
                     <TerminalPane onClose={() => setTerminalOpen(false)} />
+                  </Suspense>
+                )}
+                {appOpen && (
+                  <Suspense fallback={<aside className="app-pane" />}>
+                    <AppPane key={workedIn ?? workedProject?.id ?? ''} {...(workedIn ? { chatId: workedIn } : {})} {...(workedProject ? { projectId: workedProject.id } : {})} toast={showToast} />
                   </Suspense>
                 )}
               </div>

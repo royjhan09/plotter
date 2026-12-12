@@ -1089,11 +1089,21 @@ export interface StudyCode {
   /** The part the user asked to study (battle system, map…): only it and what it leans on are read. */
   part?: string
   systems: StudySystem[]
+  /** The areas to read, planned first, read by sessions side by side (each claims a few), then judged in the lead chat. */
+  plan?: StudyReadArea[]
+  /** The chat that planned it and judges it; its readers are chats nested under it. */
+  lead?: string
+  /** The judging session has started (once). */
+  judging?: boolean
   questions: StudyQuestion[]
   /** What it does well and badly and what the user's own would do, judged from the map, by area. */
   findings?: StudyFinding[]
   /** Each area's verdict in a line. */
   summaries?: Partial<Record<StudyArea, string>>
+  /** How its groups fit together: the steps a user goes through in order, what they stand on, and what is around it (making and running it). */
+  flow?: StudyFlow
+  /** What its build holds besides code, by kind (counted by Plotter, no model): its files are listed by studies.assets. */
+  assets?: { kind: StudyAssetKind; count: number; bytes: number }[]
   /** Readers Claude Code asked for while reading (a Reading code tool's id), each a card on the study page until set up. */
   asks?: { tool: string; why: string; at: number }[]
 }
@@ -1155,8 +1165,107 @@ export interface StudySystem {
   notes: string[]
   /** The systems it uses or shares state with (one not read yet may be named). */
   links: { to: string; how: string }[]
+  /** A few of its assets as examples of how it looks, sounds and moves: when each is used and how. */
+  looks?: StudyLook[]
   updatedAt: number
 }
+
+/** What an asset file of a build is: a picture, a sound, a font, a shader, animation data, a 3D model, a video, or text (translations, data). */
+export type StudyAssetKind = 'picture' | 'sound' | 'font' | 'shader' | 'anim' | 'model' | 'video' | 'text'
+
+/** One asset file a code study found in its build; pictures and sounds are copied out to open (studies.asset). */
+export interface StudyAssetFile {
+  path: string
+  kind: StudyAssetKind
+  bytes: number
+  /** a picture's size in pixels */
+  w?: number
+  h?: number
+  /** copied out, so it can be shown or played */
+  kept?: boolean
+  /** where its code names it (found by Plotter, no model), the first few */
+  uses?: StudyAssetUse[]
+  /** how many places in its code name it */
+  usedIn?: number
+  /** the part of the game its code sits in (Mobs, Weapons, Levels), from the folder of what uses it */
+  area?: string
+  /** the systems of the study whose code uses it, most first (worked out when listed) */
+  systems?: string[]
+  /** the situation it is used in, in plain words (its first use, or the AI's when) */
+  when?: string
+}
+
+/** Where a build's code names an asset: the line, the class and method there, and the classes that use that class. */
+export interface StudyAssetUse {
+  /** path:line under code/ */
+  at: string
+  /** Class.method (or Class) */
+  in: string
+  /** files that use that class (a sprite's monster), under code/ */
+  by?: string[]
+}
+
+/** One asset as an example of a system's look or sound: when it is used and how it moves. */
+export interface StudyLook {
+  /** its path as listed in the study's assets */
+  asset: string
+  /** the situation, a few plain words */
+  when: string
+  /** how it is shown or played, a few plain words (a tween, particles, a shader, looped music) */
+  how?: string
+  /** a sheet's frame size in pixels, with its clips */
+  frame?: [number, number]
+  clips?: { name: string; fps: number; frames: number[]; loop?: boolean }[]
+}
+
+/** One area a code study reads: its id is the system it is saved as; a reading session claims it, then it is done. */
+export interface StudyReadArea {
+  id: string
+  name: string
+  /** where to start: folders or files under code/ */
+  start?: string
+  state: 'todo' | 'reading' | 'done' | 'missed'
+  /** the chat reading it */
+  chat?: string
+}
+
+/** A download from the browser pane: it waits (ask) for the user's OK, then runs and is saved, or is declined. */
+export interface BrowserDownload {
+  id: string
+  name: string
+  /** its size, when the site says it (0: not known) */
+  bytes: number
+  received: number
+  host: string
+  state: 'ask' | 'running' | 'done' | 'declined' | 'failed'
+  /** the AI whose click started it */
+  who?: string
+  /** where it is saved (once allowed) */
+  path?: string
+  /** its site is allowed in Plotter: it downloaded without asking */
+  allowed?: boolean
+  /** the address it came from (a tab opened at it has no page of its own) */
+  link?: string
+}
+
+/** A site allowed to download from the browser pane without asking, and when the user allowed it. */
+export interface DownloadSite {
+  host: string
+  at: number
+}
+
+/** A code study's groups as a picture: steps in the order a user meets them, the base they stand on, the rest around. */
+export interface StudyFlow {
+  steps: string[]
+  base: string[]
+  around: string[]
+  /** Each group's picture (one of STUDY_ICONS); a group without one gets one guessed from its name. */
+  icons?: Record<string, StudyIcon>
+}
+
+/** The pictures a code study's groups can take on its map (each its own icon and hue). */
+export const STUDY_ICONS = ['hero', 'dungeon', 'monster', 'combat', 'loot', 'save', 'engine', 'screen', 'controls', 'sound', 'news', 'tools', 'online', 'people', 'story', 'progress', 'shop', 'data', 'security', 'world', 'speed', 'box'] as const
+export type StudyIcon = (typeof STUDY_ICONS)[number]
 
 export interface StudyPattern {
   kind: string
@@ -1670,10 +1779,14 @@ export interface ClaudeChatConfig {
   sharedSeenAt?: number
   /** A played study (the Study box's Play a window): its record goes to the Library, so no next message is suggested. */
   study?: boolean
+  /** The model its sessions run on (--model: sonnet, opus), where Plotter picks one for the job (a code study's reading). */
+  model?: string
   /** Fix it's run (a ProjectFix's id): judged by its checks, its turns recorded as claude-code:fix. */
   fix?: string
   /** A track of a build (TrackBuild's and its track's id): it works in a worktree, never the project's folder. */
   track?: { build: string; id: string }
+  /** It places what the app shows (a build's stand-ins): it gets the Overseer's play to see it as people will. */
+  plays?: boolean
 }
 
 /** "Send to Claude Code": edit = may change files; plan = reads and answers only. */
@@ -2142,7 +2255,6 @@ export interface SendRequest {
   coder?: { folder: string }
 }
 
-/** How a built app was opened: started (Godot), or what the window does (a command in the terminal, a page in the browser, its folder), or why it could not be. */
 /**
  * Whether the Overseer can use what a coding AI built (found with no model call): ready, with what is on screen; or not,
  * with why (missing: no way in yet; broken: its way in fails; none: nothing on a screen shows it) and, when the way in is
@@ -2151,7 +2263,38 @@ export interface SendRequest {
 /** checked: the step was judged by a check of its own with no model call (a decompilation's compare), its verdict given. */
 export type PlayReadiness = { ready: true; what: string } | { ready: false; kind: 'missing' | 'broken' | 'none'; why: string; contract?: string } | { ready: false; kind: 'checked'; verdict: 'done' | 'not_yet'; why: string; missing?: string[] }
 
-export type AppRun = { how: 'started'; what: string } | { how: 'terminal'; command: string } | { how: 'page'; file: string } | { how: 'folder' } | { how: 'none'; why: string }
+/** How a built app was opened: started (Godot, Electron) or already running, or what the window does (a command in the terminal, a page in the browser, its folder), or why it could not be. */
+export type AppRun = { how: 'started'; what: string } | { how: 'running'; what: string } | { how: 'terminal'; command: string } | { how: 'page'; file: string } | { how: 'folder' } | { how: 'none'; why: string }
+
+/** A way to start the app its builder listed in .plotter/launch.json (a mode, a test scene, flags): args go to the app; a command runs in the terminal instead. */
+export interface AppLaunch {
+  id: string
+  name: string
+  args: string[]
+  command?: string
+  note?: string
+}
+
+/** The App panel beside the chats, for the folder of the chat being worked in. */
+export interface AppPanel {
+  folder: string
+  kind: 'godot' | 'electron' | 'terminal' | 'page' | 'folder'
+  /** The kind in a word, or the command a script app starts with. */
+  kindName: string
+  /** Started by Plotter and still running. */
+  running: { since: number; launch?: string } | null
+  launches: AppLaunch[]
+  /** The build's tracks and where each stands (none outside a build). */
+  ready: { name: string; state: TrackState; note?: string }[]
+  /** The newest screenshots as thumbnails (the first larger, as the panel's cover), how many there are and where. */
+  shots: { path: string; at: number; thumb: string }[]
+  shotCount: number
+  shotDir: string | null
+  commits: { hash: string; subject: string; at: number }[]
+  /** Commits a day over the last two weeks, oldest first. */
+  activity: number[]
+  credits: string | null
+}
 
 /** The pages the chat beside a page can be opened on. */
 export type PageKind = 'company' | 'market' | 'pixel' | 'assets' | 'kits' | 'settings' | 'project'
@@ -2757,6 +2900,19 @@ export interface PlotterApi {
     /** opens the library's folder (an item's, given its id) in the file explorer */
     openFolder: (id?: string) => Promise<void>
   }
+  /** The App panel: the app built in a chat's folder (else its project's), started, stopped and restarted here. */
+  app: {
+    panel: (chatId: string | null, projectId: string | null) => Promise<AppPanel | null>
+    /** Starts it (launch: one of its listed ways); a Godot or Electron app runs as a process Plotter keeps. */
+    start: (folder: string, launch?: string) => Promise<AppRun>
+    stop: (folder: string) => Promise<boolean>
+    /** Stops it and starts it again the way it was started. */
+    restart: (folder: string) => Promise<AppRun>
+    /** Each project's newest screenshot, small, as its card's cover (null: none yet). */
+    covers: (projectIds: string[]) => Promise<Record<string, string | null>>
+    /** An app Plotter started began or ended (its folder). */
+    onChanged: (listener: (folder: string) => void) => () => void
+  }
   tracks: {
     /** the folder a study's build would go in, how many features it would build, and the chat of its build so far if it
      * has one (then the folder is a new one, for building it again) */
@@ -2785,6 +2941,8 @@ export interface PlotterApi {
     /** a code study of a folder (a build or its source): its folder with the code copied for reading, and Claude Code's task */
     /** reads the part asked for of a build's code into a map: without, even when a reader it needs is missing (else those come back as needs) */
     readCode: (folder: string, part: string, without?: boolean) => Promise<{ folder: string; task: string } | { needs: ReaderNeed[]; unknown?: string }>
+    /** builds the browser pane saved (zips in Downloads › Plotter), newest three */
+    downloaded: () => Promise<{ path: string; name: string }[]>
     /** the user's pick on a code study's finding (null takes it back); a picked lesson goes to Library › Inbox */
     pick: (id: string, findingId: string, pick: FindingPick | null) => Promise<Study>
     /** a tick or depth the user changed on a study's breakdown */
@@ -2793,6 +2951,10 @@ export interface PlotterApi {
     interpret: (id: string) => Promise<void>
     /** a frame of a moment or an effect, as a data URL */
     frame: (name: string) => Promise<string | null>
+    /** a code study's asset files (pictures, sounds, fonts…), as its build holds them */
+    assets: (id: string) => Promise<StudyAssetFile[]>
+    /** one kept asset of a code study (a picture or a sound) as a data URL (null: not kept) */
+    asset: (id: string, path: string) => Promise<string | null>
   }
   effects: {
     list: () => Promise<Effect[]>
@@ -3022,8 +3184,6 @@ export interface PlotterApi {
     /** Stops a chat's run (for a group member: memberKey(chatId, roleId)). */
     stop: (chatId: string) => Promise<void>
     openFolder: (folder: string) => Promise<void>
-    /** Opens the app built in a folder: a Godot game starts; the rest says how the window opens it (runApp). */
-    run: (folder: string) => Promise<AppRun>
     /** Where a new project folder with this name would go (next to recent projects; not created yet). */
     suggestFolder: (name: string) => Promise<string>
     /** Creates a new, empty project folder and returns its path. */
@@ -3056,10 +3216,33 @@ export interface PlotterApi {
     saveMarkup: (dataUrl: string) => Promise<string>
     /** Open an address in the pane (a new tab; the pane opens if it is closed). */
     show: (url: string) => Promise<void>
-    /** A page in the pane opened a link in a new window, or a chat opens an address: open it as a tab. */
-    onOpen: (listener: (url: string) => void) => () => void
-    /** The pane's tabs, for chats that use the browser (webContentsId: the tab's page). */
-    report: (state: { open: boolean; active: number | null; activeTab?: string | null; tabs: { webContentsId: number | null; url: string; title: string }[] }) => Promise<void>
+    /** The pane's downloads changed (each waits for the user's OK, then saves to Downloads/Plotter). */
+    onDownloads: (listener: (list: BrowserDownload[]) => void) => () => void
+    /** The downloads now (the bar asks once when it mounts). */
+    downloads: () => Promise<BrowserDownload[]>
+    /** The user's answer to a download waiting for their OK (always: allow its site from now on). */
+    answerDownload: (id: string, ok: boolean, always?: boolean) => Promise<void>
+    /** The sites allowed to download without asking (Settings › Downloads). */
+    downloadSites: () => Promise<DownloadSite[]>
+    /** Takes a site off that list: its downloads ask again. */
+    removeDownloadSite: (host: string) => Promise<DownloadSite[]>
+    /** Takes an ended download off the bar. */
+    dismissDownload: (id: string) => Promise<void>
+    /** Shows a saved download in its folder. */
+    showDownload: (id: string) => Promise<void>
+    /** A page in the pane opened a link in a new window, or a chat opens an address: open it as a tab (of chat, when a chat's AI asked). */
+    onOpen: (listener: (url: string, chat: string | null) => void) => () => void
+    /** A chat's AI works its tabs while the pane shows another chat's: hold that chat's tabs out of sight. */
+    onWork: (listener: (chat: string) => void) => () => void
+    /** The pane's tabs, for chats that use the browser (webContentsId: the tab's page); others: chats' tabs held out of sight. */
+    report: (state: {
+      open: boolean
+      active: number | null
+      activeTab?: string | null
+      tabs: { webContentsId: number | null; url: string; title: string }[]
+      chat?: string | null
+      others?: { chat: string; active: number | null; activeTab: string | null; tabs: { webContentsId: number | null; url: string; title: string }[] }[]
+    }) => Promise<void>
     /** Ctrl+Shift+S was pressed inside a page in the pane: toggle marking it up. */
     onMarkShortcut: (listener: () => void) => () => void
     /** A chat is using the browser (who, and what it is doing). */

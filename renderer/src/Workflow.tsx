@@ -4,6 +4,7 @@ import { trackDrag, useDiagramKeys } from './diagram/pointer'
 import { focusAround, pickInBox } from './diagram/select'
 import { ZoomRail } from './diagram/controls'
 import { useRest } from './rest'
+import { CellBar, Ring } from './viz'
 import { RoleBot } from '@private/renderer/RoleBot'
 import { RolesContext } from './roles'
 import type { WorkflowTarget } from './sidePanes'
@@ -2295,9 +2296,11 @@ function Compare({ wf, onOpen, onRemove }: { wf: Workflow; onOpen: (id: string) 
       </span>
     )
   }
+  const top = { steps: Math.max(1, ...rows.map((r) => r.t.steps)), minutes: Math.max(1, ...rows.map((r) => r.t.minutes)), cost: Math.max(0.0001, ...rows.map((r) => r.t.cost)) }
+  const least = (k: 'steps' | 'minutes' | 'cost', v: number): boolean => rows.length > 1 && v > 0 && v === Math.min(...rows.map((r) => r.t[k]).filter((x) => x > 0))
   return (
     <div className="wf-compare">
-      <table>
+      <table title="Estimates until a plan is tried">
         <thead>
           <tr>
             <th />
@@ -2316,6 +2319,7 @@ function Compare({ wf, onOpen, onRemove }: { wf: Workflow; onOpen: (id: string) 
             <td>Steps</td>
             {rows.map(({ c, t }, i) => (
               <td key={c.id}>
+                <CellBar value={t.steps} top={top.steps} best={least('steps', t.steps)} />
                 {t.steps} {i > 0 && diff(t.steps, first.steps, String)}
               </td>
             ))}
@@ -2324,6 +2328,7 @@ function Compare({ wf, onOpen, onRemove }: { wf: Workflow; onOpen: (id: string) 
             <td>Time</td>
             {rows.map(({ c, t }, i) => (
               <td key={c.id}>
+                {t.measured > 0 && <CellBar value={t.minutes} top={top.minutes} best={least('minutes', t.minutes)} />}
                 {t.measured ? minutesLabel(t.minutes) : '–'} {i > 0 && diff(t.minutes, first.minutes, minutesLabel)}
                 {c.tried?.minutes !== undefined && <small className="wf-tried">tried: {minutesLabel(c.tried.minutes)}</small>}
               </td>
@@ -2333,6 +2338,7 @@ function Compare({ wf, onOpen, onRemove }: { wf: Workflow; onOpen: (id: string) 
             <td>Cost</td>
             {rows.map(({ c, t }, i) => (
               <td key={c.id}>
+                {t.measured > 0 && <CellBar value={t.cost} top={top.cost} best={least('cost', t.cost)} />}
                 {t.measured ? costLabel(t.cost) : '–'} {i > 0 && diff(t.cost, first.cost, costLabel)}
                 {c.tried?.cost !== undefined && <small className="wf-tried">tried: {costLabel(c.tried.cost)}</small>}
               </td>
@@ -2350,8 +2356,11 @@ function Compare({ wf, onOpen, onRemove }: { wf: Workflow; onOpen: (id: string) 
           <tr>
             <td>Measured</td>
             {rows.map(({ c, t }) => (
-              <td key={c.id}>
-                {t.measured} of {t.steps}
+              <td key={c.id} title={`${t.measured} of ${t.steps} steps measured`}>
+                <span className="wf-measured">
+                  <Ring part={t.measured} whole={t.steps} size={22} />
+                  {t.measured}/{t.steps}
+                </span>
               </td>
             ))}
           </tr>
@@ -2369,7 +2378,6 @@ function Compare({ wf, onOpen, onRemove }: { wf: Workflow; onOpen: (id: string) 
           </tr>
         </tbody>
       </table>
-      <p className="wf-compare-note">Estimates until a plan is tried. Ask the mapper to fill in the numbers or explain a trade-off.</p>
     </div>
   )
 }
@@ -2405,11 +2413,37 @@ export function WorkflowList({ filter, projectId, onOpen, empty }: { filter: { p
               <MapperAvatar size={22} />
               <b>{w.title}</b>
             </span>
-            {w.goal && <span className="wf-card-goal">{w.goal}</span>}
-            <span className="wf-card-meta">
-              {main ? `${main.steps} steps${main.measured ? ` · ${minutesLabel(main.minutes)} · ${costLabel(main.cost)}` : ''}` : ''}
-              {w.copies.length > 1 ? ` · ${w.copies.length} copies` : ''}
-              {w.chatTitle ? ` · in “${w.chatTitle}”` : ''}
+            {w.goal && (
+              <span className="wf-card-goal" title={w.goal}>
+                {w.goal}
+              </span>
+            )}
+            <span className="wf-card-meta" title={w.chatTitle ? `In “${w.chatTitle}”` : undefined}>
+              {main && main.steps > 0 && (
+                <span className="wf-card-steps" title={`${main.steps} steps, ${main.measured} measured`}>
+                  {Array.from({ length: Math.min(main.steps, 12) }, (_, i) => (
+                    <i key={i} className={i < main.measured ? 'measured' : ''} />
+                  ))}
+                  {main.steps > 12 && <small>+{main.steps - 12}</small>}
+                </span>
+              )}
+              {main?.measured ? (
+                <>
+                  <span className="wf-card-chip" title="Time">
+                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2" /></svg>
+                    {minutesLabel(main.minutes)}
+                  </span>
+                  <span className="wf-card-chip" title="Cost">
+                    {costLabel(main.cost)}
+                  </span>
+                </>
+              ) : null}
+              {w.copies.length > 1 && (
+                <span className="wf-card-chip" title={`${w.copies.length} copies to compare`}>
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M8.5 8.5h11v11h-11zM15.5 8.5v-4h-11v11h4" /></svg>
+                  {w.copies.length}
+                </span>
+              )}
             </span>
           </button>
           {main && main.steps > 0 && (
