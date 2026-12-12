@@ -35,6 +35,7 @@ import { connectorTools } from './connectors'
 import { marketCapability, marketTools, PLUGIN_OPENED, pluginCapabilities } from './marketChat'
 import { pageSetup } from './pageChat'
 import { GUEST_OFFER, WORKFLOW_GUIDE, WORKFLOW_ROLE, followSetup, getWorkflow, treesNote, workflowTools } from './workflow'
+import { plannerNow, plannerTools, workflowsBrief } from './workflowLookup'
 import { compactWorkflow } from '../shared/workflow'
 import { pagePicturesTool } from './webPictures'
 import { BRAINSTORM_NOTE, boardNote } from '../shared/board'
@@ -528,7 +529,7 @@ export function labIdeaIn(text: string): { title: string; claim: string; conside
 }
 
 /** Tools that change the user's things: in a Lab test they answer as if done and change nothing. */
-const WRITES = new Set(['prototype_edit', 'sample_save', 'research_save', 'flow_edit', 'browser_open', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back', 'study_save', 'library_keep', 'skill_pick', 'kit_save_component', 'kit_record_use', 'send_to_side_chat', 'generate_image', 'draw_picture', 'draw_steps', 'change_steps', 'remove_steps', 'link_steps', 'measure', 'add_ideas', 'make_copy', 'set_goal', 'use_tree', 'retire_tree'])
+const WRITES = new Set(['prototype_edit', 'sample_save', 'research_save', 'flow_edit', 'browser_open', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back', 'study_save', 'library_keep', 'skill_pick', 'kit_save_component', 'kit_record_use', 'send_to_side_chat', 'generate_image', 'draw_picture', 'draw_steps', 'change_steps', 'remove_steps', 'link_steps', 'measure', 'add_ideas', 'make_copy', 'set_goal', 'use_tree', 'retire_tree', 'workflow_tip'])
 function dryRun(t: LocalTool): LocalTool {
   if (WRITES.has(t.name)) return { ...t, run: async () => ({ output: JSON.stringify({ ok: true, note: 'Lab test: nothing was saved or sent.' }) }) }
   if (t.name === 'open_capability')
@@ -777,6 +778,18 @@ ${method}` : WORKFLOW_GUIDE)
           run: async (args: Record<string, unknown>) => ({ output: readTerminal({ ...(typeof args['tab'] === 'string' ? { tab: args['tab'] } : {}), ...(typeof args['lines'] === 'number' ? { lines: args['lines'] } : {}) }) })
         }
       ]
+    })
+  // the user's workflows, like a team's planner: one line, opened when a job starts, a step is done or something goes
+  // wrong (never in a chat already following one, drawing one, checking or studying)
+  const planners = !req.follow && !req.guest && !study && !lab && can('workflow', true) ? workflowsBrief() : ''
+  if (planners)
+    lazy.push({
+      name: 'workflows',
+      label: 'Opening your workflows…',
+      brief: planners,
+      guide: 'Look up only the part that matters now (the step, its tips, the next one). Add a mistake the user points out as a tip on its step at once, saying what to do next time.',
+      now: () => plannerNow(),
+      tools: plannerTools(() => chat?.title ?? 'a chat')
     })
   // skills: their names and descriptions always (as in ChatGPT); a skill's instructions only when opened
   // a role with its own skills sees only those (and pays only for their lines); others keep the switch

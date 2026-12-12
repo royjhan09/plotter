@@ -216,7 +216,13 @@ function writeUndo(id: string, s: UndoState): void {
 }
 const snapshotOf = (wf: Workflow, by: 'role' | 'user', label: string): Snapshot => ({ version: wf.version, at: Date.now(), by, label, title: wf.title, goal: wf.goal, copies: JSON.parse(JSON.stringify(wf.copies)) as Workflow['copies'] })
 /** A change in a few words, for the Undo button's tooltip. */
-function changeLabel(ops: WorkflowOp[], by: 'role' | 'user', wf?: Workflow): string {
+function changeLabel(ops: WorkflowOp[], by: 'role' | 'user', wf?: Workflow, who?: string): string {
+  // a tip added to a step (by a chat or a coding AI that learned it)
+  const only = ops.length === 1 ? ops[0] : undefined
+  if (who && only?.op === 'update' && Object.keys(only.patch).join() === 'tips') {
+    const label = wf?.copies.flatMap((c) => c.nodes).find((x) => x.id === only.nodeId)?.label
+    return `${who} added a tip to ${label ? `"${label}"` : 'a step'}`
+  }
   const n = (op: WorkflowOp['op']): number => ops.filter((o) => o.op === op).length
   // an idea tried (put into a plan copy, with its knock-on changes)
   const tried = [...ops].reverse().find((o): o is Extract<WorkflowOp, { op: 'copyMeta' }> => o.op === 'copyMeta' && !!o.applied?.length)
@@ -366,7 +372,8 @@ export function replaceLineSteps(id: string, steps: LineStep[]): Workflow {
  * Makes changes to a workflow, numbered in its log, and tells every open window (which plays them, animated).
  * Changes that do not apply (a link to a step that is gone…) are left out.
  */
-export function editWorkflow(id: string, edits: WorkflowEdit[], by: 'role' | 'user'): { workflow: Workflow; ops: WorkflowOp[] } {
+/** who: who made a role's change, when not the mapper (a chat or a coding AI adding a tip), for its Undo label. */
+export function editWorkflow(id: string, edits: WorkflowEdit[], by: 'role' | 'user', who?: string): { workflow: Workflow; ops: WorkflowOp[] } {
   const wf = getWorkflow(id)
   if (!wf) throw new Error('That workflow is gone.')
   const ops: WorkflowOp[] = []
@@ -397,7 +404,7 @@ export function editWorkflow(id: string, edits: WorkflowEdit[], by: 'role' | 'us
   if (!ops.length) return { workflow: wf, ops }
   // a new change: it can be undone, and what was undone before can no longer be redone
   const u = readUndo(wf.id)
-  writeUndo(wf.id, { undo: [...u.undo, { ...was, label: changeLabel(ops, by, wf) }], redo: [] })
+  writeUndo(wf.id, { undo: [...u.undo, { ...was, label: changeLabel(ops, by, wf, who) }], redo: [] })
   wf.log = [...wf.log, ...ops].slice(-LOG_CAP)
   wf.updatedAt = at
   write(wf)

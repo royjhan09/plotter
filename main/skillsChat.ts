@@ -6,6 +6,7 @@ import { SKILL_PICK, runSkillPick } from '@private/main/skillSave'
 import { IDEA_BUILT, runIdeaBuilt, whatTheUserHas } from '@private/main/ideaTools'
 import { keepSpec, LIBRARY_FIND, runFind, runKeep } from '@private/main/intake'
 import { getChat } from './store'
+import { plannerTools, workflowsForSkill } from './workflowLookup'
 import { researchBrief, researchSaveTool } from './research'
 import { listPlugins, savePlugin } from '@private/main/plugins'
 import { listRoles } from '@private/main/roles'
@@ -346,13 +347,20 @@ ${whatTheUserHas()}${plugins.length ? `
             .map((x) => x.name)
             .join(', ')}\n- Plugins: ${plugins.map((p) => `${p.name}${p.source === 'chat' || p.source === 'you' ? pageGaps(p) : ''}`).join(', ') || 'none'}`
         }
+        // the user's workflow for the same job (a step names this skill), with its tools: a chat that opened the method
+        // never opened the workflow, and its tips were missed
+        const planner = workflowsForSkill(s.name)
+        if (planner) {
+          addTools.push(...plannerTools(() => getChat(chatId ?? '')?.title ?? 'a chat'))
+          extra += `\n\n${planner}`
+        }
         // tools of a capability it uses, lent by the reply (learning from a source reads with the browser's: opening the
         // browser was a round of its own before the page was read, about 13k input tokens)
         addTools.push(...(lend[s.name] ?? []))
         // the capability tools it hands over: said, or the reply still opened the libraries capability for the same two
         // tools (a round of its own, about 13–17k input tokens, in each reply of a learn chat)
-        const came = addTools.map((t) => t.name).filter((n) => n.startsWith('library_') || n.startsWith('browser_'))
-        const caps = [...new Set(came.map((n) => (n.startsWith('library_') ? 'libraries' : 'browser')))]
+        const came = addTools.map((t) => t.name).filter((n) => n.startsWith('library_') || n.startsWith('browser_') || n.startsWith('workflow_'))
+        const caps = [...new Set(came.map((n) => (n.startsWith('library_') ? 'libraries' : n.startsWith('workflow_') ? 'workflows' : 'browser')))]
         if (came.length) extra += `\n\n${came.join(', ')} came with this skill: use ${came.length > 1 ? 'them' : 'it'}, not the ${caps.join(' or ')} capability.`
         return {
           output: `# Skill: ${s.name}\n${s.sent ?? s.body}${files.length ? `\n\nIts files (read with read_skill_file when a step needs one): ${files.join(', ')}` : ''}${extra}`,

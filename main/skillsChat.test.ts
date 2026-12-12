@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 const skill = (name: string) => ({ id: name, name, description: `${name} skill`, source: 'plotter', enabled: true, loads: 'needed', files: ['SKILL.md', 'references/patterns.md'], body: `How to ${name}.` })
 const skills = ['learn-from-source', 'skill-creator', 'research-product'].map(skill)
 const read: string[] = []
+vi.mock('./workflowLookup', () => ({ workflowsForSkill: () => '', plannerTools: () => [] }))
 vi.mock('@private/main/skills', () => ({
   listSkills: () => skills,
   enabledSkills: () => skills,
