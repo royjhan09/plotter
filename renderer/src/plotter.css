@@ -24319,6 +24319,52 @@ button.inbox-from:hover {
   height: 100%;
   object-fit: cover;
 }
+.item-show-pic {
+  cursor: zoom-in;
+}
+/* a picture opened big (ItemShow): over everything, at its own size up to the window, a long contact sheet scrolling
+   sideways; its × beside it, never on it */
+.item-big-dim {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.6);
+}
+.item-big {
+  max-width: 92vw;
+  max-height: 86vh;
+  overflow: auto;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.35);
+}
+.item-big img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: 84vh;
+}
+.item-big-x {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.9);
+  color: var(--ink);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.item-big-x:hover {
+  background: #fff;
+}
 .item-show > .clip-home {
   width: 100%;
   height: 100%;
