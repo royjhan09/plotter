@@ -3339,6 +3339,12 @@ export interface PlotterApi {
     project: {
       state: (projectId: string) => Promise<ProjectAnalysisState>
       tokens: (projectId: string, days: number, focus?: { who: PlanWho; group: string }) => Promise<UsageSummary & { countedFrom?: string }>
+      /** Each chat and its runs: time, tokens, cache and cost, the costliest first (removed chats too). */
+      runs: (projectId: string, days: number) => Promise<ProjectRun[]>
+      /** One run told whole: its goal, result and each turn's steps (kept for a removed chat too); null when nothing is kept. */
+      run: (projectId: string, chatId: string) => Promise<RunStory | null>
+      /** The run in plain words: the kept one (null: none, or stale), or with make one small AI call that writes and keeps it. */
+      words: (projectId: string, chatId: string, make?: boolean) => Promise<RunWords | null>
       features: (projectId: string, days: number) => Promise<AppFeatures>
       costs: (projectId: string, days: number) => Promise<CostsSummary>
       speed: (projectId: string, days: number) => Promise<SpeedSummary>
@@ -3496,6 +3502,67 @@ export interface UsageSummary {
   focus?: { who: PlanWho; group: string; label: string; replies: number; calls: number; parts: UsagePart[] }
   /** Each plan limit: where it stands now and when it would be full at the recent rate. */
   forecast?: PlanForecast[]
+}
+/** A project's Analysis › Runs: one chat (with the Claude Code runs under it) and what it took over the range. */
+export interface ProjectRun {
+  chatId: string
+  title: string
+  /** Removed since: what it cost still counts. */
+  removed?: boolean
+  /** All its calls: tokens in and out, of them cached, calls, cost at API prices, replies or turns. */
+  tokens: number
+  cached: number
+  calls: number
+  costUsd: number
+  replies: number
+  /** Time spent replying (its replies' or turns' times summed) and the slowest one. */
+  ms: number
+  slowest: number
+  /** What its tokens went on (build steps, checks, chats…), most first. */
+  work: { label: string; tokens: number; costUsd: number }[]
+}
+/** What a step of a run was doing: reading the code, changing it, running something, looking at it, writing to the user, other. */
+export type RunPhase = 'read' | 'edit' | 'run' | 'look' | 'say' | 'other'
+/** One ask and what came of it (a reply, or a Claude Code turn). */
+export interface RunTurn {
+  at: number
+  /** What was asked: the user's words, or a build step as "Step 2 of 3: …". */
+  ask: string
+  /** The answer's start, and how the turn ended. */
+  answer: string
+  state: 'done' | 'failed' | 'stopped' | 'blocked' | 'running'
+  ms: number
+  costUsd?: number
+  calls?: number
+  /** The Overseer's verdict on the step this turn did, with its reason. */
+  check?: { verdict: string; why: string }
+  /** Time by what it was doing, in order (a strip), and how many steps of each kind. */
+  phases: { kind: RunPhase; ms: number }[]
+  counts: Partial<Record<RunPhase, number>>
+  /** What mattered on the way: commands with whether they passed, files changed (how often), pictures looked at. */
+  moments: { at: number; kind: RunPhase; text: string; ok?: boolean; n?: number }[]
+}
+/** A run told whole: what it set out to do, how it ended, and each turn on the way (Analysis › Runs, opened). */
+export interface RunStory {
+  chatId: string
+  title: string
+  removed?: boolean
+  /** The first ask and the last answer as plain lines ("\n" between them; a list item starts "- "). */
+  goal: string
+  result: { answer: string; state: RunTurn['state'] }
+  turns: RunTurn[]
+  /** The last pictures it looked at or made (screenshots, frames), small JPEGs as data URLs, oldest first. */
+  pictures?: { at: number; src: string }[]
+}
+/** A run said in plain words by one small AI call, made only when the user asks, kept with the run. */
+export interface RunWords {
+  /** What was asked, and what came of it, a plain sentence each. */
+  asked: string
+  outcome: string
+  /** Each thing asked for and whether it was met: by a check that ran, an Overseer's verdict, or only the run's own word. */
+  points: { asked: string; status: 'met' | 'not_met' | 'unclear'; why: string; basis: 'checked' | 'verdict' | 'own_word' }[]
+  /** The run's last turn it was made for: a later turn makes it stale. */
+  for: number
 }
 /** Analysis › Features: each built-in feature's use and what it carries while on, and the pages opened. */
 export interface FeatureUse {

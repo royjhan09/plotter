@@ -49,20 +49,23 @@ import { forgetPaidFound, paidFound } from './paidFound'
 import { speedOf } from './speed'
 import { diskPerDay, measureDisk, snapshotOf, type DiskPlaces } from './disk'
 import { budgetMs, measureOver, rangeDaysOf, warningsOf, wholeDaysSince } from './analysisWatch'
-import { partsOfPlan, projectDays, rangeStart, summarize } from './usageSummary'
+import { partsOfPlan, projectDays, rangeStart, runsOf, summarize } from './usageSummary'
 import { dayOf, daysFrom } from './callRecord'
 import { draftCombinedRole, draftRole, forgetModel, roleInterview, suggestRoleKit, suggestRoleTools, generateSuggestion, generateTitle, primaryModel, ReplyError } from './openai'
 import { buildSetup, reply } from './assistant'
 import { forgetProjectTodos, listTodos, removeTodo, saveTodo } from './todos'
 import { applyStepChange, dismissStepChange, runStepCheck, stepCheck } from './workflowCheck'
 import { createWorkflow, editWorkflow, followWorkflow, getWorkflow, importWorkflow, listWorkflows, removeWorkflow, undoInfo, undoWorkflow, workflowNote } from './workflow'
-import type { FollowChange, ProofRules, WorkflowEdit } from '../shared/workflow'
+import type { FollowChange, ProofRules, StepCheck, WorkflowEdit } from '../shared/workflow'
+import { copyOf } from '../shared/workflowRun'
+import { storyOf } from './runStory'
+import { keptWords, makeWords } from './runWords'
 import { hire, runRecruit, worthRecruiting } from './recruit'
 import { onPythonStatus, pythonStatus, PY_SCHEME, PYODIDE_DIR } from './python'
 import { connect as connectService, disconnect as disconnectService, listConnectors, setEnabled as setConnectorEnabled, setGoogleClient, setNotionToken } from './connectors'
 import { onSpeechStatus, speechStatus, SPEECH_DIR, transcribe, warmSpeech } from './speech'
 import { keepWindowState, openingBounds, showAsLeft } from './windowState'
-import { aboutYou, getChat, listChats, readFeatures, readSettings, removeChat, saveChat, setAboutYou, updateChatMeta, updateFeatures, updateSettings } from './store'
+import { aboutYou, getChat, listChats, readFeatures, readSettings, keepStory, removeChat, removedChats, removedStory, saveChat, setAboutYou, updateChatMeta, updateFeatures, updateSettings } from './store'
 import { applyShared, cleanDecisions } from './decided'
 import type { DecidedItem, Decision } from '../shared/decisions'
 import { startDevBridge } from './devBridge'
@@ -92,7 +95,7 @@ import { answerApproval, builtinApprovals, setBuiltinApproval } from '@private/m
 import { ccSetupSizes, claudeCodeAvailable, liveReply, makeProjectFolder, recentFolders, suggestProjectFolder, sendMember, sendShared, sendToClaude, forgetGroup, settleStale, stopAllClaude, stopClaude } from '@private/main/claudeCode'
 import { keepRepoRules } from '@private/main/kitRules'
 import { planForecast, planUsage, setPlanEmitter } from './planUsage'
-import { isIdeaBecomes, USAGE_URL, CLAUDE_USAGE_URL, type PlanWho, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type RulePatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type WayMark, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool, type MirrorInput, type DiskSummary, type AnalysisMetric, type AnalysisWarning, type FeaturesSummary, type LabMeasured, type LabPrediction, type AppEvent, type AppDisk, type BudgetCheck, type ProjectAnalysisState, type ProjectFix, type UsagePlan, type FindingPick, type BreakdownChange } from '../shared/api'
+import { isIdeaBecomes, USAGE_URL, CLAUDE_USAGE_URL, type PlanWho, type RunStory, type RunWords, type IdeaPlan, type LabTest, type PixelExport, type BesideChat, type Chat, type KitComponent, type KitPatch, type RulePatch, type BrandPatch, type PluginDetailsPatch, type PluginCall, type KitPieceOffer, type ToolApproval, type SkillDraft, type PluginInfo, type RoleDraft, type RoleLink, type HistoryItem, type RoleDeployment, type KitRule, type ProjectKind, type WayMark, type PerfBudget, type PerfPattern, type Todo, type TodoFilter, type LibraryRef, type ChatMetaPatch, type MarketToolInput, type ConnectorId, type Features, type ReplyEvent, type SendRequest, type FoundTool, type MirrorInput, type DiskSummary, type AnalysisMetric, type AnalysisWarning, type FeaturesSummary, type LabMeasured, type LabPrediction, type AppEvent, type AppDisk, type BudgetCheck, type ProjectAnalysisState, type ProjectFix, type UsagePlan, type FindingPick, type BreakdownChange } from '../shared/api'
 import type { ProjectScope } from '../shared/scope'
 import type { ItemSourceBy, KeepKind } from '../shared/kinds'
 
@@ -136,10 +139,57 @@ const RUNNERS: Runners = { godot: godotPath, electron: () => (app.isPackaged ? n
 const rangeDays = (days: unknown): number => ([1, 7, 28].includes(Number(days)) ? Number(days) : 7)
 /** The chats in a project and the Claude Code logs under them: what building it cost is theirs. */
 function chatsOf(projectId: string): Set<string> {
-  const all = listChats()
-  const mine = new Set(all.filter((c) => c.projectId === projectId).map((c) => c.id))
-  for (const c of all) if (c.parentId && mine.has(c.parentId)) mine.add(c.id)
+  return new Set(projectChats(projectId).keys())
+}
+/** The same with each chat's name and the run it counts under (a Claude Code run: the chat it works for); removed chats too. */
+function projectChats(projectId: string): Map<string, { run: string; title: string; removed?: boolean }> {
+  const all = [...listChats(), ...removedChats().map((c) => ({ ...c, removed: true as const }))]
+  const mine = new Map<string, { run: string; title: string; removed?: boolean }>()
+  for (const c of all) if (c.projectId === projectId && !mine.has(c.id)) mine.set(c.id, { run: c.id, title: c.title, ...('removed' in c ? { removed: true } : {}) })
+  for (const c of all) if (c.parentId && mine.has(c.parentId) && !mine.has(c.id)) mine.set(c.id, { run: c.parentId, title: c.title, ...('removed' in c ? { removed: true } : {}) })
   return mine
+}
+/** A run's story: the chat and the chats under it (Claude Code's logs), its build steps' verdicts from the workflow it follows. */
+function runStoryOf(chatId: string): RunStory | null {
+  const head = getChat(chatId)
+  if (!head) return null
+  const under = listChats().filter((c) => c.parentId === chatId).flatMap((c) => getChat(c.id) ?? [])
+  const wf = head.follow ? getWorkflow(head.follow.workflowId) : null
+  const run = wf?.runs?.find((r) => r.id === head.follow?.runId)
+  const nodes = wf && run ? copyOf(wf, run.copyId)?.nodes ?? [] : []
+  const checkOf = (label: string): StepCheck | undefined => {
+    const node = nodes.find((n) => n.label === label)
+    return node ? run?.steps[node.id]?.checks?.at(-1) : undefined
+  }
+  const pictures = storyPictures([head, ...under])
+  return { ...storyOf(head, under, checkOf), ...(pictures.length ? { pictures } : {}) }
+}
+/** A run's last pictures (what it looked at or made): at most RUN_PICTURES, each scaled to a small JPEG so a kept story stays small. */
+const RUN_PICTURES = 4
+const RUN_PICTURE_WIDTH = 480
+function storyPictures(chats: Chat[]): { at: number; src: string }[] {
+  const shots = chats.flatMap((c) => c.messages.flatMap((m) => (m.cc?.steps ?? []).filter((s) => s.kind === 'image' && s.text.startsWith('data:image'))))
+  return shots
+    .sort((a, b) => a.at - b.at)
+    .slice(-RUN_PICTURES)
+    .flatMap((s) => {
+      const img = nativeImage.createFromDataURL(s.text)
+      if (img.isEmpty()) return []
+      const small = img.getSize().width > RUN_PICTURE_WIDTH ? img.resize({ width: RUN_PICTURE_WIDTH, quality: 'good' }) : img
+      return [{ at: s.at, src: `data:image/jpeg;base64,${small.toJPEG(72).toString('base64')}` }]
+    })
+}
+/** Before a chat that counts on a project goes: keep its story, so its Analysis still says what it did. */
+function keepStoryOf(id: string): void {
+  const c = getChat(id)
+  const counts = c && (c.projectId || (c.parentId && getChat(c.parentId)?.projectId))
+  if (!counts) return
+  try {
+    const story = runStoryOf(id)
+    if (story?.turns.length) keepStory(story)
+  } catch {
+    // a story that cannot be read never stops a chat being removed
+  }
 }
 /** A project's plans over d days: what its chats cost. */
 const projectPlans = (projectId: string, d: number): UsagePlan[] => {
@@ -915,6 +965,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     stopClaude(String(id))
     // a group: stop its Claude Code members and forget their sessions
     forgetGroup(String(id))
+    keepStoryOf(String(id))
     removeChat(id)
   },
   // every chat goes, and only the chats (a chat's file): its workflow diagrams, project, to-dos, what was decided and any code
@@ -923,6 +974,7 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     for (const c of listChats()) {
       stopClaude(c.id)
       forgetGroup(c.id)
+      keepStoryOf(c.id)
       removeChat(c.id)
     }
     return listChats()
@@ -1139,6 +1191,19 @@ export const handlers: Record<string, (...args: never[]) => unknown> = {
     const p = projectDays(usageRecord.rollups(dayOf(rangeStart(d, now))), chatsOf(String(id)))
     return { ...summarize(p.days, d, now, pick), ...(p.countedFrom ? { countedFrom: p.countedFrom } : {}) }
   },
+  'analysis:projectRun': (id: string, chatId: string): RunStory | null => {
+    const c = projectChats(String(id)).get(String(chatId))
+    if (!c) return null
+    const story = c.removed ? removedStory(String(chatId)) : runStoryOf(String(chatId))
+    return story && { ...story, ...(c.removed ? { removed: true, title: c.title } : {}) }
+  },
+  'analysis:projectRunWords': async (id: string, chatId: string, make?: boolean): Promise<RunWords | null> => {
+    const c = projectChats(String(id)).get(String(chatId))
+    const story = c && (c.removed ? removedStory(String(chatId)) : runStoryOf(String(chatId)))
+    if (!story?.turns.length) return null
+    return keptWords(String(chatId), story.turns.at(-1)!.at) ?? (make ? makeWords(String(chatId), story) : null)
+  },
+  'analysis:projectRuns': (id: string, days: number) => runsOf(usageRecord.rollups(dayOf(rangeStart(rangeDays(days), Date.now()))), projectChats(String(id))),
   'analysis:projectFeatures': (id: string, days: number) => appFeaturesOf(appDays(String(id), rangeDays(days)).days),
   'analysis:projectCosts': async (id: string, days: number) => {
     const a = appDays(String(id), rangeDays(days))

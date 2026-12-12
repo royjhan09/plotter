@@ -736,6 +736,9 @@ export function installDevBridge(): void {
       project: {
         state: (id) => call('analysis:projectState', id),
         tokens: (id, days, focus) => call('analysis:projectTokens', id, days, focus),
+        runs: (id, days) => call('analysis:projectRuns', id, days),
+        run: (id, chatId) => call('analysis:projectRun', id, chatId),
+        words: (id, chatId, make) => call('analysis:projectRunWords', id, chatId, make),
         features: (id, days) => call('analysis:projectFeatures', id, days),
         costs: (id, days) => call('analysis:projectCosts', id, days),
         speed: (id, days) => call('analysis:projectSpeed', id, days),

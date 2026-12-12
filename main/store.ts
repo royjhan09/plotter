@@ -2,7 +2,7 @@ import { app, safeStorage } from 'electron'
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeAtomic } from './files'
-import { DEFAULT_FEATURES, type Chat, type ChatMetaPatch, type ChatSummary, type DownloadSite, type Features, type ReplyUsage } from '../shared/api'
+import { DEFAULT_FEATURES, type Chat, type ChatMetaPatch, type ChatSummary, type DownloadSite, type Features, type ReplyUsage, type RunStory } from '../shared/api'
 import { nextDecisionId, type Decision } from '../shared/decisions'
 import type { ProofRules } from '../shared/workflow'
 import type { WindowState } from './windowState'
@@ -231,7 +231,62 @@ export function writeChatFile(chat: Chat): void {
   }
 }
 
+/** A removed chat as Analysis still knows it: what it cost stays with its project, under its name. */
+export interface RemovedChat {
+  id: string
+  title: string
+  kind?: ChatSummary['kind']
+  projectId?: string
+  parentId?: string
+  at: number
+}
+/** At most this many removed chats are remembered, the newest kept. */
+export const REMOVED_CHATS_MAX = 2000
+const removedPath = (): string => join(root(), 'removed-chats.json')
+let removed: RemovedChat[] | null = null
+
+/** The chats removed so far (read once, then kept). */
+export function removedChats(): RemovedChat[] {
+  if (!removed) {
+    try {
+      removed = existsSync(removedPath()) ? (JSON.parse(readFileSync(removedPath(), 'utf8')) as RemovedChat[]) : []
+    } catch {
+      removed = []
+    }
+  }
+  return removed
+}
+
+/** Remembers chats as removed (their name, kind and project), the newest kept up to the cap. */
+export function rememberRemoved(list: RemovedChat[]): void {
+  const ids = new Set(list.map((c) => c.id))
+  const all = [...removedChats().filter((c) => !ids.has(c.id)), ...list]
+  // past the cap the oldest go, with their stories
+  for (const c of all.slice(0, Math.max(0, all.length - REMOVED_CHATS_MAX))) rmSync(join(storiesDir(), `${safeId(c.id)}.json`), { force: true })
+  removed = all.slice(-REMOVED_CHATS_MAX)
+  writeAtomic(removedPath(), JSON.stringify(removed))
+}
+
+const storiesDir = (): string => join(root(), 'removed-chats')
+
+/** A removed chat's story (its goal, result and steps), kept beside its cost; null when none was kept. */
+export function removedStory(id: string): RunStory | null {
+  try {
+    return JSON.parse(readFileSync(join(storiesDir(), `${safeId(id)}.json`), 'utf8')) as RunStory
+  } catch {
+    return null
+  }
+}
+
+/** Keeps a chat's story for after it is removed (written compact; the removed list's cap drops the oldest with it). */
+export function keepStory(story: RunStory): void {
+  mkdirSync(storiesDir(), { recursive: true })
+  writeAtomic(join(storiesDir(), `${safeId(story.chatId)}.json`), JSON.stringify(story))
+}
+
 export function removeChat(id: string): void {
+  const chat = getChat(id)
+  if (chat) rememberRemoved([{ id: chat.id, title: chat.title, at: Date.now(), ...(chat.kind ? { kind: chat.kind } : {}), ...(chat.projectId ? { projectId: chat.projectId } : {}), ...(chat.parentId ? { parentId: chat.parentId } : {}) }])
   rmSync(join(chatsDir(), `${safeId(id)}.json`), { force: true })
 }
 

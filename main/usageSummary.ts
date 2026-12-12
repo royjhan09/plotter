@@ -1,4 +1,4 @@
-import type { PlanWho, UsageCall, UsageGroup, UsageOutcome, UsagePart, UsagePlan, UsageSummary } from '../shared/api'
+import type { PlanWho, ProjectRun, UsageCall, UsageGroup, UsageOutcome, UsagePart, UsagePlan, UsageSummary } from '../shared/api'
 import { dayOf } from './callRecord'
 
 /**
@@ -341,4 +341,45 @@ function parts(mine: KeyRoll[]): { replies: number; calls: number; parts: UsageP
     rows.push(row)
   }
   return { replies: mine.reduce((n, k) => n + k.replies, 0), calls: mine.reduce((n, k) => n + k.calls, 0), parts: rows.sort((a, b) => b.tokens - a.tokens) }
+}
+
+/** At most this many runs are listed, the costliest first. */
+export const RUNS_MAX = 30
+
+/**
+ * A project's runs over the days given: each chat it holds (a Claude Code run under a chat counts as that chat's),
+ * removed ones too, summed from the days' per-chat rollups: tokens, cache, calls, cost, time and what the tokens went on.
+ */
+export function runsOf(rolls: { day: string; r: UsageDay }[], chats: Map<string, { run: string; title: string; removed?: boolean }>): ProjectRun[] {
+  const runs = new Map<string, ProjectRun & { by: Map<string, { tokens: number; costUsd: number }> }>()
+  for (const { r } of rolls)
+    for (const [chat, d] of Object.entries(r.chats ?? {})) {
+      const c = chats.get(chat)
+      if (!c) continue
+      const head = chats.get(c.run) ?? c
+      let run = runs.get(c.run)
+      if (!run) {
+        run = { chatId: c.run, title: head.title, ...(head.removed ? { removed: true } : {}), tokens: 0, cached: 0, calls: 0, costUsd: 0, replies: 0, ms: 0, slowest: 0, work: [], by: new Map() }
+        runs.set(c.run, run)
+      }
+      for (const [k, kr] of Object.entries(d.keys)) {
+        run.tokens += kr.tokens
+        run.cached += kr.cached
+        run.calls += kr.calls
+        run.costUsd += kr.costUsd
+        run.replies += kr.replies
+        run.ms += kr.ms ?? 0
+        run.slowest = Math.max(run.slowest, kr.slowest ?? 0)
+        const label = groupOf(whoOf(k), tagOf(k)).label
+        const w = run.by.get(label) ?? { tokens: 0, costUsd: 0 }
+        w.tokens += kr.tokens
+        w.costUsd += kr.costUsd
+        run.by.set(label, w)
+      }
+    }
+  return [...runs.values()]
+    .filter((r) => r.tokens > 0)
+    .map(({ by, ...r }) => ({ ...r, work: [...by].map(([label, w]) => ({ label, ...w })).sort((a, b) => b.tokens - a.tokens) }))
+    .sort((a, b) => b.costUsd - a.costUsd || b.tokens - a.tokens)
+    .slice(0, RUNS_MAX)
 }

@@ -632,6 +632,9 @@ const api: PlotterApi = {
     project: {
       state: (id) => ipcRenderer.invoke('analysis:projectState', id),
       tokens: (id, days, focus) => ipcRenderer.invoke('analysis:projectTokens', id, days, focus),
+      runs: (id, days) => ipcRenderer.invoke('analysis:projectRuns', id, days),
+      run: (id, chatId) => ipcRenderer.invoke('analysis:projectRun', id, chatId),
+      words: (id, chatId, make) => ipcRenderer.invoke('analysis:projectRunWords', id, chatId, make),
       features: (id, days) => ipcRenderer.invoke('analysis:projectFeatures', id, days),
       costs: (id, days) => ipcRenderer.invoke('analysis:projectCosts', id, days),
       speed: (id, days) => ipcRenderer.invoke('analysis:projectSpeed', id, days),

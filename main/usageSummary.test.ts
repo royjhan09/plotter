@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupOf, projectDays, rangeStart, rollUp, summarize as fromDays } from './usageSummary'
+import { groupOf, projectDays, rangeStart, rollUp, runsOf, summarize as fromDays } from './usageSummary'
 import { dayOf } from './callRecord'
 import type { UsageCall } from '../shared/api'
 
@@ -110,5 +110,25 @@ describe('usage summary', () => {
     expect(projectDays([{ day: today, r }], new Set(['a'])).countedFrom).toBeUndefined()
     // a chat moved into the project brings its cost
     expect(fromDays(projectDays([{ day: today, r }], new Set(['a', 'b', 'c'])).days, 7, NOW).plans[0]!.tokens).toBe(8200)
+  })
+})
+
+describe('a project’s runs', () => {
+  it('sums each chat with the runs under it, costliest first, removed chats too, by kind of work', () => {
+    const at = new Date(2026, 11, 12, 10).getTime()
+    const call = (chat: string, tag: string, costUsd: number, ms: number): UsageCall => ({ at, who: 'claude', tag, chat, reply: `${chat}-${tag}`, input: 1000, cached: 900, output: 100, costUsd, ms })
+    const day = rollUp([call('a', 'claude-code:build', 2, 60_000), call('a-run', 'claude-code', 1, 30_000), call('b', 'claude-code', 5, 120_000), call('other', 'claude-code', 9, 1)])
+    const chats = new Map([
+      ['a', { run: 'a', title: 'Chat A' }],
+      ['a-run', { run: 'a', title: 'A’s run' }],
+      ['b', { run: 'b', title: 'Removed B', removed: true }]
+    ])
+    const runs = runsOf([{ day: '2026-12-12', r: day }], chats)
+    expect(runs.map((r) => [r.title, r.costUsd, r.ms, r.calls, !!r.removed])).toEqual([
+      ['Removed B', 5, 120_000, 1, true],
+      ['Chat A', 3, 90_000, 2, false]
+    ])
+    expect(runs[1]!.work.map((w) => w.label).sort()).toEqual(['Build steps', 'Claude Code chats'])
+    expect(runs[1]!.cached).toBe(1800)
   })
 })

@@ -1,9 +1,10 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
-import type { AnalysisWarning, PlanForecast, PlanWho, ProjectAnalysisState, UsageGroup, UsageOutcome, UsagePart, UsagePlan, UsageSummary } from '../../shared/api'
+import { Fragment, lazy, Suspense, useEffect, useState } from 'react'
+import type { AnalysisWarning, PlanForecast, PlanWho, ProjectAnalysisState, ProjectRun, UsageGroup, UsageOutcome, UsagePart, UsagePlan, UsageSummary } from '../../shared/api'
 import { when, windowName } from './PlanMeter'
 import { useLook, Warnings, WARNING_SECTION, type Look } from './AnalysisWarnings'
 import { FixContext, FixIt, FixLines, useFixes } from './AnalysisFix'
-import { dayLabel, fmt, money, pct } from './analysisFormat'
+import { dayLabel, dur, fmt, money, pct } from './analysisFormat'
+import { RunStoryPanel } from './AnalysisRun'
 
 const Features = lazy(() => import('./AnalysisFeatures').then((m) => ({ default: m.AnalysisFeatures })))
 const Costs = lazy(() => import('./AnalysisCosts').then((m) => ({ default: m.AnalysisCosts })))
@@ -126,6 +127,7 @@ export function Analysis({ project, onNewChat, onOpenChat, warnings = [], onDism
         </div>
       )}
       {section === 'tokens' && <Tokens project={project} days={days} measure={measure} look={look} />}
+      {section === 'tokens' && project && <Runs project={project} days={days} onOpenChat={onOpenChat} />}
       {section === 'features' && !silent && (
         <Suspense fallback={<div className="page-loading" />}>{project ? <AppFeatures projectId={project} days={days} /> : <Features days={days} />}</Suspense>
       )}
@@ -484,6 +486,102 @@ function Parts({ focus, onLook }: { focus: NonNullable<UsageSummary['focus']>; o
       ) : (
         <div className="usage-empty">No parts recorded for these calls</div>
       )}
+    </div>
+  )
+}
+
+/** At most this many kinds of work get a colour of their own in Runs; the rest share grey. */
+const RUN_KINDS = 4
+
+/**
+ * A project's runs, costliest first: each chat (its Claude Code runs counted in it, removed chats too) with its cost
+ * split by the kind of work, its time, calls, tokens and the share read from cache. A press opens its story under it.
+ */
+function Runs({ project, days, onOpenChat }: { project: string; days: number; onOpenChat?: (chatId: string) => void }): React.JSX.Element | null {
+  const [runs, setRuns] = useState<ProjectRun[] | null>(null)
+  const [open, setOpen] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    void api.analysis.project.runs(project, days).then((r) => live && setRuns(r))
+    return () => {
+      live = false
+    }
+  }, [project, days])
+  if (!runs?.length) return null
+  // the kinds of work by their tokens over every run: the biggest keep a colour each, in that order
+  const totals = new Map<string, number>()
+  for (const r of runs) for (const w of r.work) totals.set(w.label, (totals.get(w.label) ?? 0) + w.tokens)
+  const kinds = [...totals].sort((a, b) => b[1] - a[1]).map(([k]) => k)
+  const tone = (label: string): string => {
+    const i = kinds.indexOf(label)
+    return i >= 0 && i < RUN_KINDS ? `viz-${i + 1}` : 'viz-other'
+  }
+  const max = Math.max(...runs.map((r) => r.costUsd || r.tokens / 1e6))
+  const size = (r: ProjectRun): number => r.costUsd || r.tokens / 1e6
+  return (
+    <div className="usage-card">
+      <div className="usage-title">
+        Runs <span className="usage-count">{runs.length}</span>
+      </div>
+      {kinds.length > 1 && (
+        <div className="usage-sub usage-lost an-run-key">
+          {kinds.slice(0, RUN_KINDS).map((k) => (
+            <span key={k}>
+              <span className={`usage-sw ${tone(k)}`} />
+              {k}
+            </span>
+          ))}
+        </div>
+      )}
+      <table className="usage-parts an-runs">
+        <thead>
+          <tr>
+            <th>Run</th>
+            <th className="bar">Cost</th>
+            <th className="n">Time</th>
+            <th className="n">Calls</th>
+            <th className="n">Tokens</th>
+            <th className="n">Cached</th>
+          </tr>
+        </thead>
+        <tbody>
+          {runs.map((r) => {
+            const shown = open === r.chatId
+            return (
+              <Fragment key={r.chatId}>
+              <tr className={`an-run-row${r.removed ? ' an-off' : ''}${shown ? ' on' : ''}`} onClick={() => setOpen(shown ? null : r.chatId)}>
+                <td className="an-run-name" title={r.title}>
+                  {r.title}
+                </td>
+                <td className="bar" title={r.work.map((w) => `${w.label} ${money(w.costUsd)} · ${fmt(w.tokens)} tokens`).join('\n')}>
+                  <div className="an-run-cost">
+                    <div className="usage-pbar" style={{ width: `${(size(r) / max) * 100}%` }}>
+                      {r.work.map((w) => (
+                        <i key={w.label} className={tone(w.label)} style={{ flexGrow: w.tokens }} />
+                      ))}
+                    </div>
+                    <span className="n">{r.costUsd ? money(r.costUsd) : '—'}</span>
+                  </div>
+                </td>
+                <td className="n" title={r.slowest ? `slowest ${dur(r.slowest)}` : undefined}>
+                  {r.ms ? dur(r.ms) : '—'}
+                </td>
+                <td className="n">{r.calls.toLocaleString()}</td>
+                <td className="n">{fmt(r.tokens)}</td>
+                <td className="n">{r.tokens ? pct(r.cached / r.tokens) : '—'}</td>
+              </tr>
+              {shown && (
+                <tr className="an-run-story-row">
+                  <td colSpan={6}>
+                    <RunStoryPanel project={project} chatId={r.chatId} onOpenChat={!r.removed && onOpenChat ? () => onOpenChat(r.chatId) : undefined} />
+                  </td>
+                </tr>
+              )}
+              </Fragment>
+            )
+          })}
+        </tbody>
+      </table>
     </div>
   )
 }
